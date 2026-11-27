@@ -7,12 +7,20 @@ Todos los cambios importantes del proyecto se anotan aquí. Formato basado en
 
 ### Cambiado
 
+- La API escucha por omisión solo en `127.0.0.1` (variable `HOST`); la contraseña de la base nunca se escribe en los logs.
+- Regla de Docker sobre la caché de build: solo se borra si no había caché de otros proyectos.
+
 - pnpm se instala con npm, sin Corepack (Node 25+ ya no lo incluye); versiones exactas en el ADR-0017.
 - Los 17 ADR del stack pasaron a **Aceptado** con correcciones: PostgreSQL 19, RLS forzado con rol de aplicación sin
   privilegios, `coder/websocket`, River con versión fijada, Wails v3 estable, `uuid.NewV7()` de Go 1.27, base de
   desarrollo sin contraseña solo en local y repositorio público con protecciones.
 
 ### Agregado
+
+- Esqueleto del monorepo: backend en Go con `GET /health` y apagado limpio, configuración por variables de entorno,
+  workspace de TypeScript (pnpm, Turbo, Prettier), `docker-compose.yml` con PostgreSQL 19, imagen Docker de la API
+  (15.5 MB, usuario sin privilegios), `.env.example` y scripts para levantar y detener el entorno.
+- ADR-0018 (Prettier + ESLint) y guía de servicios.
 
 - Guía de instalación del entorno con versiones fijadas (Go 1.27.4, Node 26.13.1, pnpm 12.23.0, Docker, mdBook),
   pasos para macOS, Windows y Linux y comandos de verificación.

@@ -39,7 +39,7 @@ Modalidades de servicio: **comer aquí** (con mesero o en mostrador), **para rec
 Canales de entrada: sala, mostrador, web de pedidos, WhatsApp, teléfono y plataformas (Rappi, Uber Eats, DiDi Food).
 El detalle vive en `docs/src/conceptos/operacion.md`.
 
-## Stack (aceptado el 2026-11-27 en la sesión 0.1.1; ver `docs/src/adr/`)
+## Stack (aceptado el 2026-11-27 en las sesiones 0.1.1 y 0.1.3; ver `docs/src/adr/`)
 
 | Capa | Tecnología | ADR |
 |---|---|---|
@@ -60,6 +60,7 @@ El detalle vive en `docs/src/conceptos/operacion.md`.
 | Contenedores y despliegue | Docker Compose: PostgreSQL sin contraseña en `127.0.0.1:5434` en desarrollo; API + Caddy (HTTPS) en un VPS | 0015 |
 | Idioma y documentación | Código en inglés, documentación en español, mdBook en `docs/` | 0016 |
 | Versiones | Última estable, fijada (Go 1.27, PostgreSQL 19, Node 26 LTS, React 19.3, Vite 8, Expo SDK 58…) | 0017 |
+| Formato y revisión de TypeScript | Prettier (formato) + ESLint (revisión, desde el primer paquete) | 0018 |
 
 Principio rector: **Go para todo el backend, TypeScript para todas las pantallas, un solo contrato entre los dos.**
 
@@ -130,8 +131,12 @@ Todo lo que se cree en Docker para probar (contenedores, imágenes, volúmenes, 
 
 1. Antes de probar: `docker system df` y `docker image ls`, para no borrar recursos ajenos.
 2. Probar en un proyecto de Compose aparte (`-p umami-test`), para no tocar el volumen de desarrollo.
-3. Al terminar: `docker compose -p umami-test down -v --rmi all --remove-orphans`, `docker builder prune -f`
-   y `docker system df` para confirmar.
+3. Al terminar: `docker compose -p umami-test --profile api down -v --rmi all --remove-orphans` y
+   `docker system df` para confirmar. Si una imagen descargada en la prueba sigue ahí (por ejemplo, porque un
+   `down` anterior ya quitó el contenedor), se borra con `docker image rm <imagen>`, **solo si no existía antes**.
+   Los scripts de `scripts/servicios/` se prueban con `COMPOSE_PROJECT_NAME=umami-test`.
+   **Caché de build:** `docker builder prune -f` borra la caché de **todos** los proyectos. Solo se corre si antes
+   de la prueba no había caché de otros proyectos; si la había, se reporta cuánto creció y se pregunta.
 4. Reportar qué se creó, qué se eliminó y cuánto espacio se liberó.
 5. Nunca usar `docker system prune -a --volumes` ni borrar recursos que no se crearon en la sesión sin preguntar.
 
@@ -186,32 +191,37 @@ paso. Antes de empezar un sprint, léelo y confirma con Benjamín en qué sprint
 - Claude nunca hace commit ni push: propone el mensaje y Benjamín los ejecuta.
 - Si cambias una sesión de `prompts.md`, conserva el formato de encabezado `### <número> — <título>`.
 
-## Estructura (meta; se crea en el sprint 0.1 y crece por sprint)
+## Estructura
+
+Lo que ya existe (sesión 0.1.3). Lo marcado con «(sprint X)» se crea en ese sprint.
 
 ```
+go.work                  workspace de Go (une ./backend)
+package.json             raíz de TypeScript: pnpm 12.23.0, Turbo y Prettier (ADR-0001, 0018)
+pnpm-workspace.yaml      paquetes: apps/* y packages/*
+turbo.json               tareas lint, test y build
+.prettierrc.json         formato de TypeScript, JSON, YAML y CSS (ADR-0018)
+.nvmrc                   Node 26.13.1
+.env.example             variables de desarrollo (copiar a .env; .env nunca se sube)
+docker-compose.yml       proyecto "umami": db (PostgreSQL 19.0, 127.0.0.1:5434) y api (perfil api, 127.0.0.1:8090)
 backend/                 Go — módulo github.com/bayalad7/umami/backend
-  cmd/api/               servidor: API REST, WebSocket y trabajadores (un binario)
-  internal/platform/     configuración, registro, servidor HTTP, reloj, ids
-  internal/httpapi/      rutas y respuestas HTTP (traduce; no tiene lógica de negocio)
-  internal/realtime/     WebSocket y difusión de eventos (AsyncAPI)
-  internal/store/        único paquete que habla con PostgreSQL: migrations/, queries/, sqlcgen/
-  internal/identity/     empresas, sucursales, usuarios, roles, dispositivos, sesiones
-  internal/catalog/      menú: categorías, productos, modificadores, precios, disponibilidad
-  internal/ordering/     órdenes, cuentas, artículos, modalidades y canales
-  internal/kitchen/      estaciones, comandas, tiempos
-  internal/billing/      turnos, cobros, pagos, propinas, cortes
-  internal/delivery/     zonas, tarifas, repartidores, entregas
-  internal/channels/     adaptadores de plataformas (Rappi, Uber Eats, DiDi) y WhatsApp
-  internal/invoicing/    CFDI 4.0 por medio del PAC
-  internal/inventory/    insumos, recetas, movimientos
-contracts/               openapi.yaml, asyncapi.yaml y examples/ (incluye pricing/: casos de precio compartidos)
-packages/ui              TS — sistema de diseño Umami UI (tokens, Tailwind v4, logo, íconos, componentes)
-packages/api-client      TS — cliente y tipos generados desde OpenAPI
-packages/domain          TS — lógica sin pantalla: dinero, vista previa de precio, estados, formatos
-apps/web                 personal: operación por rol + administración (navegador, PWA y escritorio)
-apps/pedidos             clientes: menú y pedidos en línea (reemplaza a el-machin)
-apps/desktop             Wails v3: envuelve apps/web; impresión, cajón y modo sin conexión
-apps/mobile              Expo: app del cliente (y después del repartidor)
+  cmd/api/               servidor: API REST (después también WebSocket y trabajos), un binario
+  internal/platform/config/  configuración desde variables de entorno
+  internal/httpapi/      rutas y respuestas HTTP (traduce; no tiene lógica de negocio); hoy GET /health
+  internal/realtime/     WebSocket y difusión de eventos (sprint 1.5)
+  internal/store/        único paquete que habla con PostgreSQL: migrations/, queries/, sqlcgen/ (sprint 1.1)
+  internal/<dominio>/    identity, catalog, ordering, kitchen, billing, delivery, channels, invoicing, inventory (por sprint)
+  Dockerfile             imagen de producción: compila con golang:1.27.4, corre en distroless nonroot
+contracts/               openapi.yaml, asyncapi.yaml y examples/ (sprint 0.3)
+packages/ui              TS — sistema de diseño Umami UI (sprint 0.2)
+packages/api-client      TS — cliente y tipos generados desde OpenAPI (sprint 1.3)
+packages/domain          TS — lógica sin pantalla: dinero, vista previa de precio, estados (sprint 1.3)
+apps/web                 personal: operación por rol + administración (sprint 1.3)
+apps/pedidos             clientes: menú y pedidos en línea (sprint 1.4)
+apps/desktop             Wails v3: envuelve apps/web (sprint 2.5)
+apps/mobile              Expo (sprint 3.5)
+scripts/servicios/       levantar y detener el entorno (.sh y .command en macOS/Linux, .ps1 en Windows)
+.vscode/                 extensions.json (recomendadas) y tasks.json (Levantar / Detener servicios)
 docs/                    mdBook: plan, prompts, ADRs, conceptos, casos, análisis, UX, bitácora, pendientes
 .claude/skills/          comandos de Claude Code del proyecto
 .claude/agents/          subagentes del proyecto (investigador-restaurantero)
@@ -219,21 +229,31 @@ docs/                    mdBook: plan, prompts, ADRs, conceptos, casos, análisi
 
 ## Comandos
 
-Se llenan en el sprint 0.1 cuando exista el esqueleto. Hoy solo:
-
 ```bash
+scripts/servicios/levantar.sh         # PostgreSQL + API con go run (Cmd/Ctrl+Shift+B en VS Code); Ctrl+C detiene la API
+scripts/servicios/detener.sh          # apaga PostgreSQL (los datos se conservan); .ps1 en Windows
+docker compose up -d --wait db        # solo PostgreSQL en 127.0.0.1:5434
+docker compose --profile api up -d --build   # también la API dentro de Docker
+docker compose --profile api down     # apagar todo (el volumen se conserva)
+go run ./backend/cmd/api              # API en http://localhost:8090/health
+go test ./backend/...                 # pruebas de Go
+go vet ./backend/...                  # revisión estática
+gofmt -l backend                      # archivos sin formato (debe salir vacío)
+pnpm install                          # dependencias de TypeScript
+pnpm lint | pnpm test | pnpm build    # tareas de todos los paquetes con Turbo
+pnpm format:check                     # formato con Prettier (pnpm format lo corrige)
 mdbook serve docs --open              # sitio de documentación
 ```
 
 ## Estado
 
-- **Fase actual:** 0 — cimientos. Sprint 0.1 (stack, entorno y monorepo), sesiones 0.1.1 y 0.1.2 terminadas el 2026-11-27.
-- **Hecho:** documentación base, los **17 ADR aceptados** con versiones verificadas (ADR-0017) y el entorno de desarrollo
-  instalado y verificado (Go 1.27.4, Node 26.13.1, pnpm 12.23.0, Docker, mdBook; `docs/src/desarrollo/entorno/instalacion.md`).
-  Repositorio `bayalad7/umami` (público) con `main` y `develop`. Todavía no hay código.
+- **Fase actual:** 0 — cimientos. Sprint 0.1 (stack, entorno y monorepo), sesiones 0.1.1 a 0.1.3 terminadas el 2026-11-27.
+- **Hecho:** documentación base, los **18 ADR aceptados**, entorno instalado (Go 1.27.4, Node 26.13.1, pnpm 12.23.0, Docker,
+  mdBook) y el **esqueleto del monorepo**: backend en Go con `GET /health` (puerto 8090), PostgreSQL 19 en Docker (5434),
+  workspace de TypeScript con Turbo y Prettier, imagen Docker de la API y scripts de servicios. Repositorio
+  `bayalad7/umami` (público) con `main` y `develop`. Aún no hay lógica de negocio, base de datos conectada ni apps.
 - **Nivel de comentarios Go:** máximo (casi cada línea).
-- **Siguiente paso:** sesión 0.1.3 (esqueleto del monorepo: `/health`, Docker Compose con PostgreSQL 19, scripts), modelo
-  `sonnet` / `medium`. Antes, cerrar P-009.
-- **Pendientes:** registro completo en `docs/src/pendientes.md`. Los de Benjamín más urgentes: P-009 (activar *secret
-  scanning* y *push protection* en GitHub, antes de 0.1.3), P-003 (búsqueda de la marca ante el IMPI) y P-015 (comando `code`).
-- **Última sesión:** 2026-11-27, sesión 0.1.2: instalación del entorno. Antes, el mismo día: sesión 0.1.1 y el arranque del proyecto.
+- **Siguiente paso:** sesión 0.1.4 (integración continua: `ci.yml` y `release.yml`), modelo `sonnet` / `medium`. Antes, P-019.
+- **Pendientes:** registro completo en `docs/src/pendientes.md`. Los de Benjamín más urgentes: P-019 (activar Dependabot en
+  GitHub, antes de 0.1.4), P-003 (búsqueda de la marca ante el IMPI, antes de 0.2.2) y P-015 (comando `code`).
+- **Última sesión:** 2026-11-27, sesión 0.1.3: esqueleto del monorepo. Antes, el mismo día: sesiones 0.1.1 y 0.1.2 y el arranque del proyecto.

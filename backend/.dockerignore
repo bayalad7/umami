@@ -1,0 +1,9 @@
+# Lo que no entra al contexto de construcción de la imagen (más rápido y sin filtrar archivos).
+Dockerfile
+.dockerignore
+bin/
+*.test
+*.out
+coverage.*
+.env
+.env.*

@@ -9,6 +9,7 @@
 
 - [Desarrollo](desarrollo/README.md)
   - [Instalación del entorno](desarrollo/entorno/instalacion.md)
+  - [Levantar y detener servicios](desarrollo/entorno/servicios.md)
   - [Flujo con Claude Code](desarrollo/flujo/claude-code.md)
   - [Ramas, commits y versiones](desarrollo/flujo/ramas-y-commits.md)
   - [Convenciones](desarrollo/convenciones.md)
@@ -55,11 +56,13 @@
 - [ADR-0015 · Docker y despliegue](adr/0015-docker-y-despliegue.md)
 - [ADR-0016 · Idioma y documentación](adr/0016-idioma-y-documentacion.md)
 - [ADR-0017 · Versiones](adr/0017-versiones.md)
+- [ADR-0018 · Prettier y ESLint](adr/0018-formato-y-lint-de-typescript.md)
 
 # Bitácora
 
 - [Bitácora](bitacora/README.md)
   - [Noviembre 2026]()
+    - [27 · Esqueleto del monorepo](bitacora/2026-11-27-esqueleto-del-monorepo.md)
     - [27 · Instalación del entorno](bitacora/2026-11-27-instalacion-del-entorno.md)
     - [27 · Revisión y aceptación del stack](bitacora/2026-11-27-revision-del-stack.md)
     - [27 · Arranque del proyecto](bitacora/2026-11-27-arranque-del-proyecto.md)

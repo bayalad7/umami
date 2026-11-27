@@ -1,0 +1,20 @@
+{
+  "name": "umami",
+  "private": true,
+  "description": "Umami: sistema de operación para restaurantes (monorepo; ver CLAUDE.md)",
+  "packageManager": "pnpm@12.23.0",
+  "engines": {
+    "node": ">=26.13.1 <27"
+  },
+  "scripts": {
+    "lint": "turbo run lint",
+    "test": "turbo run test",
+    "build": "turbo run build",
+    "format": "prettier --write .",
+    "format:check": "prettier --check ."
+  },
+  "devDependencies": {
+    "prettier": "3.10.1",
+    "turbo": "2.11.13"
+  }
+}

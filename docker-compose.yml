@@ -1,0 +1,65 @@
+# Entorno de desarrollo con Docker Compose (ADR-0015).
+#
+# Todo queda en un solo proyecto, "umami", con dos contenedores: db (PostgreSQL) y api.
+#
+# Uso (los dos modos usan el MISMO contenedor de PostgreSQL y el mismo volumen):
+#   docker compose up -d db                        → día a día: solo PostgreSQL; la API con `go run`
+#   docker compose --profile api up -d --build     → opcional: también la imagen de la API
+#   docker compose --profile api down              → apagar todo (los datos se quedan en el volumen)
+#
+# Para PRUEBAS usa un proyecto aparte (-p umami-test) y bórralo al terminar; los comandos exactos
+# están en «Reglas de Docker» de CLAUDE.md.
+#
+# Los valores vienen de .env (copia de .env.example). En desarrollo no hay contraseña; en producción siempre.
+
+# Nombre fijo del proyecto: contenedores y volumen se llaman igual aunque la carpeta tenga otro nombre.
+name: umami
+
+services:
+  # Base de datos.
+  db:
+    # Versión exacta (ADR-0017). PostgreSQL 19 salió el 2026-11-19.
+    image: postgres:19.0
+    # Sin "restart": solo corre cuando lo pides, no al arrancar Docker.
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-umami}
+      POSTGRES_USER: ${POSTGRES_USER:-umami}
+      # En desarrollo .env la deja vacía y pone POSTGRES_HOST_AUTH_METHOD=trust. Sin esa variable se
+      # exige contraseña (scram-sha-256) y la imagen no arranca con la contraseña vacía.
+      # Las dos solo aplican al CREAR el volumen; si cambian, hay que recrear el volumen.
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-}
+      POSTGRES_HOST_AUTH_METHOD: ${POSTGRES_HOST_AUTH_METHOD:-scram-sha-256}
+      # Orden y comparación de texto en español de México con ICU (ñ, acentos), igual en cualquier
+      # sistema. Solo aplica al crear el volumen.
+      POSTGRES_INITDB_ARGS: '--locale-provider=icu --icu-locale=es-MX'
+    ports:
+      # Solo desde tu computadora (127.0.0.1), no desde la red.
+      - '127.0.0.1:${POSTGRES_PORT:-5434}:5432'
+    volumes:
+      # Desde PostgreSQL 18 los datos viven en /var/lib/postgresql/<versión>/docker; el volumen se
+      # monta en /var/lib/postgresql.
+      - db-data:/var/lib/postgresql
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}']
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  # API en Go. Solo arranca con --profile api.
+  api:
+    profiles: ['api']
+    build:
+      context: ./backend
+    environment:
+      UMAMI_ENV: ${UMAMI_ENV:-development}
+      PORT: '8090'
+      # Dentro de la red de Compose la base se llama "db" y escucha en 5432.
+      DATABASE_URL: postgres://${POSTGRES_USER:-umami}@db:5432/${POSTGRES_DB:-umami}?sslmode=disable
+    ports:
+      - '127.0.0.1:${API_PORT:-8090}:8090'
+    depends_on:
+      db:
+        condition: service_healthy
+
+volumes:
+  db-data:

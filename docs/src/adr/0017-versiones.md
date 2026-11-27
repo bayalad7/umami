@@ -25,6 +25,7 @@ romper la caja un viernes en la noche.
 | River | v0.4x, sigue en 0.x (se fija al usarla por primera vez, sesión 2.6.2) | [pkg.go.dev](https://pkg.go.dev/github.com/riverqueue/river) |
 | Node.js | 26.13.1 LTS (fijada en `.nvmrc`, sesión 0.1.2) | [nodejs.org](https://nodejs.org/en/blog/announcements/evolving-the-nodejs-release-schedule) |
 | pnpm | 12.23.0 (`latest` en npm el 2026-11-27; se instala con npm, sin Corepack) | [pnpm.io](https://pnpm.io/installation) |
+| Turbo / Prettier | 2.11.13 / 3.10.1 (fijadas en `package.json`, sesión 0.1.3) | [npm](https://www.npmjs.com/package/turbo) |
 | React | 19.3 | [react.dev](https://react.dev/blog/2026/09/09/react-19-3) |
 | Vite | 8.x (8.1 o posterior) | [vite.dev](https://vite.dev/blog/announcing-vite8-1) |
 | TanStack Router / Query | v1 / **v5** (v6 en beta: no se usa todavía) | [tanstack.com](https://tanstack.com/query) |

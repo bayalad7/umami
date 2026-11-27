@@ -1,0 +1,4 @@
+# Paquetes del monorepo de TypeScript (ADR-0001). El backend en Go vive aparte, en go.work.
+packages:
+  - 'apps/*'
+  - 'packages/*'

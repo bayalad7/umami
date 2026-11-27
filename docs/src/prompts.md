@@ -133,7 +133,7 @@ Primero propón el plan.
 ```
 
 - **Terminada cuando:** `go test ./backend/...` pasa, `docker compose up -d db` levanta PostgreSQL,
-  `curl localhost:8080/health` responde y no quedaron recursos de Docker de prueba.
+  `curl localhost:8090/health` responde (8090 para no chocar con cargo-3d) y no quedaron recursos de Docker de prueba.
 
 ### 0.1.4 — Integración continua
 
@@ -288,8 +288,9 @@ Sprint 0.2, sesión 4: packages/ui (@umami/ui).
   con vocabulario appIcons).
 - Vista previa en HTML (preview/) con todos los componentes en claro,
   oscuro y alto contraste.
-- TSDoc en todo lo exportado. Lint y pruebas de los componentes con
-  Vitest + Testing Library.
+- TSDoc en todo lo exportado. ESLint (configuración plana, reglas de React
+  y TypeScript estricto) y prettier-plugin-tailwindcss según ADR-0018;
+  pruebas de los componentes con Vitest + Testing Library.
 Primero propón el plan.
 ```
 

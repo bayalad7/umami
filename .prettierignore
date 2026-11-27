@@ -1,0 +1,11 @@
+# Archivos que Prettier no formatea (ADR-0018).
+pnpm-lock.yaml
+node_modules/
+dist/
+build/
+.turbo/
+docs/book/
+docs/datos/
+backend/
+# La documentación en Markdown se escribe a mano con su propio ancho (ver docs/).
+*.md

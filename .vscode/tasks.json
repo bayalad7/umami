@@ -1,0 +1,40 @@
+{
+  // Tareas de VS Code para el día a día (ver docs/src/desarrollo/entorno/servicios.md).
+  // «Levantar servicios» es la tarea de compilación por omisión: Cmd+Shift+B (macOS) o Ctrl+Shift+B.
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "Levantar servicios",
+      "type": "shell",
+      "command": "scripts/servicios/levantar.sh",
+      "windows": {
+        "command": "powershell -ExecutionPolicy Bypass -File scripts\\servicios\\levantar.ps1"
+      },
+      "group": { "kind": "build", "isDefault": true },
+      // Tarea que no termina (la API sigue corriendo). El "background" le dice a VS Code cuándo
+      // empezó a arrancar y cuándo ya está lista: al ver «servidor escuchando» la marca como lista.
+      // El "pattern" nunca coincide a propósito: no buscamos errores de compilación en la salida.
+      "isBackground": true,
+      "problemMatcher": {
+        "owner": "umami",
+        "pattern": { "regexp": "^(?!.*)$" },
+        "background": {
+          "activeBegins": true,
+          "beginsPattern": "Levantando PostgreSQL",
+          "endsPattern": "servidor escuchando"
+        }
+      },
+      "presentation": { "reveal": "always", "panel": "dedicated" }
+    },
+    {
+      "label": "Detener servicios",
+      "type": "shell",
+      "command": "scripts/servicios/detener.sh",
+      "windows": {
+        "command": "powershell -ExecutionPolicy Bypass -File scripts\\servicios\\detener.ps1"
+      },
+      "problemMatcher": [],
+      "presentation": { "reveal": "always", "panel": "shared" }
+    }
+  ]
+}
