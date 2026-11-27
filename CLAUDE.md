@@ -39,27 +39,27 @@ Modalidades de servicio: **comer aquí** (con mesero o en mostrador), **para rec
 Canales de entrada: sala, mostrador, web de pedidos, WhatsApp, teléfono y plataformas (Rappi, Uber Eats, DiDi Food).
 El detalle vive en `docs/src/conceptos/operacion.md`.
 
-## Stack (propuesto en los ADR 0001 a 0017; se aceptan en la sesión 0.1.1)
+## Stack (aceptado el 2026-11-27 en la sesión 0.1.1; ver `docs/src/adr/`)
 
 | Capa | Tecnología | ADR |
 |---|---|---|
 | Organización | Monorepo: Go workspace + pnpm + Turborepo | 0001 |
 | Backend | Go, monolito modular (`backend/`): API, tiempo real y trabajos en un mismo binario | 0002 |
-| Base de datos | PostgreSQL con pgx y sqlc; migraciones versionadas | 0003 |
+| Base de datos | PostgreSQL 19 con pgx y sqlc; migraciones versionadas | 0003 |
 | Lógica de negocio | En Go, con pruebas; la base de datos guarda e impone integridad, no tiene la lógica | 0004 |
 | Contratos | API-first: OpenAPI 3.1 (`contracts/openapi.yaml`) y AsyncAPI 3 para eventos (`contracts/asyncapi.yaml`) | 0005 |
-| Tiempo real y colas | WebSocket desde Go + `LISTEN/NOTIFY` de PostgreSQL; trabajos en segundo plano con River (sin Redis) | 0006 |
+| Tiempo real y colas | WebSocket (`coder/websocket`) + `LISTEN/NOTIFY` de PostgreSQL; trabajos con River, versión fijada (sin Redis) | 0006 |
 | Pantallas web | TypeScript + React + Vite + TanStack Router/Query: `apps/web` (personal) y `apps/pedidos` (clientes) | 0007 |
-| Escritorio | Wails v3 (`apps/desktop`): envuelve `apps/web`; Go nativo para impresoras, cajón y modo sin conexión | 0008 |
+| Escritorio | Wails v3, estable desde 2026-10 (`apps/desktop`): envuelve `apps/web`; Go nativo para impresoras, cajón y modo sin conexión | 0008 |
 | Móvil | React Native + Expo (`apps/mobile`): app del cliente y, después, del repartidor | 0009 |
 | Sistema de diseño | Umami UI: Tailwind CSS v4 + React Aria Components + Lucide en `packages/ui` (`@umami/ui`) | 0010 |
-| Multiempresa | `empresa` y `sucursal` en cada tabla de negocio + Row Level Security de PostgreSQL | 0011 |
+| Multiempresa | `company_id`/`branch_id` en cada tabla de negocio + Row Level Security forzado; la API usa un rol que no es dueño | 0011 |
 | Dinero e impuestos | Centavos en enteros (`int64`), precios con IVA incluido y desglose al cobrar | 0012 |
-| Identificadores | UUIDv7 generados también en el cliente + llaves de idempotencia (listo para sin conexión) | 0013 |
-| Ramas, CI y versiones | `develop` diario, `main` solo versiones; GitHub Actions | 0014 |
-| Contenedores y despliegue | Docker Compose: PostgreSQL en desarrollo; API + Caddy (HTTPS) en un VPS en producción | 0015 |
+| Identificadores | UUIDv7 (`uuid.NewV7()` de Go 1.27 y `uuidv7()` de PostgreSQL) + llaves de idempotencia | 0013 |
+| Ramas, CI y versiones | `develop` diario, `main` solo versiones; GitHub Actions; repositorio público | 0014 |
+| Contenedores y despliegue | Docker Compose: PostgreSQL sin contraseña en `127.0.0.1:5434` en desarrollo; API + Caddy (HTTPS) en un VPS | 0015 |
 | Idioma y documentación | Código en inglés, documentación en español, mdBook en `docs/` | 0016 |
-| Versiones | Última estable de cada tecnología, fijada a propósito | 0017 |
+| Versiones | Última estable, fijada (Go 1.27, PostgreSQL 19, Node 26 LTS, React 19.3, Vite 8, Expo SDK 58…) | 0017 |
 
 Principio rector: **Go para todo el backend, TypeScript para todas las pantallas, un solo contrato entre los dos.**
 
@@ -161,6 +161,9 @@ El sistema se construye en el sprint 0.2; hasta entonces estas reglas son la met
 
 ## Ramas (ver ADR-0014) — OBLIGATORIO
 
+- **El repositorio es público:** nada sensible entra nunca (ver «Datos reales»). Secretos del CI solo en los
+  *secrets* de GitHub.
+
 - **Todo se trabaja directo en `develop`.** No se crean ramas de trabajo ni pull requests.
 - **`main` solo recibe versiones oficiales:** se une `develop` a `main` y se etiqueta `vX.Y.Z`.
 - Si un prompt, skill o documento menciona crear una rama o un pull request, esta sección manda.
@@ -224,12 +227,12 @@ mdbook serve docs --open              # sitio de documentación
 
 ## Estado
 
-- **Fase actual:** 0 — cimientos. Sprint 0.1 (entorno y monorepo), sin sesiones terminadas.
-- **Hecho:** documentación base del proyecto (2026-11-27, fuera del plan): CLAUDE.md, plan, prompts, ADR 0001 a 0017
-  en estado **Propuesto**, análisis de los proyectos anteriores, conceptos de arquitectura, operación y glosario,
-  skills y agente de Claude Code. Repositorio `bayalad7/umami` con `main` y `develop` (el anterior es `umami-antiguo`).
+- **Fase actual:** 0 — cimientos. Sprint 0.1 (stack, entorno y monorepo), sesión 0.1.1 terminada el 2026-11-27.
+- **Hecho:** documentación base (CLAUDE.md, plan, prompts, conceptos, análisis, skills y agente) y los **17 ADR aceptados**
+  con versiones verificadas (ADR-0017). Repositorio `bayalad7/umami` (público) con `main` y `develop`; el anterior
+  es `umami-antiguo`. Todavía no hay código.
 - **Nivel de comentarios Go:** máximo (casi cada línea).
-- **Siguiente paso:** sesión 0.1.1 (revisión y aceptación de los ADR del stack), modelo `opus` / `high`.
-- **Pendientes:** registro completo en `docs/src/pendientes.md` (P-001 a P-008; P-002 cerrado). Los de Benjamín más urgentes:
-  P-001 (aceptar el stack) y P-003 (búsqueda de la marca ante el IMPI).
-- **Última sesión:** 2026-11-27, arranque del proyecto (fuera del plan).
+- **Siguiente paso:** sesión 0.1.2 (instalación del entorno: Node 26 LTS y pnpm), modelo `sonnet` / `medium`.
+- **Pendientes:** registro completo en `docs/src/pendientes.md` (P-001 y P-002 cerrados). Los de Benjamín más urgentes:
+  P-009 (activar secret scanning y push protection en GitHub, antes de 0.1.3) y P-003 (búsqueda de la marca ante el IMPI).
+- **Última sesión:** 2026-11-27, sesión 0.1.1: revisión y aceptación del stack. Antes, el mismo día: arranque del proyecto (fuera del plan).

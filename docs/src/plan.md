@@ -94,7 +94,7 @@ Al terminar, el stack está aceptado y montado, la marca existe y cada flujo del
 
 ### Sprint 0.1 — Stack, entorno y monorepo
 
-- [ ] ADR 0001 a 0017 revisados y aceptados (o reemplazados) con Benjamín.
+- [x] ADR 0001 a 0017 revisados y aceptados (o reemplazados) con Benjamín.
 - [x] Repositorio en GitHub con `main` y `develop` (P-002).
 - [ ] Entorno instalado y verificado: Go, Node LTS, pnpm, Docker, mdBook (`desarrollo/entorno/instalacion.md`).
 - [ ] Esqueleto del monorepo: `go.work`, `backend/` con `/health` y su prueba, `package.json`, `pnpm-workspace.yaml`,

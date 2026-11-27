@@ -60,4 +60,5 @@
 
 - [Bitácora](bitacora/README.md)
   - [Noviembre 2026]()
+    - [27 · Revisión y aceptación del stack](bitacora/2026-11-27-revision-del-stack.md)
     - [27 · Arranque del proyecto](bitacora/2026-11-27-arranque-del-proyecto.md)

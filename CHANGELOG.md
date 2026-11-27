@@ -5,7 +5,15 @@ Todos los cambios importantes del proyecto se anotan aquí. Formato basado en
 
 ## [Sin publicar]
 
+### Cambiado
+
+- Los 17 ADR del stack pasaron a **Aceptado** con correcciones: PostgreSQL 19, RLS forzado con rol de aplicación sin
+  privilegios, `coder/websocket`, River con versión fijada, Wails v3 estable, `uuid.NewV7()` de Go 1.27, base de
+  desarrollo sin contraseña solo en local y repositorio público con protecciones.
+
 ### Agregado
+
+- Tabla de versiones verificadas el 2026-11-27 en el ADR-0017.
 
 - Documentación base del proyecto: `CLAUDE.md`, plan de trabajo por fases, biblioteca de prompts por sesión,
   registro de pendientes y bitácora.

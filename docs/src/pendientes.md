@@ -19,22 +19,27 @@ Reglas:
 
 | Id | Quién | Cuándo | Qué falta | Por qué importa | Cómo retomarlo | Origen |
 |---|---|---|---|---|---|---|
-| P-001 | Benjamín | 0.1.1 | Revisar y aceptar (o cambiar) los ADR 0001 a 0017, hoy en estado «Propuesto» | Todo el plan se apoya en ese stack | `/sesion 0.1.1` | 2026-11-27 · arranque |
 | P-003 | Benjamín | 0.2.2 | Búsqueda de la marca «Umami» en el IMPI (MARCia) en clases 9, 42 y 43, y disponibilidad de dominios (`.mx`, `.com.mx`, `.app`) | Existe software llamado Umami (analítica web) y restaurantes con ese nombre; conviene saberlo antes de invertir en el logo | Buscar en marcia.impi.gob.mx; anotar el resultado en `ux/marca.md` §Riesgos; si hay conflicto, decidir un nombre compuesto (p. ej. «Umami POS») antes de 0.2.2 | 2026-11-27 · arranque |
 | P-004 | Benjamín | 3.3.1 y 3.5.1 | Cuentas de El Machín en Rappi, Uber Eats y DiDi Food (y si ya tiene integración); cuentas de desarrollador de Apple y Google | Sin acceso no se puede integrar ni publicar | Reunir los datos de acceso en `docs/datos/` (no en git) | 2026-11-27 · arranque |
 | P-005 | Benjamín | 3.1.1 | Constancia de situación fiscal, régimen y certificados CSD de la empresa que factura | Necesarios para timbrar CFDI | Guardar en `docs/datos/fiscal/` (fuera de git); nunca en el repo | 2026-11-27 · arranque |
 | P-006 | Benjamín | 1.6.1 | Dominio para Umami y para la web de pedidos de El Machín; acceso SSH al VPS | Producción y HTTPS | Ver resultado de P-003; anotar el dominio elegido en `CLAUDE.md` | 2026-11-27 · arranque |
 | P-007 | Benjamín | 1.5.4 | Aviso de privacidad y términos de uso para la web de pedidos (revisados por un abogado) | Se guardan teléfonos y domicilios de clientes (LFPDPPP) | Claude prepara un borrador en 1.5.4; Benjamín lo revisa con un abogado | 2026-11-27 · arranque |
 | P-008 | Benjamín | 2.5.1 | Modelo y conexión (red o USB) de las impresoras térmicas y del cajón de El Machín | Define la estrategia de impresión | Fotos de la etiqueta de cada equipo en `docs/datos/hardware/` | 2026-11-27 · arranque |
+| P-009 | Benjamín | 0.1.3 (antes del primer código) | Activar *secret scanning* y *push protection* en `bayalad7/umami` | El repositorio es público (ADR-0014): GitHub bloquea un push con una llave o contraseña antes de que se vea | En GitHub: Settings → Advanced Security (Code security) → activar «Secret scanning» y «Push protection»; luego pasar a «Cerrados» | 2026-11-27 · 0.1.1 |
+| P-010 | Claude | 1.1.1 | Comprobar con la versión fijada de sqlc que entiende las consultas del esquema en PostgreSQL 19 (no se confirmó soporte de sintaxis exclusiva de la 19) | Si no la entiende hay que escribir esa consulta a mano con pgx | Probar `sqlc generate` con la primera migración; anotar el resultado en el ADR-0003 | 2026-11-27 · 0.1.1 |
+| P-011 | Claude | 1.3.3 | Elegir la librería de UUIDv7 para TypeScript (ADR-0013) y registrar la versión | Los clientes generan ids para las escrituras idempotentes | `/buscador` si hace falta; nota o ADR corto en ADR-0013 | 2026-11-27 · 0.1.1 |
+| P-012 | Claude | 2.6.2 | Fijar la versión exacta de River (sigue en 0.x) la primera vez que se use y leer su CHANGELOG | Puede romper compatibilidad entre versiones menores | Anotar versión y fuente en ADR-0017 | 2026-11-27 · 0.1.1 |
 
 ## Agendados
 
 | Id | Sesión | Qué |
 |---|---|---|
-| — | — | — |
+| P-013 | 0.1.4 | Workflows con `permissions` mínimos, `pull_request` (nunca `pull_request_target`) y sin secretos en archivos, por ser repositorio público (ADR-0014; escrito en el prompt de 0.1.4) |
+| P-014 | 1.1.1 | Roles `umami_owner` y `umami_app`, `ENABLE` + `FORCE ROW LEVEL SECURITY` y falla cerrada sin empresa (ADR-0011; escrito en el prompt de 1.1.1) |
 
 ## Cerrados
 
 | Id | Fecha | Cómo se resolvió |
 |---|---|---|
+| P-001 | 2026-11-27 | Sesión 0.1.1: los 17 ADR pasaron a Aceptado con seis correcciones (RLS forzado, `coder/websocket`, Wails v3 estable, `uuid.NewV7()`, PostgreSQL sin contraseña en local, tabla de versiones) |
 | P-002 | 2026-11-27 | El proyecto en Laravel se renombró a `bayalad7/umami-antiguo` (privado) y Umami se subió a `bayalad7/umami` con `main` y `develop`, igual que cargo-3d |

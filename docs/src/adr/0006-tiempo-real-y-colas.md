@@ -1,6 +1,6 @@
 # ADR-0006: Tiempo real con WebSocket y colas con River sobre PostgreSQL
 
-- **Estado:** Propuesto
+- **Estado:** Aceptado — sesión 0.1.1
 - **Fecha:** 2026-11-27
 
 ## Contexto
@@ -16,6 +16,10 @@ un CFDI, reintentar un webhook, descontar inventario, mandar un WhatsApp.
   PostgreSQL. Al reconectar, el cliente pide lo que se perdió (cada evento lleva número de secuencia).
 - **Colas:** **River** (cola de trabajos para Go que vive en PostgreSQL): el trabajo se encola en la misma
   transacción que lo origina, así nunca se pierde ni se duplica.
+- **Librería de WebSocket:** `github.com/coder/websocket` (la librería estándar de Go no trae WebSocket); mínima,
+  usa `context` y `net/http` sin envoltorios.
+- **River sigue en versiones 0.x** (v0.4x al 2026-11-27): puede romper compatibilidad entre versiones menores, así que
+  se fija la versión exacta en `go.mod` y se actualiza a propósito, leyendo su CHANGELOG.
 - **Sin Redis** mientras no haga falta.
 
 ## Alternativas consideradas
@@ -25,6 +29,8 @@ un CFDI, reintentar un webhook, descontar inventario, mandar un WhatsApp.
 | **WebSocket + LISTEN/NOTIFY + River (elegida)** | Un solo servicio de datos; trabajos transaccionales | `NOTIFY` tiene límite de tamaño (se manda el id, no el objeto) |
 | Redis + colas | Muy conocido | Otro servicio que operar y respaldar; trabajos fuera de la transacción |
 | NATS | Muy rápido | Otro servicio; se considera si hay muchas sucursales |
+| Cola propia con `SELECT … FOR UPDATE SKIP LOCKED` | Sin dependencia | Reintentos, programación, prioridades y limpieza escritos a mano |
+| `gorilla/websocket` o `golang.org/x/net/websocket` en lugar de `coder/websocket` | Muy conocidos | API sin `context`; `x/net/websocket` no cubre bien el protocolo |
 | Servicio externo (Pusher, Ably) | Nada que operar | Costo mensual; no funciona sin internet en el restaurante |
 
 ## Consecuencias

@@ -1,6 +1,6 @@
 # ADR-0016: Código en inglés, documentación en español, mdBook
 
-- **Estado:** Propuesto
+- **Estado:** Aceptado — sesión 0.1.1
 - **Fecha:** 2026-11-27
 
 ## Contexto

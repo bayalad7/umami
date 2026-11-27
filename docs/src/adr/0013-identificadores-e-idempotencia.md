@@ -1,6 +1,6 @@
 # ADR-0013: UUIDv7 e idempotencia en toda escritura
 
-- **Estado:** Propuesto
+- **Estado:** Aceptado — sesión 0.1.1
 - **Fecha:** 2026-11-27
 
 ## Contexto
@@ -13,6 +13,8 @@ en `localStorage`.
 ## Decisión
 
 - Llaves primarias **UUIDv7** (ordenadas por tiempo, buenas para índices). El cliente puede generarlas.
+  En Go con el paquete `uuid` de la librería estándar (`uuid.NewV7()`, nuevo en Go 1.27: sin dependencia); en
+  PostgreSQL con `uuidv7()` (desde la 18) como valor por omisión; en TypeScript se elige la librería en la sesión 1.3.3.
 - Toda petición que escribe acepta el encabezado `Idempotency-Key`; repetirla devuelve la misma respuesta.
 - Folios legibles para personas (`MACH-20261127-003`, número de mesa, número de comanda) son **aparte** del id,
   únicos por sucursal y día.

@@ -1,6 +1,6 @@
 # ADR-0010: Sistema de diseño Umami UI en `packages/ui`
 
-- **Estado:** Propuesto (se construye en el sprint 0.2)
+- **Estado:** Aceptado (se construye en el sprint 0.2) — sesión 0.1.1
 - **Fecha:** 2026-11-27
 
 ## Contexto

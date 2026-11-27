@@ -117,9 +117,9 @@ Sprint 0.1, sesión 3: esqueleto del monorepo (ADR-0001).
      con valores por omisión documentados y su prueba.
    - package.json raíz, pnpm-workspace.yaml (apps/*, packages/*),
      turbo.json con lint, test y build.
-   - docker-compose.yml con PostgreSQL (última estable, puerto
-     127.0.0.1:5434, volumen con nombre, sin contraseña en desarrollo
-     como en cargo-3d) y perfil "api" con la imagen del backend.
+   - docker-compose.yml con PostgreSQL 19 (127.0.0.1:5434, volumen con
+     nombre, sin contraseña en desarrollo según ADR-0015) y perfil "api"
+     con la imagen del backend.
    - backend/Dockerfile multi-etapa con imagen final distroless no root.
    - .env.example comentado; scripts/servicios/levantar y detener (.sh
      y .command para macOS; .ps1 para Windows); .vscode/tasks.json.
@@ -156,7 +156,10 @@ Usa caché de Go y de pnpm, y filtros de rutas para no correr todo siempre.
 Crea .github/workflows/release.yml que con una etiqueta vX.Y.Z publique la
 imagen del backend en GitHub Container Registry.
 
-Explica cada paso en comentarios. Primero propón el plan.
+Explica cada paso en comentarios. Repositorio público (ADR-0014):
+permissions mínimos en cada workflow (contents: read), pull_request y
+nunca pull_request_target, sin secretos en los archivos. Primero propón
+el plan.
 ```
 
 - **Terminada cuando:** el CI está en verde en GitHub con el push de la sesión.
@@ -482,7 +485,10 @@ Sprint 1.1, sesión 1: store y multiempresa (ADR-0003 y 0011).
    app.company_id dentro de una transacción.
 4. Un helper para ejecutar trabajo «como empresa X» que nunca permita
    olvidarse del SET LOCAL.
-5. Pruebas contra PostgreSQL real (contenedor de prueba, reglas de Docker):
+5. Roles según ADR-0011: umami_owner (dueño de las tablas, solo
+   migraciones) y umami_app (sin BYPASSRLS, no dueño), con ENABLE y FORCE
+   ROW LEVEL SECURITY; sin empresa declarada no se devuelve ninguna fila.
+6. Pruebas contra PostgreSQL real (contenedor de prueba, reglas de Docker):
    una empresa no puede leer ni escribir filas de otra, ni sin empresa.
 Explica pgx, transacciones y context en el capítulo correspondiente de
 docs/src/aprendizaje/go/ (créalo si no existe y enlázalo en SUMMARY.md).

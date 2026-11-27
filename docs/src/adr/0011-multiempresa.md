@@ -1,6 +1,6 @@
 # ADR-0011: Multiempresa y sucursales desde el inicio, con Row Level Security
 
-- **Estado:** Propuesto
+- **Estado:** Aceptado — sesión 0.1.1
 - **Fecha:** 2026-11-27
 
 ## Contexto
@@ -15,6 +15,15 @@ Cada tabla de negocio lleva `company_id` (empresa) y, si aplica, `branch_id` (su
 ellos y, además, PostgreSQL lo impone con **Row Level Security**: la conexión declara la empresa de la petición
 (`SET LOCAL app.company_id`) y la política rechaza cualquier fila de otra. Cada consulta nueva tiene una prueba de
 separación.
+
+Para que RLS sí aplique:
+
+- Las tablas son de un rol **dueño** (`umami_owner`) que solo usan las migraciones. La API se conecta con otro rol
+  (`umami_app`) **sin** `BYPASSRLS`, sin ser superusuario y sin ser dueño de las tablas.
+- Cada tabla de negocio tiene `ENABLE ROW LEVEL SECURITY` **y** `FORCE ROW LEVEL SECURITY` (sin `FORCE`, el dueño de
+  la tabla se salta las políticas).
+- Si la petición no declaró empresa, la política no devuelve filas (falla cerrada, nunca abierta).
+- Las tablas de River y de idempotencia no son de negocio: se documenta por qué no llevan RLS.
 
 ## Alternativas consideradas
 

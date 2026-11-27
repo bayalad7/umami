@@ -1,6 +1,6 @@
 # ADR-0014: Ramas, CI y versiones
 
-- **Estado:** Propuesto
+- **Estado:** Aceptado — sesión 0.1.1
 - **Fecha:** 2026-11-27
 
 ## Contexto
@@ -15,6 +15,15 @@ Lo trabaja una sola persona con Claude Code; el flujo debe ser simple, igual al 
   build con Turborepo), contratos (validación) y documentación (`mdbook build`).
 - `.github/workflows/release.yml` con la etiqueta: imagen Docker del backend y artefactos de las apps.
 - Mensajes de commit: `área: descripción en presente`, en español.
+- **El repositorio `bayalad7/umami` es público** (decidido en la sesión 0.1.1): Actions sin límite de minutos y
+  GitHub Pages disponible. Por eso:
+  - nada sensible entra nunca: secretos, `.env`, certificados CSD, llaves del PAC o de plataformas, datos de clientes,
+    ventas reales (ya cubierto por `.gitignore` y las reglas de `CLAUDE.md`);
+  - se activan en GitHub *secret scanning* y *push protection* para bloquear un secreto antes de que suba;
+  - los secretos del CI y del despliegue viven en los *secrets* del repositorio, nunca en los workflows;
+  - los workflows no corren con permisos de escritura en eventos de forks (`pull_request`, no `pull_request_target`).
+- Si más adelante se vuelve privado, el plan Free da 2 000 minutos al mes en Linux (Umami usaría unos 400 a 800) y
+  500 MB de paquetes; se revisa con un ADR nuevo.
 
 ## Alternativas consideradas
 

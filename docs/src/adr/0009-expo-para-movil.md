@@ -1,6 +1,6 @@
 # ADR-0009: React Native con Expo para la app móvil
 
-- **Estado:** Propuesto (se implementa en el sprint 3.5)
+- **Estado:** Aceptado (se implementa en el sprint 3.5) — sesión 0.1.1
 - **Fecha:** 2026-11-27
 
 ## Contexto

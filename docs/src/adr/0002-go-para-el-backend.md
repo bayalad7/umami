@@ -1,6 +1,6 @@
 # ADR-0002: Go para el backend, como monolito modular
 
-- **Estado:** Propuesto
+- **Estado:** Aceptado — sesión 0.1.1
 - **Fecha:** 2026-11-27
 
 ## Contexto

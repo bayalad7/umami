@@ -1,6 +1,6 @@
 # ADR-0012: Dinero en centavos enteros; precios con IVA incluido
 
-- **Estado:** Propuesto
+- **Estado:** Aceptado — sesión 0.1.1
 - **Fecha:** 2026-11-27
 
 ## Contexto

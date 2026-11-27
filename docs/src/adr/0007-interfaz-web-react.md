@@ -1,6 +1,6 @@
 # ADR-0007: Pantallas web con React, Vite y TanStack
 
-- **Estado:** Propuesto
+- **Estado:** Aceptado — sesión 0.1.1
 - **Fecha:** 2026-11-27
 
 ## Contexto

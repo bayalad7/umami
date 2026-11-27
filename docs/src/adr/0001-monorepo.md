@@ -1,6 +1,6 @@
 # ADR-0001: Monorepo con Go workspace, pnpm y Turborepo
 
-- **Estado:** Propuesto
+- **Estado:** Aceptado — sesión 0.1.1
 - **Fecha:** 2026-11-27
 
 ## Contexto

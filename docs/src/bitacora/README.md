@@ -10,4 +10,5 @@ detalle vive en [Pendientes](../pendientes.md)).
 
 | Fecha | Tema | Sesión | Área | Pendientes |
 |---|---|---|---|---|
-| 2026-11-27 | [Arranque del proyecto](2026-11-27-arranque-del-proyecto.md) | Fuera del plan | docs, infra | P-001 a P-008 |
+| 2026-11-27 | [Revisión y aceptación del stack](2026-11-27-revision-del-stack.md) | 0.1.1 | docs | P-001, P-009 a P-014 |
+| 2026-11-27 | [Arranque del proyecto](2026-11-27-arranque-del-proyecto.md) | Fuera del plan | docs, infra | P-001 a P-008 (P-002 cerrado) |

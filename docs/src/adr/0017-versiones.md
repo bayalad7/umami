@@ -1,6 +1,6 @@
 # ADR-0017: Última versión estable de cada tecnología, fijada a propósito
 
-- **Estado:** Propuesto
+- **Estado:** Aceptado — sesión 0.1.1
 - **Fecha:** 2026-11-27
 
 ## Contexto
@@ -14,6 +14,26 @@ romper la caja un viernes en la noche.
   Wails, Expo…), verificada en ese momento en la página oficial.
 - Las versiones se **fijan** (`go.mod`, `pnpm-lock.yaml`, etiqueta exacta de imagen Docker) y se registran en
   `docs/src/desarrollo/entorno/instalacion.md`. Se actualizan a propósito, con prueba, una vez por fase.
+
+## Versiones verificadas el 2026-11-27 (sesión 0.1.1)
+
+| Tecnología | Versión | Fuente |
+|---|---|---|
+| Go | 1.27.x (instalada 1.27.4) | [go.dev/doc/go1.27](https://go.dev/doc/go1.27) |
+| PostgreSQL | 19 (2026-11-19) | [postgresql.org](https://postgresql.org/about/news/postgresql-19-released-3449) |
+| pgx / sqlc | v5 / 1.3x (se fija en 1.1.1) | [sqlc releases](https://github.com/sqlc-dev/sqlc/releases) |
+| River | v0.4x, sigue en 0.x (se fija al usarla por primera vez, sesión 2.6.2) | [pkg.go.dev](https://pkg.go.dev/github.com/riverqueue/river) |
+| Node.js | 26 LTS (LTS desde octubre de 2026) | [nodejs.org](https://nodejs.org/en/blog/announcements/evolving-the-nodejs-release-schedule) |
+| React | 19.3 | [react.dev](https://react.dev/blog/2026/09/09/react-19-3) |
+| Vite | 8.x (8.1 o posterior) | [vite.dev](https://vite.dev/blog/announcing-vite8-1) |
+| TanStack Router / Query | v1 / **v5** (v6 en beta: no se usa todavía) | [tanstack.com](https://tanstack.com/query) |
+| Tailwind CSS | 4.3.x | [tailwindcss.com](https://tailwindcss.com/blog/tailwindcss-v4-3) |
+| React Aria Components | 1.2x | [react-aria.adobe.com](https://react-aria.adobe.com/releases/) |
+| Wails | v3.1.0 (v3.0.0 estable desde 2026-10-26; requiere Go ≥ 1.26) | [wails.io](https://wails.io/blog/wails-v3-released/) |
+| Expo | SDK 58 (React Native 0.88) | [expo.dev](https://expo.dev/changelog/sdk-58) |
+
+El número exacto de cada una se fija al instalarla (en la sesión que la usa por primera vez) y se anota en
+`docs/src/desarrollo/entorno/instalacion.md`.
 
 ## Alternativas consideradas
 

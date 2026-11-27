@@ -1,6 +1,6 @@
 # ADR-0004: La lógica de negocio vive en Go, no en stored procedures
 
-- **Estado:** Propuesto
+- **Estado:** Aceptado — sesión 0.1.1
 - **Fecha:** 2026-11-27
 
 ## Contexto

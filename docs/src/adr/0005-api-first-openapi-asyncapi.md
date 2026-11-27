@@ -1,6 +1,6 @@
 # ADR-0005: API-first con OpenAPI 3.1 y AsyncAPI 3
 
-- **Estado:** Propuesto
+- **Estado:** Aceptado — sesión 0.1.1
 - **Fecha:** 2026-11-27
 
 ## Contexto
