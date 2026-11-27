@@ -85,8 +85,8 @@ Sprint 0.1, sesión 2: entorno de desarrollo.
 
 Revisa qué tengo instalado (go, node, pnpm, docker, mdbook, gh, git) y
 guíame para instalar lo que falta en macOS, con la última versión estable
-de cada uno según ADR-0017 (Node LTS con Corepack para pnpm). No instales
-nada sin decirme el comando primero.
+de cada uno según ADR-0017 (Node LTS con nvm; pnpm con npm, sin Corepack:
+Node 25+ ya no lo incluye). No instales nada sin decirme el comando primero.
 
 Escribe docs/src/desarrollo/entorno/instalacion.md con: herramientas por
 sistema (macOS, Windows y Linux), versión fijada de cada una, extensiones
@@ -115,8 +115,9 @@ Sprint 0.1, sesión 3: esqueleto del monorepo (ADR-0001).
      tabla. Solo librería estándar. Comentado casi línea por línea.
    - backend/internal/platform/config: lectura de variables de entorno
      con valores por omisión documentados y su prueba.
-   - package.json raíz, pnpm-workspace.yaml (apps/*, packages/*),
-     turbo.json con lint, test y build.
+   - package.json raíz (packageManager: pnpm@12.23.0, engines node 26),
+     pnpm-workspace.yaml (apps/*, packages/*), turbo.json con lint, test
+     y build; elige con ADR el formateador de TypeScript (Prettier o Biome).
    - docker-compose.yml con PostgreSQL 19 (127.0.0.1:5434, volumen con
      nombre, sin contraseña en desarrollo según ADR-0015) y perfil "api"
      con la imagen del backend.

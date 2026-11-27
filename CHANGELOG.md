@@ -7,11 +7,16 @@ Todos los cambios importantes del proyecto se anotan aquí. Formato basado en
 
 ### Cambiado
 
+- pnpm se instala con npm, sin Corepack (Node 25+ ya no lo incluye); versiones exactas en el ADR-0017.
 - Los 17 ADR del stack pasaron a **Aceptado** con correcciones: PostgreSQL 19, RLS forzado con rol de aplicación sin
   privilegios, `coder/websocket`, River con versión fijada, Wails v3 estable, `uuid.NewV7()` de Go 1.27, base de
   desarrollo sin contraseña solo en local y repositorio público con protecciones.
 
 ### Agregado
+
+- Guía de instalación del entorno con versiones fijadas (Go 1.27.4, Node 26.13.1, pnpm 12.23.0, Docker, mdBook),
+  pasos para macOS, Windows y Linux y comandos de verificación.
+- `.nvmrc` y extensiones recomendadas de VS Code (`.vscode/extensions.json`).
 
 - Tabla de versiones verificadas el 2026-11-27 en el ADR-0017.
 

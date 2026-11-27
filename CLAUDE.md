@@ -227,12 +227,13 @@ mdbook serve docs --open              # sitio de documentación
 
 ## Estado
 
-- **Fase actual:** 0 — cimientos. Sprint 0.1 (stack, entorno y monorepo), sesión 0.1.1 terminada el 2026-11-27.
-- **Hecho:** documentación base (CLAUDE.md, plan, prompts, conceptos, análisis, skills y agente) y los **17 ADR aceptados**
-  con versiones verificadas (ADR-0017). Repositorio `bayalad7/umami` (público) con `main` y `develop`; el anterior
-  es `umami-antiguo`. Todavía no hay código.
+- **Fase actual:** 0 — cimientos. Sprint 0.1 (stack, entorno y monorepo), sesiones 0.1.1 y 0.1.2 terminadas el 2026-11-27.
+- **Hecho:** documentación base, los **17 ADR aceptados** con versiones verificadas (ADR-0017) y el entorno de desarrollo
+  instalado y verificado (Go 1.27.4, Node 26.13.1, pnpm 12.23.0, Docker, mdBook; `docs/src/desarrollo/entorno/instalacion.md`).
+  Repositorio `bayalad7/umami` (público) con `main` y `develop`. Todavía no hay código.
 - **Nivel de comentarios Go:** máximo (casi cada línea).
-- **Siguiente paso:** sesión 0.1.2 (instalación del entorno: Node 26 LTS y pnpm), modelo `sonnet` / `medium`.
-- **Pendientes:** registro completo en `docs/src/pendientes.md` (P-001 y P-002 cerrados). Los de Benjamín más urgentes:
-  P-009 (activar secret scanning y push protection en GitHub, antes de 0.1.3) y P-003 (búsqueda de la marca ante el IMPI).
-- **Última sesión:** 2026-11-27, sesión 0.1.1: revisión y aceptación del stack. Antes, el mismo día: arranque del proyecto (fuera del plan).
+- **Siguiente paso:** sesión 0.1.3 (esqueleto del monorepo: `/health`, Docker Compose con PostgreSQL 19, scripts), modelo
+  `sonnet` / `medium`. Antes, cerrar P-009.
+- **Pendientes:** registro completo en `docs/src/pendientes.md`. Los de Benjamín más urgentes: P-009 (activar *secret
+  scanning* y *push protection* en GitHub, antes de 0.1.3), P-003 (búsqueda de la marca ante el IMPI) y P-015 (comando `code`).
+- **Última sesión:** 2026-11-27, sesión 0.1.2: instalación del entorno. Antes, el mismo día: sesión 0.1.1 y el arranque del proyecto.

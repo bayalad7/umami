@@ -96,7 +96,7 @@ Al terminar, el stack está aceptado y montado, la marca existe y cada flujo del
 
 - [x] ADR 0001 a 0017 revisados y aceptados (o reemplazados) con Benjamín.
 - [x] Repositorio en GitHub con `main` y `develop` (P-002).
-- [ ] Entorno instalado y verificado: Go, Node LTS, pnpm, Docker, mdBook (`desarrollo/entorno/instalacion.md`).
+- [x] Entorno instalado y verificado: Go, Node LTS, pnpm, Docker, mdBook (`desarrollo/entorno/instalacion.md`).
 - [ ] Esqueleto del monorepo: `go.work`, `backend/` con `/health` y su prueba, `package.json`, `pnpm-workspace.yaml`,
       `turbo.json`, `docker-compose.yml` con PostgreSQL, `.env.example`, scripts para levantar y detener servicios.
 - [ ] CI en GitHub Actions: Go, TypeScript (cuando exista), contratos y documentación.

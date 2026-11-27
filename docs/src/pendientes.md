@@ -29,6 +29,8 @@ Reglas:
 | P-010 | Claude | 1.1.1 | Comprobar con la versión fijada de sqlc que entiende las consultas del esquema en PostgreSQL 19 (no se confirmó soporte de sintaxis exclusiva de la 19) | Si no la entiende hay que escribir esa consulta a mano con pgx | Probar `sqlc generate` con la primera migración; anotar el resultado en el ADR-0003 | 2026-11-27 · 0.1.1 |
 | P-011 | Claude | 1.3.3 | Elegir la librería de UUIDv7 para TypeScript (ADR-0013) y registrar la versión | Los clientes generan ids para las escrituras idempotentes | `/buscador` si hace falta; nota o ADR corto en ADR-0013 | 2026-11-27 · 0.1.1 |
 | P-012 | Claude | 2.6.2 | Fijar la versión exacta de River (sigue en 0.x) la primera vez que se use y leer su CHANGELOG | Puede romper compatibilidad entre versiones menores | Anotar versión y fuente en ADR-0017 | 2026-11-27 · 0.1.1 |
+| P-015 | Benjamín | cuando se pueda | Instalar el comando `code` de VS Code en la terminal | Abrir el proyecto con `code .` y que las extensiones recomendadas se ofrezcan | VS Code → Paleta de comandos → «Shell Command: Install 'code' command in PATH»; luego pasar a «Cerrados» | 2026-11-27 · 0.1.2 |
+| P-016 | Claude | cuando se pueda (antes de usar Umami en otra computadora o sistema) | Probar los pasos de Windows (winget, nvm-windows, zip de mdBook) y de Linux de `instalacion.md`: se escribieron sin ejecutarlos y los identificadores de winget y el nombre del zip de mdBook no están verificados | Una guía que falla en la computadora nueva hace perder una tarde | En una máquina con ese sistema, seguir la guía tal cual y corregirla; si no hay máquina, verificar los identificadores en los sitios oficiales | 2026-11-27 · 0.1.2 |
 
 ## Agendados
 
