@@ -1,0 +1,13 @@
+# Bitácora
+
+Un archivo por tema, con la fecha al inicio del nombre: `AAAA-MM-DD-tema.md`. Si en un día se trabajan dos temas
+distintos, son dos archivos. Cada uno empieza con su título, la sesión de `prompts.md` (o «Fuera del plan») y el
+área, y tiene las secciones «Qué se hizo», «Decisiones», «Verificación» y «Pendientes» (solo ids `P-NNN`; el
+detalle vive en [Pendientes](../pendientes.md)).
+
+Áreas (las mismas de los commits, [Ramas, commits y versiones](../desarrollo/flujo/ramas-y-commits.md)): `api`,
+`dominio`, `bd`, `contratos`, `web`, `pedidos`, `escritorio`, `movil`, `ui`, `paquetes`, `docs`, `infra`.
+
+| Fecha | Tema | Sesión | Área | Pendientes |
+|---|---|---|---|---|
+| 2026-11-27 | [Arranque del proyecto](2026-11-27-arranque-del-proyecto.md) | Fuera del plan | docs, infra | P-001 a P-008 |

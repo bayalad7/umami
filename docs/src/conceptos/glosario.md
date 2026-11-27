@@ -1,0 +1,46 @@
+# Glosario
+
+Este glosario **manda**: el mismo término significa lo mismo en la interfaz, la documentación, la base de datos y el
+código (ADR-0016). Si un término nuevo aparece en una sesión, se agrega aquí primero.
+
+| Español (interfaz y documentos) | Código (inglés) | Qué es |
+|---|---|---|
+| Empresa | `company` | El negocio que contrata Umami (dueño de los datos) |
+| Sucursal | `branch` | Un local físico de la empresa, con su menú, horarios y personal |
+| Usuario | `user` | Persona que entra al sistema |
+| Rol | `role` | `SUP`, `ADM`, `CAJ`, `MES`, `COC`, `BAR`, `REP` |
+| Asignación | `membership` | Un usuario con un rol en una sucursal |
+| Dispositivo | `device` | Tablet, pantalla o caja registrada en la sucursal |
+| Zona | `area` | Parte del local (terraza, salón) |
+| Mesa | `table` | Mesa física con número |
+| Categoría | `category` | Sección del menú (Ceviches, Aguachiles, Bebidas) |
+| Producto / platillo | `product` | Lo que se vende |
+| Variante / tamaño | `variant` | Presentación con su propio precio base (½ litro, litro, kilo, pieza) |
+| Grupo de opciones | `modifier_group` | Pregunta al pedir (¿qué marisco?, ¿qué sabor?, ¿picor?), con mínimo y máximo |
+| Opción | `modifier` | Respuesta de un grupo (Camarón, Pulpo; Rojo, Verde, Negro) |
+| Regla de precio | `price_rule` | Precio según la combinación de variante y opciones (incluye la regla «Mixto») |
+| Estación | `station` | Dónde se prepara (cocina fría, cocina caliente, barra) |
+| Turno | `shift` | Periodo de una caja, de la apertura al corte final |
+| Orden | `order` | Un servicio completo: una mesa, un pedido de mostrador, un pedido en línea |
+| Modalidad | `service_mode` | Comer aquí (`dine_in`), para recoger (`pickup`), a domicilio (`delivery`) |
+| Canal | `channel` | De dónde vino la orden: sala, mostrador, web, WhatsApp, teléfono, Rappi, Uber Eats, DiDi |
+| Cuenta | `check` | Lo que paga una persona o grupo dentro de una orden (cobro único o separado) |
+| Artículo (de la orden) | `order_item` | Un platillo pedido, con sus opciones, cantidad, notas y precio congelado |
+| Comanda | `ticket` | Conjunto de artículos enviados juntos a una estación |
+| Pago | `payment` | Un cobro aplicado a una cuenta (efectivo, tarjeta, transferencia…) |
+| Propina | `tip` | Importe voluntario aparte del consumo |
+| Corte | `cash_count` | Arqueo parcial (X) o final (Z) de un turno |
+| Cliente | `customer` | Quien pide en línea o se registra; se identifica por teléfono |
+| Domicilio | `address` | Dirección de entrega de un cliente, con coordenadas |
+| Zona de reparto / tarifa | `delivery_zone` / `delivery_rate` | Precio del envío por distancia (normal y con lluvia) |
+| Entrega | `delivery` | El viaje de una orden a domicilio, con su repartidor |
+| Repartidor | `courier` | Propio o de un proveedor externo |
+| Factura | `invoice` | CFDI 4.0 timbrado por el PAC |
+| Factura global | `global_invoice` | CFDI de las ventas al público en general de un periodo |
+| Folio | `folio` | Número legible de una orden (`MACH-20261127-003`), aparte del id |
+
+## Términos que **no** se usan
+
+- **«Pedido»** solo en la interfaz del cliente («Tu pedido»). En el sistema es **orden**. El esquema anterior usaba
+  `pedidos` para los artículos, y el-machin para la orden completa: por eso se evita.
+- **«Tipo de orden»**: se separa en **modalidad** y **canal**.

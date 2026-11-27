@@ -1,0 +1,44 @@
+# Go
+/backend/bin/
+/backend/api
+*.test
+*.out
+coverage.*
+
+# Node / TypeScript
+node_modules/
+dist/
+build/
+.turbo/
+*.tsbuildinfo
+.expo/
+apps/mobile/ios/
+apps/mobile/android/
+
+# Wails
+apps/desktop/build/bin/
+
+# Documentación generada
+docs/book/
+
+# Datos reales (clientes, pedidos, ventas, datos fiscales): nunca se suben al repo.
+docs/datos/
+
+# Entornos y secretos (incluye certificados CSD y llaves del PAC)
+.env
+.env.*
+!.env.example
+*.cer
+*.key
+*.pfx
+
+# Claude Code: configuración personal
+.claude/settings.local.json
+
+# Sistema / editores
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/*
+!.vscode/extensions.json
+!.vscode/tasks.json

@@ -1,0 +1,235 @@
+# CLAUDE.md — Memoria del proyecto Umami
+
+Este archivo es el punto de partida de cada sesión de trabajo con Claude.
+Léelo completo antes de escribir código. Mantenlo actualizado al final de cada sesión.
+
+## Qué es el proyecto
+
+**Umami** es un sistema de operación para restaurantes (punto de venta, pedidos en línea, cocina,
+caja, reparto, facturación e integraciones), hecho para el mercado mexicano: precios en pesos, CFDI 4.0,
+catálogos del SAT, WhatsApp como canal principal y soporte en español.
+
+El primer cliente (piloto) es **Mariscos El Machín**, el restaurante de Benjamín. Umami reemplaza:
+
+- la app provisional de pedidos en línea `bayalad7/el-machin` (HTML + PHP + archivos JSON), y
+- el primer intento de POS `bayalad7/umami-antiguo` (Laravel + MariaDB en modo Oracle con stored procedures).
+
+Lo aprendido de los dos está en `docs/src/analisis/`. Se conserva lo que funcionó (menú con modificadores y matriz
+de precios, tarifario de envío por distancia, flujo por WhatsApp, modelos Mesa/Mostrador, cuentas divididas, turnos
+y cortes, catálogos SAT) y se corrige lo que no (precio calculado dos veces, lógica en stored procedures,
+llave primaria de pedidos que impide repetir un platillo, falta de modificadores).
+
+Umami sale primero para un restaurante, pero está diseñado desde el día uno para **varias empresas y sucursales**
+(se vende después como SaaS, fase 4).
+
+### Quién usa Umami
+
+| Rol | Clave | Dispositivo principal | Qué hace |
+|---|---|---|---|
+| Cliente | — | Celular (web `apps/pedidos`, después app `apps/mobile`) | Arma su pedido, elige recoger o domicilio, paga, sigue su pedido, pide factura |
+| Mesero | `MES` | Tablet o celular (`apps/web`) | Abre órdenes, asigna mesas, captura platillos, entrega |
+| Cocinero | `COC` | Pantalla de cocina (`apps/desktop` o `apps/web`) | Ve comandas de su estación, las prepara y las marca listas |
+| Bartender | `BAR` | Pantalla de barra | Igual que cocina, para bebidas |
+| Cajero | `CAJ` | Computadora con impresora y cajón (`apps/desktop`) | Turnos, cobros, mostrador, pedidos en línea y de plataformas, cortes |
+| Repartidor | `REP` | Celular | Ve sus entregas, cobra, confirma la entrega |
+| Administrador | `ADM` | Computadora (`apps/web`) | Menú, precios, personal, inventario, reportes, configuración de la sucursal |
+| Superadministrador | `SUP` | Computadora | Empresas, sucursales y planes (SaaS) |
+
+Modalidades de servicio: **comer aquí** (con mesero o en mostrador), **para recoger** y **a domicilio**.
+Canales de entrada: sala, mostrador, web de pedidos, WhatsApp, teléfono y plataformas (Rappi, Uber Eats, DiDi Food).
+El detalle vive en `docs/src/conceptos/operacion.md`.
+
+## Stack (propuesto en los ADR 0001 a 0017; se aceptan en la sesión 0.1.1)
+
+| Capa | Tecnología | ADR |
+|---|---|---|
+| Organización | Monorepo: Go workspace + pnpm + Turborepo | 0001 |
+| Backend | Go, monolito modular (`backend/`): API, tiempo real y trabajos en un mismo binario | 0002 |
+| Base de datos | PostgreSQL con pgx y sqlc; migraciones versionadas | 0003 |
+| Lógica de negocio | En Go, con pruebas; la base de datos guarda e impone integridad, no tiene la lógica | 0004 |
+| Contratos | API-first: OpenAPI 3.1 (`contracts/openapi.yaml`) y AsyncAPI 3 para eventos (`contracts/asyncapi.yaml`) | 0005 |
+| Tiempo real y colas | WebSocket desde Go + `LISTEN/NOTIFY` de PostgreSQL; trabajos en segundo plano con River (sin Redis) | 0006 |
+| Pantallas web | TypeScript + React + Vite + TanStack Router/Query: `apps/web` (personal) y `apps/pedidos` (clientes) | 0007 |
+| Escritorio | Wails v3 (`apps/desktop`): envuelve `apps/web`; Go nativo para impresoras, cajón y modo sin conexión | 0008 |
+| Móvil | React Native + Expo (`apps/mobile`): app del cliente y, después, del repartidor | 0009 |
+| Sistema de diseño | Umami UI: Tailwind CSS v4 + React Aria Components + Lucide en `packages/ui` (`@umami/ui`) | 0010 |
+| Multiempresa | `empresa` y `sucursal` en cada tabla de negocio + Row Level Security de PostgreSQL | 0011 |
+| Dinero e impuestos | Centavos en enteros (`int64`), precios con IVA incluido y desglose al cobrar | 0012 |
+| Identificadores | UUIDv7 generados también en el cliente + llaves de idempotencia (listo para sin conexión) | 0013 |
+| Ramas, CI y versiones | `develop` diario, `main` solo versiones; GitHub Actions | 0014 |
+| Contenedores y despliegue | Docker Compose: PostgreSQL en desarrollo; API + Caddy (HTTPS) en un VPS en producción | 0015 |
+| Idioma y documentación | Código en inglés, documentación en español, mdBook en `docs/` | 0016 |
+| Versiones | Última estable de cada tecnología, fijada a propósito | 0017 |
+
+Principio rector: **Go para todo el backend, TypeScript para todas las pantallas, un solo contrato entre los dos.**
+
+Decisiones que se toman más adelante, con su propio ADR y con investigación (`/buscador`): PAC para CFDI (3.1),
+pasarela y terminales de pago (3.2), integración con plataformas de reparto (3.3), mapas y distancias (1.4.4),
+autenticación de clientes (1.2.1), impresión (2.5.1), modo sin conexión (3.6), observabilidad (3.7).
+
+### Cómo escala a web, escritorio y móvil
+
+- **Una sola API** (Go) atiende a todas las apps. Ninguna app habla con la base de datos.
+- **Un solo contrato** (`contracts/`) genera los tipos y el cliente de TypeScript (`packages/api-client`) que usan
+  todas las apps. Si cambia la API, cambia primero el contrato y el compilador avisa en cada app.
+- **Una sola interfaz del personal** (`apps/web`): corre en el navegador, se instala en tablets como PWA y es la
+  misma que envuelve el escritorio (`apps/desktop`). No se escribe una segunda interfaz para escritorio.
+- **El móvil** (`apps/mobile`, Expo) reutiliza el cliente de la API, los tipos, la lógica sin pantalla
+  (`packages/domain`) y los tokens de diseño; solo sus pantallas son propias.
+- Detalle y diagrama en `docs/src/conceptos/arquitectura.md`.
+
+## Reglas de documentación (Acuerdos OBLIGATORIOS)
+
+1. **Idioma:** identificadores de código (variables, funciones, tipos, paquetes, archivos de código, tablas y
+   columnas) en **inglés**. Comentarios, documentación, ADRs, bitácora, textos de la interfaz y mensajes al usuario
+   en **español de México**. La equivalencia de términos vive en `docs/src/conceptos/glosario.md` y manda.
+2. **Go muy explicado al inicio:** comentar casi cada línea del backend, explicando los conceptos de Go la primera
+   vez que aparecen. Reducir el detalle de forma gradual; el nivel actual se registra en "Estado".
+   Go se explica en términos de Go, sin comparar con otros lenguajes. Lo que se diga de Go tiene que ser cierto:
+   si hay duda, se comprueba con un programa o una prueba antes de escribirlo.
+3. **Nada se da por terminado sin documentar:** todo lo exportado lleva comentario de documentación (Go doc y
+   TSDoc), con secciones "Cómo funciona" y "Por qué así" cuando aplique.
+4. **Cada decisión importante → un ADR** nuevo en `docs/src/adr/` (usar `plantilla.md`), enlazado en `SUMMARY.md`.
+5. **Cada concepto grande → documento en `docs/src/conceptos/`**, con diagrama si ayuda.
+6. **Operación antes que código:** cada flujo (cobrar, dividir cuenta, cancelar un platillo, recibir un pedido de
+   Rappi…) se escribe primero como caso de uso en `docs/src/casos/` (`CU-NNN`) y se prueba contra ese caso.
+7. **Pruebas como documentación:** nombres de prueba que describan el comportamiento
+   (ej. `TestMixedSeafoodUsesMixtoPrice`), con comentario en español. Preferir pruebas de tabla.
+8. **Bitácora y pendientes:** al cerrar cada sesión, agregar `docs/src/bitacora/AAAA-MM-DD-tema.md` (un archivo por
+   tema, registrado en `bitacora/README.md` y en `SUMMARY.md`), actualizar `CHANGELOG.md` y la sección "Estado".
+   **Todo lo que quede abierto va a `docs/src/pendientes.md`** (id `P-NNN`). Nada pendiente se queda solo en el chat.
+9. **El contrato va primero:** cualquier cambio de la API empieza en `contracts/openapi.yaml`; cualquier evento en
+   tiempo real, en `contracts/asyncapi.yaml`. Después el código.
+
+## Reglas de Go para este proyecto
+
+- Librería estándar primero; cada dependencia nueva necesita un ADR.
+- Monolito modular: cada dominio es un paquete en `backend/internal/` (`catalog`, `ordering`, `kitchen`,
+  `billing`, `delivery`, `invoicing`, `channels`, `inventory`…). Un dominio no importa el `store` de otro:
+  se comunican por interfaces o por eventos.
+- Solo `internal/store` habla con PostgreSQL. Los dominios no importan HTTP; `internal/httpapi` traduce.
+- **Toda consulta lleva la empresa y la sucursal** (ADR-0011). Una prueba de separación de datos por cada consulta nueva.
+- **Dinero en centavos `int64`**, nunca `float64` (ADR-0012). Los precios se calculan solo en el servidor;
+  las apps muestran una vista previa que se comprueba con los mismos casos de `contracts/examples/pricing/`.
+- Los errores siempre se revisan; nunca se ignoran con `_` sin comentario. Nada de `panic` en la lógica.
+- Configuración solo por variables de entorno.
+- Antes de dar algo por terminado: `gofmt -l backend` vacío, `go vet ./backend/...` y `go test ./backend/...` sin errores.
+
+## Reglas de TypeScript para este proyecto
+
+- `strict` siempre. Nada de `any` sin comentario que explique por qué.
+- Las apps solo hablan con la API por `packages/api-client` (generado del contrato). Nada de `fetch` suelto.
+- Estado del servidor con TanStack Query; estado local mínimo. Las pantallas no calculan precios ni impuestos
+  por su cuenta: usan `packages/domain`, probado contra los mismos casos que el backend.
+- Antes de dar algo por terminado: `pnpm lint`, `pnpm test` y `pnpm build` sin errores en lo que se tocó.
+
+## Reglas de Docker (OBLIGATORIAS — el disco duro puede llenarse rápido)
+
+Todo lo que se cree en Docker para probar (contenedores, imágenes, volúmenes, redes y caché de build)
+**se elimina al terminar la prueba**, pase o falle.
+
+1. Antes de probar: `docker system df` y `docker image ls`, para no borrar recursos ajenos.
+2. Probar en un proyecto de Compose aparte (`-p umami-test`), para no tocar el volumen de desarrollo.
+3. Al terminar: `docker compose -p umami-test down -v --rmi all --remove-orphans`, `docker builder prune -f`
+   y `docker system df` para confirmar.
+4. Reportar qué se creó, qué se eliminó y cuánto espacio se liberó.
+5. Nunca usar `docker system prune -a --volumes` ni borrar recursos que no se crearon en la sesión sin preguntar.
+
+## Reglas de diseño (ver ADR-0010 y `docs/src/ux/sistema-diseno.md`) — OBLIGATORIO
+
+Todas las pantallas (web, escritorio y móvil) usan el sistema de diseño **Umami UI** de `packages/ui` (`@umami/ui`).
+El sistema se construye en el sprint 0.2; hasta entonces estas reglas son la meta.
+
+- **Fuente única de verdad:** `packages/ui/src/styles/tokens.css`. Un valor se cambia ahí, nunca en una pantalla.
+- **Nada escrito a mano:** ningún color hex, tamaño de letra, radio ni sombra en una pantalla; solo tokens.
+- **Colores por función:** superficies, tinta y un acento; los **estados de operación** (pendiente, en preparación,
+  listo, entregado, cancelado, retrasado) tienen su token, nunca se comunican solo con color (texto + ícono).
+- **Pensado para el uso real:** botones táctiles de al menos 48 px en pantallas del personal, contraste alto en
+  cocina, números grandes y tabulares en caja, todo usable con una mano en el celular del cliente.
+- **Componentes solo de presentación:** `@umami/ui` no importa la API ni estado global.
+- **Voz:** español de México, directo y cálido; botones con verbo + objeto («Enviar a cocina», «Cobrar $1 250.00»).
+
+## Datos reales (OBLIGATORIO)
+
+- Los datos reales (clientes, teléfonos, domicilios, pedidos, ventas, datos fiscales, menús exportados) viven en
+  `docs/datos/`, que **no se sube a git**.
+- Lo que sí se sube (casos, fixtures, semillas, ejemplos, pruebas) va **anonimizado**: sin nombres, teléfonos,
+  domicilios, RFC ni folios reales. El menú de El Machín sí se puede usar como semilla (es público).
+- Nunca copiar un archivo de `docs/datos/` fuera de esa carpeta tal cual.
+- Secretos (llaves del PAC, certificados CSD, tokens de plataformas y pasarelas) solo en `.env` o en el gestor
+  de secretos del servidor. Nunca en el repo, nunca en un log.
+
+## Ramas (ver ADR-0014) — OBLIGATORIO
+
+- **Todo se trabaja directo en `develop`.** No se crean ramas de trabajo ni pull requests.
+- **`main` solo recibe versiones oficiales:** se une `develop` a `main` y se etiqueta `vX.Y.Z`.
+- Si un prompt, skill o documento menciona crear una rama o un pull request, esta sección manda.
+
+## Plan de trabajo
+
+El plan completo vive en `docs/src/plan.md`: fases, sprints, criterios de terminado y el modelo sugerido para cada
+paso. Antes de empezar un sprint, léelo y confirma con Benjamín en qué sprint estamos.
+**No se pasa de fase sin cumplir su criterio de terminado.**
+
+## Cómo se trabaja con Claude Code
+
+- Cada sesión tiene su prompt en `docs/src/prompts.md`, identificado por número (`0.1.2`).
+- Skills del proyecto (`.claude/skills/`): `/iniciar-sesion`, `/sesion <número>`, `/revisar`, `/cerrar-sesion`,
+  `/cerrar-sprint <sprint>`, `/explicar <algo>`, `/nuevo-adr <título>`, `/cambiar-contrato <cambio>` y
+  `/buscador <tema>` (lanza el agente `.claude/agents/investigador-restaurantero.md`: investiga con fuentes
+  SAT/CFDI, plataformas de reparto, pasarelas y hardware de punto de venta; no escribe archivos).
+  Guía completa en `docs/src/desarrollo/flujo/claude-code.md`.
+- Siempre se propone un plan y se espera la aprobación de Benjamín antes de escribir código.
+- Claude nunca hace commit ni push: propone el mensaje y Benjamín los ejecuta.
+- Si cambias una sesión de `prompts.md`, conserva el formato de encabezado `### <número> — <título>`.
+
+## Estructura (meta; se crea en el sprint 0.1 y crece por sprint)
+
+```
+backend/                 Go — módulo github.com/bayalad7/umami/backend
+  cmd/api/               servidor: API REST, WebSocket y trabajadores (un binario)
+  internal/platform/     configuración, registro, servidor HTTP, reloj, ids
+  internal/httpapi/      rutas y respuestas HTTP (traduce; no tiene lógica de negocio)
+  internal/realtime/     WebSocket y difusión de eventos (AsyncAPI)
+  internal/store/        único paquete que habla con PostgreSQL: migrations/, queries/, sqlcgen/
+  internal/identity/     empresas, sucursales, usuarios, roles, dispositivos, sesiones
+  internal/catalog/      menú: categorías, productos, modificadores, precios, disponibilidad
+  internal/ordering/     órdenes, cuentas, artículos, modalidades y canales
+  internal/kitchen/      estaciones, comandas, tiempos
+  internal/billing/      turnos, cobros, pagos, propinas, cortes
+  internal/delivery/     zonas, tarifas, repartidores, entregas
+  internal/channels/     adaptadores de plataformas (Rappi, Uber Eats, DiDi) y WhatsApp
+  internal/invoicing/    CFDI 4.0 por medio del PAC
+  internal/inventory/    insumos, recetas, movimientos
+contracts/               openapi.yaml, asyncapi.yaml y examples/ (incluye pricing/: casos de precio compartidos)
+packages/ui              TS — sistema de diseño Umami UI (tokens, Tailwind v4, logo, íconos, componentes)
+packages/api-client      TS — cliente y tipos generados desde OpenAPI
+packages/domain          TS — lógica sin pantalla: dinero, vista previa de precio, estados, formatos
+apps/web                 personal: operación por rol + administración (navegador, PWA y escritorio)
+apps/pedidos             clientes: menú y pedidos en línea (reemplaza a el-machin)
+apps/desktop             Wails v3: envuelve apps/web; impresión, cajón y modo sin conexión
+apps/mobile              Expo: app del cliente (y después del repartidor)
+docs/                    mdBook: plan, prompts, ADRs, conceptos, casos, análisis, UX, bitácora, pendientes
+.claude/skills/          comandos de Claude Code del proyecto
+.claude/agents/          subagentes del proyecto (investigador-restaurantero)
+```
+
+## Comandos
+
+Se llenan en el sprint 0.1 cuando exista el esqueleto. Hoy solo:
+
+```bash
+mdbook serve docs --open              # sitio de documentación
+```
+
+## Estado
+
+- **Fase actual:** 0 — cimientos. Sprint 0.1 (entorno y monorepo), sin sesiones terminadas.
+- **Hecho:** documentación base del proyecto (2026-11-27, fuera del plan): CLAUDE.md, plan, prompts, ADR 0001 a 0017
+  en estado **Propuesto**, análisis de los proyectos anteriores, conceptos de arquitectura, operación y glosario,
+  skills y agente de Claude Code. Repositorio `bayalad7/umami` con `main` y `develop` (el anterior es `umami-antiguo`).
+- **Nivel de comentarios Go:** máximo (casi cada línea).
+- **Siguiente paso:** sesión 0.1.1 (revisión y aceptación de los ADR del stack), modelo `opus` / `high`.
+- **Pendientes:** registro completo en `docs/src/pendientes.md` (P-001 a P-008; P-002 cerrado). Los de Benjamín más urgentes:
+  P-001 (aceptar el stack) y P-003 (búsqueda de la marca ante el IMPI).
+- **Última sesión:** 2026-11-27, arranque del proyecto (fuera del plan).
