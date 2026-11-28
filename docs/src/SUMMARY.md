@@ -63,6 +63,7 @@
 
 - [Bitácora](bitacora/README.md)
   - [Noviembre 2026]()
+    - [27 · Isotipo oficial](bitacora/2026-11-27-isotipo-oficial.md)
     - [27 · Brief de marca y referentes](bitacora/2026-11-27-brief-de-marca.md)
     - [27 · Cierre del sprint 0.1](bitacora/2026-11-27-cierre-sprint-0-1.md)
     - [27 · Integración continua](bitacora/2026-11-27-integracion-continua.md)

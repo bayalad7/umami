@@ -225,7 +225,7 @@ logotipo va convertido a trazos):
 - isotipo, logotipo horizontal, versión en claro y oscuro, favicon a 16 y
   32 px y el ícono de app (cuadrado con margen de seguridad).
 - cada ruta con su paleta tentativa (ux/marca.md §Rutas creativas).
-Guárdalos en docs/src/ux/marca/propuestas/<ruta>/.
+Guárdalos en docs/src/ux/marca/propuestas/<ruta>/ (temporal: se borran al elegir).
 
 Arma una página de comparación (docs/src/ux/marca/propuestas/index.html)
 que muestre las tres rutas lado a lado en: ticket térmico en blanco y
@@ -242,8 +242,8 @@ sección Logo de ux/sistema-diseno.md (usos, tamaños mínimos, lo que no se hac
 oficial».*
 
 Al actualizarlo, el artifact deja de ser la comparación y se vuelve la **página oficial de marca y sistema de
-diseño** (`docs/src/ux/sistema/index.html`, publicada en la misma URL del artifact). La comparación de las tres rutas
-se conserva en `docs/src/ux/marca/propuestas/index.html` como historia. La URL del artifact se anota en
+diseño** (`docs/src/ux/sistema/index.html`, publicada en la misma URL del artifact). Al elegir, se **borran todas las
+propuestas** del proyecto y solo queda el logo oficial; el registro de la decisión va a `ux/marca.md`. La URL del artifact se anota en
 `ux/sistema-diseno.md` §Página oficial para que las sesiones siguientes lo actualicen en vez de crear otro.
 
 - **Terminada cuando:** hay un logo elegido con todas sus versiones en `packages/ui/src/brand/` y el artifact muestra
@@ -279,7 +279,9 @@ Con mi aprobación, crea packages/ui/src/styles/tokens.css (fuente única,
 light-dark()), la sección correspondiente de docs/src/ux/sistema-diseno.md
 y el ADR si hubo una decisión importante. Actualiza el artifact oficial de
 marca y sistema de diseño (URL en ux/sistema-diseno.md §Página oficial)
-con la paleta, los estados, la tipografía y la tabla de contraste.
+con la paleta, los estados, la tipografía y la tabla de contraste. La
+página oficial deja de tener colores escritos a mano: usa los valores de
+tokens.css.
 ```
 
 - **Terminada cuando:** `tokens.css` existe, el contraste pasa en claro, oscuro y alto contraste y el artifact oficial

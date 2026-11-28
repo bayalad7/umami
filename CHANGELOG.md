@@ -7,6 +7,10 @@ Todos los cambios importantes del proyecto se anotan aquí. Formato basado en
 
 ### Agregado
 
+- Isotipo oficial de Umami, «Los cinco sabores» en tinta y pitaya: SVG en claro, oscuro y a una tinta, favicons de 16 y
+  32 px e ícono de app (`packages/ui/src/brand/`), con la sección «Logo» de `ux/sistema-diseno.md`. Página oficial de
+  marca y sistema de diseño como artifact (`docs/src/ux/sistema/index.html`).
+
 - Estudio de referentes de siete sistemas de restaurante (`ux/referentes.md`) y brief de marca aprobado en sus rutas:
   personalidad, regla de marca blanca, tres rutas creativas con paleta tentativa y guía para la búsqueda de la marca
   en el IMPI.

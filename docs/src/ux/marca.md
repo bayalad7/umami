@@ -101,6 +101,24 @@ Resumen del [estudio de referentes](referentes.md).
 **Dónde hay espacio para distinguirse:** la categoría está llena de naranja (Toast), rojo (Lightspeed) y negro con
 azul (Square). Las **bases profundas y cálidas** están libres, y nadie usa un cuenco, capas ni un motivo de cinco.
 
+## Resultado de la 0.2.2: el isotipo elegido
+
+Benjamín eligió la ruta **1. Los cinco sabores** con la paleta **tinta y pitaya**: puntos en tinta (`#16213A`), quinto
+punto en pitaya (`#D6336C`) y superficie gris cálido (`#EFEDEA`). Detalle, archivos y reglas de uso en
+[Sistema de diseño](sistema-diseno.md) §Logo.
+
+Se avanzó **solo con el isotipo**, sin el resultado del IMPI (P-003), por decisión de Benjamín. El logotipo con el
+nombre queda en P-025.
+
+Cómo se llegó, en tres rondas publicadas en el artifact oficial. Al elegir, Benjamín pidió **borrar todas las
+propuestas** del proyecto; aquí queda solo el registro de la decisión:
+
+| Ronda | Qué se comparó | Recomendación de Claude | Elección |
+|---|---|---|---|
+| 1 | Las tres rutas de este brief | El cuenco | Benjamín pidió tres más |
+| 2 | Tres rutas nuevas: la comanda (el papel de la orden con la «u»), el vapor (plato humeante) y la cuchara (probar el sabor) | La comanda, con el cuenco en segundo lugar | Los cinco sabores, con otros colores |
+| 3 | Seis paletas para los cinco sabores, con contraste medido | Soya y turquesa (su acento es el más lejano de los colores de alarma) | **Tinta y pitaya** (la única cuyo acento pasa 3:1 tal cual en claro y en oscuro) |
+
 ## Rutas creativas para la 0.2.2
 
 Benjamín aprobó dibujar estas tres. Cada ruta lleva **su propia paleta tentativa**, para verla completa en las
@@ -111,7 +129,8 @@ logo elegido en la 0.2.3.
 
 - **Idea:** cinco puntos o pétalos en círculo; cuatro iguales y el quinto distinto (el umami). Las cinco partes del
   restaurante que Umami une.
-- **Paleta tentativa:** base café-ciruela (soya), acento coral-salmón, superficie color arroz.
+- **Paleta tentativa:** base café-ciruela (soya), acento coral-salmón, superficie color arroz. **Elegida en la 0.2.2
+  con otra paleta: tinta y pitaya.**
 - **Dónde brilla:** como motivo gráfico y como indicador de carga (los puntos se encienden uno a uno); funciona en
   patrones para tickets, empaques y la web.
 - **Riesgo:** cinco elementos pueden verse recargados a 16 px; puede parecer flor genérica o logo de una app de
@@ -167,7 +186,8 @@ que valen para cualquiera:
 ### Revisión en el IMPI (P-003, abierta)
 
 Al cierre de la 0.2.1 Benjamín **aún no tiene el resultado**. Existe software llamado «Umami» (analítica web de
-código abierto) y restaurantes con ese nombre. **La 0.2.2 no empieza sin este resultado.**
+código abierto) y restaurantes con ese nombre. La 0.2.2 dibujó solo el isotipo sin este resultado, por decisión de
+Benjamín; **el logotipo con el nombre (P-025) no empieza sin él.**
 
 Cómo hacer la búsqueda en MARCia (<https://marcia.impi.gob.mx>), con búsqueda fonética:
 

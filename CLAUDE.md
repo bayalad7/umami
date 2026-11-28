@@ -256,10 +256,12 @@ mdbook serve docs --open              # sitio de documentación
   vienen (pgx, transacciones, RLS).
 - **Nivel de comentarios TypeScript:** máximo desde el primer paquete (0.2.4), igual que Go: explicar los conceptos de
   TypeScript y React la primera vez que aparecen.
-- **Siguiente paso:** sesión 0.2.2 (propuestas de logo y artifact de comparación), modelo `opus` / `high`. **No puede
-  empezar sin P-003 resuelto** (búsqueda de la marca en el IMPI; la lista está en `ux/marca.md` §Riesgos).
+- **Siguiente paso:** sesión 0.2.3 (color, tipografía y tokens), modelo `opus` / `medium`. Parte de la paleta tinta y
+  pitaya del isotipo oficial. La 0.2.2 quedó **parcial** (solo isotipo): el logotipo con el nombre (P-025) necesita P-003
+  resuelto y se hace antes de la 0.2.4.
 - **Pendientes:** registro completo en `docs/src/pendientes.md`. Los de Benjamín más urgentes: P-003 (búsqueda de la
-  marca «Umami» en el IMPI, **bloquea la 0.2.2**) y P-015 (comando `code`, opcional). Decisión aplazada: P-021
+  marca «Umami» en el IMPI, **bloquea el logotipo, P-025**) y P-015 (comando `code`, opcional). Decisión aplazada: P-021
   (protección de `main`, antes de `v0.1.0`).
-- **Última sesión:** 2026-11-27, sesión 0.2.1: brief de marca y estudio de referentes; rutas del logo aprobadas. Antes, el
-  mismo día: sesiones 0.1.1 a 0.1.5 y el arranque del proyecto.
+- **Última sesión:** 2026-11-27, sesión 0.2.2 (parcial): isotipo oficial «Los cinco sabores» en tinta y pitaya, en
+  `packages/ui/src/brand/`, y página oficial de marca y diseño (artifact). Antes, el mismo día: 0.2.1, 0.1.1 a 0.1.5 y
+  el arranque del proyecto.

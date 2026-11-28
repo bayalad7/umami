@@ -1,0 +1,973 @@
+<title>Umami: marca y diseño</title>
+<meta name="claude:viewport-fit-sides" content="cover" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link
+  rel="stylesheet"
+  href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;600&display=swap"
+/>
+<style>
+  /* Diseño: hoja de marca de una columna; bloques con el isotipo al frente y reglas de uso debajo. */
+  :root {
+    --bg: #f6f5f3;
+    --panel: #ffffff;
+    --ink: #16213a;
+    --ink-2: #545c6e;
+    --line: #e1dfdb;
+    --accent: #b8285b;
+    --tile-claro: #efedea;
+    --tile-oscuro: #16213a;
+    --tile-papel: #ffffff;
+    --ok: #1f7a4d;
+    --no: #b4321f;
+    --f-display: 'Bricolage Grotesque', 'Inter', system-ui, sans-serif;
+    --f-body: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
+    --f-mono: 'JetBrains Mono', ui-monospace, 'SF Mono', Menlo, monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme='light']) {
+      --bg: #0f1526;
+      --panel: #16213a;
+      --ink: #efedea;
+      --ink-2: #a9b0c2;
+      --line: #2a3654;
+      --accent: #f06a9a;
+      --ok: #6fcf97;
+      --no: #ff8a75;
+      color-scheme: dark;
+    }
+  }
+  :root[data-theme='dark'] {
+    --bg: #0f1526;
+    --panel: #16213a;
+    --ink: #efedea;
+    --ink-2: #a9b0c2;
+    --line: #2a3654;
+    --accent: #f06a9a;
+    --ok: #6fcf97;
+    --no: #ff8a75;
+    color-scheme: dark;
+  }
+  * {
+    box-sizing: border-box;
+  }
+  body {
+    background: var(--bg);
+    color: var(--ink);
+    font-family: var(--f-body);
+    font-size: 15px;
+    line-height: 1.55;
+  }
+  .page {
+    max-width: 1080px;
+    margin: 0 auto;
+    padding-block: 40px 64px;
+    padding-left: max(16px, env(safe-area-inset-left, 0px));
+    padding-right: max(16px, env(safe-area-inset-right, 0px));
+    display: grid;
+    gap: 48px;
+  }
+  h1,
+  h2,
+  h3 {
+    font-family: var(--f-display);
+    margin: 0;
+    line-height: 1.15;
+    text-wrap: balance;
+  }
+  h1 {
+    font-size: clamp(2.2rem, 6vw, 3.4rem);
+  }
+  h2 {
+    font-size: 1.5rem;
+  }
+  h3 {
+    font-size: 1rem;
+  }
+  p {
+    margin: 0;
+  }
+  code {
+    font-family: var(--f-mono);
+    font-size: 0.85em;
+  }
+  .eyebrow {
+    font-family: var(--f-mono);
+    font-size: 0.78rem;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--ink-2);
+  }
+  .hero {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 24px;
+    align-items: center;
+  }
+  .hero__text {
+    display: grid;
+    gap: 12px;
+    max-width: 640px;
+  }
+  .hero__text .lede {
+    font-size: 1.1rem;
+    color: var(--ink-2);
+  }
+  .hero__mark {
+    width: clamp(120px, 22vw, 200px);
+    height: auto;
+  }
+  .hero__mark .light {
+    display: block;
+  }
+  .hero__mark .dark {
+    display: none;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme='light']) .hero__mark .light {
+      display: none;
+    }
+    :root:not([data-theme='light']) .hero__mark .dark {
+      display: block;
+    }
+  }
+  :root[data-theme='dark'] .hero__mark .light {
+    display: none;
+  }
+  :root[data-theme='dark'] .hero__mark .dark {
+    display: block;
+  }
+  .hero__mark svg {
+    width: 100%;
+    height: auto;
+  }
+  .note {
+    font-size: 0.92rem;
+    color: var(--ink-2);
+    border-left: 3px solid var(--accent);
+    padding-left: 12px;
+  }
+  .block {
+    display: grid;
+    gap: 16px;
+    border-top: 1px solid var(--line);
+    padding-top: 28px;
+  }
+  .block__head {
+    display: grid;
+    gap: 4px;
+    max-width: 680px;
+  }
+  .block__head p {
+    color: var(--ink-2);
+  }
+  .variants {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 12px;
+  }
+  .variant {
+    margin: 0;
+    display: grid;
+    gap: 6px;
+  }
+  .variant__tile {
+    aspect-ratio: 1;
+    max-width: 100%;
+    border-radius: 12px;
+    display: grid;
+    place-items: center;
+    border: 1px solid var(--line);
+  }
+  .variant__tile svg {
+    width: 56%;
+    height: auto;
+  }
+  .variant figcaption,
+  .cap {
+    font-size: 0.82rem;
+    color: var(--ink-2);
+  }
+  .variant figcaption code {
+    display: block;
+  }
+  .t-claro {
+    background: var(--tile-claro);
+  }
+  .t-oscuro {
+    background: var(--tile-oscuro);
+  }
+  .t-papel {
+    background: var(--tile-papel);
+  }
+  .smalls {
+    display: flex;
+    gap: 28px;
+    align-items: end;
+    flex-wrap: wrap;
+  }
+  .smalls figure {
+    margin: 0;
+    display: grid;
+    justify-items: center;
+    gap: 6px;
+  }
+  .app-ico {
+    width: 76px;
+    height: 76px;
+    border-radius: 18px;
+  }
+  .app-ico--sm {
+    width: 40px;
+    height: 40px;
+    border-radius: 9px;
+  }
+  .f16 {
+    width: 16px;
+    height: 16px;
+  }
+  .f32 {
+    width: 32px;
+    height: 32px;
+  }
+  .fav-chip {
+    background: var(--tile-claro);
+    border-radius: 8px;
+    padding: 8px;
+    display: grid;
+    place-items: center;
+  }
+  .colors {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 12px;
+  }
+  .color {
+    border-radius: 12px;
+    border: 1px solid var(--line);
+    overflow: hidden;
+    background: var(--panel);
+  }
+  .color__chip {
+    height: 96px;
+    padding: 12px;
+    display: flex;
+    align-items: end;
+    font-family: var(--f-mono);
+    font-size: 0.85rem;
+    font-weight: 600;
+  }
+  .color__text {
+    padding: 12px;
+    display: grid;
+    gap: 4px;
+    font-size: 0.88rem;
+  }
+  .color__text p {
+    color: var(--ink-2);
+  }
+  .table-wrap {
+    overflow-x: auto;
+  }
+  table {
+    border-collapse: collapse;
+    width: 100%;
+    font-size: 0.92rem;
+  }
+  th,
+  td {
+    text-align: left;
+    padding: 10px 12px 10px 0;
+    border-bottom: 1px solid var(--line);
+    vertical-align: top;
+  }
+  th {
+    font-family: var(--f-mono);
+    font-size: 0.75rem;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    color: var(--ink-2);
+    font-weight: 600;
+  }
+  .rules {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px;
+  }
+  .rules ul {
+    margin: 0;
+    padding-left: 18px;
+    display: grid;
+    gap: 6px;
+  }
+  .clear {
+    display: flex;
+    gap: 20px;
+    align-items: center;
+    flex-wrap: wrap;
+  }
+  .clear__box {
+    background: var(--tile-claro);
+    border-radius: 12px;
+    padding: 10px;
+  }
+  .clear__box svg {
+    width: 180px;
+    height: 180px;
+    display: block;
+  }
+  .donts {
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 12px;
+  }
+  .dont {
+    margin: 0;
+    display: grid;
+    gap: 6px;
+  }
+  .dont__tile {
+    aspect-ratio: 1;
+    max-width: 100%;
+    border-radius: 10px;
+    background: var(--tile-claro);
+    display: grid;
+    place-items: center;
+    position: relative;
+    overflow: hidden;
+  }
+  .dont__tile svg {
+    width: 62%;
+    height: auto;
+  }
+  .dont__tile::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(
+      to top right,
+      transparent calc(50% - 1.5px),
+      var(--no) calc(50% - 1.5px),
+      var(--no) calc(50% + 1.5px),
+      transparent calc(50% + 1.5px)
+    );
+    opacity: 0.85;
+  }
+  .dont figcaption {
+    font-size: 0.8rem;
+    color: var(--ink-2);
+  }
+  .status {
+    display: inline-block;
+    font-size: 0.75rem;
+    font-weight: 600;
+    padding: 2px 8px;
+    border-radius: 999px;
+    border: 1px solid var(--line);
+    white-space: nowrap;
+  }
+  .status--hecho {
+    color: var(--ok);
+    border-color: currentColor;
+  }
+  .status--siguiente {
+    color: var(--accent);
+    border-color: currentColor;
+  }
+  .foot {
+    border-top: 1px solid var(--line);
+    padding-top: 20px;
+    color: var(--ink-2);
+    font-size: 0.85rem;
+    display: grid;
+    gap: 6px;
+  }
+  @media (max-width: 860px) {
+    .variants {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .donts {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+    .colors,
+    .rules {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .hero {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+</style>
+<main class="page">
+  <header class="hero">
+    <div class="hero__text">
+      <p class="eyebrow">Umami · Marca y sistema de diseño · Versión del 27 nov 2026</p>
+      <h1>Los cinco sabores</h1>
+      <p class="lede">
+        El isotipo oficial de Umami: cinco puntos en círculo; cuatro iguales y el quinto, más grande
+        y de color pitaya, es el umami. Son las cinco partes del restaurante que Umami une: cliente,
+        sala, cocina, caja y administración.
+      </p>
+      <p class="note">
+        Esta página crece durante el sprint 0.2: hoy tiene el isotipo; después suma los tokens, los
+        componentes y los patrones. Los valores oficiales viven en el código
+        (<code>packages/ui</code>); si la página y el código no coinciden, manda el código.
+      </p>
+    </div>
+    <div class="hero__mark">
+      <span class="light"
+        ><svg
+          class=""
+          viewBox="0 0 64 64"
+          xmlns="http://www.w3.org/2000/svg"
+          role="img"
+          aria-label="Isotipo de Umami"
+        >
+          <circle cx="32.00" cy="13.50" r="8.50" fill="#D6336C" />
+          <circle cx="49.10" cy="26.40" r="6.50" fill="#16213A" />
+          <circle cx="42.60" cy="46.60" r="6.50" fill="#16213A" />
+          <circle cx="21.40" cy="46.60" r="6.50" fill="#16213A" />
+          <circle cx="14.90" cy="26.40" r="6.50" fill="#16213A" /></svg></span
+      ><span class="dark"
+        ><svg
+          class=""
+          viewBox="0 0 64 64"
+          xmlns="http://www.w3.org/2000/svg"
+          role="img"
+          aria-label="Isotipo de Umami"
+        >
+          <circle cx="32.00" cy="13.50" r="8.50" fill="#D6336C" />
+          <circle cx="49.10" cy="26.40" r="6.50" fill="#EFEDEA" />
+          <circle cx="42.60" cy="46.60" r="6.50" fill="#EFEDEA" />
+          <circle cx="21.40" cy="46.60" r="6.50" fill="#EFEDEA" />
+          <circle cx="14.90" cy="26.40" r="6.50" fill="#EFEDEA" /></svg
+      ></span>
+    </div>
+  </header>
+
+  <section class="block" aria-labelledby="h-isotipo">
+    <div class="block__head">
+      <h2 id="h-isotipo">Isotipo</h2>
+      <p>
+        Cuatro versiones. Se usa la que tenga más contraste con el fondo; las de una tinta, solo
+        donde no hay color (tickets, sellos, grabado).
+      </p>
+    </div>
+    <div class="variants">
+      <figure class="variant">
+        <div class="variant__tile t-claro">
+          <svg
+            class=""
+            viewBox="0 0 64 64"
+            xmlns="http://www.w3.org/2000/svg"
+            role="img"
+            aria-label="Para fondo claro"
+          >
+            <circle cx="32.00" cy="13.50" r="8.50" fill="#D6336C" />
+            <circle cx="49.10" cy="26.40" r="6.50" fill="#16213A" />
+            <circle cx="42.60" cy="46.60" r="6.50" fill="#16213A" />
+            <circle cx="21.40" cy="46.60" r="6.50" fill="#16213A" />
+            <circle cx="14.90" cy="26.40" r="6.50" fill="#16213A" />
+          </svg>
+        </div>
+        <figcaption>Para fondo claro<code>isotipo-claro.svg</code></figcaption>
+      </figure>
+      <figure class="variant">
+        <div class="variant__tile t-oscuro">
+          <svg
+            class=""
+            viewBox="0 0 64 64"
+            xmlns="http://www.w3.org/2000/svg"
+            role="img"
+            aria-label="Para fondo oscuro"
+          >
+            <circle cx="32.00" cy="13.50" r="8.50" fill="#D6336C" />
+            <circle cx="49.10" cy="26.40" r="6.50" fill="#EFEDEA" />
+            <circle cx="42.60" cy="46.60" r="6.50" fill="#EFEDEA" />
+            <circle cx="21.40" cy="46.60" r="6.50" fill="#EFEDEA" />
+            <circle cx="14.90" cy="26.40" r="6.50" fill="#EFEDEA" />
+          </svg>
+        </div>
+        <figcaption>Para fondo oscuro<code>isotipo-oscuro.svg</code></figcaption>
+      </figure>
+      <figure class="variant">
+        <div class="variant__tile t-papel">
+          <svg
+            class=""
+            viewBox="0 0 64 64"
+            xmlns="http://www.w3.org/2000/svg"
+            role="img"
+            aria-label="Una tinta, negro"
+          >
+            <circle cx="32.00" cy="13.50" r="8.50" fill="#000000" />
+            <circle cx="49.10" cy="26.40" r="6.50" fill="#000000" />
+            <circle cx="42.60" cy="46.60" r="6.50" fill="#000000" />
+            <circle cx="21.40" cy="46.60" r="6.50" fill="#000000" />
+            <circle cx="14.90" cy="26.40" r="6.50" fill="#000000" />
+          </svg>
+        </div>
+        <figcaption>Una tinta, negro<code>isotipo-mono-negro.svg</code></figcaption>
+      </figure>
+      <figure class="variant">
+        <div class="variant__tile t-oscuro">
+          <svg
+            class=""
+            viewBox="0 0 64 64"
+            xmlns="http://www.w3.org/2000/svg"
+            role="img"
+            aria-label="Una tinta, blanco"
+          >
+            <circle cx="32.00" cy="13.50" r="8.50" fill="#FFFFFF" />
+            <circle cx="49.10" cy="26.40" r="6.50" fill="#FFFFFF" />
+            <circle cx="42.60" cy="46.60" r="6.50" fill="#FFFFFF" />
+            <circle cx="21.40" cy="46.60" r="6.50" fill="#FFFFFF" />
+            <circle cx="14.90" cy="26.40" r="6.50" fill="#FFFFFF" />
+          </svg>
+        </div>
+        <figcaption>Una tinta, blanco<code>isotipo-mono-blanco.svg</code></figcaption>
+      </figure>
+    </div>
+    <div class="smalls">
+      <figure>
+        <svg
+          class="app-ico"
+          viewBox="0 0 64 64"
+          xmlns="http://www.w3.org/2000/svg"
+          role="img"
+          aria-label="Ícono de app"
+        >
+          <rect width="64" height="64" fill="#16213A" />
+          <g transform="translate(12.16 12.16) scale(0.62)">
+            <circle cx="32.00" cy="13.50" r="8.50" fill="#D6336C" />
+            <circle cx="49.10" cy="26.40" r="6.50" fill="#EFEDEA" />
+            <circle cx="42.60" cy="46.60" r="6.50" fill="#EFEDEA" />
+            <circle cx="21.40" cy="46.60" r="6.50" fill="#EFEDEA" />
+            <circle cx="14.90" cy="26.40" r="6.50" fill="#EFEDEA" />
+          </g>
+        </svg>
+        <figcaption class="cap">Ícono de app</figcaption>
+      </figure>
+      <figure>
+        <svg
+          class="app-ico app-ico--sm"
+          viewBox="0 0 64 64"
+          xmlns="http://www.w3.org/2000/svg"
+          role="img"
+          aria-label="Ícono de app pequeño"
+        >
+          <rect width="64" height="64" fill="#16213A" />
+          <g transform="translate(12.16 12.16) scale(0.62)">
+            <circle cx="32.00" cy="13.50" r="8.50" fill="#D6336C" />
+            <circle cx="49.10" cy="26.40" r="6.50" fill="#EFEDEA" />
+            <circle cx="42.60" cy="46.60" r="6.50" fill="#EFEDEA" />
+            <circle cx="21.40" cy="46.60" r="6.50" fill="#EFEDEA" />
+            <circle cx="14.90" cy="26.40" r="6.50" fill="#EFEDEA" />
+          </g>
+        </svg>
+        <figcaption class="cap">40 px</figcaption>
+      </figure>
+      <figure>
+        <span class="fav-chip"
+          ><svg
+            class="f32"
+            viewBox="0 0 32 32"
+            xmlns="http://www.w3.org/2000/svg"
+            role="img"
+            aria-label="Favicon 32 px"
+          >
+            <circle cx="16.00" cy="6.75" r="4.25" fill="#D6336C" />
+            <circle cx="24.55" cy="13.20" r="3.25" fill="#16213A" />
+            <circle cx="21.30" cy="23.30" r="3.25" fill="#16213A" />
+            <circle cx="10.70" cy="23.30" r="3.25" fill="#16213A" />
+            <circle cx="7.45" cy="13.20" r="3.25" fill="#16213A" /></svg
+        ></span>
+        <figcaption class="cap">Favicon 32 px</figcaption>
+      </figure>
+      <figure>
+        <span class="fav-chip"
+          ><svg
+            class="f16"
+            viewBox="0 0 16 16"
+            xmlns="http://www.w3.org/2000/svg"
+            role="img"
+            aria-label="Favicon 16 px"
+          >
+            <circle cx="8.00" cy="3.10" r="2.75" fill="#D6336C" />
+            <circle cx="12.75" cy="6.55" r="2.20" fill="#16213A" />
+            <circle cx="10.95" cy="12.15" r="2.20" fill="#16213A" />
+            <circle cx="5.05" cy="12.15" r="2.20" fill="#16213A" />
+            <circle cx="3.25" cy="6.55" r="2.20" fill="#16213A" /></svg
+        ></span>
+        <figcaption class="cap">Favicon 16 px</figcaption>
+      </figure>
+    </div>
+    <p class="cap">
+      Archivos en <code>packages/ui/src/brand/</code>. El logotipo con el nombre escrito se agrega
+      cuando se resuelva la búsqueda de la marca en el IMPI (P-003 y P-025).
+    </p>
+  </section>
+
+  <section class="block" aria-labelledby="h-color">
+    <div class="block__head">
+      <h2 id="h-color">Colores de marca</h2>
+      <p>
+        Tentativos hasta la sesión 0.2.3, donde se vuelven tokens en OKLCH junto con los colores de
+        estado de operación.
+      </p>
+    </div>
+    <div class="colors">
+      <div class="color">
+        <div class="color__chip" style="background: #16213a; color: #efedea">#16213A</div>
+        <div class="color__text">
+          <b>Tinta</b>
+          <p>Base: tinta del isotipo, texto de marca y fondo del modo oscuro.</p>
+        </div>
+      </div>
+      <div class="color">
+        <div class="color__chip" style="background: #d6336c; color: #ffffff">#D6336C</div>
+        <div class="color__text">
+          <b>Pitaya</b>
+          <p>Acento: el quinto sabor. Se usa poco, nunca como color de estado.</p>
+        </div>
+      </div>
+      <div class="color">
+        <div class="color__chip" style="background: #efedea; color: #16213a">#EFEDEA</div>
+        <div class="color__text">
+          <b>Gris cálido</b>
+          <p>Superficie clara: fondo del isotipo en claro.</p>
+        </div>
+      </div>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Pareja</th>
+            <th>Contraste</th>
+            <th>Mínimo</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>Tinta sobre gris cálido</td>
+            <td>13.7:1</td>
+            <td>4.5:1 (texto)</td>
+          </tr>
+          <tr>
+            <td>Pitaya sobre gris cálido</td>
+            <td>4.0:1</td>
+            <td>3:1 (gráfico)</td>
+          </tr>
+          <tr>
+            <td>Pitaya sobre tinta</td>
+            <td>3.5:1</td>
+            <td>3:1 (gráfico)</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="cap">
+      Riesgo anotado para la 0.2.3: la pitaya está a 25° de tono del rojo tentativo de «cancelado».
+      Ese estado tendrá un tono distinto, y siempre su ícono y su texto.
+    </p>
+  </section>
+
+  <section class="block" aria-labelledby="h-uso">
+    <div class="block__head"><h2 id="h-uso">Uso</h2></div>
+    <div class="rules">
+      <div class="clear">
+        <div class="clear__box">
+          <svg
+            viewBox="-12 -16 88 88"
+            xmlns="http://www.w3.org/2000/svg"
+            role="img"
+            aria-label="Espacio libre alrededor del isotipo: el diámetro del punto de acento"
+          >
+            <rect
+              x="-8.6"
+              y="-12"
+              width="81.2"
+              height="82.1"
+              fill="none"
+              stroke="#D6336C"
+              stroke-width="0.6"
+              stroke-dasharray="2 2"
+            />
+            <rect
+              x="8.4"
+              y="5"
+              width="47.2"
+              height="48.1"
+              fill="none"
+              stroke="#545C6E"
+              stroke-width="0.4"
+              stroke-dasharray="1 1"
+            />
+            <circle cx="32.00" cy="13.50" r="8.50" fill="#D6336C" />
+            <circle cx="49.10" cy="26.40" r="6.50" fill="#16213A" />
+            <circle cx="42.60" cy="46.60" r="6.50" fill="#16213A" />
+            <circle cx="21.40" cy="46.60" r="6.50" fill="#16213A" />
+            <circle cx="14.90" cy="26.40" r="6.50" fill="#16213A" />
+            <path
+              d="M-8.6 29H8.4M-8.6 26.5V31.5M8.4 26.5V31.5"
+              stroke="#D6336C"
+              stroke-width="0.6"
+              fill="none"
+            />
+            <text
+              x="-0.1"
+              y="25"
+              text-anchor="middle"
+              font-size="4"
+              font-family="system-ui, sans-serif"
+              fill="#D6336C"
+            >
+              Ø
+            </text>
+            <path
+              d="M32 -12V5M29.5 -12H34.5M29.5 5H34.5"
+              stroke="#D6336C"
+              stroke-width="0.6"
+              fill="none"
+            />
+            <text
+              x="35.5"
+              y="-2.5"
+              font-size="4"
+              font-family="system-ui, sans-serif"
+              fill="#D6336C"
+            >
+              Ø
+            </text>
+          </svg>
+        </div>
+        <p class="cap">
+          Espacio libre: alrededor del isotipo queda libre, como mínimo, el diámetro del punto de
+          acento (Ø, 17 de 64 unidades).
+        </p>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Dónde</th>
+              <th>Tamaño</th>
+              <th>Nota</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>Isotipo completo</td>
+              <td>24 px o más</td>
+              <td>Pantallas, encabezados, documentos.</td>
+            </tr>
+            <tr>
+              <td>Favicon de 16 px</td>
+              <td>16 a 23 px</td>
+              <td>
+                Versión simplificada: puntos más grandes y más juntos. El favicon de 32 px usa el
+                isotipo completo.
+              </td>
+            </tr>
+            <tr>
+              <td>Ícono de app</td>
+              <td>Lo pone el sistema</td>
+              <td>Fondo tinta a sangre; el dibujo ocupa el 62 % central.</td>
+            </tr>
+            <tr>
+              <td>Ticket térmico</td>
+              <td>6 mm o más</td>
+              <td>Siempre a una tinta, negro.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <section class="block" aria-labelledby="h-no">
+    <div class="block__head">
+      <h2 id="h-no">Lo que no se hace</h2>
+      <p>El isotipo se usa tal cual, en una de sus versiones.</p>
+    </div>
+    <div class="donts">
+      <figure class="dont">
+        <div class="dont__tile">
+          <svg
+            class=""
+            viewBox="0 0 64 64"
+            xmlns="http://www.w3.org/2000/svg"
+            role="img"
+            aria-label="Girarlo"
+          >
+            <g transform="rotate(36 32 32)">
+              <circle cx="32.00" cy="13.50" r="8.50" fill="#D6336C" />
+              <circle cx="49.10" cy="26.40" r="6.50" fill="#16213A" />
+              <circle cx="42.60" cy="46.60" r="6.50" fill="#16213A" />
+              <circle cx="21.40" cy="46.60" r="6.50" fill="#16213A" />
+              <circle cx="14.90" cy="26.40" r="6.50" fill="#16213A" />
+            </g>
+          </svg>
+        </div>
+        <figcaption>Girarlo</figcaption>
+      </figure>
+      <figure class="dont">
+        <div class="dont__tile">
+          <svg
+            class=""
+            viewBox="0 0 64 64"
+            xmlns="http://www.w3.org/2000/svg"
+            role="img"
+            aria-label="Cambiar el color del punto de acento"
+          >
+            <circle cx="32.00" cy="13.50" r="8.50" fill="#F79009" />
+            <circle cx="49.10" cy="26.40" r="6.50" fill="#16213A" />
+            <circle cx="42.60" cy="46.60" r="6.50" fill="#16213A" />
+            <circle cx="21.40" cy="46.60" r="6.50" fill="#16213A" />
+            <circle cx="14.90" cy="26.40" r="6.50" fill="#16213A" />
+          </svg>
+        </div>
+        <figcaption>Cambiar el color del punto de acento</figcaption>
+      </figure>
+      <figure class="dont">
+        <div class="dont__tile">
+          <svg
+            class=""
+            viewBox="0 0 64 64"
+            xmlns="http://www.w3.org/2000/svg"
+            role="img"
+            aria-label="Pintar los cinco puntos de acento"
+          >
+            <circle cx="32.00" cy="13.50" r="8.50" fill="#D6336C" />
+            <circle cx="49.10" cy="26.40" r="6.50" fill="#D6336C" />
+            <circle cx="42.60" cy="46.60" r="6.50" fill="#D6336C" />
+            <circle cx="21.40" cy="46.60" r="6.50" fill="#D6336C" />
+            <circle cx="14.90" cy="26.40" r="6.50" fill="#D6336C" />
+          </svg>
+        </div>
+        <figcaption>Pintar los cinco puntos de acento</figcaption>
+      </figure>
+      <figure class="dont">
+        <div class="dont__tile">
+          <svg
+            class=""
+            viewBox="0 0 64 64"
+            xmlns="http://www.w3.org/2000/svg"
+            role="img"
+            aria-label="Estirarlo o aplastarlo"
+          >
+            <g transform="translate(0 10) scale(1 0.68)">
+              <circle cx="32.00" cy="13.50" r="8.50" fill="#D6336C" />
+              <circle cx="49.10" cy="26.40" r="6.50" fill="#16213A" />
+              <circle cx="42.60" cy="46.60" r="6.50" fill="#16213A" />
+              <circle cx="21.40" cy="46.60" r="6.50" fill="#16213A" />
+              <circle cx="14.90" cy="26.40" r="6.50" fill="#16213A" />
+            </g>
+          </svg>
+        </div>
+        <figcaption>Estirarlo o aplastarlo</figcaption>
+      </figure>
+      <figure class="dont">
+        <div class="dont__tile">
+          <svg
+            class=""
+            viewBox="0 0 64 64"
+            xmlns="http://www.w3.org/2000/svg"
+            role="img"
+            aria-label="Separar o mover los puntos"
+          >
+            <circle cx="32.00" cy="6.00" r="8.50" fill="#D6336C" />
+            <circle cx="49.10" cy="26.40" r="6.50" fill="#16213A" />
+            <circle cx="42.60" cy="46.60" r="6.50" fill="#16213A" />
+            <circle cx="21.40" cy="46.60" r="6.50" fill="#16213A" />
+            <circle cx="14.90" cy="26.40" r="6.50" fill="#16213A" />
+          </svg>
+        </div>
+        <figcaption>Separar o mover los puntos</figcaption>
+      </figure>
+      <figure class="dont">
+        <div class="dont__tile">
+          <svg
+            class=""
+            viewBox="0 0 64 64"
+            xmlns="http://www.w3.org/2000/svg"
+            role="img"
+            aria-label="Ponerlo sobre un fondo sin contraste"
+          >
+            <rect width="64" height="64" fill="#3A4E7A" />
+            <circle cx="32.00" cy="13.50" r="8.50" fill="#D6336C" />
+            <circle cx="49.10" cy="26.40" r="6.50" fill="#16213A" />
+            <circle cx="42.60" cy="46.60" r="6.50" fill="#16213A" />
+            <circle cx="21.40" cy="46.60" r="6.50" fill="#16213A" />
+            <circle cx="14.90" cy="26.40" r="6.50" fill="#16213A" />
+          </svg>
+        </div>
+        <figcaption>Ponerlo sobre un fondo sin contraste</figcaption>
+      </figure>
+    </div>
+  </section>
+
+  <section class="block" aria-labelledby="h-sistema">
+    <div class="block__head">
+      <h2 id="h-sistema">El sistema, paso a paso</h2>
+      <p>Lo que esta página va a ir mostrando durante el sprint 0.2.</p>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Paso</th>
+            <th>Qué</th>
+            <th>Estado</th>
+            <th>Detalle</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><code>0.2.2</code></td>
+            <td>Isotipo</td>
+            <td><span class="status status--hecho">Hecho</span></td>
+            <td>Los cinco sabores en tinta y pitaya, con sus versiones.</td>
+          </tr>
+          <tr>
+            <td><code>P-025</code></td>
+            <td>Logotipo</td>
+            <td><span class="status status--pendiente">Pendiente</span></td>
+            <td>
+              El nombre escrito junto al isotipo, cuando se resuelva la búsqueda en el IMPI (P-003).
+            </td>
+          </tr>
+          <tr>
+            <td><code>0.2.3</code></td>
+            <td>Tokens</td>
+            <td><span class="status status--siguiente">Siguiente</span></td>
+            <td>Color por función, estados de operación, tipografía, espacios y contraste.</td>
+          </tr>
+          <tr>
+            <td><code>0.2.4</code></td>
+            <td>Componentes</td>
+            <td><span class="status status--por-hacer">Por hacer</span></td>
+            <td>@umami/ui: botón, insignia de estado, dinero, logo e íconos.</td>
+          </tr>
+          <tr>
+            <td><code>0.2.5</code></td>
+            <td>Patrones y voz</td>
+            <td><span class="status status--por-hacer">Por hacer</span></td>
+            <td>Pantallas por rol y guía de voz.</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <footer class="foot">
+    <p>
+      Cómo se eligió: tres rondas de propuestas en la sesión 0.2.2 (seis rutas y seis paletas); el
+      registro de la decisión está en <code>docs/src/ux/marca.md</code>.
+    </p>
+    <p>
+      Fuente de esta página: <code>docs/src/ux/sistema/index.html</code>. Documentación:
+      <code>docs/src/ux/sistema-diseno.md</code> y <code>docs/src/ux/marca.md</code>.
+    </p>
+  </footer>
+</main>

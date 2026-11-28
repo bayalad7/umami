@@ -10,6 +10,7 @@ detalle vive en [Pendientes](../pendientes.md)).
 
 | Fecha | Tema | Sesión | Área | Pendientes |
 |---|---|---|---|---|
+| 2026-11-27 | [Isotipo oficial](2026-11-27-isotipo-oficial.md) | 0.2.2 (parcial) | docs, ui | P-003, P-025 |
 | 2026-11-27 | [Brief de marca y referentes](2026-11-27-brief-de-marca.md) | 0.2.1 | docs | P-003, P-022 a P-024 |
 | 2026-11-27 | [Cierre del sprint 0.1](2026-11-27-cierre-sprint-0-1.md) | 0.1.5 | docs, infra | P-021 |
 | 2026-11-27 | [Integración continua](2026-11-27-integracion-continua.md) | 0.1.4 | infra, docs | P-013, P-019, P-020 |
