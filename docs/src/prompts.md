@@ -396,11 +396,16 @@ mostrador, 3) cocina y barra (estaciones, qué se prepara dónde, tiempos),
 proveedor, efectivo vs transferencia), 6) plataformas, 7) facturación,
 8) lo que más falla hoy.
 
+Usa los bocetos de docs/src/ux/pantallas.md como apoyo: en cada bloque
+muéstrame la pantalla del rol (captura de docs/src/ux/bocetos/) para que
+diga qué sobra, qué falta o qué se hace distinto hoy.
+
 Con mis respuestas: actualiza operacion.md y escribe los casos de uso en
 docs/src/casos/<categoría>/cu-NNN-*.md con el formato de casos/README.md
 (al menos los flujos felices de cada rol y los 10 casos de error más
-importantes). Agrega cada caso al índice y a SUMMARY.md. Sin datos
-personales de clientes.
+importantes). Redacta los mensajes y botones de cada caso con la guía de
+voz (ux/sistema-diseno.md §Voz y textos). Agrega cada caso al índice y a
+SUMMARY.md. Sin datos personales de clientes.
 ```
 
 - **Terminada cuando:** cada rol tiene sus casos en estado «Validado con El Machín».
@@ -424,6 +429,16 @@ artículo ya enviado a cocina.
 Escribe docs/src/conceptos/estados.md con un diagrama por entidad (mermaid
 o texto) y una tabla de transiciones. Cada transición cita los CU-NNN que
 la justifican. Señala los casos de uso que contradicen una transición.
+
+Cubre también P-023: las situaciones 1 a 7 de ux/referentes.md §Casos
+borde (tiempo por comanda, agregados a una comanda abierta, cancelado
+distinto de retrasado, tiempos del servicio, umbrales de fábrica, pago
+dividido cancelado).
+
+Decide si «retrasado» es un estado o una condición de tiempo (una
+comanda puede estar «en preparación» y además retrasada). Si es una
+condición, propón cómo ajustar StatusBadge de @umami/ui (hoy lo trata
+como uno de seis estados) y los bocetos de cocina y mesas.
 ```
 
 - **Terminada cuando:** cada caso de uso se puede recorrer con las máquinas de estado sin huecos.
@@ -439,7 +454,9 @@ la justifican. Señala los casos de uso que contradicen una transición.
 Sprint 0.3, sesión 3: modelo de datos v1. No escribas SQL todavía.
 
 Lee docs/src/analisis/ (los dos), los ADR 0011, 0012 y 0013, estados.md y
-el menú de El Machín (menu-default.json del repo bayalad7/el-machin).
+el menú de El Machín: menu-default.json en la raíz del repo público
+bayalad7/el-machin (gh api repos/bayalad7/el-machin/contents/menu-default.json;
+el menú es público y se puede usar como semilla).
 
 Diseña el modelo lógico por dominio (identity, catalog, ordering, kitchen,
 billing, delivery, customers, inventory, invoicing, channels): entidades,
@@ -482,7 +499,9 @@ secuencia, sucursal, fecha, datos) y los eventos de estados.md.
 
 Escribe contracts/README.md con las convenciones y elige (con ADR) cómo
 validar los contratos en el CI y cómo generar packages/api-client.
-Activa el paso de contratos del CI.
+Toda herramienta nueva va con versión exacta y respeta la espera de pnpm
+para versiones recién publicadas (sin excepciones; ADR-0020); regístrala
+en el ADR-0017. Activa el paso de contratos del CI.
 ```
 
 - **Terminada cuando:** los dos contratos validan en el CI y las convenciones están documentadas.

@@ -67,6 +67,7 @@
 
 - [Bitácora](bitacora/README.md)
   - [Noviembre 2026]()
+    - [28 · Cierre del sprint 0.2](bitacora/2026-11-28-cierre-sprint-0-2.md)
     - [28 · Patrones por rol y voz](bitacora/2026-11-28-patrones-por-rol-y-voz.md)
     - [27 · Paquete @umami/ui base](bitacora/2026-11-27-paquete-ui-base.md)
     - [27 · Tokens de diseño](bitacora/2026-11-27-tokens-de-diseno.md)

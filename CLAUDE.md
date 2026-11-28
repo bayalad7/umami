@@ -261,20 +261,23 @@ Guía completa de las apps de TypeScript (puertos, compilar, mantenimiento y fal
 
 ## Estado
 
-- **Fase actual:** 0 — cimientos. **Sprint 0.1 cerrado el 2026-11-27**; sigue el sprint 0.2 (marca y sistema de diseño).
+- **Fase actual:** 0 — cimientos. Sprint 0.1 cerrado el 2026-11-27; **sprint 0.2 cerrado el 2026-11-28**; sigue el
+  sprint 0.3 (operación, dominio y contratos), el último de la fase 0.
 - **Hecho:** documentación base, los **18 ADR aceptados**, entorno instalado, esqueleto del monorepo (backend en Go con
   `GET /health` en el puerto 8090, PostgreSQL 19 en Docker en el 5434, workspace de TypeScript con Turbo y Prettier,
   imagen Docker de la API) y **CI en verde** en GitHub. Repositorio `bayalad7/umami` (público) con `main` y `develop`,
-  *secret scanning* y alertas de Dependabot activos. Aún no hay lógica de negocio, base de datos conectada ni apps.
+  *secret scanning* y alertas de Dependabot activos. Sprint 0.2: marca (isotipo y logotipo «Los cinco sabores» en
+  tinta y pitaya), tokens con tres temas, `@umami/ui` con seis componentes, bocetos de 11 pantallas (`apps/bocetos`),
+  guía de voz y el Design System «Umami UI» en claude.ai. Aún no hay lógica de negocio, base de datos conectada ni
+  apps reales.
 - **Nivel de comentarios Go:** máximo (casi cada línea). Benjamín se siente cómodo; se mantiene por los conceptos que
   vienen (pgx, transacciones, RLS).
 - **Nivel de comentarios TypeScript:** máximo desde el primer paquete (0.2.4), igual que Go: explicar los conceptos de
   TypeScript y React la primera vez que aparecen.
-- **Siguiente paso:** sesión 0.2.6 (cierre del sprint 0.2): Benjamín corre `/cerrar-sprint 0.2`, modelo `sonnet` /
-  `low`. El logotipo con el nombre (P-025) queda para la 1.3.1 y necesita P-003 resuelto. Cada app que use `@umami/ui` debe fijar `build.cssTarget`
-  (ver `packages/ui/README.md` y ADR-0020).
-- **Pendientes:** registro completo en `docs/src/pendientes.md`. Los de Benjamín más urgentes: P-003 (búsqueda de la
-  marca «Umami» en el IMPI, **bloquea el logotipo, P-025**) y P-015 (comando `code`, opcional). Decisión aplazada: P-021
+- **Siguiente paso:** sesión 0.3.1 (operación real de El Machín y casos de uso), modelo `opus` / `high`. Necesita
+  el menú actual, el tarifario y tiempo para la entrevista.
+- **Pendientes:** registro completo en `docs/src/pendientes.md`. Los de Benjamín más urgentes: P-030 (nombre
+  comercial con un especialista antes de la fase 4) y P-015 (comando `code`, opcional). Decisión aplazada: P-021
   (protección de `main`, antes de `v0.1.0`).
-- **Última sesión:** 2026-11-28, sesión 0.2.5: bocetos de once pantallas por rol (`apps/bocetos`), guía de voz y
-  Design System «Umami UI» completo. Antes: 0.2.1 a 0.2.4 (la 0.2.2 parcial), 0.1.1 a 0.1.5 y el arranque del proyecto.
+- **Última sesión:** 2026-11-28, cierre del sprint 0.2 (marca y sistema de diseño), después de terminar el logotipo
+  en la 0.2.2. Antes: 0.2.1 a 0.2.5, sprint 0.1 y el arranque del proyecto.
