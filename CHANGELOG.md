@@ -5,6 +5,14 @@ Todos los cambios importantes del proyecto se anotan aquí. Formato basado en
 
 ## [Sin publicar]
 
+### Agregado
+
+- Estudio de referentes de siete sistemas de restaurante (`ux/referentes.md`) y brief de marca aprobado en sus rutas:
+  personalidad, regla de marca blanca, tres rutas creativas con paleta tentativa y guía para la búsqueda de la marca
+  en el IMPI.
+- Flujo del artifact oficial de marca y sistema de diseño en el plan, los prompts 0.2.2 a 0.2.5 y
+  `ux/sistema-diseno.md`.
+
 ### Cambiado
 
 - La API escucha por omisión solo en `127.0.0.1` (variable `HOST`); la contraseña de la base nunca se escribe en los logs.

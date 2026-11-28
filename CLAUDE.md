@@ -256,9 +256,10 @@ mdbook serve docs --open              # sitio de documentación
   vienen (pgx, transacciones, RLS).
 - **Nivel de comentarios TypeScript:** máximo desde el primer paquete (0.2.4), igual que Go: explicar los conceptos de
   TypeScript y React la primera vez que aparecen.
-- **Siguiente paso:** sesión 0.2.1 (brief de marca y referentes), modelo `opus` / `high`. La 0.2.2 (logo) necesita P-003
-  resuelto.
+- **Siguiente paso:** sesión 0.2.2 (propuestas de logo y artifact de comparación), modelo `opus` / `high`. **No puede
+  empezar sin P-003 resuelto** (búsqueda de la marca en el IMPI; la lista está en `ux/marca.md` §Riesgos).
 - **Pendientes:** registro completo en `docs/src/pendientes.md`. Los de Benjamín más urgentes: P-003 (búsqueda de la
   marca «Umami» en el IMPI, **bloquea la 0.2.2**) y P-015 (comando `code`, opcional). Decisión aplazada: P-021
   (protección de `main`, antes de `v0.1.0`).
-- **Última sesión:** 2026-11-27, sesión 0.1.5: cierre del sprint 0.1. Antes, el mismo día: sesiones 0.1.1 a 0.1.4 y el arranque del proyecto.
+- **Última sesión:** 2026-11-27, sesión 0.2.1: brief de marca y estudio de referentes; rutas del logo aprobadas. Antes, el
+  mismo día: sesiones 0.1.1 a 0.1.5 y el arranque del proyecto.

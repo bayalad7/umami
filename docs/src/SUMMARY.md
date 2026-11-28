@@ -28,6 +28,7 @@
 # Experiencia y diseño
 
 - [Marca: brief](ux/marca.md)
+  - [Referentes](ux/referentes.md)
 - [Sistema de diseño Umami UI](ux/sistema-diseno.md)
 
 # Análisis
@@ -62,6 +63,7 @@
 
 - [Bitácora](bitacora/README.md)
   - [Noviembre 2026]()
+    - [27 · Brief de marca y referentes](bitacora/2026-11-27-brief-de-marca.md)
     - [27 · Cierre del sprint 0.1](bitacora/2026-11-27-cierre-sprint-0-1.md)
     - [27 · Integración continua](bitacora/2026-11-27-integracion-continua.md)
     - [27 · Esqueleto del monorepo](bitacora/2026-11-27-esqueleto-del-monorepo.md)

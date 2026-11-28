@@ -105,11 +105,14 @@ Al terminar, el stack está aceptado y montado, la marca existe y cada flujo del
 
 ### Sprint 0.2 — Marca y sistema de diseño
 
-- [ ] Brief de marca aprobado y estudio de referentes (`ux/marca.md`).
-- [ ] Tres propuestas de logo en SVG; una elegida y refinada (isotipo, logotipo, claro/oscuro, favicon, ícono de app).
+- [x] Brief de marca aprobado y estudio de referentes (`ux/marca.md`).
+- [ ] Tres propuestas de logo en SVG, comparadas en un artifact con la recomendación de Claude; una elegida por
+      Benjamín y refinada (isotipo, logotipo, claro/oscuro, favicon, ícono de app).
 - [ ] Tokens: color por función con estados de operación, tipografía, espacio, radios, elevación; contraste revisado.
 - [ ] `packages/ui` con Tailwind v4, tokens, `<Logo>`, `<Icon>`, botón, insignia de estado y vista previa.
 - [ ] Patrones por rol: bocetos de las pantallas clave (`ux/pantallas.md`) y guía de voz.
+- [ ] Artifact oficial de marca y sistema de diseño (nace de la comparación de logos y crece en cada sesión), con
+      su URL en `ux/sistema-diseno.md`.
 
 ### Sprint 0.3 — Operación, dominio y contratos
 

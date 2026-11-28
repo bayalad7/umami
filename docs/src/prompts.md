@@ -224,20 +224,30 @@ Para cada una de las 3 rutas de docs/src/ux/marca.md dibuja en SVG a mano
 logotipo va convertido a trazos):
 - isotipo, logotipo horizontal, versión en claro y oscuro, favicon a 16 y
   32 px y el ícono de app (cuadrado con margen de seguridad).
+- cada ruta con su paleta tentativa (ux/marca.md §Rutas creativas).
 Guárdalos en docs/src/ux/marca/propuestas/<ruta>/.
 
 Arma una página de comparación (docs/src/ux/marca/propuestas/index.html)
 que muestre las tres rutas lado a lado en: ticket térmico en blanco y
 negro, pantalla de cocina oscura, web de pedidos en celular, ícono en la
-pantalla de inicio y favicon. Publícala como artifact para que la vea.
+pantalla de inicio y favicon, junto a los colores de estado de operación.
+Publícala como artifact para que la vea.
 
-Explícame qué funciona y qué no de cada una. No elijas por mí.
+Explícame qué funciona y qué no de cada una y recomiéndame la mejor opción
+con sus razones. La decisión es mía: espera a que elija.
 ```
 
-Cuando elija: *«Refina la ruta X con estos cambios: …; pasa los SVG finales a packages/ui/src/brand/ y escribe la
-sección Logo de ux/sistema-diseno.md (usos, tamaños mínimos, lo que no se hace)».*
+Cuando elija: *«Refina la ruta X con estos cambios: …; pasa los SVG finales a packages/ui/src/brand/, escribe la
+sección Logo de ux/sistema-diseno.md (usos, tamaños mínimos, lo que no se hace) y actualiza el artifact con el logo
+oficial».*
 
-- **Terminada cuando:** hay un logo elegido con todas sus versiones en `packages/ui/src/brand/`.
+Al actualizarlo, el artifact deja de ser la comparación y se vuelve la **página oficial de marca y sistema de
+diseño** (`docs/src/ux/sistema/index.html`, publicada en la misma URL del artifact). La comparación de las tres rutas
+se conserva en `docs/src/ux/marca/propuestas/index.html` como historia. La URL del artifact se anota en
+`ux/sistema-diseno.md` §Página oficial para que las sesiones siguientes lo actualicen en vez de crear otro.
+
+- **Terminada cuando:** hay un logo elegido con todas sus versiones en `packages/ui/src/brand/` y el artifact muestra
+  el logo oficial.
 
 ### 0.2.3 — Color, tipografía y tokens
 
@@ -251,7 +261,9 @@ Sprint 0.2, sesión 3: tokens de diseño (ADR-0010).
 
 Propón y justifica:
 1. Paleta por función (superficies, tinta, acento, bordes) en claro y
-   oscuro, en OKLCH, derivada del logo elegido.
+   oscuro, en OKLCH, derivada del logo elegido: parte de la paleta
+   tentativa de su ruta (ux/marca.md §Rutas creativas) y antes cierra
+   P-022 para comprobar que se distingue de la categoría.
 2. Tokens de estado de operación: pendiente, en preparación, listo,
    entregado, cancelado, retrasado; y de sistema: éxito, aviso, error,
    información. Ninguno depende solo del color.
@@ -265,10 +277,13 @@ script y muéstrame la tabla.
 
 Con mi aprobación, crea packages/ui/src/styles/tokens.css (fuente única,
 light-dark()), la sección correspondiente de docs/src/ux/sistema-diseno.md
-y el ADR si hubo una decisión importante.
+y el ADR si hubo una decisión importante. Actualiza el artifact oficial de
+marca y sistema de diseño (URL en ux/sistema-diseno.md §Página oficial)
+con la paleta, los estados, la tipografía y la tabla de contraste.
 ```
 
-- **Terminada cuando:** `tokens.css` existe, el contraste pasa en claro, oscuro y alto contraste.
+- **Terminada cuando:** `tokens.css` existe, el contraste pasa en claro, oscuro y alto contraste y el artifact oficial
+  muestra los tokens.
 
 ### 0.2.4 — Paquete `@umami/ui` base
 
@@ -290,7 +305,8 @@ Sprint 0.2, sesión 4: packages/ui (@umami/ui).
   $1 250.00 con cifras tabulares), Logo (cambia de tema solo), Icon (Lucide
   con vocabulario appIcons).
 - Vista previa en HTML (preview/) con todos los componentes en claro,
-  oscuro y alto contraste.
+  oscuro y alto contraste; súmala al artifact oficial de marca y sistema
+  de diseño (URL en ux/sistema-diseno.md §Página oficial).
 - TSDoc en todo lo exportado. ESLint (configuración plana, reglas de React
   y TypeScript estricto) y prettier-plugin-tailwindcss según ADR-0018;
   pruebas de los componentes con Vitest + Testing Library.
@@ -327,10 +343,13 @@ acción primaria única.
 Escribe docs/src/ux/pantallas.md (con capturas o enlaces a los bocetos) y
 la guía de voz y textos en ux/sistema-diseno.md (tono, botones verbo +
 objeto, formatos de dinero, hora y teléfono, mensajes de error).
-Publica los bocetos como artifact para revisarlos.
+Publica los bocetos como artifact para revisarlos. Al aprobarlos, suma los
+patrones por rol y la guía de voz al artifact oficial de marca y sistema
+de diseño, que queda completo.
 ```
 
-- **Terminada cuando:** Benjamín aprueba los bocetos y la guía de voz.
+- **Terminada cuando:** Benjamín aprueba los bocetos y la guía de voz, y el artifact oficial tiene logo, tokens,
+  componentes, patrones y voz.
 
 ### 0.2.6 — Cierre del sprint 0.2
 
