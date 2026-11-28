@@ -62,6 +62,7 @@
 
 - [Bitácora](bitacora/README.md)
   - [Noviembre 2026]()
+    - [27 · Cierre del sprint 0.1](bitacora/2026-11-27-cierre-sprint-0-1.md)
     - [27 · Integración continua](bitacora/2026-11-27-integracion-continua.md)
     - [27 · Esqueleto del monorepo](bitacora/2026-11-27-esqueleto-del-monorepo.md)
     - [27 · Instalación del entorno](bitacora/2026-11-27-instalacion-del-entorno.md)

@@ -69,7 +69,7 @@ Vive en [Flujo con Claude Code](desarrollo/flujo/claude-code.md). Resumen:
 Del arranque al primer cliente que paga: aproximadamente de 11 a 14 meses con 10 a 15 horas por semana.
 
 ```
-Fase 0 · Cimientos ............................................. SIGUIENTE · 4 a 6 semanas
+Fase 0 · Cimientos ............................................ EN CURSO · 4 a 6 semanas
    │  Stack aceptado, entorno, monorepo, CI, marca, Umami UI, operación documentada, contratos base.
    ◇  Puerta: logo elegido, tokens publicados, casos de uso de El Machín validados, CI en verde
    ▼
@@ -93,6 +93,8 @@ Fase 4 · Umami como servicio ......................................... Continua
 Al terminar, el stack está aceptado y montado, la marca existe y cada flujo del restaurante está escrito.
 
 ### Sprint 0.1 — Stack, entorno y monorepo
+
+> Cerrado el 2026-11-27 (sesión 0.1.5).
 
 - [x] ADR 0001 a 0017 revisados y aceptados (o reemplazados) con Benjamín.
 - [x] Repositorio en GitHub con `main` y `develop` (P-002).

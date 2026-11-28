@@ -96,8 +96,8 @@ jobs:
           {
             echo "go=$(has '^backend/|^go\.work')"
             echo "docker=$(has '^backend/')"
-            # TypeScript y además cualquier archivo que revisa Prettier (YAML, JSON, CSS…).
-            echo "typescript=$(has '^(apps|packages)/|^(package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml|turbo\.json|\.nvmrc)$|^\.prettier|\.(ya?ml|json|jsonc|css|js|mjs|cjs|ts|tsx)$')"
+            # TypeScript y además cualquier archivo que revisa Prettier (YAML, JSON, CSS, HTML…).
+            echo "typescript=$(has '^(apps|packages)/|^(package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml|turbo\.json|\.nvmrc)$|^\.prettier|\.(ya?ml|json|jsonc|css|html?|js|mjs|cjs|ts|tsx)$')"
             echo "contratos=$(has '^contracts/')"
             echo "docs=$(has '^docs/')"
           } >> "$GITHUB_OUTPUT"

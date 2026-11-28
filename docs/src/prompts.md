@@ -183,7 +183,8 @@ el plan.
 ### 0.2.1 — Brief de marca y referentes
 
 - **Modelo:** `opus` / `high`
-- **Necesitas:** `docs/src/ux/marca.md`; P-003 al menos iniciado.
+- **Necesitas:** `docs/src/ux/marca.md`. P-003 (búsqueda de la marca en el IMPI) puede seguir abierto: si ya hay
+  resultado, se anota en `ux/marca.md` §Riesgos en esta sesión.
 
 **Prompt:**
 
@@ -210,7 +211,8 @@ resultado de la revisión de marca (P-003).
 ### 0.2.2 — Propuestas de logo
 
 - **Modelo:** `opus` / `high`
-- **Necesitas:** 0.2.1 terminada.
+- **Necesitas:** 0.2.1 terminada y **P-003 resuelto** (resultado de la búsqueda en el IMPI anotado en
+  `ux/marca.md`). Si hay conflicto con la marca, se decide el nombre antes de dibujar.
 
 **Prompt:**
 
@@ -271,7 +273,8 @@ y el ADR si hubo una decisión importante.
 ### 0.2.4 — Paquete `@umami/ui` base
 
 - **Modelo:** `sonnet` / `medium`
-- **Necesitas:** 0.2.3 terminada; Node y pnpm instalados.
+- **Necesitas:** 0.2.3 terminada; Node y pnpm instalados. Es el **primer paquete de TypeScript**: el primero que da
+  tareas reales a Turbo y al CI.
 
 **Prompt:**
 
@@ -291,10 +294,16 @@ Sprint 0.2, sesión 4: packages/ui (@umami/ui).
 - TSDoc en todo lo exportado. ESLint (configuración plana, reglas de React
   y TypeScript estricto) y prettier-plugin-tailwindcss según ADR-0018;
   pruebas de los componentes con Vitest + Testing Library.
+- Primer paquete de TypeScript del monorepo: fija las versiones exactas
+  de React, Tailwind, Vitest, ESLint y sus plugins en el ADR-0017; quita
+  packages/ui/.gitkeep; comenta casi cada línea explicando los conceptos
+  de TypeScript y React la primera vez que aparecen (mismo nivel que Go,
+  ver «Estado» de CLAUDE.md).
 Primero propón el plan.
 ```
 
-- **Terminada cuando:** `pnpm --filter @umami/ui lint test build` pasa y la vista previa se ve en los tres temas.
+- **Terminada cuando:** `pnpm --filter @umami/ui lint test build` pasa, la vista previa se ve en los tres temas y el
+  job de TypeScript del CI corre lint, pruebas y build reales (no «0 tareas») y sale en verde.
 
 ### 0.2.5 — Patrones por rol y voz
 
@@ -307,7 +316,8 @@ Primero propón el plan.
 Sprint 0.2, sesión 5: patrones de pantalla por rol.
 
 Con docs/src/conceptos/operacion.md y los tokens, boceta (HTML estático
-con @umami/ui, sin lógica) las pantallas clave:
+con @umami/ui, sin lógica; en docs/src/ux/bocetos/, nunca en
+packages/ui) las pantallas clave:
 cliente: menú, platillo con opciones, carrito, checkout, seguimiento;
 mesero: mapa de mesas, orden; cocina: tablero de comandas; caja: cobro y
 mostrador; administración: editor de producto.
