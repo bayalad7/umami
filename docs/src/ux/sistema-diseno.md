@@ -38,7 +38,7 @@ cinco partes del restaurante que Umami une: cliente, sala, cocina, caja y admini
 | `favicon-32.svg` | Isotipo completo a 32 px |
 | `icono-app.svg` | Ícono de app y de PWA: fondo tinta a sangre, dibujo en el 62 % central (zona segura) |
 
-### Colores del isotipo (tentativos hasta la 0.2.3)
+### Colores del isotipo
 
 | Nombre | Valor | Función | Contraste |
 |---|---|---|---|
@@ -46,9 +46,9 @@ cinco partes del restaurante que Umami une: cliente, sala, cocina, caja y admini
 | Pitaya | `#D6336C` | Acento: solo el quinto punto y detalles; nunca un estado | 4.0:1 sobre gris cálido, 3.5:1 sobre tinta |
 | Gris cálido | `#EFEDEA` | Superficie clara y puntos del isotipo en oscuro | — |
 
-Mínimos usados: 4.5:1 para texto y 3:1 para gráficos (WCAG 2.2). En la 0.2.3 estos valores pasan a `tokens.css` en
-OKLCH. **Riesgo:** la pitaya está a 25° de tono del rojo tentativo de «cancelado»; ese estado tendrá otro tono y
-siempre ícono y texto.
+Mínimos usados: 4.5:1 para texto y 3:1 para gráficos (WCAG 2.2). Son los valores de `--color-ink`, `--color-accent` y
+un gris cercano a `--color-surface-canvas` del tema claro (ver §Color). El riesgo con «cancelado» se resolvió en la
+0.2.3 (§Estados).
 
 ### Tamaños mínimos y espacio libre
 
@@ -70,21 +70,118 @@ Alrededor del isotipo queda libre, como mínimo, el **diámetro del punto de ace
 - Agregarle sombras, contornos, degradados o efectos.
 - Usar la pitaya para comunicar un estado de operación.
 
+## Color
+
+Valores en `packages/ui/src/styles/tokens.css` (ADR-0019), en OKLCH; aquí van en hexadecimal como referencia. Claro y
+oscuro se escriben juntos con `light-dark()` y siguen al sistema; `data-theme="light"` o `"dark"` los fija.
+`data-theme="kitchen"` es el tema de alto contraste de la cocina, siempre oscuro.
+
+| Token | Uso | Claro | Oscuro | Cocina |
+|---|---|---|---|---|
+| `--color-surface-canvas` | Fondo de la página | `#F5F3F0` | `#0C1323` | `#05070C` |
+| `--color-surface-raised` | Tarjetas, paneles, diálogos | `#FEFDFC` | `#151E31` | `#10141B` |
+| `--color-surface-sunken` | Campos, zonas hundidas | `#EAE7E3` | `#060C19` | `#020306` |
+| `--color-surface-overlay` | Menús y capas flotantes | `#FEFDFC` | `#1E273B` | `#191D24` |
+| `--color-ink` | Texto principal | `#16213A` | `#F1EEEA` | `#FCFCFC` |
+| `--color-ink-secondary` | Texto de apoyo | `#424C5F` | `#C0C4CC` | `#C0C4CC` |
+| `--color-ink-muted` | Notas y leyendas (mínimo legible) | `#616877` | `#A0A5AE` | `#A3A8B1` |
+| `--color-ink-inverse` | Texto sobre tinta | `#F5F3F0` | `#0C1323` | `#05070C` |
+| `--color-accent` | Acción principal (botón de cobro); el quinto punto del isotipo | `#D6336C` | `#FA618E` | `#FF85A4` |
+| `--color-on-accent` | Texto sobre el acento | `#FFFFFF` | `#060C19` | `#020306` |
+| `--color-accent-text` | Enlaces y texto de acento | `#C62160` | `#FE799C` | `#FF9CB3` |
+| `--color-accent-subtle` | Fondo suave de acento | `#FFE6EA` | `#4A1D29` | `#411522` |
+| `--color-border-subtle` | Divisores | `#DCD8D3` | `#2E3545` | `#3A3D44` |
+| `--color-border-strong` | Bordes de campos y botones secundarios (3:1) | `#808693` | `#6A7281` | `#777E8D` |
+| `--color-border-focus` | Anillo de foco del teclado (3:1) | `#C62160` | `#FE799C` | `#FF9CB3` |
+
+**Reglas:**
+
+- La pitaya (`accent`) se usa poco: la acción principal de la pantalla y la marca. **Nunca** comunica un estado.
+- En cocina y caja manda el color de los estados, no el del acento.
+- Ninguna pantalla escribe un color a mano: usa estos tokens (o los de Tailwind que los leen, desde la 0.2.4).
+
+## Estados
+
+Cada estado tiene cuatro tokens: `--color-status-<estado>` (sólido: insignia y franja), `-on` (texto sobre el
+sólido), `-subtle` (fondo suave) y `-text` (texto sobre fondo suave o sobre la superficie). **Siempre** van con su
+ícono de Lucide y su texto; nunca solo color.
+
+| Estado | Token | Ícono | Sólido claro | Sólido oscuro | Sólido cocina |
+|---|---|---|---|---|---|
+| Pendiente | `status-pending` | `clock` | `#6E7789` | `#9BA5B8` | `#9BA5B8` |
+| En preparación | `status-preparing` | `flame` | `#2F77CC` | `#60A7FF` | `#60A7FF` |
+| Listo | `status-ready` | `check` | `#05893E` | `#53BE70` | `#53BE70` |
+| Entregado | `status-delivered` | `check-check` | `#73777E` | `#A1A5AC` | `#A1A5AC` |
+| Cancelado | `status-cancelled` | `x` y texto tachado | `#D24100` | `#FF754A` | `#FF754A` |
+| Retrasado | `status-late` | `triangle-alert` | `#FCAB05` | `#DB9400` | `#DB9400` |
+
+Estados del sistema, que reutilizan los de operación: **éxito** = listo, **aviso** = retrasado, **error** =
+cancelado, **información** = en preparación (`--color-success-*`, `--color-warning-*`, `--color-error-*`,
+`--color-info-*`).
+
+- **Cancelado contra la pitaya:** «cancelado» está en 38° de tono y la pitaya en 5°: 33° de diferencia, para que
+  un platillo cancelado no se confunda con la marca. «Retrasado» es ámbar (75°).
+- **Excepción de contraste:** en el tema claro, el sólido ámbar de «retrasado» no llega a 3:1 contra el fondo.
+  Su texto oscuro sí pasa 4.5:1, y ese texto es el que da el estado; oscurecerlo lo volvería color mostaza. El
+  script de contraste tiene esta excepción escrita.
+
+### Contraste
+
+`node packages/ui/scripts/contrast.mjs` lee `tokens.css` y comprueba 113 parejas en los tres temas: texto a 4.5:1
+(7:1 en cocina) y bordes e indicadores a 3:1. Sale con error si alguna falla. **No se cambia un color sin correrlo.**
+
+## Tipografía
+
+- **Familia:** Atkinson Hyperlegible Next 2.001 (SIL OFL 1.1), variable de 200 a 800, recortada a español y latín
+  básico (32 KB, woff2), en `packages/ui/src/fonts/` con su `OFL.txt`. Se eligió porque distingue letras que se
+  confunden a distancia (I, l y 1; O y 0 con diagonal). Ver ADR-0019.
+- **Cifras tabulares** en importes, tiempos y tablas: `font-feature-settings: var(--font-numeric)`.
+- **Pesos:** 400 (texto), 500 (énfasis suave), 600 (botones, insignias), 700 (títulos, importes).
+
+| Token | Tamaño | Interlineado | Uso |
+|---|---|---|---|
+| `--text-xs` | 12 px | 16 px | Leyendas |
+| `--text-sm` | 14 px | 20 px | Etiquetas, insignias |
+| `--text-base` | 16 px | 24 px | Texto general |
+| `--text-lg` | 18 px | 25.6 px | Texto destacado, platillos en cocina |
+| `--text-xl` | 20 px | 28 px | Subtítulos |
+| `--text-2xl` | 24 px | 32 px | Títulos de sección |
+| `--text-3xl` | 30 px | 36 px | Títulos de pantalla |
+| `--text-4xl` | 36 px | 40 px | Números destacados |
+| `--text-5xl` | 48 px | 52 px | Total en caja |
+| `--text-6xl` | 60 px | 64 px | Tiempos en cocina |
+
+## Espacio, radios, sombras y tacto
+
+- **Espacio:** base de 4 px; `--space-N` mide N × 4 px (`--space-0` a `--space-24`).
+- **Radios:** `--radius-sm` 6 px, `-md` 10 px, `-lg` 14 px, `-xl` 20 px, `-full` (píldora).
+- **Sombras:** `--shadow-sm`, `-md` y `-lg`, tintadas con la tinta de la marca (nunca negro puro).
+- **Tacto:** `--size-touch-staff` 48 px (personal) y `--size-touch-customer` 44 px (clientes) como mínimo.
+- **Anchos:** `--width-phone` 448 px, `--width-tablet` 1024 px, `--width-desktop` 1280 px, `--width-prose` 65
+  caracteres.
+- **Movimiento:** `--duration-fast` 120 ms, `--duration-base` 200 ms, `--ease-standard`; se apaga con
+  `prefers-reduced-motion`.
 ## Página oficial
 
-El sistema de diseño se presenta en un **artifact** (página privada en claude.ai) que crece durante el sprint 0.2:
+El sistema de diseño se publica como un **Design System de claude.ai** llamado **«Umami UI»**. Aparece en
+claude.ai → Artifacts → Configuración → *Design systems*, y Claude lo puede leer como referencia en cualquier sesión
+o proyecto.
 
-| Sesión | Qué tiene el artifact |
-|---|---|
-| 0.2.2 | Comparación de las rutas de logo con la recomendación de Claude (tres rondas); al elegir Benjamín, pasó a mostrar el isotipo oficial, sus colores, su uso y lo que no se hace |
-| 0.2.3 | Paleta, estados de operación, tipografía, espacios y tabla de contraste |
-| 0.2.4 | Componentes de `@umami/ui` en claro, oscuro y alto contraste |
-| 0.2.5 | Patrones por rol y guía de voz |
+- **URL:** <https://claude.ai/artifact/3umCWy53X7FoAokvc3ZuP1> (privado; se comparte desde su menú). Cada sesión
+  **actualiza este artifact** con esa URL; no crea otro.
+- **Qué tiene:** el manual de marca (`README.md`: voz, isotipo, color, estados, tipografía, espacio, iconografía y
+  marca blanca), los tokens (`tokens.json`, con los temas claro, oscuro y cocina), la fuente con su licencia, los
+  siete SVG del isotipo y la portada.
+- **Cómo crece:** la 0.2.4 suma los componentes de `@umami/ui` (README y vista previa de cada uno); la 0.2.5, los
+  patrones por rol y la guía de voz.
+- **Cómo se genera:** `tokens.json` sale de `packages/ui/src/styles/tokens.css`. Hoy lo genera un script que vive
+  fuera del repo; en la 0.2.4 pasa al repo y además comprueba que los dos coinciden (P-026).
+- **Fuente de verdad:** el repositorio. Si el Design System y `tokens.css` difieren, manda `tokens.css` y el Design
+  System se regenera. No se editan los tokens desde la página del Design System.
 
-- **Fuente:** `docs/src/ux/sistema/index.html`. Las propuestas de logo se borraron al elegir; el registro de la
-  decisión está en `ux/marca.md` §Resultado de la 0.2.2.
-- **URL del artifact:** <https://claude.ai/artifact/Vp1KQ3ucg7VKrAdtzDwy8n> (privado; se comparte desde su menú). Cada
-  sesión **actualiza este artifact** con esa URL; no crea otro.
-- **Fuente de verdad:** la página muestra el sistema, no lo define. Los valores viven en
-  `packages/ui/src/styles/tokens.css` y los componentes en `packages/ui`; si la página y el código difieren, manda
-  el código y la página se corrige.
+### Vista rápida (anterior)
+
+La página de las sesiones 0.2.2 y 0.2.3 (<https://claude.ai/artifact/Vp1KQ3ucg7VKrAdtzDwy8n>, fuente
+`docs/src/ux/sistema/index.html`) sigue publicada como vista rápida de los tres temas y la tabla de contraste. Ya no
+es la oficial y no se actualiza; copia `tokens.css` dentro de su `<style>`, así que puede quedar atrás si los tokens
+cambian. Las propuestas de logo se borraron al elegir; el registro está en `ux/marca.md` §Resultado de la 0.2.2.

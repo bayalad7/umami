@@ -58,11 +58,13 @@
 - [ADR-0016 · Idioma y documentación](adr/0016-idioma-y-documentacion.md)
 - [ADR-0017 · Versiones](adr/0017-versiones.md)
 - [ADR-0018 · Prettier y ESLint](adr/0018-formato-y-lint-de-typescript.md)
+- [ADR-0019 · Tokens y tipografía](adr/0019-tokens-y-tipografia.md)
 
 # Bitácora
 
 - [Bitácora](bitacora/README.md)
   - [Noviembre 2026]()
+    - [27 · Tokens de diseño](bitacora/2026-11-27-tokens-de-diseno.md)
     - [27 · Isotipo oficial](bitacora/2026-11-27-isotipo-oficial.md)
     - [27 · Brief de marca y referentes](bitacora/2026-11-27-brief-de-marca.md)
     - [27 · Cierre del sprint 0.1](bitacora/2026-11-27-cierre-sprint-0-1.md)

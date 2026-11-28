@@ -300,15 +300,19 @@ Sprint 0.2, sesión 4: packages/ui (@umami/ui).
 
 - package.json, tsconfig estricto, Tailwind CSS v4 con @theme que lee
   tokens.css y desactiva las paletas por omisión.
-- Exporta los tokens también como objeto de TypeScript (para Expo).
+- Exporta los tokens también como objeto de TypeScript (para Expo), con
+  el valor en hexadecimal de cada tema: React Native no entiende OKLCH ni
+  light-dark() (ADR-0019).
 - Componentes de presentación sobre React Aria Components: Button
   (primario, secundario, peligro, fantasma; tamaños; cargando), IconButton,
   StatusBadge (estados de operación con texto + ícono), Money (formato
   $1 250.00 con cifras tabulares), Logo (cambia de tema solo), Icon (Lucide
   con vocabulario appIcons).
 - Vista previa en HTML (preview/) con todos los componentes en claro,
-  oscuro y alto contraste; súmala al artifact oficial de marca y sistema
-  de diseño (URL en ux/sistema-diseno.md §Página oficial).
+  oscuro y alto contraste. Súmalos al Design System oficial «Umami UI»
+  (URL en ux/sistema-diseno.md §Página oficial): por cada componente su
+  README.md y preview.html, más el bundle, según el formato del tipo
+  Design System (léelo en el artifact antes de escribir).
 - TSDoc en todo lo exportado. ESLint (configuración plana, reglas de React
   y TypeScript estricto) y prettier-plugin-tailwindcss según ADR-0018;
   pruebas de los componentes con Vitest + Testing Library.
@@ -317,6 +321,12 @@ Sprint 0.2, sesión 4: packages/ui (@umami/ui).
   packages/ui/.gitkeep; comenta casi cada línea explicando los conceptos
   de TypeScript y React la primera vez que aparecen (mismo nivel que Go,
   ver «Estado» de CLAUDE.md).
+- Agrega `node packages/ui/scripts/contrast.mjs` a las tareas del paquete
+  y al CI: si un color rompe el contraste, el CI falla.
+- Pasa al repo el generador del Design System oficial: un script que
+  escribe tokens.json (y el README cuando cambie) a partir de tokens.css,
+  y que falla si el Design System y tokens.css no coinciden; así no
+  depende de archivos temporales (P-026).
 Primero propón el plan.
 ```
 
@@ -346,11 +356,11 @@ Escribe docs/src/ux/pantallas.md (con capturas o enlaces a los bocetos) y
 la guía de voz y textos en ux/sistema-diseno.md (tono, botones verbo +
 objeto, formatos de dinero, hora y teléfono, mensajes de error).
 Publica los bocetos como artifact para revisarlos. Al aprobarlos, suma los
-patrones por rol y la guía de voz al artifact oficial de marca y sistema
-de diseño, que queda completo.
+patrones por rol y la guía de voz al Design System oficial «Umami UI»
+(secciones del README o archivos .md propios), que queda completo.
 ```
 
-- **Terminada cuando:** Benjamín aprueba los bocetos y la guía de voz, y el artifact oficial tiene logo, tokens,
+- **Terminada cuando:** Benjamín aprueba los bocetos y la guía de voz, y el Design System oficial tiene logo, tokens,
   componentes, patrones y voz.
 
 ### 0.2.6 — Cierre del sprint 0.2

@@ -7,6 +7,12 @@ Todos los cambios importantes del proyecto se anotan aquí. Formato basado en
 
 ### Agregado
 
+- Tokens de diseño en `packages/ui/src/styles/tokens.css` (OKLCH con `light-dark()`): tres temas (claro, oscuro y cocina
+  de alto contraste), seis estados de operación y cuatro del sistema, tipografía Atkinson Hyperlegible Next (alojada en
+  el repo), espacio, radios, sombras y tamaños táctiles. `packages/ui/scripts/contrast.mjs` comprueba 149 parejas de
+  contraste. ADR-0019.
+- Design System «Umami UI» en claude.ai (manual de marca, tokens, fuente e isotipo), que Claude puede leer como referencia.
+
 - Isotipo oficial de Umami, «Los cinco sabores» en tinta y pitaya: SVG en claro, oscuro y a una tinta, favicons de 16 y
   32 px e ícono de app (`packages/ui/src/brand/`), con la sección «Logo» de `ux/sistema-diseno.md`. Página oficial de
   marca y sistema de diseño como artifact (`docs/src/ux/sistema/index.html`).

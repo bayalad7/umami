@@ -1,7 +1,9 @@
 # Referentes: cómo se presentan otros sistemas de restaurante
 
 > Estudio de la sesión 0.2.1 para el [brief de marca](marca.md). Todas las fuentes se consultaron el **2026-11-27**.
-> Lo marcado «sin verificar» no se pudo comprobar con una fuente primaria; ver P-022 en [Pendientes](../pendientes.md).
+> Lo marcado «sin verificar» no se pudo comprobar con una fuente primaria. En la sesión 0.2.3 (P-022, 2026-11-27) se
+> revisaron en un navegador los sitios oficiales de Soft Restaurant, Parrot, Poster, Toast y Loyverse; lo que se
+> comprobó ahí dice «visto en el sitio».
 
 Se revisaron siete sistemas en cuatro dimensiones: marca, pantalla de cocina (KDS), caja y web de pedidos.
 Las conclusiones para Umami están en [marca.md](marca.md) §Lecciones de los referentes.
@@ -15,8 +17,8 @@ cambian con el tiempo; sirven para ver tendencias, no como cifra exacta.
 | Sistema | Marca | Cocina (KDS) | Caja | Web de pedidos |
 |---|---|---|---|---|
 | **Soft Restaurant** (México) | «Líder en México y Latinoamérica»; tono promocional, de tú | Ordena por el tiempo que lleva abierta la **mesa**; colores sin documentar | Factura rápida, pantalla dual; configuración enorme | e-Delivery: logo, colores y URL del restaurante |
-| **Parrot** (México) | «Todo-en-uno», «diseñado para restauranteros», promete tranquilidad; logo y color sin verificar | Sin documentación pública | Cobrar y cerrar en la misma pantalla; dividir por artículo o comensales | Sin módulo propio documentado; integra Rappi, Uber Eats y DiDi Food |
-| **Poster** (fuera de México) | «Simple», «vender en 5 minutos»; logo y color sin verificar | La cocina acepta el pedido; aviso al mesero cuando está listo; modo oscuro | Avisos cocina–sala | Poster Shop: dominio corto o propio; temas y colores |
+| **Parrot** (México) | «Todo-en-uno», «diseñado para restauranteros», promete tranquilidad; nombre en minúsculas en rojo coral sobre sitio negro y blanco (visto en el sitio) | Sin documentación pública | Cobrar y cerrar en la misma pantalla; dividir por artículo o comensales | Sin módulo propio documentado; integra Rappi, Uber Eats y DiDi Food |
+| **Poster** (vende en México) | «Simple», «vender en 5 minutos»; nombre en negro, botones azules, precios en pesos (visto en el sitio) | La cocina acepta el pedido; aviso al mesero cuando está listo; modo oscuro | Avisos cocina–sala | Poster Shop: dominio corto o propio; temas y colores |
 | **Toast** (no opera en México) | Toast Orange con gris y blanco; tono empático | Colores de retraso en 4 niveles, **apagados de fábrica**; tamaños de letra hasta «Enormous» | Fácil de usar; quejas por cuotas y contrato | Logo, color, favicon y banner; además lista al restaurante en su mercado propio (Toast Local) |
 | **Square for Restaurants** (no opera en México) | Negro y blanco primero, azul de acción, amarillo de apoyo | Temporizador amarillo y rojo; columnas y tamaño configurables | Dividir por artículo, asiento o partes; la terminal **no avisa** si se cancela un pago dividido | Logo y color primario; vista previa móvil |
 | **Lightspeed Restaurant** (presencia en México sin verificar) | Flama geométrica con «L» y «S»; rojo con gris carbón | Marcas de tiempo de recibido, iniciado y finalizado; «código de colores» sin detalle | Soporte elogiado, a veces lento | Order Anywhere: logo, banner y QR en mesa |
@@ -31,7 +33,10 @@ cambian con el tiempo; sirven para ver tendencias, no como cifra exacta.
   Fuente: <https://softrestaurant.com/>.
   Un registro de marca en EE. UU., ya **cancelado**, describe «SOFT» en naranja y «RESTAURANT» en morado con una mano
   que sostiene una charola (fragmento del buscador: <https://trademarks.justia.com/791/41/soft-79141413.html>).
-  El logo actual: sin verificar.
+  **Visto en el sitio (2026-11-27):** el logo actual es el nombre «Soft Restaurant», con «Soft» en naranja y
+  «Restaurant» en gris oscuro, un gorro sobre la «a» y el sello de 25 aniversario. El código del sitio usa naranja
+  `#ED6C20` y morado `#584569`, así que sigue el naranja con morado del registro viejo. Botón de compra en verde y
+  promociones en rojo con amarillo.
 - **Cocina.** El manual de SR12 describe un «Monitor de cocina (KDS)» multiidioma que ordena «por el tiempo que lleva
   abierta la mesa». Un platillo pedido tarde hereda la antigüedad de la mesa. No documenta colores de retraso.
   Fuente: <https://softrestaurant.com/docs-manual-interactivo-soft-restaurant-12>.
@@ -43,7 +48,9 @@ cambian con el tiempo; sirven para ver tendencias, no como cifra exacta.
 ### Parrot (Parrot Software, Monterrey)
 
 - **Marca.** «El sistema todo-en-uno para restaurantes», «Fácil de usar, diseñado para restauranteros»,
-  «te da tranquilidad». Fuente: <https://parrotsoftware.com.mx/>. Logo y color: sin verificar.
+  «te da tranquilidad». Fuente: <https://parrotsoftware.com.mx/>. **Visto en el sitio:** el logo es «parrot» en
+  minúsculas, en rojo coral (`#FC4747` en el código del sitio), sobre un sitio casi todo negro y blanco con
+  fotografía.
 - **Cocina.** Solo dice que «organiza órdenes por tiempos y notifica automáticamente a la cocina» (misma fuente).
 - **Caja.** Parrot Pay: los meseros «generan la cuenta, cobran y cierran la venta en la misma pantalla»; dividir por
   artículo o por comensales; cortes automáticos. Comisiones no publicadas.
@@ -55,7 +62,8 @@ cambian con el tiempo; sirven para ver tendencias, no como cifra exacta.
 ### Poster POS (fuera de México)
 
 - **Marca.** «Makes running food service and retail businesses simple», «start selling in 5 minutes».
-  Fuente: <https://joinposter.com/en>. Logo y color: sin verificar.
+  Fuente: <https://joinposter.com/en>. **Visto en el sitio:** el logo es «Poster» en negro, sin símbolo; los botones
+  son azules sobre un fondo azul muy claro. El sitio muestra precios «desde MX$495 al mes»: **sí vende en México**.
 - **Cocina (Kitchen Kit).** El tiempo cuenta desde que la cocina acepta el pedido (esconde la espera previa); modo
   oscuro; aviso al mesero cuando el plato está listo y aviso de cancelaciones.
   Fuente: <https://joinposter.com/en/tour/addons/kitchenkit>.
@@ -66,7 +74,8 @@ cambian con el tiempo; sirven para ver tendencias, no como cifra exacta.
 
 - **Marca.** «Toast Orange» como ancla, con «Mist Grey» y blanco; logo en blanco sobre naranja u oscuro; tono
   «empathetic» (fragmentos del buscador de <https://brand.toasttab.com/brand-elements/color>). El valor hexadecimal
-  oficial: sin verificar.
+  oficial: sin verificar (el sitio de marca no respondió). **Visto en el sitio:** el logo es el contorno de una rebanada
+  de pan seguido de «toast», en naranja intenso con degradado hacia rojo en los botones.
 - **Cocina.** Los «Warning Colors» por antigüedad tienen 4 niveles y vienen **apagados de fábrica**; los tickets nuevos
   o modificados parpadean; hay sonidos por evento; el estado parcial es solo un punto amarillo. El texto de
   modificadores cambia de rojo a negro sobre fondo de color «para legibilidad». Tamaños de letra hasta «Enormous».
@@ -116,10 +125,14 @@ cambian con el tiempo; sirven para ver tendencias, no como cifra exacta.
 
 | Color | Quién | Lectura |
 |---|---|---|
-| Naranja | Toast; Soft Restaurant (registro viejo); Loyverse (sin verificar) | Muy ocupado: el «calor de restaurante» genérico |
+| Naranja | Toast, Soft Restaurant (`#ED6C20`, con morado) y Loyverse (regalo naranja con nombre azul): vistos en sus sitios | Muy ocupado: el «calor de restaurante» genérico |
+| Rojo coral | Parrot (`#FC4747`) | Ocupado en México |
 | Rojo | Lightspeed | Ocupado; además choca con el estado «retrasado» |
-| Negro y blanco con azul | Square | Neutro, de fintech: claridad, no antojo |
+| Negro y blanco con azul | Square; Poster (nombre negro, botones azules) | Neutro, de fintech: claridad, no antojo |
 | Verde, amarillo y rojo | Casi todos los KDS | Lenguaje de semáforo para estados, no de marca |
+
+**Azul tinta con rosa:** nadie en la categoría lo usa (lo eligió Umami en la 0.2.2). El rosa pitaya queda lejos del
+naranja de Toast, Soft Restaurant y Loyverse, pero relativamente cerca del rojo coral de Parrot.
 
 **Formas:** nombre escrito con un símbolo geométrico simple (Square, Lightspeed) u objetos literales (la charola de
 Soft Restaurant, el regalo de Loyverse). Nadie usa un cuenco, capas concéntricas ni un motivo de cinco.
