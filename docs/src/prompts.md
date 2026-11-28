@@ -1067,8 +1067,9 @@ Dime qué arreglar antes de la siguiente semana.
 /cerrar-sprint 1.6
 ```
 
-Después: *«Revisa el criterio de terminado de la fase 1, guíame para publicar v0.1.0 (ramas-y-commits.md) y revisa
-y completa las sesiones de la fase 2 en prompts.md.»*
+Después: *«Revisa el criterio de terminado de la fase 1, guíame para publicar v0.1.0 (ramas-y-commits.md), comprueba que
+el paquete ghcr.io/bayalad7/umami/api quedó con la visibilidad que queremos (ADR-0014) y revisa y completa las
+sesiones de la fase 2 en prompts.md.»*
 
 - **Terminada cuando:** la fase 1 está terminada y la etiqueta `v0.1.0` existe.
 

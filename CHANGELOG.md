@@ -17,6 +17,10 @@ Todos los cambios importantes del proyecto se anotan aquí. Formato basado en
 
 ### Agregado
 
+- Integración continua con GitHub Actions: Go, imagen Docker, TypeScript, contratos y documentación, solo lo que cambió,
+  con un resultado único («CI completo»). Publicación de la imagen en `ghcr.io` y creación del Release desde una
+  etiqueta `vX.Y.Z`.
+
 - Esqueleto del monorepo: backend en Go con `GET /health` y apagado limpio, configuración por variables de entorno,
   workspace de TypeScript (pnpm, Turbo, Prettier), `docker-compose.yml` con PostgreSQL 19, imagen Docker de la API
   (15.5 MB, usuario sin privilegios), `.env.example` y scripts para levantar y detener el entorno.

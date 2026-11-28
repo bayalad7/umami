@@ -247,13 +247,16 @@ mdbook serve docs --open              # sitio de documentación
 
 ## Estado
 
-- **Fase actual:** 0 — cimientos. Sprint 0.1 (stack, entorno y monorepo), sesiones 0.1.1 a 0.1.3 terminadas el 2026-11-27.
-- **Hecho:** documentación base, los **18 ADR aceptados**, entorno instalado (Go 1.27.4, Node 26.13.1, pnpm 12.23.0, Docker,
-  mdBook) y el **esqueleto del monorepo**: backend en Go con `GET /health` (puerto 8090), PostgreSQL 19 en Docker (5434),
-  workspace de TypeScript con Turbo y Prettier, imagen Docker de la API y scripts de servicios. Repositorio
-  `bayalad7/umami` (público) con `main` y `develop`. Aún no hay lógica de negocio, base de datos conectada ni apps.
+- **Fase actual:** 0 — cimientos. Sprint 0.1 (stack, entorno y monorepo), sesiones 0.1.1 a 0.1.4 terminadas el 2026-11-27;
+  solo falta su cierre (0.1.5).
+- **Hecho:** documentación base, los **18 ADR aceptados**, entorno instalado, esqueleto del monorepo (backend en Go con
+  `GET /health` en el puerto 8090, PostgreSQL 19 en Docker en el 5434, workspace de TypeScript con Turbo y Prettier,
+  imagen Docker de la API) y **CI en verde** en GitHub (`ci.yml` por partes cambiadas y `release.yml` con etiqueta).
+  Repositorio `bayalad7/umami` (público) con `main` y `develop`, *secret scanning* y alertas de Dependabot activos.
+  Aún no hay lógica de negocio, base de datos conectada ni apps.
 - **Nivel de comentarios Go:** máximo (casi cada línea).
-- **Siguiente paso:** sesión 0.1.4 (integración continua: `ci.yml` y `release.yml`), modelo `sonnet` / `medium`. Antes, P-019.
-- **Pendientes:** registro completo en `docs/src/pendientes.md`. Los de Benjamín más urgentes: P-019 (activar Dependabot en
-  GitHub, antes de 0.1.4), P-003 (búsqueda de la marca ante el IMPI, antes de 0.2.2) y P-015 (comando `code`).
-- **Última sesión:** 2026-11-27, sesión 0.1.3: esqueleto del monorepo. Antes, el mismo día: sesiones 0.1.1 y 0.1.2 y el arranque del proyecto.
+- **Siguiente paso:** sesión 0.1.5 (`/cerrar-sprint 0.1`, la corre Benjamín), modelo `sonnet` / `low`; después el
+  sprint 0.2 (marca y sistema de diseño), empezando por la 0.2.1. Antes de la 0.2.2 conviene tener resuelto P-003.
+- **Pendientes:** registro completo en `docs/src/pendientes.md`. Los de Benjamín más urgentes: P-003 (búsqueda de la
+  marca «Umami» en el IMPI, antes de 0.2.2) y P-015 (comando `code` de VS Code, opcional).
+- **Última sesión:** 2026-11-27, sesión 0.1.4: integración continua. Antes, el mismo día: sesiones 0.1.1 a 0.1.3 y el arranque del proyecto.

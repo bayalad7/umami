@@ -31,14 +31,13 @@ Reglas:
 | P-015 | Benjamín | cuando se pueda | Instalar el comando `code` de VS Code en la terminal | Abrir el proyecto con `code .` y que las extensiones recomendadas se ofrezcan | VS Code → Paleta de comandos → «Shell Command: Install 'code' command in PATH»; luego pasar a «Cerrados» | 2026-11-27 · 0.1.2 |
 | P-016 | Claude | cuando se pueda (antes de usar Umami en otra computadora o sistema) | Probar los pasos de Windows (winget, nvm-windows, zip de mdBook) y de Linux de `instalacion.md`: se escribieron sin ejecutarlos y los identificadores de winget y el nombre del zip de mdBook no están verificados | Una guía que falla en la computadora nueva hace perder una tarde | En una máquina con ese sistema, seguir la guía tal cual y corregirla; si no hay máquina, verificar los identificadores en los sitios oficiales | 2026-11-27 · 0.1.2 |
 | P-017 | Claude | cuando se pueda (antes de usar Umami en Windows) | Probar `levantar.ps1` y `detener.ps1` en Windows y la tarea «Levantar servicios» dentro de VS Code (no se ejecutaron en la sesión 0.1.3: no hay Windows aquí y VS Code no se abrió) | Un script que falla el primer día en otra computadora quita tiempo | En Windows: `powershell -ExecutionPolicy Bypass -File scripts\servicios\levantar.ps1`; en VS Code: Cmd+Shift+B y revisar que la tarea pase a «lista» al ver «servidor escuchando». Cerrar junto con P-016 | 2026-11-27 · 0.1.3 |
-| P-019 | Benjamín | 0.1.4 (antes de activar el CI) | Activar *Dependabot alerts* y *Dependabot security updates* en `bayalad7/umami` | Hoy `dependabot_security_updates` está desactivado; con dependencias de Go y npm, GitHub avisa de vulnerabilidades conocidas | GitHub → Settings → Advanced Security → activar «Dependabot alerts» y «Dependabot security updates»; luego pasar a «Cerrados» | 2026-11-27 · 0.1.3 |
 
 ## Agendados
 
 | Id | Sesión | Qué |
 |---|---|---|
-| P-013 | 0.1.4 | Workflows con `permissions` mínimos, `pull_request` (nunca `pull_request_target`) y sin secretos en archivos, por ser repositorio público (ADR-0014; escrito en el prompt de 0.1.4) |
 | P-018 | 0.2.4 | Configurar ESLint (reglas de React y TypeScript) y `prettier-plugin-tailwindcss` en el primer paquete de TypeScript, como pide el ADR-0018 (escrito en el prompt de 0.2.4) |
+| P-020 | 1.6.5 | Comprobar la visibilidad del paquete `ghcr.io/bayalad7/umami/api` tras publicar `v0.1.0` (puede quedar privado aunque el repositorio sea público) y probar `release.yml` por primera vez (escrito en el prompt de 1.6.5) |
 | P-014 | 1.1.1 | Roles `umami_owner` y `umami_app`, `ENABLE` + `FORCE ROW LEVEL SECURITY` y falla cerrada sin empresa (ADR-0011; escrito en el prompt de 1.1.1) |
 
 ## Cerrados
@@ -46,5 +45,7 @@ Reglas:
 | Id | Fecha | Cómo se resolvió |
 |---|---|---|
 | P-001 | 2026-11-27 | Sesión 0.1.1: los 17 ADR pasaron a Aceptado con seis correcciones (RLS forzado, `coder/websocket`, Wails v3 estable, `uuid.NewV7()`, PostgreSQL sin contraseña en local, tabla de versiones) |
+| P-019 | 2026-11-27 | *Dependabot alerts* activadas con `gh api` en la sesión 0.1.4 (solo alertas, sin *security updates*; ADR-0014) |
+| P-013 | 2026-11-27 | `ci.yml` y `release.yml` con permisos mínimos, `pull_request` (nunca `pull_request_target`), sin secretos en archivos y acción de terceros fijada por SHA; CI en verde con `actionlint` y con la ejecución real de GitHub |
 | P-009 | 2026-11-27 | *Secret scanning* y *push protection* quedaron activos en `bayalad7/umami` (comprobado con `gh api` en la sesión 0.1.3) |
 | P-002 | 2026-11-27 | El proyecto en Laravel se renombró a `bayalad7/umami-antiguo` (privado) y Umami se subió a `bayalad7/umami` con `main` y `develop`, igual que cargo-3d |

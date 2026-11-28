@@ -10,6 +10,7 @@ detalle vive en [Pendientes](../pendientes.md)).
 
 | Fecha | Tema | Sesión | Área | Pendientes |
 |---|---|---|---|---|
+| 2026-11-27 | [Integración continua](2026-11-27-integracion-continua.md) | 0.1.4 | infra, docs | P-013, P-019, P-020 |
 | 2026-11-27 | [Esqueleto del monorepo](2026-11-27-esqueleto-del-monorepo.md) | 0.1.3 | api, infra, docs | P-009, P-017 a P-019 |
 | 2026-11-27 | [Instalación del entorno](2026-11-27-instalacion-del-entorno.md) | 0.1.2 | docs, infra | P-015, P-016 |
 | 2026-11-27 | [Revisión y aceptación del stack](2026-11-27-revision-del-stack.md) | 0.1.1 | docs | P-001, P-009 a P-014 |

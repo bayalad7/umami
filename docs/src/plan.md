@@ -99,7 +99,7 @@ Al terminar, el stack está aceptado y montado, la marca existe y cada flujo del
 - [x] Entorno instalado y verificado: Go, Node LTS, pnpm, Docker, mdBook (`desarrollo/entorno/instalacion.md`).
 - [x] Esqueleto del monorepo: `go.work`, `backend/` con `/health` y su prueba, `package.json`, `pnpm-workspace.yaml`,
       `turbo.json`, `docker-compose.yml` con PostgreSQL, `.env.example`, scripts para levantar y detener servicios.
-- [ ] CI en GitHub Actions: Go, TypeScript (cuando exista), contratos y documentación.
+- [x] CI en GitHub Actions: Go, TypeScript (cuando exista), contratos y documentación.
 
 ### Sprint 0.2 — Marca y sistema de diseño
 
