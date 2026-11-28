@@ -36,6 +36,11 @@ romper la caja un viernes en la noche.
 | Vitest / Testing Library / jsdom | **5.1.2** / React 16.3.3, DOM 10.4.2, jest-dom 8.0.0, user-event 14.6.13 / **31.0.1** | [vitest.dev](https://vitest.dev) |
 | ESLint / typescript-eslint | **10.15.0** (la 10.16.0 tenía menos de un día) / **8.74.0**; `eslint-plugin-react-hooks` 7.1.1 | [eslint.org](https://eslint.org) |
 | `prettier-plugin-tailwindcss` | **0.8.1** (raíz del monorepo) | [npm](https://www.npmjs.com/package/prettier-plugin-tailwindcss) |
+| OpenAPI / AsyncAPI | **3.1.0** / **3.1.0** (especificaciones; ADR-0024) | [spec.openapis.org](https://spec.openapis.org/oas/v3.1.0), [asyncapi.com](https://www.asyncapi.com/docs/reference/specification/v3.1.0) |
+| `@redocly/cli` | **2.84.0** (validación de `openapi.yaml`; ADR-0024) | [npm](https://www.npmjs.com/package/@redocly/cli) |
+| `@asyncapi/parser` | **3.6.6** (validación de `asyncapi.yaml`) | [npm](https://www.npmjs.com/package/@asyncapi/parser) |
+| `yaml` / `ajv` / `ajv-formats` | **2.9.1** / **8.20.0** / **3.0.1** (comprobaciones de `contracts/scripts/`) | [npm](https://www.npmjs.com/package/yaml) |
+| `openapi-typescript` / `openapi-fetch` | **7.13.0** / **0.17.0** (se instalan en la sesión 1.3.3; ADR-0024; peer `typescript ^5.x`) | [npm](https://www.npmjs.com/package/openapi-typescript) |
 | mdbook-mermaid | **0.17.1** (2026-08-14; compatible con mdBook 0.5); trae Mermaid **11.6.0** (ADR-0021) | [releases](https://github.com/badboy/mdbook-mermaid/releases) |
 | Wails | v3.1.0 (v3.0.0 estable desde 2026-10-26; requiere Go ≥ 1.26) | [wails.io](https://wails.io/blog/wails-v3-released/) |
 | Expo | SDK 58 (React Native 0.88) | [expo.dev](https://expo.dev/changelog/sdk-58) |

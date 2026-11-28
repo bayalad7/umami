@@ -111,11 +111,13 @@
 - [ADR-0021 · Diagramas con Mermaid en la documentación](adr/0021-diagramas-mermaid.md)
 - [ADR-0022 · Catálogo, opciones y reglas de precio](adr/0022-catalogo-opciones-y-reglas-de-precio.md)
 - [ADR-0023 · Convenciones del modelo de datos](adr/0023-convenciones-del-modelo-de-datos.md)
+- [ADR-0024 · Herramientas y convenciones de los contratos](adr/0024-herramientas-y-convenciones-de-contratos.md)
 
 # Bitácora
 
 - [Bitácora](bitacora/README.md)
   - [Noviembre 2026]()
+    - [28 · Contratos base](bitacora/2026-11-28-contratos-base.md)
     - [28 · Modelo de datos v1](bitacora/2026-11-28-modelo-de-datos.md)
     - [28 · Máquinas de estado](bitacora/2026-11-28-maquinas-de-estado.md)
     - [28 · Operación real y casos de uso](bitacora/2026-11-28-operacion-y-casos-de-uso.md)

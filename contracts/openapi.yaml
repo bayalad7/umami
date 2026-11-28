@@ -1,0 +1,517 @@
+openapi: 3.1.0
+
+# Contrato REST de Umami (ADR-0005, ADR-0024). El contrato va primero: cualquier cambio de la API empieza aquí
+# (regla 9 de CLAUDE.md) y después se cambia el código. Las convenciones completas están en contracts/README.md.
+#
+# Este es el contrato BASE de la sesión 0.3.4: trae las convenciones que van a repetir todos los endpoints
+# (componentes reutilizables) y el único endpoint que ya existe en el backend, GET /health. Los demás endpoints
+# se agregan en sus sesiones (catálogo en la 1.3, pedidos en la 1.4 y 1.5…).
+
+info:
+  title: API de Umami
+  version: 0.1.0
+  summary: Sistema de operación para restaurantes (punto de venta, pedidos en línea, cocina, caja y reparto).
+  description: |
+    API REST de Umami. Todo viaja en JSON (`application/json`) y los errores en *Problem Details*
+    (`application/problem+json`, RFC 9457).
+
+    **Convenciones comunes** (detalle en `contracts/README.md`):
+
+    - **Versión:** todas las rutas, salvo `/health`, empiezan con `/v1`.
+    - **Empresa y sucursal:** la empresa sale del token; lo que es de una sucursal lleva `/branches/{branch_id}` en la
+      ruta, y el menú (que es de la empresa) va en `/menu`.
+    - **Dinero:** enteros en centavos, en campos que terminan en `_cents`. Nunca decimales.
+    - **Fechas:** RFC 3339 en UTC (`2026-11-28T19:40:00Z`); el día de operación es `business_date` (`2026-11-28`).
+    - **Ids:** UUIDv7 en minúsculas.
+    - **Escrituras:** llevan `Idempotency-Key`; repetirla devuelve la misma respuesta.
+    - **Listas:** paginación por cursor (`limit` y `cursor`).
+    - **Cambios de estado:** son acciones (`POST …/orders/{order_id}/confirm`), no ediciones del campo `status`.
+  contact:
+    name: Equipo de Umami
+  # Sin `license`: el repositorio todavía no tiene licencia (decisión de Benjamín, P-045).
+
+servers:
+  - url: http://localhost:8090
+    description: Desarrollo local (go run ./backend/cmd/api o Docker Compose)
+
+tags:
+  - name: Operación
+    description: Rutas de salud y operación del servicio, fuera de `/v1`.
+
+security:
+  - bearerAuth: []
+
+paths:
+  /health:
+    get:
+      tags: [Operación]
+      operationId: getHealth
+      summary: Estado del servicio
+      description: |
+        Responde `200` si el servidor está en pie. No requiere autenticación ni `Idempotency-Key` y no toca la base
+        de datos. Lo usan Docker Compose, el balanceador y los monitores.
+      security: []
+      responses:
+        '200':
+          description: El servidor responde.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Health'
+              examples:
+                desarrollo:
+                  summary: Binario compilado en desarrollo
+                  value:
+                    status: ok
+                    version: dev
+        '405':
+          $ref: '#/components/responses/MethodNotAllowed'
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      description: |
+        Token de sesión del personal o del dispositivo en `Authorization: Bearer <token>`. El formato del token, el
+        inicio de sesión y el PIN se definen en el ADR de autenticación (sesión 1.2.1). La empresa sale del token;
+        los permisos salen del rol del usuario en la sucursal (`memberships`).
+
+  # ---------------------------------------------------------------------------------------------------------------
+  # Parámetros y encabezados reutilizables
+  # ---------------------------------------------------------------------------------------------------------------
+  parameters:
+    BranchId:
+      name: branch_id
+      in: path
+      required: true
+      description: Sucursal. Todo lo que es de una sucursal (órdenes, caja, cocina) va bajo `/v1/branches/{branch_id}`.
+      schema:
+        $ref: '#/components/schemas/Uuid'
+    Limit:
+      name: limit
+      in: query
+      required: false
+      description: Cuántos elementos devolver como máximo.
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+        default: 25
+    Cursor:
+      name: cursor
+      in: query
+      required: false
+      description: |
+        Cursor opaco de la respuesta anterior (`page.next_cursor`). No se interpreta ni se construye: solo se devuelve
+        tal cual. Un cursor caducado o inválido responde `400` con `code = INVALID_CURSOR`.
+      schema:
+        type: string
+        minLength: 1
+        maxLength: 512
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      description: |
+        Llave que el cliente genera por cada intento de escritura (se recomienda un UUIDv7). Repetir la petición con la
+        misma llave y el mismo cuerpo devuelve la misma respuesta (con `Idempotency-Replayed: true`) sin repetir el
+        efecto; la misma llave con otro cuerpo es un error (`IDEMPOTENCY_KEY_REUSED`). Caduca a las 24 horas (ADR-0013).
+      schema:
+        type: string
+        minLength: 16
+        maxLength: 64
+        pattern: '^[A-Za-z0-9_-]+$'
+    ApprovalToken:
+      name: X-Approval-Token
+      in: header
+      required: false
+      description: |
+        Autorización de un solo uso del administrador para una acción delicada (CU-024). Se obtiene al escribir su PIN
+        y solo sirve para esa acción. Si la acción lo exige y falta, la respuesta es `403` con
+        `code = AUTHORIZATION_REQUIRED` y `required_role`. El endpoint que lo emite se define en la sesión 1.2.
+      schema:
+        type: string
+        minLength: 16
+        maxLength: 256
+
+  headers:
+    RequestId:
+      description: Identificador de la petición, para buscarla en los registros. Viene en toda respuesta.
+      schema:
+        type: string
+        minLength: 1
+        maxLength: 64
+    IdempotencyReplayed:
+      description: '`true` si la respuesta es la guardada de un intento anterior con la misma `Idempotency-Key`.'
+      schema:
+        type: boolean
+    RetryAfter:
+      description: Segundos que hay que esperar antes de reintentar.
+      schema:
+        type: integer
+        minimum: 0
+
+  # ---------------------------------------------------------------------------------------------------------------
+  # Respuestas de error reutilizables (todas en Problem Details)
+  # ---------------------------------------------------------------------------------------------------------------
+  responses:
+    BadRequest:
+      description: La petición está mal formada o un dato no es válido (`VALIDATION_FAILED`, `INVALID_CURSOR`…).
+      headers:
+        X-Request-Id:
+          $ref: '#/components/headers/RequestId'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    Unauthorized:
+      description: Falta el token o no es válido (`UNAUTHENTICATED`).
+      headers:
+        X-Request-Id:
+          $ref: '#/components/headers/RequestId'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    Forbidden:
+      description: |
+        El rol del usuario no permite esta acción (`FORBIDDEN`), o hace falta la autorización del administrador
+        (`AUTHORIZATION_REQUIRED`, con `required_role`).
+      headers:
+        X-Request-Id:
+          $ref: '#/components/headers/RequestId'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    NotFound:
+      description: El recurso no existe o es de otra empresa (`NOT_FOUND`). Nunca se distingue una cosa de la otra.
+      headers:
+        X-Request-Id:
+          $ref: '#/components/headers/RequestId'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    MethodNotAllowed:
+      description: El método no está permitido en esta ruta (`METHOD_NOT_ALLOWED`).
+      headers:
+        X-Request-Id:
+          $ref: '#/components/headers/RequestId'
+        Allow:
+          description: Los métodos que sí acepta la ruta.
+          schema:
+            type: string
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    Conflict:
+      description: |
+        El estado actual no permite la acción (`INVALID_STATE_TRANSITION`: otra persona ya confirmó el pedido, la cuenta
+        ya estaba pagada…) o la llave de idempotencia sigue en uso (`IDEMPOTENCY_IN_PROGRESS`, con `Retry-After`).
+      headers:
+        X-Request-Id:
+          $ref: '#/components/headers/RequestId'
+        Retry-After:
+          $ref: '#/components/headers/RetryAfter'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    UnprocessableEntity:
+      description: |
+        La petición es válida pero el negocio no la acepta: una regla de precio (`NOT_OFFERED`, `MISSING_REQUIRED_OPTION`…),
+        un horario sin servicio (`OUTSIDE_SERVICE_HOURS`) o una llave de idempotencia reutilizada con otro cuerpo
+        (`IDEMPOTENCY_KEY_REUSED`).
+      headers:
+        X-Request-Id:
+          $ref: '#/components/headers/RequestId'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    TooManyRequests:
+      description: Demasiadas peticiones (`RATE_LIMITED`). Reintentar después de `Retry-After` segundos.
+      headers:
+        X-Request-Id:
+          $ref: '#/components/headers/RequestId'
+        Retry-After:
+          $ref: '#/components/headers/RetryAfter'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    InternalError:
+      description: Falla inesperada del servidor (`INTERNAL_ERROR`). El `request_id` sirve para encontrarla en los registros.
+      headers:
+        X-Request-Id:
+          $ref: '#/components/headers/RequestId'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+
+  schemas:
+    # --------------------------------------------------------------------------------------------------------------
+    # Tipos básicos que comparten el contrato REST y el de eventos (asyncapi.yaml los referencia)
+    # --------------------------------------------------------------------------------------------------------------
+    Uuid:
+      type: string
+      format: uuid
+      description: Identificador UUIDv7 en minúsculas (ADR-0013). Los ids se ordenan por el momento de su creación.
+      pattern: '^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$'
+      examples: ['019350a4-6c1e-7b3a-9d2f-4e8a1c5b7f60']
+    Cents:
+      type: integer
+      format: int64
+      minimum: 0
+      description: Importe en **centavos** de la moneda de la orden (ADR-0012). `23000` es $230.00.
+      examples: [23000]
+    SignedCents:
+      type: integer
+      format: int64
+      description: Importe en centavos que puede ser negativo (diferencias de corte). Solo cuando el signo es parte del dato.
+      examples: [-15000]
+    Currency:
+      type: string
+      enum: [MXN]
+      description: Moneda ISO 4217. Hoy solo pesos mexicanos.
+    Timestamp:
+      type: string
+      format: date-time
+      description: Instante en RFC 3339, siempre en UTC (`Z`).
+      examples: ['2026-11-28T19:40:00Z']
+    BusinessDate:
+      type: string
+      format: date
+      description: Día de operación de la sucursal. No es el del calendario, porque la operación pasa de la medianoche.
+      examples: ['2026-11-28']
+
+    # --------------------------------------------------------------------------------------------------------------
+    # Estados (docs/src/conceptos/estados.md; se comprueba que coincidan: `pnpm --filter @umami/contracts test`)
+    # --------------------------------------------------------------------------------------------------------------
+    OrderStatus:
+      type: string
+      enum: [received, open, closed, rejected, cancelled]
+      description: Estado de la orden. «Confirmada» no es un estado, es `open` con `confirmed_at`.
+    OrderItemStatus:
+      type: string
+      enum: [draft, pending, preparing, ready, delivered, cancelled]
+      description: Estado de un artículo de la orden.
+    TicketStatus:
+      type: string
+      enum: [scheduled, pending, preparing, ready, completed, cancelled]
+      description: Estado de una comanda (se deriva de sus artículos).
+    CheckStatus:
+      type: string
+      enum: [open, paid, void]
+      description: Estado de una cuenta.
+    PaymentStatus:
+      type: string
+      enum: [pending, confirmed, cancelled, voided]
+      description: Estado de un pago.
+    DeliveryStatus:
+      type: string
+      enum: [pending, requested, out, delivered, failed, cancelled]
+      description: Estado de una entrega a domicilio.
+    ShiftStatus:
+      type: string
+      enum: [open, closed]
+      description: Estado de un turno de caja.
+    TrackingStatus:
+      type: string
+      enum:
+        - received
+        - rejected
+        - awaiting_transfer
+        - confirmed
+        - preparing
+        - ready_for_pickup
+        - ready_awaiting_courier
+        - on_the_way
+        - delivered
+        - cancelled
+      description: |
+        Lo que ve el cliente en el seguimiento de su pedido. Se calcula de la orden, sus comandas y la entrega
+        («La orden hacia el cliente» en `estados.md`).
+
+    # --------------------------------------------------------------------------------------------------------------
+    # Catálogos cortos
+    # --------------------------------------------------------------------------------------------------------------
+    Role:
+      type: string
+      enum: [SUP, ADM, CAJ, MES, COC, BAR, REP]
+      description: Rol de una persona en una sucursal (`memberships`).
+    Channel:
+      type: string
+      enum: [floor, counter, web, whatsapp, phone, rappi, uber_eats, didi_food]
+      description: De dónde vino la orden.
+    ServiceMode:
+      type: string
+      enum: [dine_in, pickup, delivery]
+      description: Comer aquí, para recoger o a domicilio.
+
+    # --------------------------------------------------------------------------------------------------------------
+    # Operación
+    # --------------------------------------------------------------------------------------------------------------
+    Health:
+      type: object
+      description: Cuerpo de `GET /health`.
+      required: [status, version]
+      additionalProperties: false
+      properties:
+        status:
+          type: string
+          const: ok
+          description: Siempre `ok` si el servidor responde.
+        version:
+          type: string
+          description: Versión del binario, inyectada al compilar (`dev` en desarrollo).
+
+    # --------------------------------------------------------------------------------------------------------------
+    # Paginación y errores
+    # --------------------------------------------------------------------------------------------------------------
+    Page:
+      type: object
+      description: 'Metadatos de una lista paginada por cursor. Toda lista responde `{ "data": [...], "page": {...} }`.'
+      required: [next_cursor, has_more]
+      additionalProperties: false
+      properties:
+        next_cursor:
+          type:
+            - string
+            - 'null'
+          description: Cursor para pedir la página siguiente; `null` en la última.
+        has_more:
+          type: boolean
+          description: Si hay más elementos después de esta página.
+
+    ErrorCode:
+      type: string
+      description: |
+        Código estable del error. **Los clientes deciden por el código, no por el texto** (`title` y `detail` están
+        en español y pueden cambiar). Cada endpoint nuevo agrega los suyos aquí.
+      enum:
+        # Transversales
+        - VALIDATION_FAILED
+        - INVALID_CURSOR
+        - UNAUTHENTICATED
+        - FORBIDDEN
+        - AUTHORIZATION_REQUIRED
+        - NOT_FOUND
+        - METHOD_NOT_ALLOWED
+        - INVALID_STATE_TRANSITION
+        - IDEMPOTENCY_KEY_REQUIRED
+        - IDEMPOTENCY_KEY_REUSED
+        - IDEMPOTENCY_IN_PROGRESS
+        - RATE_LIMITED
+        - INTERNAL_ERROR
+        # Reglas de precio (contracts/examples/pricing/README.md)
+        - UNKNOWN_PRODUCT
+        - UNKNOWN_BRANCH
+        - INVALID_QUANTITY
+        - MISSING_VARIANT
+        - UNKNOWN_VARIANT
+        - UNKNOWN_GROUP
+        - UNKNOWN_OPTION
+        - DUPLICATE_OPTION
+        - OPTION_NOT_APPLICABLE
+        - MISSING_REQUIRED_OPTION
+        - TOO_MANY_OPTIONS
+        - NOT_OFFERED
+        - AMBIGUOUS_RULES
+        # Pedidos en línea (CU-025, CU-035)
+        - ONLINE_ORDERS_PAUSED
+        - OUTSIDE_SERVICE_HOURS
+        - PRODUCT_UNAVAILABLE
+
+    FieldError:
+      type: object
+      description: Un dato inválido de una petición, con la ruta exacta del campo.
+      required: [pointer, code, message]
+      additionalProperties: false
+      properties:
+        pointer:
+          type: string
+          description: Ruta JSON Pointer (RFC 6901) del campo en el cuerpo, o el nombre del parámetro.
+          examples: ['/items/0/quantity']
+        code:
+          $ref: '#/components/schemas/ErrorCode'
+        message:
+          type: string
+          description: Qué pasó y qué hacer, en español, con la guía de voz de `ux/sistema-diseno.md`.
+
+    ProblemContext:
+      type: object
+      description: |
+        Datos de apoyo del error. Los errores de las reglas de precio lo usan para decir de qué grupo u opción se trata
+        (en `contracts/examples/pricing/` van dentro de `error`).
+      additionalProperties: false
+      properties:
+        group:
+          type: string
+          description: Llave del grupo de opciones involucrado.
+        option:
+          type: string
+          description: Llave de la opción involucrada.
+        rules:
+          type: array
+          description: Llaves de las reglas que coincidieron a la vez (`AMBIGUOUS_RULES`).
+          items:
+            type: string
+
+    Problem:
+      type: object
+      description: |
+        Error en formato *Problem Details* (RFC 9457) con las extensiones de Umami. Se responde como
+        `application/problem+json`.
+      required: [type, title, status, code]
+      properties:
+        type:
+          type: string
+          format: uri-reference
+          description: Referencia que identifica el tipo de problema, relativa (por ejemplo `/problems/invalid-state-transition`).
+          examples: ['/problems/invalid-state-transition']
+        title:
+          type: string
+          description: Resumen corto y estable del tipo de problema, en español.
+        status:
+          type: integer
+          minimum: 400
+          maximum: 599
+          description: El código HTTP de la respuesta.
+        detail:
+          type: string
+          description: Qué pasó en esta petición y qué hacer, en español.
+        instance:
+          type: string
+          format: uri-reference
+          description: Ruta de la petición que falló.
+        code:
+          $ref: '#/components/schemas/ErrorCode'
+        request_id:
+          type: string
+          description: El mismo valor del encabezado `X-Request-Id`.
+        errors:
+          type: array
+          description: Los datos inválidos, cuando el error es `VALIDATION_FAILED`.
+          items:
+            $ref: '#/components/schemas/FieldError'
+        context:
+          $ref: '#/components/schemas/ProblemContext'
+        required_role:
+          $ref: '#/components/schemas/Role'
+          description: Con `AUTHORIZATION_REQUIRED`, el rol que tiene que autorizar la acción (siempre `ADM`, CU-024).
+      examples:
+        - type: /problems/invalid-state-transition
+          title: La acción no se puede hacer en el estado actual
+          status: 409
+          detail: Este pedido ya lo confirmó otra persona.
+          instance: /v1/branches/019350a4-6c1e-7b3a-9d2f-4e8a1c5b7f60/orders/019350a4-8f00-7c11-a2b3-5d6e7f809a1b/confirm
+          code: INVALID_STATE_TRANSITION
+          request_id: req_01HZ

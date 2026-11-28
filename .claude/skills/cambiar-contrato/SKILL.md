@@ -29,7 +29,7 @@ En esta skill solo se cambian archivos de `contracts/`.
    - la lista de lugares que habrá que cambiar después: Go (`internal/httpapi`, dominio, `internal/realtime`),
      `packages/api-client` (regenerar), `packages/domain`, apps afectadas, casos de prueba.
 4. Espera la aprobación de Benjamín.
-5. Cuando apruebe: escribe el cambio, actualiza los ejemplos, sube la versión del contrato, valida los archivos y,
+5. Cuando apruebe: escribe el cambio, actualiza los ejemplos, sube la versión del contrato, valida con `pnpm --filter @umami/contracts lint` y `test` y,
    si existen paquetes generados, regenéralos con su script de pnpm.
 6. **Detente antes de cambiar código.** Resume qué cambió y la lista del paso 3, y pregunta si seguimos con la
    implementación en esta sesión o en otra.

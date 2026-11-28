@@ -1,0 +1,153 @@
+# Contratos de Umami
+
+La fuente de verdad entre el backend en Go y las pantallas en TypeScript (ADR-0005, ADR-0024). **El contrato cambia
+antes que el código** (regla 9 de `CLAUDE.md`): si cambia la API o un evento, se cambia aquí primero y después se
+cambia el código; la skill `/cambiar-contrato` guía el cambio.
+
+| Archivo | Qué es |
+|---|---|
+| [`openapi.yaml`](openapi.yaml) | La API REST (OpenAPI 3.1): convenciones comunes, errores y los endpoints |
+| [`asyncapi.yaml`](asyncapi.yaml) | Los eventos en tiempo real por WebSocket (AsyncAPI 3.1) |
+| [`examples/pricing/`](examples/pricing/README.md) | Casos de precio que Go y TypeScript tienen que pasar, en dos negocios de ejemplo |
+| `redocly.yaml` | Reglas de estilo de `openapi.yaml` |
+| `scripts/` | Validación de AsyncAPI, de la coherencia con la documentación y de los ejemplos |
+
+Hoy es el **contrato base**: trae las convenciones y `GET /health`. Los endpoints se agregan en sus sesiones (catálogo
+en la 1.3, pedidos en la 1.4 y 1.5…). La versión del contrato es `0.x`; mientras sea `0.x`, un cambio que rompe
+compatibilidad sube la versión menor.
+
+## Cómo se valida
+
+```bash
+pnpm install                                # una vez
+pnpm --filter @umami/contracts lint         # openapi.yaml (Redocly) y asyncapi.yaml (analizador oficial)
+pnpm --filter @umami/contracts test         # casos de precio, coherencia con la documentación y ejemplos de eventos
+```
+
+`test` comprueba que **los contratos y la documentación dicen lo mismo**: cada evento de
+`docs/src/conceptos/estados.md` está en `asyncapi.yaml` (y no sobra ninguno), los estados y catálogos de `openapi.yaml`
+son los de `docs/src/conceptos/modelo-de-datos.md`, y todo código de error de los casos de precio existe en `ErrorCode`.
+Los dos corren en el job «Contratos» del CI, que también corre cuando cambian esos dos documentos.
+
+## Convenciones de la API REST
+
+**Rutas.**
+
+- Todo empieza con `/v1`, salvo `/health`. Colecciones en plural y en inglés (ADR-0016): `/v1/branches/{branch_id}/orders`.
+- La **empresa** sale del token; la **sucursal** va en la ruta (`/v1/branches/{branch_id}/…`) para todo lo que es de una
+  sucursal. El **menú** es de la empresa y va en `/v1/menu/…`; los ajustes de una sucursal, en
+  `/v1/branches/{branch_id}/menu/…`.
+- **Los cambios de estado son acciones**, no ediciones: `POST /v1/branches/{branch_id}/orders/{order_id}/confirm`, nunca
+  `PATCH … { "status": "open" }`. Cada acción es una transición de `estados.md` y falla con `409
+  INVALID_STATE_TRANSITION` si el estado de origen ya cambió (dos personas confirmando a la vez, CU-004).
+- JSON en `snake_case`; los nombres de campos salen del [Glosario](../docs/src/conceptos/glosario.md).
+
+**Autenticación y permisos.** `Authorization: Bearer <token>` (el formato lo decide el ADR de la 1.2.1). Los permisos
+salen del rol del usuario en la sucursal; una acción que no le toca responde `403 FORBIDDEN`. Una acción delicada
+(CU-024) responde `403 AUTHORIZATION_REQUIRED` con `required_role: ADM`; el administrador escribe su PIN, se obtiene una
+autorización de un solo uso y la misma petición se repite con el encabezado `X-Approval-Token`.
+
+**Idempotencia (ADR-0013).** Toda escritura (`POST`, `PUT`, `PATCH`, `DELETE`) lleva `Idempotency-Key` (un UUIDv7 que el
+cliente genera por cada intento). Repetirla con el mismo cuerpo devuelve **la misma respuesta**, con
+`Idempotency-Replayed: true`. La misma llave con otro cuerpo es `422 IDEMPOTENCY_KEY_REUSED`; si la primera petición
+sigue en curso, `409 IDEMPOTENCY_IN_PROGRESS` con `Retry-After`. Las llaves caducan a las 24 horas.
+
+**Errores (RFC 9457).** Toda respuesta de error es `application/problem+json`:
+
+```json
+{
+  "type": "/problems/invalid-state-transition",
+  "title": "La acción no se puede hacer en el estado actual",
+  "status": 409,
+  "detail": "Este pedido ya lo confirmó otra persona.",
+  "instance": "/v1/branches/019350a4-…/orders/019350a4-…/confirm",
+  "code": "INVALID_STATE_TRANSITION",
+  "request_id": "req_01HZ"
+}
+```
+
+- **Los clientes deciden por `code`**, no por `title` ni `detail` (que están en español y siguen la guía de voz de
+  `ux/sistema-diseno.md`). `code` es un valor de `ErrorCode` en `openapi.yaml`; cada endpoint nuevo agrega los suyos.
+- Un dato inválido es `400 VALIDATION_FAILED` con `errors: [{ pointer, code, message }]` (JSON Pointer al campo).
+- Las reglas de precio (`NOT_OFFERED`, `MISSING_REQUIRED_OPTION`…) son `422`. En los casos de
+  `examples/pricing/` el error va como `{ "error": { "code", "group", "option" } }`; en la API, el `code` va arriba y
+  `group` y `option` dentro de `context`.
+- Un recurso que no existe **o** es de otra empresa es siempre `404 NOT_FOUND`: nunca se revela cuál de las dos.
+  `UNKNOWN_PRODUCT` y `UNKNOWN_BRANCH` son códigos de los **casos de precio** (donde la sucursal es un dato de la
+  entrada); en la API, una sucursal de la ruta que no existe es `404 NOT_FOUND`.
+- Toda respuesta lleva `X-Request-Id`, el mismo valor que `request_id`.
+
+**Listas y paginación.** Por cursor: `?limit=` (1 a 100, 25 por omisión) y `?cursor=` (opaco, se devuelve tal cual). La
+respuesta es `{ "data": [ … ], "page": { "next_cursor": "…" | null, "has_more": true } }`. El orden es estable
+(más reciente primero; los UUIDv7 se ordenan por tiempo), así que una página no se «corre» cuando llegan órdenes nuevas.
+**Filtros:** parámetros con el nombre del campo (`?status=open&status=ready`, valores repetidos = «cualquiera de»);
+rangos de tiempo con `created_from` (incluido) y `created_to` (excluido); `?business_date=2026-11-28` para el día de
+operación. Cada endpoint dice qué filtros acepta.
+
+**Datos.**
+
+- **Dinero:** enteros en **centavos**, en campos que terminan en `_cents` (`23000` = $230.00). Nunca decimales ni
+  `float` (ADR-0012). La moneda va en el recurso (`currency`).
+- **Fechas:** RFC 3339 en UTC (`2026-11-28T19:40:00Z`, campos `*_at`); el día de operación es `business_date`
+  (`2026-11-28`) y no coincide siempre con el del calendario. La zona horaria de la sucursal va en `branch.timezone`.
+- **Ids:** UUIDv7 en minúsculas (ADR-0013). El folio legible (`MACH-20261128-003`) es aparte del id.
+- **Estados:** los de [Estados y transiciones](../docs/src/conceptos/estados.md), como textos en inglés (`open`,
+  `preparing`). Una **condición** (retrasada, sin atender) no es un estado y nunca se manda como tal.
+- **Precios:** el servidor es el único que los calcula (ADR-0004); la vista previa de las apps usa los casos de
+  `examples/pricing/`.
+
+**Agregar un endpoint.** (1) Escribir el caso de uso (`docs/src/casos/`); (2) agregar la ruta a `openapi.yaml` con sus
+respuestas de error de `components/responses`, su `Idempotency-Key` si escribe y un ejemplo; (3) `pnpm --filter
+@umami/contracts lint`; (4) recién entonces, el código en Go y el cliente.
+
+## Convenciones de los eventos (WebSocket)
+
+**Canales** (por sucursal y rol; `arquitectura.md` §Tiempo real). Una pantalla se suscribe a los que su rol permite:
+
+| Canal | Qué lleva | Quién se suscribe |
+|---|---|---|
+| `branch.{branch_id}.kitchen.{station_id}` | Comandas y artículos de una estación | `COC`, `BAR`, `ADM` |
+| `branch.{branch_id}.cashier` | Órdenes, cuentas, pagos, entregas y turnos | `CAJ`, `ADM` |
+| `branch.{branch_id}.floor` | Mesas, platillos listos, retrasos y cuentas | `MES`, `CAJ`, `ADM` |
+| `branch.{branch_id}.orders` | El panel de pedidos: nuevos, sin atender, retrasados, entregas | Quien tiene el permiso «Atender pedidos», y `ADM` |
+| `user.{user_id}` | Avisos para una persona (por ejemplo, un pedido sin atender para el administrador) | La propia persona |
+| `tracking.{tracking_token}` | El seguimiento del pedido de un cliente, sin ids internos | Quien tenga el enlace |
+
+**Sobre común.** Todo evento de operación trae `id`, `type` (`<entidad>.<transición>`, por ejemplo `order.confirmed`),
+`seq`, `branch_id` (nulo si es de toda la empresa), `occurred_at`, `actor_id` (nulo si lo hizo el sistema),
+`aggregate_type`, `aggregate_id`, `version` y `data`. Ejemplo:
+
+```json
+{
+  "id": "019350a4-8f00-7c11-a2b3-5d6e7f809a1b",
+  "type": "order.confirmed",
+  "seq": 42,
+  "branch_id": "019350a4-6c1e-7b3a-9d2f-4e8a1c5b7f60",
+  "occurred_at": "2026-11-28T19:40:00Z",
+  "actor_id": "019350a4-7a00-7000-8000-0000000000a1",
+  "aggregate_type": "order",
+  "aggregate_id": "019350a4-9000-7000-8000-000000000001",
+  "version": 1,
+  "data": { "order_id": "019350a4-9000-7000-8000-000000000001", "status": "open", "folio": "MACH-20261128-003" }
+}
+```
+
+- **`data` lleva ids y lo que cambió**, no el objeto completo; para el detalle, la app consulta la API REST.
+- **Un mensaje por entidad.** Cada evento de `estados.md` es un valor de `type` de su entidad (`order`, `item`,
+  `ticket`, `check`, `payment`, `delivery`, `shift`). Una transición nueva se agrega **primero** a `estados.md` y a su
+  `enum`, y `pnpm test` falla si una de las dos cosas falta.
+- **Reconexión sin pérdidas.** `seq` es creciente por empresa y **puede tener huecos**; la garantía es que el servidor
+  publica un evento solo cuando ya publicó todos los de `seq` menor. La app que vuelve manda `subscribe` y **después**
+  `resume { since_seq }`, y recibe los posteriores de los canales aceptados, con `replayed: true`. Si faltan demasiados,
+  el servidor manda `resync_required` y la app pide el estado por REST.
+- **Conexión.** En producción siempre `wss`. Se abre con un boleto de un solo uso y de vida corta (`?ticket=`) que la app
+  pide por REST con su token (endpoint en la 1.5): los navegadores no pueden poner `Authorization` en un WebSocket, y el
+  token no debe quedar en un registro de URLs. El cliente del seguimiento no tiene sesión: su boleto se pide con el token
+  del enlace y solo sirve para su canal.
+
+## Lo que el backend de hoy todavía no cumple
+
+El contrato va por delante del código. `GET /health` ya responde lo que dice el contrato; **no** cumple aún las
+convenciones de error: un método no permitido (`POST /health`) responde `405` en texto plano en vez de
+`application/problem+json`, y ninguna respuesta lleva `X-Request-Id`. Se alinea al implementar `internal/httpapi`
+(P-046).

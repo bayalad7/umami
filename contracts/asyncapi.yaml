@@ -1,0 +1,1003 @@
+asyncapi: 3.1.0
+
+# Contrato de eventos en tiempo real de Umami (ADR-0005, ADR-0006, ADR-0024). Describe lo que el BACKEND envía a las
+# pantallas por WebSocket y los pocos mensajes de control que las pantallas le mandan. Los eventos salen de
+# docs/src/conceptos/estados.md (una transición, un evento); `pnpm --filter @umami/contracts test` comprueba que no falte
+# ni sobre ninguno. Los tipos básicos (ids, importes, estados) se toman de openapi.yaml para no escribirlos dos veces.
+
+info:
+  title: Eventos en tiempo real de Umami
+  version: 0.1.0
+  description: |
+    Cada sucursal tiene canales por rol. El backend publica un evento cuando cambia algo (un artículo enviado a cocina,
+    un pedido en línea nuevo, un pago confirmado) y las apps se suscriben a los canales que su rol permite.
+
+    **Sobre común.** Todo evento de operación lleva `id`, `type`, `seq`, `branch_id`, `occurred_at`, `actor_id`,
+    `aggregate_type`, `aggregate_id`, `version` y `data`.
+
+    **Secuencia.** `seq` es creciente dentro de la empresa y **puede tener huecos** (un cambio que se deshace consume su
+    número). La garantía es otra: el servidor publica un evento solo cuando ya publicó **todos** los de `seq` menor, así
+    que lo que una pantalla recibió nunca deja un evento anterior por llegar. Una tablet que se reconecta manda primero
+    `subscribe` y después `resume` con el último `seq` que procesó, y recibe los posteriores **de los canales que le
+    aceptaron**, en orden y marcado con `replayed = true`. Si faltan demasiados, el servidor responde `resync_required` y
+    la app vuelve a pedir el estado por REST.
+
+    **Qué lleva `data`.** Los ids y lo que cambió, no el objeto completo; para el detalle, la app consulta la API REST.
+  contact:
+    name: Equipo de Umami
+
+defaultContentType: application/json
+
+servers:
+  development:
+    host: localhost:8090
+    pathname: /v1/realtime
+    protocol: ws
+    description: |
+      Desarrollo local, sin cifrar. **En producción todo va por `wss`** (detrás de Caddy, ADR-0015). El token no viaja en
+      la URL: se manda un boleto de un solo uso y de vida corta (ver `ticket`), para que un proxy que registre la URL no
+      deje nada reutilizable.
+    security:
+      - $ref: '#/components/securitySchemes/ticket'
+
+channels:
+  session:
+    address: session
+    description: |
+      Mensajes de control de la conexión: saludo, suscripción y reconexión. No son eventos de negocio y no llevan `seq`.
+    messages:
+      hello:
+        $ref: '#/components/messages/Hello'
+      subscribe:
+        $ref: '#/components/messages/Subscribe'
+      subscribed:
+        $ref: '#/components/messages/Subscribed'
+      resume:
+        $ref: '#/components/messages/Resume'
+      resyncRequired:
+        $ref: '#/components/messages/ResyncRequired'
+
+  kitchen:
+    address: 'branch.{branch_id}.kitchen.{station_id}'
+    description: Comandas y artículos de **una** estación (frío, caliente o barra). Una pantalla puede suscribirse a varias.
+    parameters:
+      branch_id:
+        $ref: '#/components/parameters/branch_id'
+      station_id:
+        $ref: '#/components/parameters/station_id'
+    messages:
+      ticketEvent:
+        $ref: '#/components/messages/TicketEvent'
+      itemEvent:
+        $ref: '#/components/messages/ItemEvent'
+
+  cashier:
+    address: 'branch.{branch_id}.cashier'
+    description: Lo que necesita caja, es decir, órdenes, cuentas, pagos, entregas y turnos.
+    parameters:
+      branch_id:
+        $ref: '#/components/parameters/branch_id'
+    messages:
+      orderEvent:
+        $ref: '#/components/messages/OrderEvent'
+      checkEvent:
+        $ref: '#/components/messages/CheckEvent'
+      paymentEvent:
+        $ref: '#/components/messages/PaymentEvent'
+      deliveryEvent:
+        $ref: '#/components/messages/DeliveryEvent'
+      shiftEvent:
+        $ref: '#/components/messages/ShiftEvent'
+
+  floor:
+    address: 'branch.{branch_id}.floor'
+    description: Lo que necesita la sala, es decir, mesas, platillos listos, comandas retrasadas y cuentas.
+    parameters:
+      branch_id:
+        $ref: '#/components/parameters/branch_id'
+    messages:
+      orderEvent:
+        $ref: '#/components/messages/OrderEvent'
+      itemEvent:
+        $ref: '#/components/messages/ItemEvent'
+      ticketEvent:
+        $ref: '#/components/messages/TicketEvent'
+      checkEvent:
+        $ref: '#/components/messages/CheckEvent'
+
+  orders:
+    address: 'branch.{branch_id}.orders'
+    description: |
+      El panel de pedidos (CU-004): pedidos nuevos, sin atender, retrasados y entregas. Es para **cualquier persona con el
+      permiso «Atender pedidos»**, sea cual sea su rol, por eso es un canal aparte del de caja.
+    parameters:
+      branch_id:
+        $ref: '#/components/parameters/branch_id'
+    messages:
+      orderEvent:
+        $ref: '#/components/messages/OrderEvent'
+      deliveryEvent:
+        $ref: '#/components/messages/DeliveryEvent'
+
+  user:
+    address: 'user.{user_id}'
+    description: |
+      Avisos dirigidos a una persona. Por ejemplo, el pedido que lleva demasiado tiempo sin atender se le avisa al
+      administrador en su dispositivo (CU-027).
+    parameters:
+      user_id:
+        $ref: '#/components/parameters/user_id'
+    messages:
+      orderEvent:
+        $ref: '#/components/messages/OrderEvent'
+
+  tracking:
+    address: 'tracking.{tracking_token}'
+    description: |
+      El seguimiento del pedido de **un** cliente (CU-003). El token es el del enlace de seguimiento, no se puede adivinar
+      y no basta el folio. Lleva solo lo que el cliente puede ver, sin ids internos.
+    parameters:
+      tracking_token:
+        $ref: '#/components/parameters/tracking_token'
+    messages:
+      trackingEvent:
+        $ref: '#/components/messages/TrackingEvent'
+
+operations:
+  sendHello:
+    action: send
+    channel:
+      $ref: '#/channels/session'
+    summary: El servidor saluda al abrirse la conexión.
+    messages:
+      - $ref: '#/channels/session/messages/hello'
+  receiveSubscribe:
+    action: receive
+    channel:
+      $ref: '#/channels/session'
+    summary: La app pide suscribirse a canales.
+    messages:
+      - $ref: '#/channels/session/messages/subscribe'
+  sendSubscribed:
+    action: send
+    channel:
+      $ref: '#/channels/session'
+    summary: El servidor confirma a qué canales quedó suscrita la app y a cuáles no.
+    messages:
+      - $ref: '#/channels/session/messages/subscribed'
+  receiveResume:
+    action: receive
+    channel:
+      $ref: '#/channels/session'
+    summary: La app que se reconecta pide lo que se perdió desde su último `seq`.
+    messages:
+      - $ref: '#/channels/session/messages/resume'
+  sendResyncRequired:
+    action: send
+    channel:
+      $ref: '#/channels/session'
+    summary: Se perdieron demasiados eventos; la app debe volver a pedir el estado por REST.
+    messages:
+      - $ref: '#/channels/session/messages/resyncRequired'
+
+  sendKitchenEvents:
+    action: send
+    channel:
+      $ref: '#/channels/kitchen'
+    summary: Comandas y artículos de una estación.
+    x-subscribers: [COC, BAR, ADM]
+    messages:
+      - $ref: '#/channels/kitchen/messages/ticketEvent'
+      - $ref: '#/channels/kitchen/messages/itemEvent'
+  sendCashierEvents:
+    action: send
+    channel:
+      $ref: '#/channels/cashier'
+    summary: Órdenes, cuentas, pagos, entregas y turnos para caja.
+    x-subscribers: [CAJ, ADM]
+    messages:
+      - $ref: '#/channels/cashier/messages/orderEvent'
+      - $ref: '#/channels/cashier/messages/checkEvent'
+      - $ref: '#/channels/cashier/messages/paymentEvent'
+      - $ref: '#/channels/cashier/messages/deliveryEvent'
+      - $ref: '#/channels/cashier/messages/shiftEvent'
+  sendFloorEvents:
+    action: send
+    channel:
+      $ref: '#/channels/floor'
+    summary: Mesas, platillos listos, retrasos y cuentas para la sala.
+    x-subscribers: [MES, CAJ, ADM]
+    messages:
+      - $ref: '#/channels/floor/messages/orderEvent'
+      - $ref: '#/channels/floor/messages/itemEvent'
+      - $ref: '#/channels/floor/messages/ticketEvent'
+      - $ref: '#/channels/floor/messages/checkEvent'
+  sendOrdersEvents:
+    action: send
+    channel:
+      $ref: '#/channels/orders'
+    summary: El panel de pedidos de quien atiende pedidos.
+    x-subscribers: ['permiso «Atender pedidos»', ADM]
+    messages:
+      - $ref: '#/channels/orders/messages/orderEvent'
+      - $ref: '#/channels/orders/messages/deliveryEvent'
+  sendUserEvents:
+    action: send
+    channel:
+      $ref: '#/channels/user'
+    summary: Avisos para una persona.
+    x-subscribers: ['la propia persona']
+    messages:
+      - $ref: '#/channels/user/messages/orderEvent'
+  sendTrackingEvents:
+    action: send
+    channel:
+      $ref: '#/channels/tracking'
+    summary: El estado del pedido de un cliente.
+    x-subscribers: ['quien tenga el token del enlace de seguimiento']
+    messages:
+      - $ref: '#/channels/tracking/messages/trackingEvent'
+
+components:
+  securitySchemes:
+    ticket:
+      type: httpApiKey
+      name: ticket
+      in: query
+      description: |
+        Boleto de un solo uso y de vida corta que la app pide por REST con su token de sesión y manda al abrir el
+        WebSocket (los navegadores no pueden poner encabezados `Authorization` en un WebSocket). El endpoint que lo emite
+        se define en la sesión 1.5. Los permisos de cada canal salen del rol del usuario en la sucursal.
+
+        **Seguimiento del cliente:** el cliente de la web de pedidos no tiene sesión; solo el enlace de su pedido. Para
+        el canal `tracking.{tracking_token}`, el boleto se pide con **el token del enlace** (no con un token de sesión) y
+        solo sirve para ese canal (P-047).
+
+  parameters:
+    branch_id:
+      description: Sucursal.
+    station_id:
+      description: Estación de cocina (frío, caliente o barra).
+    user_id:
+      description: Persona que recibe el aviso.
+    tracking_token:
+      description: Token no adivinable del enlace de seguimiento del pedido.
+
+  messages:
+    # ------------------------------------------------------------------------------------------------------------
+    # Control
+    # ------------------------------------------------------------------------------------------------------------
+    Hello:
+      name: hello
+      title: Saludo
+      summary: Primer mensaje del servidor al abrirse la conexión.
+      payload:
+        $ref: '#/components/schemas/HelloPayload'
+      examples:
+        - name: saludo
+          summary: Un servidor con 1 840 eventos publicados
+          payload:
+            {
+              'type': 'hello',
+              'connection_id': '019350a4-7b00-7000-8000-0000000000c1',
+              'server_time': '2026-11-28T19:40:00Z',
+              'head_seq': 1840,
+              'heartbeat_seconds': 25,
+            }
+    Subscribe:
+      name: subscribe
+      title: Suscribirse
+      summary: La app pide suscribirse a una lista de canales (direcciones concretas, por ejemplo `branch.<id>.cashier`).
+      payload:
+        $ref: '#/components/schemas/SubscribePayload'
+    Subscribed:
+      name: subscribed
+      title: Suscripción confirmada
+      summary: Canales aceptados y rechazados, con el motivo.
+      payload:
+        $ref: '#/components/schemas/SubscribedPayload'
+    Resume:
+      name: resume
+      title: Reanudar
+      summary: Después de `subscribe`, pide los eventos posteriores a `since_seq` de los canales aceptados.
+      payload:
+        $ref: '#/components/schemas/ResumePayload'
+    ResyncRequired:
+      name: resync_required
+      title: Hay que sincronizar
+      summary: Se perdieron demasiados eventos para reenviarlos.
+      payload:
+        $ref: '#/components/schemas/ResyncRequiredPayload'
+
+    # ------------------------------------------------------------------------------------------------------------
+    # Eventos de operación: un mensaje por entidad; `type` dice cuál transición fue
+    # ------------------------------------------------------------------------------------------------------------
+    OrderEvent:
+      name: order_event
+      title: Evento de orden
+      summary: Cambió una orden (aceptación del pedido en línea, confirmación, cancelación, cierre, retrasos…).
+      payload:
+        $ref: '#/components/schemas/OrderEvent'
+      examples:
+        - name: pedido-confirmado
+          summary: Alguien confirmó un pedido en línea a domicilio
+          payload:
+            {
+              'id': '019350a4-8f00-7c11-a2b3-5d6e7f809a1b',
+              'type': 'order.confirmed',
+              'seq': 42,
+              'branch_id': '019350a4-6c1e-7b3a-9d2f-4e8a1c5b7f60',
+              'occurred_at': '2026-11-28T19:40:00Z',
+              'actor_id': '019350a4-7a00-7000-8000-0000000000a1',
+              'aggregate_type': 'order',
+              'aggregate_id': '019350a4-9000-7000-8000-000000000001',
+              'version': 1,
+              'data':
+                {
+                  'order_id': '019350a4-9000-7000-8000-000000000001',
+                  'status': 'open',
+                  'folio': 'MACH-20261128-003',
+                  'channel': 'web',
+                  'service_mode': 'delivery',
+                  'taken_by': '019350a4-7a00-7000-8000-0000000000a1',
+                  'promised_from': '2026-11-28T20:00:00Z',
+                  'promised_to': '2026-11-28T20:10:00Z',
+                },
+            }
+    ItemEvent:
+      name: item_event
+      title: Evento de artículo
+      summary: Cambió un artículo de una orden (enviado, empezado, listo, entregado, cancelado, cambiado, movido…).
+      payload:
+        $ref: '#/components/schemas/ItemEvent'
+      examples:
+        - name: platillo-cancelado
+          summary: Se canceló un platillo ya preparado y se sigue cobrando
+          payload:
+            {
+              'id': '019350a4-8f00-7c11-a2b3-5d6e7f809a1b',
+              'type': 'item.cancelled',
+              'seq': 43,
+              'branch_id': '019350a4-6c1e-7b3a-9d2f-4e8a1c5b7f60',
+              'occurred_at': '2026-11-28T19:40:00Z',
+              'actor_id': '019350a4-7a00-7000-8000-0000000000a1',
+              'aggregate_type': 'item',
+              'aggregate_id': '019350a4-9100-7000-8000-000000000002',
+              'version': 1,
+              'data':
+                {
+                  'item_id': '019350a4-9100-7000-8000-000000000002',
+                  'order_id': '019350a4-9000-7000-8000-000000000001',
+                  'status': 'cancelled',
+                  'charged': true,
+                  'reason': 'El cliente cambió de opinión',
+                },
+            }
+    TicketEvent:
+      name: ticket_event
+      title: Evento de comanda
+      summary: Cambió una comanda de una estación (creada, lista, retrasada…).
+      payload:
+        $ref: '#/components/schemas/TicketEvent'
+      examples:
+        - name: comanda-retrasada
+          summary: Una comanda de la estación fría pasó su umbral
+          payload:
+            {
+              'id': '019350a4-8f00-7c11-a2b3-5d6e7f809a1b',
+              'type': 'ticket.late',
+              'seq': 44,
+              'branch_id': '019350a4-6c1e-7b3a-9d2f-4e8a1c5b7f60',
+              'occurred_at': '2026-11-28T19:40:00Z',
+              'actor_id': '019350a4-7a00-7000-8000-0000000000a1',
+              'aggregate_type': 'ticket',
+              'aggregate_id': '019350a4-9200-7000-8000-000000000003',
+              'version': 1,
+              'data':
+                {
+                  'ticket_id': '019350a4-9200-7000-8000-000000000003',
+                  'order_id': '019350a4-9000-7000-8000-000000000001',
+                  'station_id': '019350a4-9300-7000-8000-000000000004',
+                  'status': 'preparing',
+                  'number': 17,
+                  'minutes': 3,
+                },
+            }
+    CheckEvent:
+      name: check_event
+      title: Evento de cuenta
+      summary: Cambió una cuenta (abierta, dividida, pagada, reabierta, anulada).
+      payload:
+        $ref: '#/components/schemas/CheckEvent'
+    PaymentEvent:
+      name: payment_event
+      title: Evento de pago
+      summary: Cambió un pago o una devolución.
+      payload:
+        $ref: '#/components/schemas/PaymentEvent'
+      examples:
+        - name: transferencia-confirmada
+          summary: Caja vio llegar la transferencia
+          payload:
+            {
+              'id': '019350a4-8f00-7c11-a2b3-5d6e7f809a1b',
+              'type': 'payment.confirmed',
+              'seq': 45,
+              'branch_id': '019350a4-6c1e-7b3a-9d2f-4e8a1c5b7f60',
+              'occurred_at': '2026-11-28T19:40:00Z',
+              'actor_id': '019350a4-7a00-7000-8000-0000000000a1',
+              'aggregate_type': 'payment',
+              'aggregate_id': '019350a4-9400-7000-8000-000000000005',
+              'version': 1,
+              'data':
+                {
+                  'payment_id': '019350a4-9400-7000-8000-000000000005',
+                  'check_id': '019350a4-9500-7000-8000-000000000006',
+                  'order_id': '019350a4-9000-7000-8000-000000000001',
+                  'status': 'confirmed',
+                  'kind': 'sale',
+                  'method': 'transfer',
+                  'amount_cents': 66000,
+                  'delivery_fee_cents': 5000,
+                },
+            }
+    DeliveryEvent:
+      name: delivery_event
+      title: Evento de entrega
+      summary: Cambió una entrega a domicilio.
+      payload:
+        $ref: '#/components/schemas/DeliveryEvent'
+      examples:
+        - name: entrega-fallida
+          summary: El repartidor no encontró a nadie
+          payload:
+            {
+              'id': '019350a4-8f00-7c11-a2b3-5d6e7f809a1b',
+              'type': 'delivery.failed',
+              'seq': 46,
+              'branch_id': '019350a4-6c1e-7b3a-9d2f-4e8a1c5b7f60',
+              'occurred_at': '2026-11-28T19:40:00Z',
+              'actor_id': '019350a4-7a00-7000-8000-0000000000a1',
+              'aggregate_type': 'delivery',
+              'aggregate_id': '019350a4-9600-7000-8000-000000000007',
+              'version': 1,
+              'data':
+                {
+                  'delivery_id': '019350a4-9600-7000-8000-000000000007',
+                  'order_id': '019350a4-9000-7000-8000-000000000001',
+                  'status': 'failed',
+                  'attempt': 1,
+                  'reason': 'No contestó',
+                },
+            }
+    ShiftEvent:
+      name: shift_event
+      title: Evento de turno
+      summary: Cambió un turno de caja (abierto, corte parcial, cerrado, reabierto).
+      payload:
+        $ref: '#/components/schemas/ShiftEvent'
+    TrackingEvent:
+      name: tracking_event
+      title: Seguimiento del pedido
+      summary: El estado del pedido tal como lo ve el cliente.
+      payload:
+        $ref: '#/components/schemas/TrackingEvent'
+      examples:
+        - name: en-camino
+          summary: Lo que ve el cliente cuando sale el repartidor
+          payload:
+            {
+              'id': '019350a4-8f00-7c11-a2b3-5d6e7f809a1c',
+              'type': 'tracking.updated',
+              'seq': 3,
+              'version': 1,
+              'occurred_at': '2026-11-28T19:45:00Z',
+              'data':
+                {
+                  'status': 'on_the_way',
+                  'folio': 'MACH-20261128-003',
+                  'promised_from': '2026-11-28T20:00:00Z',
+                  'promised_to': '2026-11-28T20:10:00Z',
+                  'balance_cents': 0,
+                },
+            }
+
+  schemas:
+    # ------------------------------------------------------------------------------------------------------------
+    # Control
+    # ------------------------------------------------------------------------------------------------------------
+    HelloPayload:
+      type: object
+      required: [type, connection_id, server_time, head_seq, heartbeat_seconds]
+      additionalProperties: false
+      properties:
+        type:
+          const: hello
+        connection_id:
+          $ref: 'openapi.yaml#/components/schemas/Uuid'
+        server_time:
+          $ref: 'openapi.yaml#/components/schemas/Timestamp'
+        head_seq:
+          type: integer
+          format: int64
+          minimum: 0
+          description: El `seq` del último evento publicado hasta ahora en la empresa.
+        heartbeat_seconds:
+          type: integer
+          minimum: 1
+          description: Cada cuántos segundos manda el servidor un latido; sin latido la app se reconecta.
+    SubscribePayload:
+      type: object
+      required: [type, channels]
+      additionalProperties: false
+      properties:
+        type:
+          const: subscribe
+        channels:
+          type: array
+          minItems: 1
+          maxItems: 50
+          items:
+            type: string
+            description: Dirección concreta del canal, con sus parámetros sustituidos.
+            examples: ['branch.019350a4-6c1e-7b3a-9d2f-4e8a1c5b7f60.cashier']
+    SubscribedPayload:
+      type: object
+      required: [type, channels, rejected]
+      additionalProperties: false
+      properties:
+        type:
+          const: subscribed
+        channels:
+          type: array
+          items:
+            type: string
+          description: Canales aceptados.
+        rejected:
+          type: array
+          description: Canales que el rol del usuario no permite o que no existen.
+          items:
+            type: object
+            required: [channel, code]
+            additionalProperties: false
+            properties:
+              channel:
+                type: string
+              code:
+                $ref: 'openapi.yaml#/components/schemas/ErrorCode'
+    ResumePayload:
+      type: object
+      required: [type, since_seq]
+      additionalProperties: false
+      properties:
+        type:
+          const: resume
+        since_seq:
+          type: integer
+          format: int64
+          minimum: 0
+          description: El último `seq` que la app procesó. Recibirá los posteriores.
+    ResyncRequiredPayload:
+      type: object
+      required: [type, reason, head_seq]
+      additionalProperties: false
+      properties:
+        type:
+          const: resync_required
+        reason:
+          type: string
+          enum: [gap_too_large, server_restarted]
+        head_seq:
+          type: integer
+          format: int64
+          minimum: 0
+          description: Desde este `seq` hay que volver a escuchar, después de pedir el estado por REST.
+
+    # ------------------------------------------------------------------------------------------------------------
+    # Sobre común de los eventos de operación
+    # ------------------------------------------------------------------------------------------------------------
+    EventEnvelope:
+      type: object
+      description: Sobre que comparten todos los eventos de operación. `data` cambia según la entidad y el `type`.
+      required:
+        [
+          id,
+          type,
+          seq,
+          branch_id,
+          occurred_at,
+          actor_id,
+          aggregate_type,
+          aggregate_id,
+          version,
+          data,
+        ]
+      properties:
+        id:
+          $ref: 'openapi.yaml#/components/schemas/Uuid'
+        type:
+          type: string
+          description: '`<entidad>.<transición>`, por ejemplo `order.confirmed`. Cada valor sale de `estados.md`.'
+        seq:
+          type: integer
+          format: int64
+          minimum: 1
+          description: |
+            Número de secuencia de la empresa: creciente y con posibles huecos. El servidor no publica el `seq` N antes
+            que los menores, y por eso sirve para reanudar (`resume`).
+        branch_id:
+          description: Sucursal del evento; nulo si el cambio es de toda la empresa (el menú, el personal).
+          oneOf:
+            - $ref: 'openapi.yaml#/components/schemas/Uuid'
+            - type: 'null'
+        occurred_at:
+          $ref: 'openapi.yaml#/components/schemas/Timestamp'
+        actor_id:
+          description: Persona que hizo el cambio; nulo si lo hizo el sistema (un reloj, una regla).
+          oneOf:
+            - $ref: 'openapi.yaml#/components/schemas/Uuid'
+            - type: 'null'
+        aggregate_type:
+          type: string
+          enum: [order, item, ticket, check, payment, delivery, shift]
+        aggregate_id:
+          $ref: 'openapi.yaml#/components/schemas/Uuid'
+        version:
+          type: integer
+          const: 1
+          description: Versión del formato de `data`. Sube cuando un cambio rompe compatibilidad.
+        replayed:
+          type: boolean
+          default: false
+          description: '`true` si el evento se reenvía por un `resume`.'
+        data:
+          type: object
+
+    OrderEventData:
+      type: object
+      required: [order_id, status]
+      additionalProperties: false
+      properties:
+        order_id:
+          $ref: 'openapi.yaml#/components/schemas/Uuid'
+        status:
+          $ref: 'openapi.yaml#/components/schemas/OrderStatus'
+        folio:
+          type: string
+        channel:
+          $ref: 'openapi.yaml#/components/schemas/Channel'
+        service_mode:
+          $ref: 'openapi.yaml#/components/schemas/ServiceMode'
+        taken_by:
+          description: Quién atendió el pedido.
+          oneOf:
+            - $ref: 'openapi.yaml#/components/schemas/Uuid'
+            - type: 'null'
+        reason:
+          type: string
+          description: Motivo de un rechazo, una cancelación o un cambio de hora.
+        authorized_by:
+          $ref: 'openapi.yaml#/components/schemas/Uuid'
+        promised_from:
+          $ref: 'openapi.yaml#/components/schemas/Timestamp'
+        promised_to:
+          $ref: 'openapi.yaml#/components/schemas/Timestamp'
+        delivery_fee_cents:
+          $ref: 'openapi.yaml#/components/schemas/Cents'
+        minutes:
+          type: integer
+          minimum: 0
+          description: Minutos de retraso o sin atender, en los eventos de condición (`order.late`, `order.unattended`).
+    ItemEventData:
+      type: object
+      required: [item_id, order_id, status]
+      additionalProperties: false
+      properties:
+        item_id:
+          $ref: 'openapi.yaml#/components/schemas/Uuid'
+        order_id:
+          $ref: 'openapi.yaml#/components/schemas/Uuid'
+        status:
+          $ref: 'openapi.yaml#/components/schemas/OrderItemStatus'
+        station_id:
+          $ref: 'openapi.yaml#/components/schemas/Uuid'
+        ticket_id:
+          $ref: 'openapi.yaml#/components/schemas/Uuid'
+        quantity:
+          type: integer
+          minimum: 1
+        unit_price_cents:
+          $ref: 'openapi.yaml#/components/schemas/Cents'
+        charged:
+          type: boolean
+          description: En `item.cancelled`, `true` si el artículo se sigue cobrando.
+        reason:
+          type: string
+        authorized_by:
+          $ref: 'openapi.yaml#/components/schemas/Uuid'
+        to_table_id:
+          $ref: 'openapi.yaml#/components/schemas/Uuid'
+    TicketEventData:
+      type: object
+      required: [ticket_id, order_id, station_id, status]
+      additionalProperties: false
+      properties:
+        ticket_id:
+          $ref: 'openapi.yaml#/components/schemas/Uuid'
+        order_id:
+          $ref: 'openapi.yaml#/components/schemas/Uuid'
+        station_id:
+          $ref: 'openapi.yaml#/components/schemas/Uuid'
+        status:
+          $ref: 'openapi.yaml#/components/schemas/TicketStatus'
+        number:
+          type: integer
+          minimum: 1
+        addition:
+          type: boolean
+          description: Comanda enviada mientras otra de la misma orden y estación seguía abierta («Agregado»).
+        minutes:
+          type: integer
+          minimum: 0
+          description: Minutos de retraso (`ticket.late`).
+    CheckEventData:
+      type: object
+      required: [check_id, order_id, status]
+      additionalProperties: false
+      properties:
+        check_id:
+          $ref: 'openapi.yaml#/components/schemas/Uuid'
+        order_id:
+          $ref: 'openapi.yaml#/components/schemas/Uuid'
+        status:
+          $ref: 'openapi.yaml#/components/schemas/CheckStatus'
+        due_cents:
+          $ref: 'openapi.yaml#/components/schemas/Cents'
+        authorized_by:
+          $ref: 'openapi.yaml#/components/schemas/Uuid'
+    PaymentEventData:
+      type: object
+      required: [payment_id, check_id, order_id, status, kind]
+      additionalProperties: false
+      properties:
+        payment_id:
+          $ref: 'openapi.yaml#/components/schemas/Uuid'
+        check_id:
+          $ref: 'openapi.yaml#/components/schemas/Uuid'
+        order_id:
+          $ref: 'openapi.yaml#/components/schemas/Uuid'
+        status:
+          $ref: 'openapi.yaml#/components/schemas/PaymentStatus'
+        kind:
+          type: string
+          enum: [sale, refund]
+        method:
+          type: string
+          enum: [cash, transfer, card, online]
+        amount_cents:
+          $ref: 'openapi.yaml#/components/schemas/Cents'
+        tip_cents:
+          $ref: 'openapi.yaml#/components/schemas/Cents'
+        delivery_fee_cents:
+          $ref: 'openapi.yaml#/components/schemas/Cents'
+        authorized_by:
+          $ref: 'openapi.yaml#/components/schemas/Uuid'
+    DeliveryEventData:
+      type: object
+      required: [delivery_id, order_id, status]
+      additionalProperties: false
+      properties:
+        delivery_id:
+          $ref: 'openapi.yaml#/components/schemas/Uuid'
+        order_id:
+          $ref: 'openapi.yaml#/components/schemas/Uuid'
+        status:
+          $ref: 'openapi.yaml#/components/schemas/DeliveryStatus'
+        attempt:
+          type: integer
+          minimum: 1
+          description: Número de intento (un reintento agrega uno).
+        reason:
+          type: string
+          description: Motivo de una entrega fallida o cancelada.
+        minutes:
+          type: integer
+          minimum: 0
+          description: Minutos de retraso (`delivery.late`).
+    ShiftEventData:
+      type: object
+      required: [shift_id, register_id, status]
+      additionalProperties: false
+      properties:
+        shift_id:
+          $ref: 'openapi.yaml#/components/schemas/Uuid'
+        register_id:
+          $ref: 'openapi.yaml#/components/schemas/Uuid'
+        status:
+          $ref: 'openapi.yaml#/components/schemas/ShiftStatus'
+        opening_float_cents:
+          $ref: 'openapi.yaml#/components/schemas/Cents'
+        difference_cents:
+          $ref: 'openapi.yaml#/components/schemas/SignedCents'
+        authorized_by:
+          $ref: 'openapi.yaml#/components/schemas/Uuid'
+
+    # ------------------------------------------------------------------------------------------------------------
+    # Un esquema por entidad: el sobre + qué `type` y qué `data` le tocan
+    # ------------------------------------------------------------------------------------------------------------
+    OrderEvent:
+      unevaluatedProperties: false
+      allOf:
+        - $ref: '#/components/schemas/EventEnvelope'
+        - type: object
+          properties:
+            type:
+              enum:
+                - order.received
+                - order.opened
+                - order.confirmed
+                - order.rejected
+                - order.released
+                - order.held
+                - order.cancelled
+                - order.closed
+                - order.reopened
+                - order.promised_changed
+                - order.fee_changed
+                - order.tables_changed
+                - order.bill_requested
+                - order.late
+                - order.unattended
+                - order.unattended_escalated
+                - order.notice_pending
+            aggregate_type:
+              const: order
+            data:
+              $ref: '#/components/schemas/OrderEventData'
+    ItemEvent:
+      unevaluatedProperties: false
+      allOf:
+        - $ref: '#/components/schemas/EventEnvelope'
+        - type: object
+          properties:
+            type:
+              enum:
+                - item.sent
+                - item.started
+                - item.ready
+                - item.reverted
+                - item.delivered
+                - item.cancelled
+                - item.changed
+                - item.moved
+            aggregate_type:
+              const: item
+            data:
+              $ref: '#/components/schemas/ItemEventData'
+    TicketEvent:
+      unevaluatedProperties: false
+      allOf:
+        - $ref: '#/components/schemas/EventEnvelope'
+        - type: object
+          properties:
+            type:
+              enum:
+                - ticket.created
+                - ticket.released
+                - ticket.started
+                - ticket.ready
+                - ticket.reverted
+                - ticket.completed
+                - ticket.cancelled
+                - ticket.late
+            aggregate_type:
+              const: ticket
+            data:
+              $ref: '#/components/schemas/TicketEventData'
+    CheckEvent:
+      unevaluatedProperties: false
+      allOf:
+        - $ref: '#/components/schemas/EventEnvelope'
+        - type: object
+          properties:
+            type:
+              enum:
+                - check.opened
+                - check.split
+                - check.paid
+                - check.reopened
+                - check.voided
+            aggregate_type:
+              const: check
+            data:
+              $ref: '#/components/schemas/CheckEventData'
+    PaymentEvent:
+      unevaluatedProperties: false
+      allOf:
+        - $ref: '#/components/schemas/EventEnvelope'
+        - type: object
+          properties:
+            type:
+              enum:
+                - payment.registered
+                - payment.confirmed
+                - payment.cancelled
+                - payment.voided
+                - payment.refund_registered
+            aggregate_type:
+              const: payment
+            data:
+              $ref: '#/components/schemas/PaymentEventData'
+    DeliveryEvent:
+      unevaluatedProperties: false
+      allOf:
+        - $ref: '#/components/schemas/EventEnvelope'
+        - type: object
+          properties:
+            type:
+              enum:
+                - delivery.created
+                - delivery.requested
+                - delivery.out
+                - delivery.delivered
+                - delivery.failed
+                - delivery.cancelled
+                - delivery.late
+            aggregate_type:
+              const: delivery
+            data:
+              $ref: '#/components/schemas/DeliveryEventData'
+    ShiftEvent:
+      unevaluatedProperties: false
+      allOf:
+        - $ref: '#/components/schemas/EventEnvelope'
+        - type: object
+          properties:
+            type:
+              enum:
+                - shift.opened
+                - shift.partial_cut
+                - shift.closed
+                - shift.reopened
+            aggregate_type:
+              const: shift
+            data:
+              $ref: '#/components/schemas/ShiftEventData'
+
+    # ------------------------------------------------------------------------------------------------------------
+    # Seguimiento del cliente: sin ids internos ni datos de otras personas
+    # ------------------------------------------------------------------------------------------------------------
+    TrackingEvent:
+      type: object
+      required: [id, type, seq, occurred_at, version, data]
+      additionalProperties: false
+      properties:
+        id:
+          $ref: 'openapi.yaml#/components/schemas/Uuid'
+        type:
+          const: tracking.updated
+        seq:
+          type: integer
+          format: int64
+          minimum: 1
+        version:
+          type: integer
+          const: 1
+          description: Versión del formato de `data` (la app móvil la usa para no romperse cuando cambie).
+        occurred_at:
+          $ref: 'openapi.yaml#/components/schemas/Timestamp'
+        data:
+          type: object
+          required: [status, folio]
+          additionalProperties: false
+          properties:
+            status:
+              $ref: 'openapi.yaml#/components/schemas/TrackingStatus'
+            folio:
+              type: string
+            promised_from:
+              $ref: 'openapi.yaml#/components/schemas/Timestamp'
+            promised_to:
+              $ref: 'openapi.yaml#/components/schemas/Timestamp'
+            balance_cents:
+              $ref: 'openapi.yaml#/components/schemas/Cents'

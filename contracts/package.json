@@ -1,0 +1,18 @@
+{
+  "name": "@umami/contracts",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Contratos de Umami: OpenAPI (REST), AsyncAPI (eventos) y casos compartidos (ADR-0005, ADR-0024)",
+  "type": "module",
+  "scripts": {
+    "lint": "redocly lint openapi.yaml && node scripts/validate-asyncapi.mjs",
+    "test": "node examples/pricing/verify.mjs && node scripts/check-consistency.mjs && node scripts/check-examples.mjs"
+  },
+  "devDependencies": {
+    "@asyncapi/parser": "3.6.6",
+    "@redocly/cli": "2.84.0",
+    "ajv": "8.20.0",
+    "ajv-formats": "3.0.1",
+    "yaml": "2.9.1"
+  }
+}

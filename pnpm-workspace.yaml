@@ -2,3 +2,9 @@
 packages:
   - 'apps/*'
   - 'packages/*'
+  - 'contracts'
+
+# Scripts de instalación (postinstall) de dependencias: ninguno se ejecuta salvo que se permita aquí a propósito
+# (ADR-0024). `false` = se ignora sin que pnpm falle. @scarf/scarf es telemetría de Redocly CLI: no se ejecuta.
+allowBuilds:
+  '@scarf/scarf': false

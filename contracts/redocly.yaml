@@ -1,0 +1,15 @@
+# Configuración de Redocly CLI para validar openapi.yaml (ADR-0024). Se corre con `pnpm --filter @umami/contracts lint`.
+extends:
+  - recommended
+
+# Sin telemetría: el CLI no manda datos de uso a terceros.
+telemetry: off
+
+rules:
+  # El repositorio todavía no tiene licencia (P-045): `info.license` no se inventa.
+  info-license: off
+  # Este es el contrato BASE: define las respuestas, los parámetros y los esquemas que van a usar los endpoints de las
+  # próximas sesiones, así que hoy varios componentes no están referenciados. Se vuelve a encender en la 1.3.1 (P-049).
+  no-unused-components: off
+  # El servidor de desarrollo es localhost; el dominio de producción se decide en la 1.6 (P-006).
+  no-server-example.com: off

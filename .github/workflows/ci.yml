@@ -11,7 +11,7 @@
 #   1. Go: formato, revisión estática y pruebas con detector de carreras.
 #   2. Imagen Docker del backend: que se construya (no se publica; eso lo hace release.yml).
 #   3. TypeScript: formato (Prettier), lint, pruebas y build de todos los paquetes con Turbo.
-#   4. Contratos: validación de contracts/*.yaml (se activa en la sesión 0.3.4).
+#   4. Contratos: OpenAPI y AsyncAPI válidos, casos de precio y que contratos y documentación coincidan.
 #   5. Documentación: que el libro de mdBook se construya.
 # Al final, "ci-ok" junta todo en un solo resultado.
 #
@@ -98,7 +98,9 @@ jobs:
             echo "docker=$(has '^backend/')"
             # TypeScript y además cualquier archivo que revisa Prettier (YAML, JSON, CSS, HTML…).
             echo "typescript=$(has '^(apps|packages)/|^(package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml|turbo\.json|\.nvmrc)$|^\.prettier|\.(ya?ml|json|jsonc|css|html?|js|mjs|cjs|ts|tsx)$')"
-            echo "contratos=$(has '^contracts/')"
+            # También cuando cambian los documentos de los que dependen los contratos (estados y modelo de datos), para que
+            # una divergencia entre documentación y contrato no espere al siguiente cambio de contracts/.
+            echo "contratos=$(has '^contracts/|^docs/src/conceptos/(estados|modelo-de-datos)\.md$|^(pnpm-lock\.yaml|pnpm-workspace\.yaml)$')"
             echo "docs=$(has '^docs/')"
           } >> "$GITHUB_OUTPUT"
           cat "$GITHUB_OUTPUT"
@@ -187,11 +189,13 @@ jobs:
 
       # Turbo corre lint, test y build de cada paquete. En @umami/ui, lint incluye el contraste de los tokens
       # (scripts/contrast.mjs) y que los archivos generados estén al día (scripts/tokens.mjs --check).
+      # `@umami/contracts` se revisa en su propio job («Contratos»), que corre cuando cambia `contracts/`.
       - name: Lint, pruebas y build
-        run: pnpm turbo run lint test build
+        run: pnpm turbo run lint test build --filter='!@umami/contracts'
 
-  # 4. Contratos (OpenAPI y AsyncAPI). La herramienta de validación se elige con un ADR en la sesión
-  #    0.3.4; hasta entonces este job solo avisa si ya existen los archivos.
+  # 4. Contratos (OpenAPI, AsyncAPI y casos de precio). Herramientas y versiones: ADR-0024 y ADR-0017.
+  #    `lint` valida openapi.yaml (Redocly CLI) y asyncapi.yaml (analizador oficial); `test` corre los casos de precio
+  #    de los dos negocios de ejemplo y comprueba que los contratos y la documentación dicen lo mismo.
   contratos:
     name: Contratos
     needs: cambios
@@ -199,16 +203,22 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - name: Validar contracts/*.yaml
-        run: |
-          shopt -s nullglob   # un patrón sin coincidencias queda vacío, no como texto literal
-          files=(contracts/*.yaml)
-          if [ ${#files[@]} -eq 0 ]; then
-            echo "Todavía no hay contratos (llegan en la sesión 0.3.4)."
-            exit 0
-          fi
-          echo "::error::Hay contratos (${files[*]}) pero falta el paso de validación. Agrégalo en la sesión 0.3.4."
-          exit 1
+
+      # Mismas acciones y versiones que el job de TypeScript (pnpm y Node salen de package.json y .nvmrc).
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - name: pnpm install
+        run: pnpm install --frozen-lockfile
+
+      - name: Validar los contratos
+        run: pnpm --filter @umami/contracts lint
+
+      - name: Casos de precio, eventos y estados
+        run: pnpm --filter @umami/contracts test
 
   # 5. Documentación (mdBook).
   docs:

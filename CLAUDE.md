@@ -269,9 +269,9 @@ Guía completa de las apps de TypeScript (puertos, compilar, mantenimiento y fal
 ## Estado
 
 - **Fase actual:** 0 — cimientos. Sprints 0.1 y 0.2 cerrados; **sprint 0.3** (operación, dominio y contratos) en
-  curso: la 0.3.1 (casos de uso), la 0.3.2 (máquinas de estado) y la 0.3.3 (modelo de datos y casos de precio)
-  terminaron el 2026-11-28; sigue la 0.3.4 (contratos base).
-- **Hecho:** documentación base, los **23 ADR aceptados**, entorno instalado, esqueleto del monorepo (backend en Go con
+  curso: las cuatro sesiones (0.3.1 casos de uso, 0.3.2 máquinas de estado, 0.3.3 modelo de datos y casos de precio,
+  0.3.4 contratos base) terminaron el 2026-11-28; falta cerrar el sprint con `/cerrar-sprint 0.3`.
+- **Hecho:** documentación base, los **24 ADR aceptados**, entorno instalado, esqueleto del monorepo (backend en Go con
   `GET /health` en el puerto 8090, PostgreSQL 19 en Docker en el 5434, workspace de TypeScript con Turbo y Prettier,
   imagen Docker de la API) y **CI en verde** en GitHub. Repositorio `bayalad7/umami` (público) con `main` y `develop`,
   *secret scanning* y alertas de Dependabot activos. Sprint 0.2: marca (isotipo y logotipo «Los cinco sabores» en
@@ -282,13 +282,12 @@ Guía completa de las apps de TypeScript (puertos, compilar, mantenimiento y fal
   vienen (pgx, transacciones, RLS).
 - **Nivel de comentarios TypeScript:** máximo desde el primer paquete (0.2.4), igual que Go: explicar los conceptos de
   TypeScript y React la primera vez que aparecen.
-- **Siguiente paso:** sesión 0.3.4 (contratos base), `opus` / `medium`: `contracts/openapi.yaml` y `asyncapi.yaml` con
-  los eventos de `estados.md` y los errores de `contracts/examples/pricing/`; incluye P-043 (verificador de precios en
-  el CI). Después, `/cerrar-sprint 0.3`.
+- **Siguiente paso:** `/cerrar-sprint 0.3` (cierra la fase 0 si se cumple su criterio de terminado) y después la sesión
+  1.1.1 (migraciones, empresas y RLS; incluye P-014, P-010 y P-046).
 - **Pendientes:** registro completo en `docs/src/pendientes.md`. Los de Benjamín: P-040 (instalar
-  `mdbook-mermaid` en tu Mac), P-031 (días y horas reales),
+  `mdbook-mermaid` en tu Mac), P-045 (licencia del repositorio, antes de `v0.1.0`), P-031 (días y horas reales),
   P-035 y P-036 (valores de fábrica y permiso «Atender pedidos»), P-030 (nombre comercial con un especialista antes
   de la fase 4) y P-015 (comando `code`, opcional). Decisiones: P-032 y P-033 (antes de la 1.4 y la 1.5). Decisión aplazada: P-021
   (protección de `main`, antes de `v0.1.0`).
-- **Última sesión:** 2026-11-28, 0.3.3 (modelo de datos v1, ADR-0022 y 0023, casos de precio en dos negocios y la regla
-  10 de `CLAUDE.md`). Antes: 0.3.2, 0.3.1, cierre del sprint 0.2 y el sprint 0.1.
+- **Última sesión:** 2026-11-28, 0.3.4 (contratos base, ADR-0024 y el job «Contratos» del CI). Antes: 0.3.3, 0.3.2,
+  0.3.1, cierre del sprint 0.2 y el sprint 0.1.

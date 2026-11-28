@@ -591,7 +591,7 @@ sola vez: `UNIQUE (check_id)` en `invoices` donde no está cancelada. Catálogos
 
 ## Eventos, auditoría e idempotencia
 
-**`domain_events`** [E] (`branch_id` nulo = un cambio de toda la empresa, como el menú o el personal): `seq bigint` (identity, orden global de publicación), `aggregate_type text`, `aggregate_id
+**`domain_events`** [E] (`branch_id` nulo = un cambio de toda la empresa, como el menú o el personal): `seq bigint null` (el número que ve la pantalla: **lo asigna quien reparte los eventos, en orden de confirmación**, y no la transacción que los crea, porque una `identity` puede salir de orden o con huecos y una tablet que se reconecta perdería eventos; cómo se asigna se decide en la 1.5, P-048), `aggregate_type text`, `aggregate_id
 uuid`, `type text` (`order.confirmed`, `item.ready`…, los de [Estados y transiciones](estados.md)), `payload jsonb`,
 `actor_id uuid null`, `occurred_at`. Se escribe **en la misma transacción** que el cambio; el reparto a las pantallas
 lo hace WebSocket con `LISTEN/NOTIFY` (que manda el `seq`, no el objeto, ADR-0006). Se puede limpiar con el tiempo.

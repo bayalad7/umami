@@ -1,0 +1,139 @@
+// check-consistency.mjs — comprueba que los contratos y la documentación dicen lo mismo.
+//
+// Uso:   node scripts/check-consistency.mjs        (dentro de `pnpm --filter @umami/contracts test`)
+// Sale:  0 si todo coincide; 1 si algo no.
+//
+// Qué comprueba (cada cosa tiene UNA fuente de verdad y el contrato la repite; si divergen, esto falla):
+// 1. **Eventos:** cada evento de `docs/src/conceptos/estados.md` (`order.confirmed`, `item.ready`…) está en el
+//    `type` de su mensaje de `asyncapi.yaml`, y el contrato no tiene eventos que `estados.md` no tenga.
+// 2. **Estados:** las listas de estados de `openapi.yaml` (`OrderStatus`…) son las de la tabla «Estados como columnas»
+//    de `docs/src/conceptos/modelo-de-datos.md`; lo mismo para `channel` y `service_mode` de `orders`.
+// 3. **Errores:** todo `error.code` de los casos de `examples/pricing/` existe en `ErrorCode` de `openapi.yaml`.
+//
+// Por qué así: la documentación manda en el diseño y el contrato manda en el código; sin esta prueba, uno se desactualiza
+// sin que nadie lo note. No usa el analizador de AsyncAPI: lee los YAML tal cual con la librería `yaml`.
+
+import { readFileSync, readdirSync, statSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { parse } from 'yaml';
+
+// Rutas relativas a este archivo: `contracts/` y la carpeta de documentación del repositorio.
+const contracts = fileURLToPath(new URL('..', import.meta.url));
+const docs = fileURLToPath(new URL('../../docs/src/conceptos/', import.meta.url));
+
+const read = (path) => readFileSync(path, 'utf8');
+const openapi = parse(read(`${contracts}openapi.yaml`));
+const asyncapi = parse(read(`${contracts}asyncapi.yaml`));
+const estados = read(`${docs}estados.md`);
+const modelo = read(`${docs}modelo-de-datos.md`);
+
+const failures = [];
+/** Compara dos listas como conjuntos y anota qué falta de cada lado. */
+function sameSet(name, expected, actual) {
+  const missing = expected.filter((x) => !actual.includes(x));
+  const extra = actual.filter((x) => !expected.includes(x));
+  if (missing.length) failures.push(`${name}: faltan en el contrato → ${missing.join(', ')}`);
+  if (extra.length) failures.push(`${name}: sobran en el contrato → ${extra.join(', ')}`);
+}
+
+// ---------- 1. Eventos ----------
+
+const aggregates = ['order', 'item', 'ticket', 'check', 'payment', 'delivery', 'shift'];
+// Cada evento aparece en estados.md entre comillas invertidas: `order.confirmed`. El `.` y el guion bajo son parte del nombre.
+const eventPattern = new RegExp(`\`((?:${aggregates.join('|')})\\.[a-z_]+)\``, 'g');
+const documented = [...new Set([...estados.matchAll(eventPattern)].map((m) => m[1]))].sort();
+
+// Los `type` del contrato: cada esquema `OrderEvent`, `ItemEvent`… es `allOf: [sobre, { properties: { type: { enum } } }]`.
+const schemas = asyncapi.components.schemas;
+const contracted = aggregates.flatMap((a) => {
+  const name = `${a[0].toUpperCase()}${a.slice(1)}Event`;
+  const types = schemas[name]?.allOf?.[1]?.properties?.type?.enum;
+  if (!types) failures.push(`asyncapi.yaml no tiene el esquema ${name} con su enum de eventos`);
+  return types ?? [];
+});
+sameSet('Eventos (estados.md ↔ asyncapi.yaml)', documented, contracted.sort());
+
+// ---------- 2. Estados y catálogos ----------
+
+/** La tabla «Estados como columnas» de modelo-de-datos.md: { «Orden»: ['received', …], … }. */
+function statusTable() {
+  const rows = {};
+  for (const line of modelo.split('\n')) {
+    // | Orden | `orders.status` | `received`, `open`, … |
+    const m = line.match(/^\| ([^|]+) \| `[a-z_]+\.status` \| (.+) \|$/);
+    if (m) rows[m[1].trim()] = [...m[2].matchAll(/`([a-z_]+)`/g)].map((x) => x[1]);
+  }
+  return rows;
+}
+const table = statusTable();
+const statusMap = {
+  Orden: 'OrderStatus',
+  Artículo: 'OrderItemStatus',
+  Comanda: 'TicketStatus',
+  Cuenta: 'CheckStatus',
+  Pago: 'PaymentStatus',
+  Entrega: 'DeliveryStatus',
+  Turno: 'ShiftStatus',
+};
+for (const [label, schema] of Object.entries(statusMap)) {
+  if (!table[label]) {
+    failures.push(`modelo-de-datos.md no tiene la fila «${label}» en «Estados como columnas»`);
+    continue;
+  }
+  sameSet(
+    `${schema} (modelo-de-datos.md ↔ openapi.yaml)`,
+    table[label],
+    openapi.components.schemas[schema].enum,
+  );
+}
+
+/** Los valores de un `CHECK (a|b|c)` de la fila de `orders` cuyo campo es `field`. Las barras van escapadas en la tabla. */
+function checkValues(field) {
+  const line = modelo.split('\n').find((l) => l.startsWith(`| \`${field}\` |`));
+  const check = line?.match(/CHECK \(([^)]+)\)/)?.[1];
+  return check ? check.split('\\|') : [];
+}
+sameSet(
+  'Channel (modelo-de-datos.md ↔ openapi.yaml)',
+  checkValues('channel'),
+  openapi.components.schemas.Channel.enum,
+);
+sameSet(
+  'ServiceMode (modelo-de-datos.md ↔ openapi.yaml)',
+  checkValues('service_mode'),
+  openapi.components.schemas.ServiceMode.enum,
+);
+
+// ---------- 3. Códigos de error de los casos de precio ----------
+
+const errorCodes = openapi.components.schemas.ErrorCode.enum;
+const pricingDir = `${contracts}examples/pricing/`;
+let usedCodes = 0;
+for (const entry of readdirSync(pricingDir)) {
+  // Los casos están en la raíz (impuestos) y en una carpeta por negocio.
+  const folder = statSync(`${pricingDir}${entry}`).isDirectory() ? `${pricingDir}${entry}/` : null;
+  const files = folder
+    ? readdirSync(folder).map((f) => `${folder}${f}`)
+    : [`${pricingDir}${entry}`];
+  for (const file of files.filter((f) => f.endsWith('.json') && !f.endsWith('catalog.json'))) {
+    for (const c of JSON.parse(read(file)).cases ?? []) {
+      const code = c.expected?.error?.code;
+      if (!code) continue;
+      usedCodes += 1;
+      if (!errorCodes.includes(code))
+        failures.push(`${file} · ${c.id}: el código ${code} no está en ErrorCode de openapi.yaml`);
+    }
+  }
+}
+
+// ---------- Reporte ----------
+
+if (failures.length > 0) {
+  console.error('Los contratos y la documentación no coinciden:');
+  for (const f of failures) console.error(`  - ${f}`);
+  process.exit(1);
+}
+console.log(
+  `Contratos y documentación coinciden: ${documented.length} eventos, ${Object.keys(statusMap).length} estados, ` +
+    `canal y modalidad, y ${usedCodes} errores de los casos de precio.`,
+);

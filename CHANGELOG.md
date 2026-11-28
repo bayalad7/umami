@@ -7,6 +7,18 @@ Todos los cambios importantes del proyecto se anotan aquí. Formato basado en
 
 ### Agregado
 
+- Contratos base (sesión 0.3.4): `contracts/openapi.yaml` (OpenAPI 3.1, con `GET /health`) y `contracts/asyncapi.yaml`
+  (AsyncAPI 3.1, con los 54 eventos de `estados.md`), `contracts/README.md` con las convenciones, ADR-0024 y el paquete
+  `@umami/contracts` con validación, coherencia con la documentación, ejemplos de eventos y los casos de precio.
+- El job «Contratos» del CI valida los contratos y corre las pruebas (sustituye al aviso provisional).
+- Pendientes P-045 a P-049.
+
+### Cambiado
+
+- La sucursal va en la ruta de la API (`/v1/branches/{branch_id}/…`) y los cambios de estado son acciones.
+- `arquitectura.md` agrega los canales `branch.{id}.orders` y `tracking.{token}`.
+- `pnpm-workspace.yaml` incluye `contracts` y ignora a propósito el script de `@scarf/scarf` (`allowBuilds`).
+
 - `conceptos/modelo-de-datos.md`: modelo lógico v1 de los diez dominios, con diagramas ER, invariantes y cinco ejemplos
   del menú real de El Machín (sesión 0.3.3). ADR-0022 (catálogo, opciones y reglas de precio) y ADR-0023 (convenciones
   del modelo de datos).

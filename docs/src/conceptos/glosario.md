@@ -53,6 +53,9 @@ código (ADR-0016). Si un término nuevo aparece en una sesión, se agrega aquí
 | Caja registradora | `cash_register` | Una caja; cada turno pertenece a una |
 | Condición de regla de precio | `price_rule_condition` | Lo que debe cumplir una combinación para que aplique una regla (incluye una opción, cuenta N, cuenta N o más) |
 | Ajuste de sucursal | `branch_products` / `branch_price_overrides` | Lo que una sucursal cambia del menú de la empresa: qué productos vende, dónde se preparan y otro precio para una regla |
+| Secuencia de eventos | `event.seq` | Número creciente por empresa en cada evento (puede tener huecos; el servidor no publica el N antes que los menores); una pantalla que se reconecta pide solo lo posterior al último que procesó |
+| Autorización del administrador | `approval_token` | Permiso de un solo uso que da el administrador con su PIN para una acción delicada (CU-024) |
+| Boleto de conexión | `realtime ticket` | Llave de un solo uso y vida corta con la que una pantalla abre el WebSocket |
 | Tarifa de lluvia | `delivery_rate` (`rain`) | Tabla de envío que aplica cuando el proveedor la pide |
 
 ## Términos que **no** se usan

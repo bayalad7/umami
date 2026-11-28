@@ -63,7 +63,8 @@ sin rehacer nada?* La respuesta son **tres capas compartidas** y **apps delgadas
 ## Tiempo real
 
 Cada sucursal tiene canales por rol (`branch.{id}.kitchen.{station}`, `branch.{id}.cashier`,
-`branch.{id}.floor`, `user.{id}`). El backend publica un evento cuando cambia algo (artículo enviado, listo,
+`branch.{id}.floor`, `branch.{id}.orders` para quien tiene el permiso «Atender pedidos», `user.{id}`) y cada pedido en
+línea tiene su canal de seguimiento para el cliente (`tracking.{token}`). El backend publica un evento cuando cambia algo (artículo enviado, listo,
 pagado, pedido en línea nuevo); las apps se suscriben a los canales que su rol permite. Cada evento lleva un número
-de secuencia para que una tablet que se reconecta pida solo lo que se perdió. Detalle en ADR-0006 y en
-`contracts/asyncapi.yaml` (sesión 0.3.4).
+de secuencia para que una tablet que se reconecta pida solo lo que se perdió. Detalle en ADR-0006, ADR-0024 y en
+`contracts/asyncapi.yaml` y `contracts/README.md`.
