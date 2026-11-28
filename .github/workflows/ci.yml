@@ -1,0 +1,257 @@
+# Integración continua (CI): revisa cada cambio que se sube a develop o a main (ADR-0014).
+#
+# Cuándo corre:
+#   - En cada push a develop o main (todo se trabaja directo en develop).
+#   - En pull requests hacia develop o main (por ejemplo, de alguien que haga un fork del repo
+#     público). Se usa "pull_request" y NUNCA "pull_request_target": así el código de un fork corre
+#     sin secretos y con permisos de solo lectura.
+#   - A mano desde la pestaña Actions (workflow_dispatch): corre todo.
+#
+# Qué revisa (solo lo que cambió, ver el job "cambios"):
+#   1. Go: formato, revisión estática y pruebas con detector de carreras.
+#   2. Imagen Docker del backend: que se construya (no se publica; eso lo hace release.yml).
+#   3. TypeScript: formato (Prettier), lint, pruebas y build de todos los paquetes con Turbo.
+#   4. Contratos: validación de contracts/*.yaml (se activa en la sesión 0.3.4).
+#   5. Documentación: que el libro de mdBook se construya.
+# Al final, "ci-ok" junta todo en un solo resultado.
+#
+# Repositorio público: este archivo no usa ningún secreto y solo pide permiso de lectura.
+# Todo corre en las máquinas de GitHub: no ocupa espacio en tu disco.
+
+name: CI
+
+on:
+  push:
+    branches: [develop, main]
+  pull_request:
+    branches: [develop, main]
+  workflow_dispatch:
+
+# Si llega un push nuevo a la misma rama, se cancela la ejecución anterior (ahorra minutos).
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+# Mínimo privilegio para todos los jobs: solo leer el código.
+permissions:
+  contents: read
+
+jobs:
+  # 0. Qué partes del repositorio cambiaron. Cada job siguiente corre solo si su parte cambió.
+  #    Se hace con git en shell (sin acciones de terceros) y se publica como "outputs" del job:
+  #    los demás jobs los leen con needs.cambios.outputs.<nombre>.
+  cambios:
+    name: Detectar cambios
+    runs-on: ubuntu-latest
+    outputs:
+      go: ${{ steps.detect.outputs.go }}
+      docker: ${{ steps.detect.outputs.docker }}
+      typescript: ${{ steps.detect.outputs.typescript }}
+      contratos: ${{ steps.detect.outputs.contratos }}
+      docs: ${{ steps.detect.outputs.docs }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # Historial completo para poder comparar contra el commit anterior.
+          fetch-depth: 0
+
+      - name: Comparar con la versión anterior
+        id: detect
+        # Los valores del evento entran como variables de entorno y no dentro del script con ${{ }}:
+        # así un texto raro (por ejemplo, el nombre de una rama de un fork) no se ejecuta como código.
+        env:
+          EVENT: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          # Desde dónde comparamos: en un PR, su base; en un push, el commit anterior de la rama.
+          if [ "$EVENT" = "pull_request" ]; then
+            base="$PR_BASE"
+          else
+            base="$BEFORE"
+          fi
+
+          # Corre todo si: es manual, la rama es nueva (base vacía o de puros ceros), o el commit
+          # anterior ya no existe (por ejemplo, después de reescribir la historia).
+          all=false
+          if [ "$EVENT" = "workflow_dispatch" ] || [ -z "$base" ] \
+            || [ "$base" = "0000000000000000000000000000000000000000" ] \
+            || ! git cat-file -e "$base^{commit}" 2>/dev/null; then
+            all=true
+            changed=""
+          else
+            changed="$(git diff --name-only "$base" "$GITHUB_SHA")"
+          fi
+          echo "Archivos cambiados:"
+          echo "${changed:-(se revisa todo)}"
+
+          # Un cambio en este archivo también revisa todo: así se prueba el propio CI.
+          if echo "$changed" | grep -qE '^\.github/workflows/'; then all=true; fi
+
+          # has <expresión regular>: escribe true si algún archivo cambiado coincide.
+          has() {
+            if [ "$all" = true ] || echo "$changed" | grep -qE "$1"; then echo true; else echo false; fi
+          }
+
+          {
+            echo "go=$(has '^backend/|^go\.work')"
+            echo "docker=$(has '^backend/')"
+            # TypeScript y además cualquier archivo que revisa Prettier (YAML, JSON, CSS…).
+            echo "typescript=$(has '^(apps|packages)/|^(package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml|turbo\.json|\.nvmrc)$|^\.prettier|\.(ya?ml|json|jsonc|css|js|mjs|cjs|ts|tsx)$')"
+            echo "contratos=$(has '^contracts/')"
+            echo "docs=$(has '^docs/')"
+          } >> "$GITHUB_OUTPUT"
+          cat "$GITHUB_OUTPUT"
+
+  # 1. Backend Go.
+  go:
+    name: Go (formato, vet y pruebas)
+    needs: cambios
+    if: needs.cambios.outputs.go == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      # Instala la versión exacta de Go que fija go.work (1.27.4, ADR-0017).
+      # La caché de módulos usa go.sum; mientras no haya dependencias, go.mod.
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.work
+          cache-dependency-path: |
+            backend/go.mod
+            backend/go.sum
+
+      - name: gofmt (debe salir vacío)
+        run: |
+          unformatted="$(gofmt -l backend)"
+          if [ -n "$unformatted" ]; then
+            echo "::error::Archivos sin formato (corre 'gofmt -w backend'):"
+            echo "$unformatted"
+            exit 1
+          fi
+
+      - name: go vet
+        run: go vet ./backend/...
+
+      # -race detecta accesos simultáneos a memoria entre goroutines (importante desde el sprint 1.5).
+      - name: go test
+        run: go test -race ./backend/...
+
+  # 2. Imagen Docker del backend: solo se construye para comprobar que el Dockerfile funciona.
+  docker:
+    name: Imagen Docker (construcción)
+    needs: cambios
+    if: needs.cambios.outputs.docker == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: docker/setup-buildx-action@v4
+      - uses: docker/build-push-action@v7
+        with:
+          context: ./backend
+          # Las mismas plataformas que publica release.yml.
+          platforms: linux/amd64,linux/arm64
+          push: false
+          # La versión que devuelve /health: el commit que se está probando.
+          build-args: VERSION=${{ github.sha }}
+          # Caché en GitHub Actions para que las siguientes construcciones sean rápidas.
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+  # 3. TypeScript (y formato de YAML, JSON y CSS con Prettier).
+  typescript:
+    name: TypeScript (formato, lint, pruebas y build)
+    needs: cambios
+    if: needs.cambios.outputs.typescript == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      # Instala pnpm con la versión de "packageManager" en package.json (12.23.0).
+      # Acción de terceros: se fija por SHA completo (v6.1.1) para que nadie pueda cambiar su código
+      # bajo la misma etiqueta (ADR-0014).
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      # Node con la versión de .nvmrc (26.13.1) y caché del almacén de pnpm.
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      # --frozen-lockfile: falla si pnpm-lock.yaml no coincide con package.json, en lugar de cambiarlo.
+      - name: pnpm install
+        run: pnpm install --frozen-lockfile
+
+      - name: Formato (Prettier)
+        run: pnpm format:check
+
+      # Mientras no haya paquetes, Turbo no encuentra tareas y termina bien (es lo esperado).
+      - name: Lint, pruebas y build
+        run: pnpm turbo run lint test build
+
+  # 4. Contratos (OpenAPI y AsyncAPI). La herramienta de validación se elige con un ADR en la sesión
+  #    0.3.4; hasta entonces este job solo avisa si ya existen los archivos.
+  contratos:
+    name: Contratos
+    needs: cambios
+    if: needs.cambios.outputs.contratos == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Validar contracts/*.yaml
+        run: |
+          shopt -s nullglob   # un patrón sin coincidencias queda vacío, no como texto literal
+          files=(contracts/*.yaml)
+          if [ ${#files[@]} -eq 0 ]; then
+            echo "Todavía no hay contratos (llegan en la sesión 0.3.4)."
+            exit 0
+          fi
+          echo "::error::Hay contratos (${files[*]}) pero falta el paso de validación. Agrégalo en la sesión 0.3.4."
+          exit 1
+
+  # 5. Documentación (mdBook).
+  docs:
+    name: Documentación (mdBook)
+    needs: cambios
+    if: needs.cambios.outputs.docs == 'true'
+    runs-on: ubuntu-latest
+    env:
+      # La misma versión que en tu computadora (docs/src/desarrollo/entorno/instalacion.md).
+      MDBOOK_VERSION: 0.5.4
+    steps:
+      - uses: actions/checkout@v7
+
+      # Binario oficial de mdBook, descargado del release de su repositorio.
+      - name: Instalar mdBook
+        run: |
+          url="https://github.com/rust-lang/mdBook/releases/download/v${MDBOOK_VERSION}/mdbook-v${MDBOOK_VERSION}-x86_64-unknown-linux-gnu.tar.gz"
+          mkdir -p "$RUNNER_TEMP/mdbook"
+          curl -fsSL "$url" | tar -xz -C "$RUNNER_TEMP/mdbook"
+          echo "$RUNNER_TEMP/mdbook" >> "$GITHUB_PATH"
+
+      - name: mdbook build
+        run: |
+          mdbook --version
+          mdbook build docs
+
+  # 6. Resultado único: una sola marca verde o roja para el commit.
+  #    "if: always()" hace que corra aunque otros jobs fallen o se salten. Un job saltado (porque su
+  #    parte no cambió) cuenta como bien; uno fallido o cancelado, como mal.
+  ci-ok:
+    name: CI completo
+    needs: [cambios, go, docker, typescript, contratos, docs]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Revisar el resultado de cada job
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "Resultados: $RESULTS"
+          for r in $RESULTS; do
+            if [ "$r" = "failure" ] || [ "$r" = "cancelled" ]; then
+              echo "::error::Al menos un job falló o se canceló."
+              exit 1
+            fi
+          done
+          echo "Todo en orden."
