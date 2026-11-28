@@ -82,6 +82,11 @@ Un estado **siempre** lleva ícono y texto; nunca solo color. Cada estado tiene 
 - Umami aparece solo como una línea discreta en el pie, «Pedidos con Umami», en `text-xs` con `color-ink-muted`.
 - Si el color del restaurante no llega a 4.5:1 con su texto, úsalo solo de adorno y deja los botones en los colores de Umami.
 
+## Patrones y voz
+
+- **Patrones por rol:** la sección «Patrones por rol» muestra las pantallas clave de cada rol (cliente, mesero, cocina, caja y administración) con su tamaño objetivo, qué se ve a un metro y su única acción principal. Parte de ahí al construir una pantalla.
+- **Voz y textos:** la sección «Voz y textos» tiene el tono, los botones, los formatos (dinero, hora, fecha, teléfono, folio) y los mensajes de error.
+
 ## Componentes
 
 Los componentes de `@umami/ui` son de presentación: no hablan con la API ni guardan estado. Cada uno tiene su guía y su vista previa.

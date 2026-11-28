@@ -125,6 +125,12 @@ describe('Icon', () => {
     expect(screen.getByRole('img', { name: 'Cerrar' })).toBeInTheDocument();
   });
 
+  it('el vocabulario tiene los íconos de campos y botones de los bocetos (0.2.5)', () => {
+    for (const s of ['search', 'phone', 'location', 'cash', 'edit', 'forward', 'split', 'pickup']) {
+      expect(appIcons).toHaveProperty(s);
+    }
+  });
+
   it('los seis estados de operación están en el vocabulario', () => {
     for (const s of ['pending', 'preparing', 'ready', 'delivered', 'cancelled', 'late']) {
       expect(appIcons).toHaveProperty(s);

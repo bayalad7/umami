@@ -1,0 +1,1 @@
+Capturas de los bocetos por rol (sesión 0.2.5), a tamaño real: celular 390 × 844, tablet 1024 × 768, computadora 1440 × 900 y pantalla de cocina 1920 × 1080. Las usa la sección «Patrones por rol». Se rehacen desde `apps/bocetos` en el repositorio cuando cambia un boceto.

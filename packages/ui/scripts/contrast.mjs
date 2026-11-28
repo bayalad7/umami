@@ -28,6 +28,9 @@ const pairs = [
   ['ink-secondary', 'surface-raised', 'text'],
   ['ink-muted', 'surface-canvas', 'text'],
   ['ink-muted', 'surface-raised', 'text'],
+  // Texto de ejemplo y ayudas dentro de campos (fondo hundido), y tarjetas de platillos agotados (sesión 0.2.5).
+  ['ink-secondary', 'surface-sunken', 'text'],
+  ['ink-muted', 'surface-sunken', 'text'],
   ['accent-text', 'surface-canvas', 'text'],
   ['accent-text', 'surface-raised', 'text'],
   ['on-accent', 'accent', 'text'],

@@ -1,0 +1,24 @@
+/* Estilos de los bocetos: el sistema de diseño de Umami y nada más (ningún color ni tamaño a mano). */
+@import '@umami/ui/styles.css';
+
+/* Tailwind busca clases también en los bocetos. */
+@source '.';
+
+body {
+  margin: 0;
+  background: var(--color-surface-sunken);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+}
+
+/*
+ * Marca blanca de la web de pedidos (ux/marca.md): dentro de [data-brand], el acento de Umami se reemplaza por el
+ * color de acción del restaurante. Los valores llegan de los datos del restaurante (src/data.ts), no de este archivo.
+ */
+[data-brand] {
+  --color-accent: var(--brand-action);
+  --color-accent-hover: var(--brand-action-hover);
+  --color-on-accent: var(--brand-on-action);
+  --color-accent-text: var(--brand-action);
+  --color-accent-subtle: var(--brand-action-subtle);
+}

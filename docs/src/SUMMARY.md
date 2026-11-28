@@ -10,6 +10,7 @@
 - [Desarrollo](desarrollo/README.md)
   - [Instalación del entorno](desarrollo/entorno/instalacion.md)
   - [Levantar y detener servicios](desarrollo/entorno/servicios.md)
+  - [Levantar las apps de TypeScript](desarrollo/entorno/apps.md)
   - [Flujo con Claude Code](desarrollo/flujo/claude-code.md)
   - [Ramas, commits y versiones](desarrollo/flujo/ramas-y-commits.md)
   - [Convenciones](desarrollo/convenciones.md)
@@ -30,6 +31,7 @@
 - [Marca: brief](ux/marca.md)
   - [Referentes](ux/referentes.md)
 - [Sistema de diseño Umami UI](ux/sistema-diseno.md)
+  - [Pantallas por rol](ux/pantallas.md)
 
 # Análisis
 
@@ -65,6 +67,7 @@
 
 - [Bitácora](bitacora/README.md)
   - [Noviembre 2026]()
+    - [28 · Patrones por rol y voz](bitacora/2026-11-28-patrones-por-rol-y-voz.md)
     - [27 · Paquete @umami/ui base](bitacora/2026-11-27-paquete-ui-base.md)
     - [27 · Tokens de diseño](bitacora/2026-11-27-tokens-de-diseno.md)
     - [27 · Isotipo oficial](bitacora/2026-11-27-isotipo-oficial.md)

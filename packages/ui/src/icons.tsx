@@ -2,6 +2,7 @@
 
 import {
   ArrowLeft,
+  ArrowRight,
   Banknote,
   Bike,
   Check,
@@ -14,6 +15,7 @@ import {
   Flame,
   Info,
   LoaderCircle,
+  MapPin,
   Menu,
   MessageCircle,
   Minus,
@@ -25,6 +27,7 @@ import {
   Search,
   Send,
   Settings,
+  Split,
   ShoppingBag,
   Store,
   Trash2,
@@ -71,6 +74,7 @@ export const appIcons = {
   edit: Pencil,
   close: X,
   back: ArrowLeft,
+  forward: ArrowRight,
   search: Search,
   send: Send,
   print: Printer,
@@ -78,6 +82,7 @@ export const appIcons = {
   cash: Banknote,
   card: CreditCard,
   receipt: Receipt,
+  split: Split,
   // Operación del restaurante.
   kitchen: ChefHat,
   dineIn: Utensils,
@@ -85,6 +90,7 @@ export const appIcons = {
   delivery: Bike,
   counter: Store,
   phone: Phone,
+  location: MapPin,
   message: MessageCircle,
   // Navegación.
   menu: Menu,

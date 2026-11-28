@@ -9,7 +9,7 @@
   "namespace": "UmamiUI",
   "libraries": [],
   "sections": {},
-  "groups": ["Logos"],
+  "groups": ["Logos", "Pantallas"],
   "assetGroups": {
     "Logos": {
       "name": "Logos",
@@ -67,6 +67,91 @@
           "type": "image/svg+xml"
         }
       }
+    },
+    "Pantallas": {
+      "name": "Pantallas",
+      "tile": "l",
+      "order": [
+        "cliente-menu.png",
+        "cliente-platillo.png",
+        "cliente-carrito.png",
+        "cliente-pago.png",
+        "cliente-seguimiento.png",
+        "mesero-mesas.png",
+        "mesero-orden.png",
+        "cocina-comandas.png",
+        "caja-cobro.png",
+        "caja-mostrador.png",
+        "admin-producto.png"
+      ],
+      "files": {
+        "cliente-menu.png": {
+          "name": "cliente-menu.png",
+          "blob": "cc76c4967937ab4833e8976d048c2a31",
+          "size": 77977,
+          "type": "image/png"
+        },
+        "cliente-platillo.png": {
+          "name": "cliente-platillo.png",
+          "blob": "210d2d96b75de448c4916b79a361a82d",
+          "size": 61810,
+          "type": "image/png"
+        },
+        "cliente-carrito.png": {
+          "name": "cliente-carrito.png",
+          "blob": "7a0c757a4a5b96b6b9f6ecae9af7d0e6",
+          "size": 52859,
+          "type": "image/png"
+        },
+        "cliente-pago.png": {
+          "name": "cliente-pago.png",
+          "blob": "e5343258f7886da010aa7fd56e5e01db",
+          "size": 72764,
+          "type": "image/png"
+        },
+        "cliente-seguimiento.png": {
+          "name": "cliente-seguimiento.png",
+          "blob": "bcd856cc06a6866cf9ec30fa4552b2c1",
+          "size": 56920,
+          "type": "image/png"
+        },
+        "mesero-mesas.png": {
+          "name": "mesero-mesas.png",
+          "blob": "f24d258c1f6d1311b8a3b797f40ddf27",
+          "size": 116380,
+          "type": "image/png"
+        },
+        "mesero-orden.png": {
+          "name": "mesero-orden.png",
+          "blob": "d6101d0786a10cb88c47346a4623795f",
+          "size": 98286,
+          "type": "image/png"
+        },
+        "cocina-comandas.png": {
+          "name": "cocina-comandas.png",
+          "blob": "92076344317f6a20550aed9b5a396b14",
+          "size": 137262,
+          "type": "image/png"
+        },
+        "caja-cobro.png": {
+          "name": "caja-cobro.png",
+          "blob": "26251c758e3c96af1c8428e60f47a498",
+          "size": 125951,
+          "type": "image/png"
+        },
+        "caja-mostrador.png": {
+          "name": "caja-mostrador.png",
+          "blob": "a7242f53ddeb80d6a53d98f460dfd1b4",
+          "size": 127740,
+          "type": "image/png"
+        },
+        "admin-producto.png": {
+          "name": "admin-producto.png",
+          "blob": "1cbfe573eb4d3b38f9e0557742e26ff7",
+          "size": 153740,
+          "type": "image/png"
+        }
+      }
     }
   },
   "blobs": {},
@@ -76,8 +161,8 @@
   },
   "lastChange": {
     "by": "Benjamín",
-    "at": "2026-11-28T05:21:51Z",
+    "at": "2026-11-28T06:06:18Z",
     "via": "Claude Code",
-    "note": "Revisión 0.2.4: foco visible con teclado, colores de hover que conservan el contraste, «peligro» con color de error."
+    "note": "Revisión 0.2.5: platillo agotado legible (sin transparencia) y total de la orden corregido."
   }
 }

@@ -7,6 +7,13 @@ Todos los cambios importantes del proyecto se anotan aquí. Formato basado en
 
 ### Agregado
 
+- Bocetos de once pantallas por rol (`apps/bocetos`, `docs/src/ux/pantallas.md`) con los componentes reales de
+  `@umami/ui`, y guía de voz y textos (tono, botones, íconos, formatos y errores) en `ux/sistema-diseno.md`.
+- Íconos `location`, `forward` y `split` en `@umami/ui`. El script de contraste revisa 161 parejas.
+- Design System «Umami UI» completo: logo, tokens, componentes, patrones por rol y voz.
+- Guía `desarrollo/entorno/apps.md` y comandos de TypeScript en `CLAUDE.md`.
+- Regla de `CLAUDE.md`: artifacts de claude.ai solo cuando sea muy importante que algo quede guardado.
+
 - Paquete `@umami/ui` (`packages/ui`), el primer paquete de TypeScript: componentes `Button`, `IconButton`,
   `StatusBadge`, `Money`, `Logo` e `Icon` sobre React Aria y Tailwind v4, tokens como datos de TypeScript para Expo,
   vista previa en los tres temas y 35 pruebas. ESLint estricto y `prettier-plugin-tailwindcss`.

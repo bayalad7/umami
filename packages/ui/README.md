@@ -28,6 +28,9 @@ build: { cssTarget: ['chrome123', 'edge123', 'firefox120', 'safari17.5'] }
 Sin esto, el minificador de CSS convierte `light-dark()` en variables que se resuelven en la raíz de la página, y
 un panel con `data-theme="light"` dentro de una página oscura se ve oscuro. Son los navegadores mínimos del ADR-0019.
 
+**Temas por contenedor:** si un elemento lleva `data-theme`, ponle también `text-ink` (y su fondo). El color del
+texto se hereda ya calculado desde `<body>` y, sin eso, un panel claro dentro de una página oscura muestra texto claro.
+
 Para React Native (Expo) no hay CSS: se usan los datos de `src/tokens.ts` (`colors`, `text`, `space`, `radius`,
 `touch`), con colores en hexadecimal por tema.
 

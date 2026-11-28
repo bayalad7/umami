@@ -189,6 +189,10 @@ paso. Antes de empezar un sprint, léelo y confirma con Benjamín en qué sprint
   Guía completa en `docs/src/desarrollo/flujo/claude-code.md`.
 - Siempre se propone un plan y se espera la aprobación de Benjamín antes de escribir código.
 - Claude nunca hace commit ni push: propone el mensaje y Benjamín los ejecuta.
+- **Artifacts de claude.ai solo cuando sea muy importante que algo quede guardado o publicado** (por ejemplo, el
+  Design System oficial «Umami UI»). Para revisar pantallas, propuestas o documentos, basta con los archivos del repo,
+  las capturas y el resumen en el chat; no se crean artifacts temporales «para ver». Si Claude cree que uno vale la
+  pena, lo propone y espera el sí de Benjamín.
 - Si cambias una sesión de `prompts.md`, conserva el formato de encabezado `### <número> — <título>`.
 
 ## Estructura
@@ -242,8 +246,18 @@ gofmt -l backend                      # archivos sin formato (debe salir vacío)
 pnpm install                          # dependencias de TypeScript
 pnpm lint | pnpm test | pnpm build    # tareas de todos los paquetes con Turbo
 pnpm format:check                     # formato con Prettier (pnpm format lo corrige)
+pnpm turbo run lint test build        # lo mismo que corre el CI en TypeScript (lint incluye contraste y tokens al día)
+pnpm --filter @umami/ui build         # compila @umami/ui (los bocetos y las apps lo usan ya compilado)
+pnpm --filter @umami/ui preview       # vista previa de componentes en los tres temas: http://localhost:5173
+pnpm --filter @umami/ui tokens        # regenera lo que sale de tokens.css (theme.css, tokens.ts, tokens.json)
+pnpm --filter @umami/ui design-system # arma el bundle del Design System «Umami UI» en packages/ui/dist/
+pnpm --filter @umami/bocetos dev      # bocetos por rol (5173, o 5174 si otro Vite ya corre); #id = una pantalla
+pnpm --filter @umami/bocetos capturas # rehace las capturas de docs/src/ux/bocetos/ (necesita Firefox)
 mdbook serve docs --open              # sitio de documentación
 ```
+
+Guía completa de las apps de TypeScript (puertos, compilar, mantenimiento y fallas comunes):
+`docs/src/desarrollo/entorno/apps.md`.
 
 ## Estado
 
@@ -256,12 +270,11 @@ mdbook serve docs --open              # sitio de documentación
   vienen (pgx, transacciones, RLS).
 - **Nivel de comentarios TypeScript:** máximo desde el primer paquete (0.2.4), igual que Go: explicar los conceptos de
   TypeScript y React la primera vez que aparecen.
-- **Siguiente paso:** sesión 0.2.5 (patrones por rol y voz), modelo `opus` / `medium`. El logotipo con el nombre
-  (P-025) queda para la 1.3.1 y necesita P-003 resuelto. Cada app que use `@umami/ui` debe fijar `build.cssTarget`
+- **Siguiente paso:** sesión 0.2.6 (cierre del sprint 0.2): Benjamín corre `/cerrar-sprint 0.2`, modelo `sonnet` /
+  `low`. El logotipo con el nombre (P-025) queda para la 1.3.1 y necesita P-003 resuelto. Cada app que use `@umami/ui` debe fijar `build.cssTarget`
   (ver `packages/ui/README.md` y ADR-0020).
 - **Pendientes:** registro completo en `docs/src/pendientes.md`. Los de Benjamín más urgentes: P-003 (búsqueda de la
   marca «Umami» en el IMPI, **bloquea el logotipo, P-025**) y P-015 (comando `code`, opcional). Decisión aplazada: P-021
   (protección de `main`, antes de `v0.1.0`).
-- **Última sesión:** 2026-11-27, sesión 0.2.4: paquete `@umami/ui` (componentes, ESLint, Vitest, vista previa) y
-  sus componentes en el Design System «Umami UI». Antes, el mismo día: 0.2.1 a 0.2.3 (la 0.2.2 parcial), 0.1.1 a
-  0.1.5 y el arranque del proyecto.
+- **Última sesión:** 2026-11-28, sesión 0.2.5: bocetos de once pantallas por rol (`apps/bocetos`), guía de voz y
+  Design System «Umami UI» completo. Antes: 0.2.1 a 0.2.4 (la 0.2.2 parcial), 0.1.1 a 0.1.5 y el arranque del proyecto.
