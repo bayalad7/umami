@@ -1,0 +1,185 @@
+{
+  "kind": "price",
+  "description": "Errores de captura: el servidor los rechaza con un código estable y la pantalla los explica (ux/sistema-diseno.md §Mensajes de error).",
+  "cases": [
+    {
+      "id": "unknown-product",
+      "description": "Un producto que no existe.",
+      "input": {
+        "product": "langosta"
+      },
+      "expected": {
+        "error": {
+          "code": "UNKNOWN_PRODUCT"
+        }
+      }
+    },
+    {
+      "id": "quantity-zero",
+      "description": "Borde: cantidad cero.",
+      "input": {
+        "product": "ceviche",
+        "variant": "liter",
+        "options": {
+          "seafood": ["pescado"]
+        },
+        "quantity": 0
+      },
+      "expected": {
+        "error": {
+          "code": "INVALID_QUANTITY"
+        }
+      }
+    },
+    {
+      "id": "quantity-negative",
+      "description": "Borde: cantidad negativa.",
+      "input": {
+        "product": "ceviche",
+        "variant": "liter",
+        "options": {
+          "seafood": ["pescado"]
+        },
+        "quantity": -1
+      },
+      "expected": {
+        "error": {
+          "code": "INVALID_QUANTITY"
+        }
+      }
+    },
+    {
+      "id": "quantity-fractional",
+      "description": "Borde: la cantidad es un entero (no hay media pieza).",
+      "input": {
+        "product": "ceviche",
+        "variant": "liter",
+        "options": {
+          "seafood": ["pescado"]
+        },
+        "quantity": 1.5
+      },
+      "expected": {
+        "error": {
+          "code": "INVALID_QUANTITY"
+        }
+      }
+    },
+    {
+      "id": "missing-variant",
+      "description": "El ceviche tiene tres tamaños: hay que elegir uno.",
+      "input": {
+        "product": "ceviche",
+        "options": {
+          "seafood": ["pescado"]
+        }
+      },
+      "expected": {
+        "error": {
+          "code": "MISSING_VARIANT"
+        }
+      }
+    },
+    {
+      "id": "unknown-variant",
+      "description": "Un tamaño que no existe.",
+      "input": {
+        "product": "ceviche",
+        "variant": "galon",
+        "options": {
+          "seafood": ["pescado"]
+        }
+      },
+      "expected": {
+        "error": {
+          "code": "UNKNOWN_VARIANT"
+        }
+      }
+    },
+    {
+      "id": "missing-seafood",
+      "description": "Falta el marisco (mínimo 1).",
+      "input": {
+        "product": "ceviche",
+        "variant": "liter"
+      },
+      "expected": {
+        "error": {
+          "code": "MISSING_REQUIRED_OPTION",
+          "group": "seafood"
+        }
+      }
+    },
+    {
+      "id": "duplicate-seafood",
+      "description": "Pedir dos veces el mismo marisco no vuelve Mixto el platillo.",
+      "input": {
+        "product": "ceviche",
+        "variant": "liter",
+        "options": {
+          "seafood": ["pescado", "pescado"]
+        }
+      },
+      "expected": {
+        "error": {
+          "code": "DUPLICATE_OPTION",
+          "group": "seafood"
+        }
+      }
+    },
+    {
+      "id": "unknown-option",
+      "description": "Una opción que no existe.",
+      "input": {
+        "product": "ceviche",
+        "variant": "liter",
+        "options": {
+          "seafood": ["langosta"]
+        }
+      },
+      "expected": {
+        "error": {
+          "code": "UNKNOWN_OPTION",
+          "group": "seafood",
+          "option": "langosta"
+        }
+      }
+    },
+    {
+      "id": "unknown-group",
+      "description": "Un grupo de opciones que el producto no tiene.",
+      "input": {
+        "product": "ceviche",
+        "variant": "liter",
+        "options": {
+          "seafood": ["pescado"],
+          "salsa": ["verde"]
+        }
+      },
+      "expected": {
+        "error": {
+          "code": "UNKNOWN_GROUP",
+          "group": "salsa"
+        }
+      }
+    },
+    {
+      "id": "too-many-heat-levels",
+      "description": "El picor admite un solo nivel (máximo 1).",
+      "input": {
+        "product": "ceviche",
+        "variant": "liter",
+        "options": {
+          "seafood": ["pescado"],
+          "heat": ["1", "2"]
+        }
+      },
+      "expected": {
+        "error": {
+          "code": "TOO_MANY_OPTIONS",
+          "group": "heat"
+        }
+      }
+    }
+  ]
+}

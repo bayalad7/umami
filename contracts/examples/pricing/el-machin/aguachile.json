@@ -1,0 +1,132 @@
+{
+  "kind": "price",
+  "description": "Aguachiles: sabor y picor obligatorios, el sabor no cambia el precio y combinaciones sin precio que no se ofrecen.",
+  "cases": [
+    {
+      "id": "mariposa-liter-red-shrimp-water",
+      "description": "Aguachile mariposa, litro, sabor rojo: el sabor no cambia el precio, así que la regla no lo menciona.",
+      "input": {
+        "product": "aguachile_mariposa",
+        "variant": "liter",
+        "options": {
+          "seafood": ["camaron_cocido_en_agua"],
+          "flavor": ["rojo"],
+          "heat": ["2"]
+        }
+      },
+      "expected": {
+        "unit_price_cents": 28000,
+        "line_total_cents": 28000,
+        "matched_rule": "aguachile_mariposa/liter/seafood=camaron_cocido_en_agua/seafood#1"
+      }
+    },
+    {
+      "id": "mariposa-half-liter-green-fish",
+      "description": "El ½ litro de aguachile cuesta distinto que el de ceviche ($160.00 contra $150.00): cada producto tiene su tabla.",
+      "input": {
+        "product": "aguachile_mariposa",
+        "variant": "half_liter",
+        "options": {
+          "seafood": ["pescado"],
+          "flavor": ["verde"],
+          "heat": ["1"]
+        }
+      },
+      "expected": {
+        "unit_price_cents": 16000,
+        "line_total_cents": 16000,
+        "matched_rule": "aguachile_mariposa/half_liter/seafood=pescado/seafood#1"
+      }
+    },
+    {
+      "id": "mariposa-octopus-alone-not-offered",
+      "description": "«Solo se ofrece lo que tiene precio»: el menú no tiene fila de pulpo solo para el aguachile mariposa, así que esa combinación no se vende.",
+      "input": {
+        "product": "aguachile_mariposa",
+        "variant": "liter",
+        "options": {
+          "seafood": ["pulpo"],
+          "flavor": ["rojo"],
+          "heat": ["3"]
+        }
+      },
+      "expected": {
+        "error": {
+          "code": "NOT_OFFERED"
+        }
+      }
+    },
+    {
+      "id": "mariposa-fish-and-octopus-mixed",
+      "description": "Con pescado y pulpo sí se ofrece: es la fila Mixto (el pulpo existe en el producto aunque no tenga precio solo).",
+      "input": {
+        "product": "aguachile_mariposa",
+        "variant": "liter",
+        "options": {
+          "seafood": ["pescado", "pulpo"],
+          "flavor": ["negro"],
+          "heat": ["3"]
+        }
+      },
+      "expected": {
+        "unit_price_cents": 32000,
+        "line_total_cents": 32000,
+        "matched_rule": "aguachile_mariposa/liter/seafood>=2"
+      }
+    },
+    {
+      "id": "botana-kilo-octopus-black",
+      "description": "El aguachile en botana sí tiene precio de pulpo solo, kilo.",
+      "input": {
+        "product": "aguachile_botana",
+        "variant": "kilo",
+        "options": {
+          "seafood": ["pulpo"],
+          "flavor": ["negro"],
+          "heat": ["3"]
+        }
+      },
+      "expected": {
+        "unit_price_cents": 96000,
+        "line_total_cents": 96000,
+        "matched_rule": "aguachile_botana/kilo/seafood=pulpo/seafood#1"
+      }
+    },
+    {
+      "id": "mariposa-missing-heat",
+      "description": "El picor del aguachile es obligatorio y no trae valor por omisión.",
+      "input": {
+        "product": "aguachile_mariposa",
+        "variant": "liter",
+        "options": {
+          "seafood": ["pescado"],
+          "flavor": ["rojo"]
+        }
+      },
+      "expected": {
+        "error": {
+          "code": "MISSING_REQUIRED_OPTION",
+          "group": "heat"
+        }
+      }
+    },
+    {
+      "id": "mariposa-missing-flavor",
+      "description": "El sabor es obligatorio.",
+      "input": {
+        "product": "aguachile_mariposa",
+        "variant": "liter",
+        "options": {
+          "seafood": ["pescado"],
+          "heat": ["1"]
+        }
+      },
+      "expected": {
+        "error": {
+          "code": "MISSING_REQUIRED_OPTION",
+          "group": "flavor"
+        }
+      }
+    }
+  ]
+}

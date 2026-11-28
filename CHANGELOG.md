@@ -7,6 +7,23 @@ Todos los cambios importantes del proyecto se anotan aquí. Formato basado en
 
 ### Agregado
 
+- `conceptos/modelo-de-datos.md`: modelo lógico v1 de los diez dominios, con diagramas ER, invariantes y cinco ejemplos
+  del menú real de El Machín (sesión 0.3.3). ADR-0022 (catálogo, opciones y reglas de precio) y ADR-0023 (convenciones
+  del modelo de datos).
+- `contracts/examples/pricing/`: catálogo de El Machín generado de su menú público, 64 casos de precio en dos negocios
+  (El Machín y una taquería ficticia con dos sucursales), convertidor, calculadora de referencia y verificador. Las 150
+  combinaciones del menú original salen iguales.
+- `conceptos/alta-de-un-negocio.md` y `pilotos/el-machin.md`: lo configurable de un negocio nuevo y lo propio del piloto.
+- Regla 10 de `CLAUDE.md`: nada específico de un cliente en el código ni en el modelo; el modelo se prueba con más de un
+  catálogo.
+- Pendientes P-041 a P-044.
+
+### Cambiado
+
+- El menú del modelo es **de la empresa** con ajustes por sucursal; `users` es una identidad global.
+- `conceptos/operacion.md` quedó general; la operación de El Machín pasó a `pilotos/el-machin.md`.
+- CU-036 a CU-039 validados; D1 a D5 de `estados.md` decididas; en CU-001 el pulpo se puede pedir solo.
+
 - `conceptos/estados.md`: máquinas de estado de orden, artículo, comanda, cuenta, pago, entrega y turno, con diagramas
   Mermaid, tablas de transiciones con casos y eventos, condiciones («retrasado» no es un estado), tabla de cobertura de
   los 35 casos, contradicciones, huecos y decisiones (sesión 0.3.2). Casos CU-036 a CU-039 en borrador.

@@ -3,6 +3,11 @@
 Cada flujo del restaurante se escribe aquí **antes** de programarlo (regla 6 de `CLAUDE.md`). Un caso de uso tiene
 un id `CU-NNN` que no se reutiliza y se convierte en pruebas en el sprint que lo implementa.
 
+> **Los casos describen capacidades del producto**, no a un cliente. Los ejemplos (ceviche, aguachile) y los valores
+> (horarios, tarifas, minutos, quién autoriza) salen de Mariscos El Machín porque es el piloto que los **validó**; en otro
+> negocio esos valores son configuración ([Alta de un negocio nuevo](../conceptos/alta-de-un-negocio.md)). Lo propio
+> de El Machín está en [Piloto: Mariscos El Machín](../pilotos/el-machin.md).
+
 ## Formato de cada caso
 
 ```markdown
@@ -22,7 +27,7 @@ Los casos CU-001 a CU-035 se escribieron en la sesión 0.3.1 con la entrevista a
 ([Operación](../conceptos/operacion.md)). Los ids no siguen la carpeta: del CU-001 al CU-025 son los flujos felices
 de cada rol y del CU-026 al CU-035, los diez casos de error más importantes (el primero, el que más duele hoy: el
 platillo mal capturado). Los **CU-036 a CU-039** son de la sesión 0.3.2: completan P-023 y los huecos que encontró
-[Estados y transiciones](../conceptos/estados.md), y siguen en **Borrador** hasta que Benjamín los valide (P-038).
+[Estados y transiciones](../conceptos/estados.md), y Benjamín los validó el 28 nov 2026.
 Categorías sin casos todavía: `plataformas/` (fase 3, con el local nuevo).
 
 Los estados y condiciones que mencionan los casos («Recibida», «Abierta», «Sin atender», «Retrasado», «Por cobrar»…) se
@@ -56,7 +61,7 @@ definen en [Estados y transiciones](../conceptos/estados.md); si un caso usa otr
 | [CU-008 · Agregar otra tanda a la mesa](sala/cu-008-agregar-otra-tanda-a-la-mesa.md) | Mesero | 2.2 | Flujo feliz | Validado con El Machín |
 | [CU-026 · Platillo mal capturado](sala/cu-026-platillo-mal-capturado.md) | Mesero, cajero y cocinero | 1.3 (opciones) y 2.3 (comandas) | Error | Validado con El Machín |
 | [CU-029 · Cancelar un platillo ya enviado](sala/cu-029-cancelar-un-platillo-enviado.md) | Mesero o cajero, con el administrador | 2.2 | Error | Validado con El Machín |
-| [CU-037 · Retener el plato fuerte](sala/cu-037-retener-el-plato-fuerte.md) | Mesero | 2.2 | Flujo feliz | Borrador |
+| [CU-037 · Retener el plato fuerte](sala/cu-037-retener-el-plato-fuerte.md) | Mesero | 2.2 | Flujo feliz | Validado con El Machín |
 
 ### Cocina y barra
 
@@ -66,7 +71,7 @@ definen en [Estados y transiciones](../conceptos/estados.md); si un caso usa otr
 | [CU-010 · Preparar pedidos programados con anticipación](cocina/cu-010-preparar-pedidos-programados.md) | Cocinero | 2.3 (qué entra en la fase 1: P-032) | Flujo feliz | Validado con El Machín |
 | [CU-011 · Marcar un producto o una opción agotada](cocina/cu-011-marcar-un-producto-agotado.md) | Cocinero | 2.3 (qué entra en la fase 1: P-032) | Flujo feliz | Validado con El Machín |
 | [CU-028 · Se acabó un marisco con pedidos ya confirmados](cocina/cu-028-se-acabo-un-marisco-con-pedidos-confirmados.md) | Cocinero y cajero (quien atiende) | 2.3 | Error | Validado con El Machín |
-| [CU-036 · Ver retrasos en cocina y en sala](cocina/cu-036-ver-retrasos-en-cocina-y-en-sala.md) | Cocinero, bartender, mesero y cajero | 2.3 | Flujo feliz | Borrador |
+| [CU-036 · Ver retrasos en cocina y en sala](cocina/cu-036-ver-retrasos-en-cocina-y-en-sala.md) | Cocinero, bartender, mesero y cajero | 2.3 | Flujo feliz | Validado con El Machín |
 
 ### Caja
 
@@ -79,7 +84,7 @@ definen en [Estados y transiciones](../conceptos/estados.md); si un caso usa otr
 | [CU-016 · Corte de caja y reparto de propinas](caja/cu-016-corte-de-caja.md) | Cajero | 2.1 | Flujo feliz | Validado con El Machín |
 | [CU-031 · Transferencia que no llega](caja/cu-031-transferencia-que-no-llega.md) | Cajero | 1.5 | Error | Validado con El Machín |
 | [CU-032 · El corte no cuadra](caja/cu-032-el-corte-no-cuadra.md) | Cajero, con el administrador | 2.1 | Error | Validado con El Machín |
-| [CU-038 · Cancelar un pago de una cuenta dividida](caja/cu-038-cancelar-un-pago-de-una-cuenta-dividida.md) | Cajero, con el administrador | 2.4 | Error | Borrador |
+| [CU-038 · Cancelar un pago de una cuenta dividida](caja/cu-038-cancelar-un-pago-de-una-cuenta-dividida.md) | Cajero, con el administrador | 2.4 | Error | Validado con El Machín |
 
 ### Reparto
 
@@ -88,7 +93,7 @@ definen en [Estados y transiciones](../conceptos/estados.md); si un caso usa otr
 | [CU-017 · Mandar la entrega al repartidor del proveedor](reparto/cu-017-mandar-la-entrega-al-repartidor.md) | Cajero (quien atiende los pedidos) | 1.4 (tarifa) y 1.5 (mensaje) | Flujo feliz | Validado con El Machín |
 | [CU-018 · Liquidar con el repartidor](reparto/cu-018-liquidar-con-el-repartidor.md) | Repartidor (del proveedor) y cajero | 1.5 y 2.1 | Flujo feliz | Validado con El Machín |
 | [CU-033 · Envío mal calculado](reparto/cu-033-envio-mal-calculado.md) | Cajero (quien atiende) | 1.4 | Error | Validado con El Machín |
-| [CU-039 · Entrega que no se pudo hacer](reparto/cu-039-entrega-que-no-se-pudo-hacer.md) | Cajero (quien atiende los pedidos) | 1.5 | Error | Borrador |
+| [CU-039 · Entrega que no se pudo hacer](reparto/cu-039-entrega-que-no-se-pudo-hacer.md) | Cajero (quien atiende los pedidos) | 1.5 | Error | Validado con El Machín |
 
 ### Facturación
 

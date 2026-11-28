@@ -501,7 +501,9 @@ Escribe contracts/README.md con las convenciones y elige (con ADR) cómo
 validar los contratos en el CI y cómo generar packages/api-client.
 Toda herramienta nueva va con versión exacta y respeta la espera de pnpm
 para versiones recién publicadas (sin excepciones; ADR-0020); regístrala
-en el ADR-0017. Activa el paso de contratos del CI.
+en el ADR-0017. Activa el paso de contratos del CI e incluye en él
+`node contracts/examples/pricing/verify.mjs` (P-043: sin dependencias y sin
+`--menu`, porque el menú original no vive en el repositorio).
 ```
 
 - **Terminada cuando:** los dos contratos validan en el CI y las convenciones están documentadas.

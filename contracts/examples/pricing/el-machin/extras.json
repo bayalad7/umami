@@ -1,0 +1,44 @@
+{
+  "kind": "price",
+  "description": "Complementos y refrescos: productos simples con una sola variante.",
+  "cases": [
+    {
+      "id": "disposable-plate-ten",
+      "description": "Diez platos desechables a $2.50: el precio unitario es 250 centavos y el renglón $25.00.",
+      "input": {
+        "product": "plato_desechable",
+        "quantity": 10
+      },
+      "expected": {
+        "unit_price_cents": 250,
+        "line_total_cents": 2500,
+        "matched_rule": "plato_desechable/unit"
+      }
+    },
+    {
+      "id": "cola-two",
+      "description": "Dos refrescos.",
+      "input": {
+        "product": "coca_cola",
+        "quantity": 2
+      },
+      "expected": {
+        "unit_price_cents": 4500,
+        "line_total_cents": 9000,
+        "matched_rule": "coca_cola/unit"
+      }
+    },
+    {
+      "id": "tostadas-one",
+      "description": "Un extra sin opciones ni variantes: basta el producto.",
+      "input": {
+        "product": "paquete_de_tostadas"
+      },
+      "expected": {
+        "unit_price_cents": 1500,
+        "line_total_cents": 1500,
+        "matched_rule": "paquete_de_tostadas/unit"
+      }
+    }
+  ]
+}

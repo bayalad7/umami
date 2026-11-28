@@ -1,0 +1,120 @@
+{
+  "kind": "price",
+  "description": "Tacos: el precio sale de la proteína y las opciones suman recargos (price_delta_cents); la tortilla ya viene elegida.",
+  "cases": [
+    {
+      "id": "pastor-default-tortilla",
+      "description": "Taco de pastor; la tortilla viene en «maíz» por omisión y no cambia el precio.",
+      "input": {
+        "product": "taco",
+        "options": {
+          "protein": ["pastor"]
+        }
+      },
+      "expected": {
+        "unit_price_cents": 2500,
+        "line_total_cents": 2500,
+        "matched_rule": "taco/unit/protein=pastor"
+      }
+    },
+    {
+      "id": "bistec-flour-cheese-guacamole-two",
+      "description": "Dos tacos de bistec en harina con queso y guacamole: $35.00 + $10.00 + $15.00 = $60.00 cada uno.",
+      "input": {
+        "product": "taco",
+        "options": {
+          "protein": ["bistec"],
+          "tortilla": ["harina"],
+          "extras": ["queso", "guacamole"]
+        },
+        "quantity": 2
+      },
+      "expected": {
+        "unit_price_cents": 6000,
+        "line_total_cents": 12000,
+        "matched_rule": "taco/unit/protein=bistec"
+      }
+    },
+    {
+      "id": "pastor-double-meat",
+      "description": "Un recargo grande: doble carne suma $25.00.",
+      "input": {
+        "product": "taco",
+        "options": {
+          "protein": ["pastor"],
+          "extras": ["doble_carne"]
+        }
+      },
+      "expected": {
+        "unit_price_cents": 5000,
+        "line_total_cents": 5000,
+        "matched_rule": "taco/unit/protein=pastor"
+      }
+    },
+    {
+      "id": "extras-over-max",
+      "description": "Borde: los extras admiten 2 como máximo.",
+      "input": {
+        "product": "taco",
+        "options": {
+          "protein": ["pastor"],
+          "extras": ["queso", "guacamole", "doble_carne"]
+        }
+      },
+      "expected": {
+        "error": {
+          "code": "TOO_MANY_OPTIONS",
+          "group": "extras"
+        }
+      }
+    },
+    {
+      "id": "protein-repeated-not-allowed",
+      "description": "La proteína de un taco no admite repetirse (el grupo no tiene allow_repeats).",
+      "input": {
+        "product": "taco",
+        "options": {
+          "protein": ["pastor", "pastor"]
+        }
+      },
+      "expected": {
+        "error": {
+          "code": "DUPLICATE_OPTION",
+          "group": "protein"
+        }
+      }
+    },
+    {
+      "id": "water-small-jamaica",
+      "description": "Agua fresca chica: el tamaño (variante) da el precio y el sabor no lo cambia.",
+      "input": {
+        "product": "agua_fresca",
+        "variant": "small",
+        "options": {
+          "flavor": ["jamaica"]
+        }
+      },
+      "expected": {
+        "unit_price_cents": 3000,
+        "line_total_cents": 3000,
+        "matched_rule": "agua_fresca/small"
+      }
+    },
+    {
+      "id": "water-large-horchata",
+      "description": "Agua fresca grande.",
+      "input": {
+        "product": "agua_fresca",
+        "variant": "large",
+        "options": {
+          "flavor": ["horchata"]
+        }
+      },
+      "expected": {
+        "unit_price_cents": 4500,
+        "line_total_cents": 4500,
+        "matched_rule": "agua_fresca/large"
+      }
+    }
+  ]
+}

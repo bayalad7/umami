@@ -1,6 +1,6 @@
 # CU-038 · Cancelar un pago de una cuenta dividida
 
-- **Rol:** Cajero, con el administrador · **Canal / modalidad:** sala / comer aquí · **Sprint:** 2.4 · **Estado:** Borrador
+- **Rol:** Cajero, con el administrador · **Canal / modalidad:** sala / comer aquí · **Sprint:** 2.4 · **Estado:** Validado con El Machín
 
 ## Situación
 

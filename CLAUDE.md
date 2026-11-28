@@ -101,6 +101,13 @@ autenticación de clientes (1.2.1), impresión (2.5.1), modo sin conexión (3.6)
    **Todo lo que quede abierto va a `docs/src/pendientes.md`** (id `P-NNN`). Nada pendiente se queda solo en el chat.
 9. **El contrato va primero:** cualquier cambio de la API empieza en `contracts/openapi.yaml`; cualquier evento en
    tiempo real, en `contracts/asyncapi.yaml`. Después el código.
+10. **Nada específico de un cliente en el código ni en el modelo:** Mariscos El Machín es el piloto, no el molde. Lo
+    propio de un negocio (menú, horarios, tarifas, umbrales, quién autoriza qué) es **configuración y datos** y su
+    documentación vive en `docs/src/pilotos/`; los conceptos, los casos de uso y el modelo describen capacidades del
+    producto. Todo cambio del modelo de datos o de las reglas de precio se prueba con **más de un catálogo** de ejemplo
+    (`contracts/examples/pricing/`). Si algo de un negocio no cabe, se resuelve con configuración, con un tipo nuevo de
+    condición o ajuste (con ADR) o se aplaza; nunca con un campo ni una excepción de ese negocio
+    (`docs/src/conceptos/alta-de-un-negocio.md`).
 
 ## Reglas de Go para este proyecto
 
@@ -262,9 +269,9 @@ Guía completa de las apps de TypeScript (puertos, compilar, mantenimiento y fal
 ## Estado
 
 - **Fase actual:** 0 — cimientos. Sprints 0.1 y 0.2 cerrados; **sprint 0.3** (operación, dominio y contratos) en
-  curso: la 0.3.1 (35 casos de uso validados) y la 0.3.2 (máquinas de estado en `conceptos/estados.md`) terminaron el
-  2026-11-28; siguen la 0.3.3 y la 0.3.4.
-- **Hecho:** documentación base, los **21 ADR aceptados**, entorno instalado, esqueleto del monorepo (backend en Go con
+  curso: la 0.3.1 (casos de uso), la 0.3.2 (máquinas de estado) y la 0.3.3 (modelo de datos y casos de precio)
+  terminaron el 2026-11-28; sigue la 0.3.4 (contratos base).
+- **Hecho:** documentación base, los **23 ADR aceptados**, entorno instalado, esqueleto del monorepo (backend en Go con
   `GET /health` en el puerto 8090, PostgreSQL 19 en Docker en el 5434, workspace de TypeScript con Turbo y Prettier,
   imagen Docker de la API) y **CI en verde** en GitHub. Repositorio `bayalad7/umami` (público) con `main` y `develop`,
   *secret scanning* y alertas de Dependabot activos. Sprint 0.2: marca (isotipo y logotipo «Los cinco sabores» en
@@ -275,12 +282,13 @@ Guía completa de las apps de TypeScript (puertos, compilar, mantenimiento y fal
   vienen (pgx, transacciones, RLS).
 - **Nivel de comentarios TypeScript:** máximo desde el primer paquete (0.2.4), igual que Go: explicar los conceptos de
   TypeScript y React la primera vez que aparecen.
-- **Siguiente paso:** sesión 0.3.3 (modelo de datos v1), `opus` / `high`; parte de `conceptos/estados.md` y necesita
-  que Benjamín conteste P-038 (decisiones D1 a D4 y validar CU-036 a CU-039).
-- **Pendientes:** registro completo en `docs/src/pendientes.md`. Los de Benjamín: P-038 (antes de la 0.3.3) y P-040
-  (instalar `mdbook-mermaid` y comprobar el CI), P-031 (días y horas reales),
+- **Siguiente paso:** sesión 0.3.4 (contratos base), `opus` / `medium`: `contracts/openapi.yaml` y `asyncapi.yaml` con
+  los eventos de `estados.md` y los errores de `contracts/examples/pricing/`; incluye P-043 (verificador de precios en
+  el CI). Después, `/cerrar-sprint 0.3`.
+- **Pendientes:** registro completo en `docs/src/pendientes.md`. Los de Benjamín: P-040 (instalar
+  `mdbook-mermaid` en tu Mac), P-031 (días y horas reales),
   P-035 y P-036 (valores de fábrica y permiso «Atender pedidos»), P-030 (nombre comercial con un especialista antes
   de la fase 4) y P-015 (comando `code`, opcional). Decisiones: P-032 y P-033 (antes de la 1.4 y la 1.5). Decisión aplazada: P-021
   (protección de `main`, antes de `v0.1.0`).
-- **Última sesión:** 2026-11-28, 0.3.2 (máquinas de estado; diagramas con Mermaid, ADR-0021). Antes: 0.3.1
-  (operación real y casos de uso), cierre del sprint 0.2, 0.2.1 a 0.2.5 y el sprint 0.1.
+- **Última sesión:** 2026-11-28, 0.3.3 (modelo de datos v1, ADR-0022 y 0023, casos de precio en dos negocios y la regla
+  10 de `CLAUDE.md`). Antes: 0.3.2, 0.3.1, cierre del sprint 0.2 y el sprint 0.1.

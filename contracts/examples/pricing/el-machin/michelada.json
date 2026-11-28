@@ -1,0 +1,114 @@
+{
+  "kind": "price",
+  "description": "Micheladas: el precio depende de la variante (tipo) y un grupo de opciones aplica solo a ciertas variantes.",
+  "cases": [
+    {
+      "id": "plain",
+      "description": "Michelada sencilla: el precio sale de la variante (el tipo); la cerveza y el preparado no lo cambian.",
+      "input": {
+        "product": "micheladas",
+        "variant": "sencilla",
+        "options": {
+          "beer": ["victoria"],
+          "mix": ["chelada"]
+        }
+      },
+      "expected": {
+        "unit_price_cents": 7500,
+        "line_total_cents": 7500,
+        "matched_rule": "micheladas/sencilla"
+      }
+    },
+    {
+      "id": "with-shrimp",
+      "description": "Michelada con camarón: el grupo «camarón» aparece solo en esta variante y es obligatorio.",
+      "input": {
+        "product": "micheladas",
+        "variant": "con_camaron",
+        "options": {
+          "beer": ["corona"],
+          "mix": ["cielo_rojo"],
+          "shrimp": ["camaron_cocido_en_limon"]
+        }
+      },
+      "expected": {
+        "unit_price_cents": 18500,
+        "line_total_cents": 18500,
+        "matched_rule": "micheladas/con_camaron"
+      }
+    },
+    {
+      "id": "with-shrimp-and-octopus-two",
+      "description": "Dos micheladas con camarón y pulpo.",
+      "input": {
+        "product": "micheladas",
+        "variant": "con_camaron_y_pulpo",
+        "options": {
+          "beer": ["pacifico"],
+          "mix": ["salsas_negras"],
+          "shrimp": ["camaron_cocido_en_agua"]
+        },
+        "quantity": 2
+      },
+      "expected": {
+        "unit_price_cents": 22500,
+        "line_total_cents": 45000,
+        "matched_rule": "micheladas/con_camaron_y_pulpo"
+      }
+    },
+    {
+      "id": "with-shrimp-missing-shrimp",
+      "description": "Con camarón falta elegir el camarón.",
+      "input": {
+        "product": "micheladas",
+        "variant": "con_camaron",
+        "options": {
+          "beer": ["corona"],
+          "mix": ["chelada"]
+        }
+      },
+      "expected": {
+        "error": {
+          "code": "MISSING_REQUIRED_OPTION",
+          "group": "shrimp"
+        }
+      }
+    },
+    {
+      "id": "plain-with-shrimp-not-applicable",
+      "description": "La michelada sencilla no lleva camarón: el grupo no aplica a esa variante.",
+      "input": {
+        "product": "micheladas",
+        "variant": "sencilla",
+        "options": {
+          "beer": ["corona"],
+          "mix": ["chelada"],
+          "shrimp": ["camaron_cocido_en_limon"]
+        }
+      },
+      "expected": {
+        "error": {
+          "code": "OPTION_NOT_APPLICABLE",
+          "group": "shrimp"
+        }
+      }
+    },
+    {
+      "id": "plain-missing-beer",
+      "description": "Falta la cerveza.",
+      "input": {
+        "product": "micheladas",
+        "variant": "sencilla",
+        "options": {
+          "mix": ["chelada"]
+        }
+      },
+      "expected": {
+        "error": {
+          "code": "MISSING_REQUIRED_OPTION",
+          "group": "beer"
+        }
+      }
+    }
+  ]
+}

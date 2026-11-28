@@ -21,7 +21,9 @@ Necesitan autorización:
 - salidas de caja, excepto el envío al repartidor (CU-015);
 - cerrar un corte con diferencia (CU-032);
 - preparar antes de confirmar una transferencia (CU-031);
-- anular una entrega que no se pudo hacer y no se reintenta (CU-039).
+- anular una entrega que no se pudo hacer y no se reintenta (CU-039);
+- mover a otra mesa un artículo que ya se envió a cocina (CU-008);
+- devolver dinero al cliente (CU-028, CU-030, CU-031).
 
 ## Resultado esperado (lo que la prueba comprueba)
 

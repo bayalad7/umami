@@ -1,0 +1,72 @@
+{
+  "kind": "price",
+  "description": "Combo con un grupo que admite repetir la misma opción (tres tacos iguales) y recargos por elegir bistec o agua fresca.",
+  "cases": [
+    {
+      "id": "three-pastor-soda",
+      "description": "Tres tacos de pastor (la misma opción tres veces) y refresco: precio base del combo.",
+      "input": {
+        "product": "combo_taquero",
+        "options": {
+          "tacos": ["pastor", "pastor", "pastor"],
+          "drink": ["refresco"]
+        }
+      },
+      "expected": {
+        "unit_price_cents": 12000,
+        "line_total_cents": 12000,
+        "matched_rule": "combo_taquero/unit"
+      }
+    },
+    {
+      "id": "mixed-with-surcharges",
+      "description": "Dos de bistec y uno de suadero con agua fresca: $120.00 + $10.00 + $10.00 + $5.00 + $10.00 = $155.00.",
+      "input": {
+        "product": "combo_taquero",
+        "options": {
+          "tacos": ["bistec", "bistec", "suadero"],
+          "drink": ["agua_fresca"]
+        }
+      },
+      "expected": {
+        "unit_price_cents": 15500,
+        "line_total_cents": 15500,
+        "matched_rule": "combo_taquero/unit"
+      }
+    },
+    {
+      "id": "two-tacos",
+      "description": "Borde: el combo pide exactamente 3 tacos y hay 2.",
+      "input": {
+        "product": "combo_taquero",
+        "options": {
+          "tacos": ["pastor", "bistec"],
+          "drink": ["refresco"]
+        }
+      },
+      "expected": {
+        "error": {
+          "code": "MISSING_REQUIRED_OPTION",
+          "group": "tacos"
+        }
+      }
+    },
+    {
+      "id": "four-tacos",
+      "description": "Borde: 4 tacos son uno de más.",
+      "input": {
+        "product": "combo_taquero",
+        "options": {
+          "tacos": ["pastor", "pastor", "pastor", "pastor"],
+          "drink": ["refresco"]
+        }
+      },
+      "expected": {
+        "error": {
+          "code": "TOO_MANY_OPTIONS",
+          "group": "tacos"
+        }
+      }
+    }
+  ]
+}

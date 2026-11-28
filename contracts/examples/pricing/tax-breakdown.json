@@ -1,0 +1,90 @@
+{
+  "kind": "tax_breakdown",
+  "description": "Desglose de un importe con IVA incluido: base = total ÷ (1 + tasa) con la mitad hacia arriba, impuesto = total − base. Regla propuesta en el ADR-0022; se confirma contra la validación del PAC en la sesión 3.1.",
+  "cases": [
+    {
+      "id": "ceviche-liter-mixed",
+      "description": "Ceviche mixto de litro ($320.00): la base sale exacta al centavo más cercano.",
+      "input": {
+        "total_cents": 32000,
+        "rate_bps": 1600
+      },
+      "expected": {
+        "base_cents": 27586,
+        "tax_cents": 4414
+      }
+    },
+    {
+      "id": "plain-michelada",
+      "description": "Michelada sencilla ($75.00): borde de redondeo; la base se redondea hacia arriba y el impuesto es el resto.",
+      "input": {
+        "total_cents": 7500,
+        "rate_bps": 1600
+      },
+      "expected": {
+        "base_cents": 6466,
+        "tax_cents": 1034
+      }
+    },
+    {
+      "id": "disposable-plate",
+      "description": "Un plato desechable ($2.50).",
+      "input": {
+        "total_cents": 250,
+        "rate_bps": 1600
+      },
+      "expected": {
+        "base_cents": 216,
+        "tax_cents": 34
+      }
+    },
+    {
+      "id": "one-cent",
+      "description": "Borde: un centavo.",
+      "input": {
+        "total_cents": 1,
+        "rate_bps": 1600
+      },
+      "expected": {
+        "base_cents": 1,
+        "tax_cents": 0
+      }
+    },
+    {
+      "id": "ten-thousand-pesos",
+      "description": "Un importe grande ($10 000.00).",
+      "input": {
+        "total_cents": 1000000,
+        "rate_bps": 1600
+      },
+      "expected": {
+        "base_cents": 862069,
+        "tax_cents": 137931
+      }
+    },
+    {
+      "id": "zero",
+      "description": "Borde: cero.",
+      "input": {
+        "total_cents": 0,
+        "rate_bps": 1600
+      },
+      "expected": {
+        "base_cents": 0,
+        "tax_cents": 0
+      }
+    },
+    {
+      "id": "rate-zero",
+      "description": "Producto sin IVA (tasa 0 %): toda la cantidad es base.",
+      "input": {
+        "total_cents": 7500,
+        "rate_bps": 0
+      },
+      "expected": {
+        "base_cents": 7500,
+        "tax_cents": 0
+      }
+    }
+  ]
+}

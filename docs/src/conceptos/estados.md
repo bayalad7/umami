@@ -223,7 +223,7 @@ stateDiagram-v2
 
 | Id | De → A | Qué pasa | Quién | Autoriza | Evento | Casos |
 |---|---|---|---|---|---|---|
-| C1 | — → `open` | Se crea con la orden. También cuando se agrega un artículo y **todas las cuentas ya están pagadas**: se abre una cuenta nueva solo con lo agregado, sin autorización (reabrir, C4, queda para corregir lo ya cobrado) | `SIS` | — | `check.opened` | CU-006, CU-007, CU-008 |
+| C1 | — → `open` | Se crea con la orden. También cuando se agrega un artículo y **todas las cuentas ya están pagadas**, o la orden está dividida y alguna ya tiene pagos: se abre una cuenta nueva solo con lo agregado, sin autorización (reabrir, C4, queda para corregir lo ya cobrado) | `SIS` | — | `check.opened` | CU-006, CU-007, CU-008 |
 | C2 | `open` → `open` | Dividir: **por platillo**, **en partes iguales** o **por montos libres**. En partes iguales, el sobrante de centavos va a la primera cuenta. Lo ya cobrado se queda; se divide solo lo que falta. La suma de las cuentas es siempre el total de la orden | `MES`, `CAJ` | — | `check.split` | CU-014 |
 | C3 | `open` → `paid` | Los pagos **confirmados** suman el total **del consumo** (el envío no es parte de la cuenta, ver abajo); imprime el ticket con el código de factura | `SIS` | — | `check.paid` | CU-013 |
 | C4 | `paid` → `open` | Reabrir una cuenta cobrada (anula o corrige un pago) | `ADM` | PIN ADM | `check.reopened` | CU-024, CU-038 |
@@ -270,7 +270,7 @@ stateDiagram-v2
 | P3 | `pending` → `confirmed` | «Confirmar transferencia» después de ver que llegó en la app del banco. La captura del cliente **no** la confirma | `CAJ` | — | `payment.confirmed` | CU-013, CU-031 |
 | P4 | `pending` → `cancelled` | No llegó: se cambia a efectivo, se cancela el pago o la orden («Pago no recibido») | `CAJ` | — | `payment.cancelled` | CU-031 |
 | P5 | `confirmed` → `voided` | Anular un pago ya confirmado (error de captura, división que cambia). Reabre su cuenta (C4) | `ADM` | PIN ADM | `payment.voided` | CU-024, CU-038 |
-| P6 | — → `pending` (`kind = refund`) → `confirmed` | Devolución: al cancelar una orden que ya tenía un pago confirmado queda **pendiente** y aparece en el corte; caja la confirma al devolver el dinero | `SIS`, `CAJ` | por decidir (hueco H4) | `payment.refund_registered`, `payment.confirmed` | CU-028, CU-030 |
+| P6 | — → `pending` (`kind = refund`) → `confirmed` | Devolución: al cancelar una orden que ya tenía un pago confirmado queda **pendiente** y aparece en el corte; caja la confirma al devolver el dinero | `SIS`, `CAJ` | PIN ADM (D2) | `payment.refund_registered`, `payment.confirmed` | CU-028, CU-030 |
 
 **Reglas:**
 
@@ -311,7 +311,7 @@ stateDiagram-v2
 | E3 | `requested` → `out` | «Salió a entregar». Condiciones: todos los artículos no cancelados están `ready` y el cobro del repartidor está registrado (efectivo: P1 con `received_from = courier`; transferencia: pago confirmado y envío pagado) | `AP`, `CAJ` | PIN ADM para saltarse el cobro | `delivery.out` | CU-017, CU-018, CU-003 |
 | E4 | `out` → `delivered` | «Entregado»: los artículos pasan a `delivered` (A7) | `AP`, `CAJ` | — | `delivery.delivered` | CU-017, CU-018 |
 | E5 | `out` → `failed` | No se pudo entregar (nadie contesta, domicilio equivocado), con motivo | `AP`, `CAJ` | — | `delivery.failed` | CU-039 |
-| E7 | `failed` → `requested` | Reintentar con otro repartidor, mientras la orden siga abierta: la **misma** entrega vuelve a pedirse; no se repite el cobro del pedido | `AP`, `CAJ` | — | `delivery.requested` | CU-039 |
+| E7 | `failed` → `requested` | Reintentar con otro repartidor, mientras la orden siga abierta: la **misma** entrega vuelve a pedirse y deja un nuevo intento con su propio costo (`delivery_attempts`); no se repite el cobro del pedido | `AP`, `CAJ` | — | `delivery.requested` | CU-039 |
 | E8 | `failed` → `cancelled` | El cliente ya no lo quiere: **solo el administrador la anula** y es una **pérdida del negocio**. Anula con A9 (sin cobro) los artículos preparados, cancela la orden (O6) y, si ya había un pago confirmado, crea la devolución (P6) | `ADM` | PIN ADM | `delivery.cancelled` | CU-039, CU-024 |
 | E6 | `pending`, `requested` → `cancelled` | La orden se cancela antes de que salga | `SIS` | — | `delivery.cancelled` | CU-030, CU-031 |
 
@@ -379,7 +379,7 @@ $500.00 + $660.00 = **$1 160.00**, no $1 820.00.
   configure.
 - El administrador puede cambiar el umbral de cada estación o apagar el retraso de una (`branch_settings`).
 - Los minutos de fábrica son **propuestas mías, no salieron de la entrevista** (Benjamín dijo que el tiempo «depende
-  mucho»): **frío 20 min, caliente 20 min, barra 10 min**. Se afinan en el piloto de sala (P-038).
+  mucho»): **frío 20 min, caliente 20 min, barra 10 min**. Se afinan en el piloto de sala.
 - Los **pedidos programados** no usan el reloj de la comanda: se comparan con su **hora de entrega** (CU-010).
 
 ### Cómo se ve cada superficie de estado (P-023, casos 3 y 6)
@@ -448,15 +448,15 @@ Cada caso de uso **recorre** las máquinas con estas transiciones (tabla de cobe
 | CU-033 envío mal calculado | `order.fee_changed`, E2 |
 | CU-034 pedido duplicado | O1 con llave de idempotencia; condición «Posible duplicado» |
 | CU-035 pedir fuera de horario | Guarda de O1 |
-| CU-036 ver retrasos (borrador) | K1 (reloj en 0 y «agregado»), condiciones «Retrasada»; A9 (cancelado no cuenta) |
-| CU-037 retener el plato fuerte (borrador) | A1 (`draft` por tiempos), A3 por tiempos, K1; el mapa de mesas solo mira lo enviado |
-| CU-038 cancelar un pago dividido (borrador) | P5, C4, O7, C3 |
-| CU-039 entrega que no se pudo hacer (borrador) | E5, E7, E8, A9, O6, P6 |
+| CU-036 ver retrasos (validado) | K1 (reloj en 0 y «agregado»), condiciones «Retrasada»; A9 (cancelado no cuenta) |
+| CU-037 retener el plato fuerte (validado) | A1 (`draft` por tiempos), A3 por tiempos, K1; el mapa de mesas solo mira lo enviado |
+| CU-038 cancelar un pago dividido (validado) | P5, C4, O7, C3 |
+| CU-039 entrega que no se pudo hacer (validado) | E5, E7, E8, A9, O6, P6 |
 
-## Casos nuevos que salieron de esta sesión (en borrador)
+## Casos nuevos que salieron de la sesión 0.3.2
 
-Para cerrar P-023 y los huecos que encontré se escribieron cuatro casos. Quedan en **Borrador**: Benjamín los valida
-(P-038).
+Para cerrar P-023 y los huecos que encontré se escribieron cuatro casos. Benjamín los **validó el 28 nov 2026**
+(P-038, cerrado).
 
 | Caso | Por qué |
 |---|---|
@@ -473,7 +473,7 @@ Para cerrar P-023 y los huecos que encontré se escribieron cuatro casos. Quedan
 | X2 | CU-008 frente a P-023, caso 2 | CU-008: cada envío crea comandas nuevas. Los referentes: un agregado a una comanda abierta se marca «agregado» | No chocan: **comanda nueva, mostrada agrupada y marcada «Agregado»** (K1). Se agregó a CU-008 |
 | X3 | Reglas transversales frente a CU-028 | «Un precio se congela al pedir el artículo», pero cambiar el marisco recalcula el precio | El precio se congela en cada versión del artículo; cambiar una opción guarda el anterior y el nuevo (`item.changed`). Aplicado en [operacion.md](operacion.md) |
 | X4 | CU-006 frente a CU-029 | CU-006: una orden entregada y sin cobrar «se cobra o se cancela con autorización», pero CU-029 solo cancela artículos preparados con cobro | Se agregó A9 también desde `delivered` (cortesía o pérdida, solo con PIN ADM) |
-| X5 | CU-008 frente a CU-024 | CU-008: mover un artículo **ya enviado** a otra mesa pide autorización (CU-024), pero CU-024 no lo lista | **Por decidir** (D1, abajo) |
+| X5 | CU-008 frente a CU-024 | CU-008: mover un artículo **ya enviado** a otra mesa pide autorización (CU-024), pero CU-024 no lo lista | **Resuelto (D1):** mover un artículo ya enviado pide PIN del administrador y se agregó a CU-024 |
 
 ## Huecos (sin caso de uso)
 
@@ -482,17 +482,17 @@ Para cerrar P-023 y los huecos que encontré se escribieron cuatro casos. Quedan
 | H1 | Entrega que no se pudo hacer (E5) | **Resuelto:** CU-039 en borrador; Benjamín decidió que la anula el administrador (E8, pérdida del negocio) |
 | H2 | Descuentos (CU-024 los menciona, no hay caso) | P-039: escribir el caso en la 2.4.1 |
 | H3 | Reabrir un turno cerrado por error (S4) | P-039: escribir el caso en la 2.1.1 |
-| H4 | Quién autoriza una **devolución** al cliente (P6) y si sale de caja (CU-016 ya resta «devoluciones en efectivo») | Decisión D2 |
+| H4 | Quién autoriza una **devolución** al cliente (P6) y si sale de caja (CU-016 ya resta «devoluciones en efectivo») | **Resuelto (D2):** solo el administrador autoriza una devolución |
 | H5 | Una **transferencia pendiente** cuando se cierra el turno: ¿pasa al turno siguiente? | Propuesta: se queda pendiente y se confirma en el turno donde caja la revise; no mueve el efectivo del corte |
 | H6 | **Agotado y pedidos programados:** «Agotado por hoy» (CU-011) no debería bloquear un pedido programado para otro día | Propuesta: la disponibilidad se mide **por día de entrega**. Va al modelo de datos (0.3.3) |
-| H7 | Una transferencia llega **fuera de turno** (el cliente paga antes de que caja abra) | Propuesta: queda `pending` hasta que haya turno abierto. Decisión D3 |
+| H7 | Una transferencia llega **fuera de turno** (el cliente paga antes de que caja abra) | **Resuelto (D3):** la transferencia queda `pending` hasta que caja la confirme con turno abierto |
 
 ## Decisiones que necesitan a Benjamín
 
 | # | Pregunta | Mi propuesta |
 |---|---|---|
-| D1 | ¿Mover un artículo ya enviado a otra mesa necesita PIN del administrador? | Sí, igual que cancelar: se agrega a CU-024 |
-| D2 | ¿Quién autoriza una devolución de dinero al cliente? | Solo `ADM`, igual que una salida de caja |
-| D3 | ¿Puede un pago por transferencia confirmarse sin turno abierto? | No: la confirmación la hace caja con turno abierto |
+| D1 | ¿Mover un artículo ya enviado a otra mesa necesita PIN del administrador? | **Decidida por Benjamín (28 nov 2026):** sí, igual que cancelar: se agrega a CU-024 |
+| D2 | ¿Quién autoriza una devolución de dinero al cliente? | **Decidida por Benjamín (28 nov 2026):** solo `ADM`, igual que una salida de caja |
+| D3 | ¿Puede un pago por transferencia confirmarse sin turno abierto? | **Decidida por Benjamín (28 nov 2026):** no: la confirmación la hace caja con turno abierto |
 | D5 | ¿Quién anula una entrega fallida que no se reintenta? | **Decidida por Benjamín:** solo el administrador, como pérdida del negocio (E8) |
-| D4 | ¿Los umbrales de retraso de fábrica (frío 20 min, caliente 20, barra 10) son razonables para empezar? | Sí, y se afinan en el piloto de sala |
+| D4 | ¿Los umbrales de retraso de fábrica (frío 20 min, caliente 20, barra 10) son razonables para empezar? | **Decidida por Benjamín (28 nov 2026):** sí, y se afinan en el piloto de sala |

@@ -11,7 +11,7 @@ llega directo al panel de pedidos (CU-004).
 ## Pasos
 
 1. Abre el menú. Ve si el restaurante recibe pedidos ahora y para qué días y horas.
-2. Elige un platillo, por ejemplo Ceviche: tamaño (½ litro, litro o kilo), marisco (elige hasta 2; con 2 se cobra
+2. Elige un platillo, por ejemplo Ceviche: tamaño (½ litro, litro o kilo), marisco (uno o más; con 2 o más se cobra
    precio Mixto) y picor (opcional). El botón muestra el precio: «Agregar al pedido · $320.00».
 3. Repite con otros platillos y extras (tostadas, refrescos). Abre «Ver pedido · 3 platillos · $660.00».
 4. Elige «A domicilio», escribe su teléfono, su nombre y su dirección y marca su ubicación en el mapa.
@@ -25,8 +25,9 @@ llega directo al panel de pedidos (CU-004).
 - El precio de cada platillo lo calcula el servidor con las reglas de precio; la pantalla solo muestra una vista
   previa probada con los mismos casos (`contracts/examples/pricing/`).
 - **Mixto:** si el cliente elige 2 mariscos se cobra la fila «Mixto» del producto y tamaño (Ceviche litro: $320.00).
-- **Pulpo solo combinado:** el pulpo no se pide solo; se elige junto con otro marisco y se cobra Mixto (en el menú,
-  `solo_combinado: si`).
+- **Pulpo:** se puede pedir solo (decisión de Benjamín, 28 nov 2026). La app provisional no lo permitía
+  (`solo_combinado`); en Umami no hay esa restricción: el pulpo solo se cobra con su propio precio, que hoy es igual al
+  del Mixto.
 - Solo se ofrecen las combinaciones que tienen precio; lo agotado se ve con «Agotado por hoy» y no se puede pedir.
 - El envío se calcula con el tarifario de la sucursal (CU-017): distancia en línea recta × factor de calles, se
   cobra el km siguiente a partir de medio km, tabla normal o de lluvia, y km extra después de la tabla.

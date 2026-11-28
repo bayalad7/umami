@@ -45,6 +45,14 @@ código (ADR-0016). Si un término nuevo aparece en una sesión, se agrega aquí
 | Fondo de caja | `shift.opening_float` | Efectivo con el que se abre el turno para dar cambio |
 | Salida de caja | `cash_movement` (`out`) | Efectivo que sale del turno: pago a proveedor, envío al repartidor, retiro |
 | Liquidación del repartidor | `courier_settlement` | Lo que el repartidor paga al negocio o el negocio le paga por una entrega |
+| Bloqueo de disponibilidad | `availability_block` | Producto u opción agotada en un rango de días; se mide por día de entrega |
+| Instantánea del menú | `menu_snapshot` | Versión completa del menú que se guarda en cada «Guardar» y se puede restaurar |
+| Evento de dominio | `domain_event` | Registro de cada transición, escrito en la misma transacción; alimenta el tiempo real |
+| Bitácora de auditoría | `audit_log` | Registro permanente de las acciones delicadas (antes, después, motivo y quién autorizó) |
+| Aviso al cliente | `notice` | Mensaje preparado para el cliente (WhatsApp) sobre el estado de su pedido |
+| Caja registradora | `cash_register` | Una caja; cada turno pertenece a una |
+| Condición de regla de precio | `price_rule_condition` | Lo que debe cumplir una combinación para que aplique una regla (incluye una opción, cuenta N, cuenta N o más) |
+| Ajuste de sucursal | `branch_products` / `branch_price_overrides` | Lo que una sucursal cambia del menú de la empresa: qué productos vende, dónde se preparan y otro precio para una regla |
 | Tarifa de lluvia | `delivery_rate` (`rain`) | Tabla de envío que aplica cuando el proveedor la pide |
 
 ## Términos que **no** se usan

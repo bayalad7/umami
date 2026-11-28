@@ -1,0 +1,57 @@
+# ADR-0023: Convenciones del modelo de datos
+
+- **Estado:** Aceptado — sesión 0.3.3
+- **Fecha:** 2026-11-28
+
+## Contexto
+
+El modelo v1 tiene unas sesenta tablas en diez dominios. Antes de escribir la primera migración (1.1.1) hay que fijar
+las reglas que repiten todas, porque cambiarlas después obliga a tocar cada tabla. ADR-0011 pide separación por empresa,
+ADR-0012 dinero en centavos y ADR-0013 UUIDv7 e idempotencia; faltaba decidir cómo se amarran entre sí.
+
+## Decisión
+
+1. **Llaves foráneas compuestas con `company_id`.** Cada tabla de negocio tiene `UNIQUE (company_id, id)` y sus hijas la
+   referencian con `(company_id, parent_id)`. Así, aunque una consulta olvide el filtro, una fila de una empresa no
+   puede apuntar a una de otra (segunda barrera además de Row Level Security).
+2. **Estados como `text` con `CHECK`**, no `enum` de PostgreSQL: agregar o quitar un valor es una migración normal, sin
+   bloquear la tabla. Las transiciones actualizan con `WHERE status = <origen>` y suben `version`.
+3. **Totales guardados** (`orders.total_cents`, `checks.due_cents`…) que se actualizan en la misma transacción que sus
+   partes, con **invariantes** comprobadas por pruebas (la suma de las partes es el total).
+4. **Instantáneas** de nombre, precio, tasa de impuesto y domicilio en el artículo y en la entrega: la historia no
+   cambia cuando cambia el menú.
+5. **Dos registros distintos:** `domain_events` (cada transición, para el tiempo real y las integraciones; se puede
+   limpiar) y `audit_log` (las acciones delicadas, con antes, después, motivo y quién autorizó; **solo insertar**: el rol
+   de la API no tiene `UPDATE` ni `DELETE`).
+6. **Disponibilidad por día** (`availability_blocks` con `from_date` y `to_date`): «agotado por hoy» no bloquea un pedido
+   programado para otro día.
+7. **El menú se versiona completo** (`menu_snapshots`, `jsonb`, de la empresa con los ajustes de sus sucursales): cada
+   «Guardar» deja una versión consultable y restaurable. Es más simple que versionar cada fila y alcanza para un menú de decenas de productos.
+8. **Nombres:** tablas en inglés, plural, `snake_case`; `orders`, `checks` y `dining_tables` porque `order`, `check` y
+   `table` son palabras reservadas.
+9. **Usuarios globales:** `users` y `user_credentials` no llevan `company_id` ni RLS, porque una persona puede trabajar
+   en varias empresas con un solo correo. Lo que puede ver lo decide `memberships` (de empresa y sucursal, con RLS). El
+   `user_id` es llave simple.
+10. **Eventos y auditoría de empresa:** `domain_events` y `audit_log` son de empresa con `branch_id` nulo, para cambios
+    que no son de una sucursal (el menú, el personal).
+11. **Moneda** (`currency`) en `orders`, `payments` y `cash_movements`; las demás la heredan.
+
+## Alternativas consideradas
+
+| Opción | A favor | En contra |
+|---|---|---|
+| **FK compuestas + RLS (elegida)** | Doble barrera; un error de código no cruza empresas | Más columnas en cada llave; hay que declarar el `UNIQUE` de cada padre |
+| Solo RLS con FK simples | Esquema más corto | Una fila de una empresa podría apuntar a otra si la política falla o se desactiva |
+| `enum` de PostgreSQL | Tipado en la base | Cambiarlo es incómodo; no se puede quitar un valor |
+| Calcular siempre los totales al leer | Sin duplicar datos | Reportes y cortes lentos; difícil de cotejar con lo que se cobró |
+| Una sola tabla de eventos y auditoría | Menos tablas | Se mezcla lo que se puede limpiar con lo que no |
+| Versionar cada fila del menú | Historia fina | Mucho más complejo que una instantánea completa |
+
+## Consecuencias
+
+- **Positivas:** el modelo se puede traducir a SQL sin más decisiones; las pruebas de separación tienen una segunda
+  barrera; los reportes y el corte leen totales guardados.
+- **Negativas / costos:** más trabajo al escribir cada migración y cada consulta; los totales guardados obligan a
+  probar las invariantes; la instantánea del menú crece con cada versión.
+- **Qué tendríamos que hacer para revertirla:** las llaves compuestas se pueden cambiar por simples con una migración;
+  las demás son convenciones de código.

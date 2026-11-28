@@ -1,6 +1,6 @@
 # CU-039 · Entrega que no se pudo hacer
 
-- **Rol:** Cajero (quien atiende los pedidos) · **Canal / modalidad:** todos / a domicilio · **Sprint:** 1.5 · **Estado:** Borrador
+- **Rol:** Cajero (quien atiende los pedidos) · **Canal / modalidad:** todos / a domicilio · **Sprint:** 1.5 · **Estado:** Validado con El Machín
 
 ## Situación
 
@@ -13,8 +13,8 @@ El repartidor llega y nadie contesta, o el domicilio es otro. No hay hoy una reg
 2. Quien atiende abre la entrega y toca «No se pudo entregar», con el motivo («No contestó», «Domicilio incorrecto»).
 3. Umami prepara el mensaje al cliente: «No pudimos entregar tu pedido #132. ¿Quieres que lo volvamos a intentar?»
 4. Según el cliente:
-   - **Reintentar:** la misma entrega se vuelve a pedir con otro repartidor (CU-017); se acuerda quién paga el nuevo
-     envío.
+   - **Reintentar:** la misma entrega se vuelve a pedir con otro repartidor (CU-017); se registra un **nuevo viaje** con su
+     costo y quién lo paga: el cliente o el negocio.
    - **No lo quiere:** **solo el administrador** anula la entrega y la orden (PIN, CU-024): es una **pérdida del
      negocio**, los platillos preparados no se cobran y no se vuelven a ofrecer.
 
@@ -31,6 +31,7 @@ El repartidor llega y nadie contesta, o el domicilio es otro. No hay hoy una reg
 ## Resultado esperado (lo que la prueba comprueba)
 
 - Una entrega `out` pasa a `failed` con motivo; la orden sigue `open` hasta reintentar o anular.
-- Reintentar vuelve a pedir la misma entrega (`failed` → `requested`) y no repite el cobro del pedido.
+- Reintentar vuelve a pedir la misma entrega (`failed` → `requested`), agrega un intento con su costo y no repite el cobro
+  del pedido.
 - Anular una entrega fallida sin el PIN del administrador se rechaza; con él, la orden queda `cancelled` y los artículos
   preparados sin cobro.

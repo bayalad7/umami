@@ -1,6 +1,6 @@
 # CU-036 · Ver retrasos en cocina y en sala
 
-- **Rol:** Cocinero, bartender, mesero y cajero · **Canal / modalidad:** todos · **Sprint:** 2.3 · **Estado:** Borrador
+- **Rol:** Cocinero, bartender, mesero y cajero · **Canal / modalidad:** todos · **Sprint:** 2.3 · **Estado:** Validado con El Machín
 
 ## Situación
 

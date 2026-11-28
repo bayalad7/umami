@@ -1,0 +1,96 @@
+{
+  "kind": "price",
+  "description": "Productos que se cobran por pieza: la cantidad multiplica el precio unitario.",
+  "cases": [
+    {
+      "id": "tostiaguachile-three-pieces",
+      "description": "Tostiaguachile por pieza: 3 piezas de pescado, sabor rojo, tostitos morados.",
+      "input": {
+        "product": "tostiaguachile",
+        "variant": "piece",
+        "options": {
+          "seafood": ["pescado"],
+          "flavor": ["rojo"],
+          "chips_flavor": ["morado"],
+          "heat": ["3"]
+        },
+        "quantity": 3
+      },
+      "expected": {
+        "unit_price_cents": 12000,
+        "line_total_cents": 36000,
+        "matched_rule": "tostiaguachile/piece/seafood=pescado/seafood#1"
+      }
+    },
+    {
+      "id": "tostiaguachile-octopus",
+      "description": "Una pieza de tostiaguachile de pulpo: la variante «pieza» es la única, se toma sola.",
+      "input": {
+        "product": "tostiaguachile",
+        "variant": "piece",
+        "options": {
+          "seafood": ["pulpo"],
+          "flavor": ["verde"],
+          "chips_flavor": ["verde"],
+          "heat": ["sin"]
+        }
+      },
+      "expected": {
+        "unit_price_cents": 15000,
+        "line_total_cents": 15000,
+        "matched_rule": "tostiaguachile/piece/seafood=pulpo/seafood#1"
+      }
+    },
+    {
+      "id": "tacos-four-shrimp",
+      "description": "Cuatro tacos de camarón empanizado.",
+      "input": {
+        "product": "tacos_empanizados",
+        "variant": "piece",
+        "options": {
+          "seafood": ["camaron_empanizado"]
+        },
+        "quantity": 4
+      },
+      "expected": {
+        "unit_price_cents": 4500,
+        "line_total_cents": 18000,
+        "matched_rule": "tacos_empanizados/piece/seafood=camaron_empanizado/seafood#1"
+      }
+    },
+    {
+      "id": "tacos-mixed-two",
+      "description": "Borde: con los dos mariscos (el máximo del grupo) de los tacos se cobra Mixto.",
+      "input": {
+        "product": "tacos_empanizados",
+        "variant": "piece",
+        "options": {
+          "seafood": ["pescado_empanizado", "camaron_empanizado"]
+        },
+        "quantity": 2
+      },
+      "expected": {
+        "unit_price_cents": 4500,
+        "line_total_cents": 9000,
+        "matched_rule": "tacos_empanizados/piece/seafood>=2"
+      }
+    },
+    {
+      "id": "tacos-octopus-unknown",
+      "description": "El pulpo no es opción de los tacos empanizados.",
+      "input": {
+        "product": "tacos_empanizados",
+        "options": {
+          "seafood": ["pulpo"]
+        }
+      },
+      "expected": {
+        "error": {
+          "code": "UNKNOWN_OPTION",
+          "group": "seafood",
+          "option": "pulpo"
+        }
+      }
+    }
+  ]
+}

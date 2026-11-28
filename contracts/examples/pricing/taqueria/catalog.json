@@ -1,0 +1,288 @@
+{
+  "catalog": "taqueria-ejemplo",
+  "description": "Negocio FICTICIO de ejemplo (no es un cliente): una taquería con dos sucursales. Existe para probar que el modelo de catálogo no está hecho a la medida de El Machín: recargos por opción, combos con opciones repetidas y precios y productos distintos por sucursal. Escrito a mano.",
+  "currency": "MXN",
+  "prices_include_tax": true,
+  "tax_rate_bps": 1600,
+  "branches": {
+    "centro": {},
+    "norte": {
+      "price_overrides": {
+        "taco/unit/protein=pastor": 2800
+      },
+      "disabled_products": ["combo_taquero"]
+    }
+  },
+  "products": [
+    {
+      "key": "taco",
+      "name": "Taco",
+      "category": "Tacos",
+      "station": "hot",
+      "variants": [
+        {
+          "key": "unit",
+          "name": "Unidad"
+        }
+      ],
+      "option_groups": [
+        {
+          "key": "protein",
+          "name": "Proteína",
+          "min": 1,
+          "max": 1,
+          "default": null,
+          "applies_to_variants": null,
+          "allow_repeats": false,
+          "options": [
+            {
+              "key": "pastor",
+              "name": "Pastor",
+              "price_delta_cents": 0
+            },
+            {
+              "key": "bistec",
+              "name": "Bistec",
+              "price_delta_cents": 0
+            },
+            {
+              "key": "suadero",
+              "name": "Suadero",
+              "price_delta_cents": 0
+            }
+          ]
+        },
+        {
+          "key": "tortilla",
+          "name": "Tortilla",
+          "min": 1,
+          "max": 1,
+          "default": "maiz",
+          "applies_to_variants": null,
+          "allow_repeats": false,
+          "options": [
+            {
+              "key": "maiz",
+              "name": "Maíz",
+              "price_delta_cents": 0
+            },
+            {
+              "key": "harina",
+              "name": "Harina",
+              "price_delta_cents": 0
+            }
+          ]
+        },
+        {
+          "key": "extras",
+          "name": "Extras",
+          "min": 0,
+          "max": 2,
+          "default": null,
+          "applies_to_variants": null,
+          "allow_repeats": false,
+          "options": [
+            {
+              "key": "queso",
+              "name": "Queso",
+              "price_delta_cents": 1000
+            },
+            {
+              "key": "guacamole",
+              "name": "Guacamole",
+              "price_delta_cents": 1500
+            },
+            {
+              "key": "doble_carne",
+              "name": "Doble carne",
+              "price_delta_cents": 2500
+            }
+          ]
+        }
+      ],
+      "price_rules": [
+        {
+          "key": "taco/unit/protein=pastor",
+          "variant": "unit",
+          "when": [
+            {
+              "group": "protein",
+              "includes": "pastor"
+            }
+          ],
+          "price_cents": 2500
+        },
+        {
+          "key": "taco/unit/protein=bistec",
+          "variant": "unit",
+          "when": [
+            {
+              "group": "protein",
+              "includes": "bistec"
+            }
+          ],
+          "price_cents": 3500
+        },
+        {
+          "key": "taco/unit/protein=suadero",
+          "variant": "unit",
+          "when": [
+            {
+              "group": "protein",
+              "includes": "suadero"
+            }
+          ],
+          "price_cents": 3000
+        }
+      ]
+    },
+    {
+      "key": "agua_fresca",
+      "name": "Agua fresca",
+      "category": "Bebidas",
+      "station": "bar",
+      "variants": [
+        {
+          "key": "small",
+          "name": "Chica"
+        },
+        {
+          "key": "large",
+          "name": "Grande"
+        }
+      ],
+      "option_groups": [
+        {
+          "key": "flavor",
+          "name": "Sabor",
+          "min": 1,
+          "max": 1,
+          "default": null,
+          "applies_to_variants": null,
+          "allow_repeats": false,
+          "options": [
+            {
+              "key": "horchata",
+              "name": "Horchata",
+              "price_delta_cents": 0
+            },
+            {
+              "key": "jamaica",
+              "name": "Jamaica",
+              "price_delta_cents": 0
+            },
+            {
+              "key": "tamarindo",
+              "name": "Tamarindo",
+              "price_delta_cents": 0
+            }
+          ]
+        }
+      ],
+      "price_rules": [
+        {
+          "key": "agua_fresca/small",
+          "variant": "small",
+          "when": [],
+          "price_cents": 3000
+        },
+        {
+          "key": "agua_fresca/large",
+          "variant": "large",
+          "when": [],
+          "price_cents": 4500
+        }
+      ]
+    },
+    {
+      "key": "combo_taquero",
+      "name": "Combo taquero",
+      "category": "Combos",
+      "station": "hot",
+      "variants": [
+        {
+          "key": "unit",
+          "name": "Combo"
+        }
+      ],
+      "option_groups": [
+        {
+          "key": "tacos",
+          "name": "Tacos (3)",
+          "min": 3,
+          "max": 3,
+          "default": null,
+          "applies_to_variants": null,
+          "allow_repeats": true,
+          "options": [
+            {
+              "key": "pastor",
+              "name": "Pastor",
+              "price_delta_cents": 0
+            },
+            {
+              "key": "bistec",
+              "name": "Bistec",
+              "price_delta_cents": 1000
+            },
+            {
+              "key": "suadero",
+              "name": "Suadero",
+              "price_delta_cents": 500
+            }
+          ]
+        },
+        {
+          "key": "drink",
+          "name": "Bebida",
+          "min": 1,
+          "max": 1,
+          "default": null,
+          "applies_to_variants": null,
+          "allow_repeats": false,
+          "options": [
+            {
+              "key": "refresco",
+              "name": "Refresco",
+              "price_delta_cents": 0
+            },
+            {
+              "key": "agua_fresca",
+              "name": "Agua fresca",
+              "price_delta_cents": 1000
+            }
+          ]
+        }
+      ],
+      "price_rules": [
+        {
+          "key": "combo_taquero/unit",
+          "variant": "unit",
+          "when": [],
+          "price_cents": 12000
+        }
+      ]
+    },
+    {
+      "key": "refresco",
+      "name": "Refresco",
+      "category": "Bebidas",
+      "station": "bar",
+      "variants": [
+        {
+          "key": "unit",
+          "name": "Unidad"
+        }
+      ],
+      "option_groups": [],
+      "price_rules": [
+        {
+          "key": "refresco/unit",
+          "variant": "unit",
+          "when": [],
+          "price_cents": 3500
+        }
+      ]
+    }
+  ]
+}

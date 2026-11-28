@@ -1,6 +1,6 @@
 # CU-037 · Retener el plato fuerte
 
-- **Rol:** Mesero · **Canal / modalidad:** sala / comer aquí · **Sprint:** 2.2 · **Estado:** Borrador
+- **Rol:** Mesero · **Canal / modalidad:** sala / comer aquí · **Sprint:** 2.2 · **Estado:** Validado con El Machín
 
 ## Situación
 

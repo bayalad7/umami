@@ -21,7 +21,13 @@
 - [Arquitectura](conceptos/arquitectura.md)
 - [Operación: roles, modalidades y canales](conceptos/operacion.md)
 - [Estados y transiciones](conceptos/estados.md)
+- [Modelo de datos v1](conceptos/modelo-de-datos.md)
+- [Alta de un negocio nuevo](conceptos/alta-de-un-negocio.md)
 - [Glosario](conceptos/glosario.md)
+
+# Pilotos
+
+- [Mariscos El Machín](pilotos/el-machin.md)
 
 # Casos de uso
 
@@ -103,11 +109,14 @@
 - [ADR-0019 · Tokens y tipografía](adr/0019-tokens-y-tipografia.md)
 - [ADR-0020 · Herramientas de TypeScript](adr/0020-herramientas-de-typescript.md)
 - [ADR-0021 · Diagramas con Mermaid en la documentación](adr/0021-diagramas-mermaid.md)
+- [ADR-0022 · Catálogo, opciones y reglas de precio](adr/0022-catalogo-opciones-y-reglas-de-precio.md)
+- [ADR-0023 · Convenciones del modelo de datos](adr/0023-convenciones-del-modelo-de-datos.md)
 
 # Bitácora
 
 - [Bitácora](bitacora/README.md)
   - [Noviembre 2026]()
+    - [28 · Modelo de datos v1](bitacora/2026-11-28-modelo-de-datos.md)
     - [28 · Máquinas de estado](bitacora/2026-11-28-maquinas-de-estado.md)
     - [28 · Operación real y casos de uso](bitacora/2026-11-28-operacion-y-casos-de-uso.md)
     - [28 · Cierre del sprint 0.2](bitacora/2026-11-28-cierre-sprint-0-2.md)

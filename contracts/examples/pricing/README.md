@@ -1,0 +1,78 @@
+# Casos de precio
+
+Los casos que **todo cálculo de precio de Umami tiene que pasar**: el de Go (servidor, sesión 1.1.5) y el de TypeScript
+(vista previa en `packages/domain`, sesión 1.3.3). Son el contrato de precios (ADR-0005, ADR-0012, ADR-0022). Salen del
+menú real de El Machín (`menu-default.json` del repositorio público `bayalad7/el-machin`).
+
+## Qué hay aquí
+
+Hay **más de un negocio de ejemplo a propósito**: un modelo probado con un solo menú termina siendo ese menú
+(ADR-0022). `verify.mjs` exige al menos dos.
+
+| Carpeta o archivo | Qué es |
+|---|---|
+| `el-machin/` | El menú **real** de Mariscos El Machín: `catalog.json` (16 productos, 77 reglas; semilla de la sesión 1.1.4) y los casos `ceviche`, `aguachile`, `by-piece`, `michelada`, `extras` y `errors` |
+| `taqueria/` | Una taquería **ficticia** de dos sucursales, escrita a mano: recargos por extras, un combo con tacos repetidos, aguas por tamaño y, en la sucursal norte, otro precio y un producto que no se vende. Casos `taco`, `combo` y `branches` |
+| `tax-breakdown.json` | Desglose de IVA de un importe con IVA incluido (regla del ADR-0022; se confirma en la sesión 3.1). No depende de un negocio |
+| `build-catalog.mjs` | Convierte `menu-default.json` de El Machín a `el-machin/catalog.json` |
+| `price-calculator.mjs` | Calculadora **de referencia** (no es producción): fija las reglas con código |
+| `verify.mjs` | Corre todos los casos de todos los negocios y, con el menú original de El Machín, recorre cada combinación |
+
+Para agregar un negocio de ejemplo: una carpeta con su `catalog.json` y sus casos.
+
+## Formato de un caso de precio
+
+```json
+{
+  "id": "liter-mixed-two",
+  "description": "Mixto: con 2 mariscos se cobra la fila «Mixto».",
+  "input": {
+    "product": "ceviche",
+    "variant": "liter",
+    "options": { "seafood": ["pescado", "pulpo"] },
+    "quantity": 1
+  },
+  "expected": {
+    "unit_price_cents": 32000,
+    "line_total_cents": 32000,
+    "matched_rule": "ceviche/liter/seafood>=2"
+  }
+}
+```
+
+- `input.product`, `variant` y las llaves de `options` son las llaves de `catalog.json`. `variant` se puede omitir si el
+  producto tiene una sola; `options` y `quantity` (1 por omisión) también. `branch` (opcional) elige una sucursal del
+  catálogo (`branches` en `catalog.json`): puede cambiar el precio de una regla (`price_overrides`) o quitar un producto
+  (`disabled_products`).
+- `expected` es el precio **en centavos enteros** (ADR-0012) y la regla que se aplicó, o un error:
+  `{ "error": { "code": "NOT_OFFERED" } }`.
+- Los códigos de error son estables y los repite el contrato de la API (0.3.4): `UNKNOWN_PRODUCT`, `INVALID_QUANTITY`,
+  `UNKNOWN_BRANCH`, `MISSING_VARIANT`, `UNKNOWN_VARIANT`, `UNKNOWN_GROUP`, `UNKNOWN_OPTION`, `DUPLICATE_OPTION`, `OPTION_NOT_APPLICABLE`,
+  `MISSING_REQUIRED_OPTION`, `TOO_MANY_OPTIONS`, `NOT_OFFERED` y `AMBIGUOUS_RULES` (el catálogo está mal; no se puede
+  guardar). El orden en que se revisan está en `price-calculator.mjs`.
+- Un archivo con `"kind": "tax_breakdown"` trae casos `{ input: { total_cents, rate_bps }, expected: { base_cents,
+  tax_cents } }`.
+
+## Cómo se usa
+
+```bash
+# Corre los casos (no necesita nada más que Node):
+node contracts/examples/pricing/verify.mjs
+
+# Además compara contra el menú original, combinación por combinación:
+node contracts/examples/pricing/verify.mjs --menu /ruta/a/menu-default.json
+
+# Regenera catalog.json si cambia el menú o el convertidor:
+node contracts/examples/pricing/build-catalog.mjs /ruta/a/menu-default.json
+npx prettier --write contracts/examples/pricing/el-machin/catalog.json   # el generador no da el formato final
+```
+
+`menu-default.json` **no se copia al repositorio** (trae nombres y un teléfono del personal): se lee desde donde esté
+(`gh api repos/bayalad7/el-machin/contents/menu-default.json --jq .content | base64 -d`).
+
+## Reglas para agregar un caso
+
+1. El precio esperado sale **del menú original**, no de correr el código: si lo copias de la salida de la calculadora,
+   el caso no prueba nada.
+2. Un caso por comportamiento, con un `id` en inglés y una `description` en español que diga qué demuestra.
+3. Después de agregarlo, corre `verify.mjs` con `--menu` y `pnpm format:check`.

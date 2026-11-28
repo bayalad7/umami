@@ -1,0 +1,120 @@
+{
+  "kind": "price",
+  "description": "Ceviches: tamaño × marisco, la regla Mixto y la cantidad. Los importes salen de menu-default.json de El Machín.",
+  "cases": [
+    {
+      "id": "liter-fish-default-heat",
+      "description": "Ceviche de pescado, litro; sin elegir picor se toma «sin picante» (picor opcional).",
+      "input": {
+        "product": "ceviche",
+        "variant": "liter",
+        "options": {
+          "seafood": ["pescado"]
+        }
+      },
+      "expected": {
+        "unit_price_cents": 23000,
+        "line_total_cents": 23000,
+        "matched_rule": "ceviche/liter/seafood=pescado/seafood#1"
+      }
+    },
+    {
+      "id": "half-liter-shrimp-lime",
+      "description": "Ceviche de camarón en limón, ½ litro, picor nivel 2.",
+      "input": {
+        "product": "ceviche",
+        "variant": "half_liter",
+        "options": {
+          "seafood": ["camaron_cocido_en_limon"],
+          "heat": ["2"]
+        }
+      },
+      "expected": {
+        "unit_price_cents": 17000,
+        "line_total_cents": 17000,
+        "matched_rule": "ceviche/half_liter/seafood=camaron_cocido_en_limon/seafood#1"
+      }
+    },
+    {
+      "id": "kilo-octopus-alone",
+      "description": "Ceviche solo de pulpo, kilo. Benjamín decidió (28 nov 2026) que el pulpo se puede pedir solo; hoy su precio iguala al Mixto.",
+      "input": {
+        "product": "ceviche",
+        "variant": "kilo",
+        "options": {
+          "seafood": ["pulpo"]
+        }
+      },
+      "expected": {
+        "unit_price_cents": 96000,
+        "line_total_cents": 96000,
+        "matched_rule": "ceviche/kilo/seafood=pulpo/seafood#1"
+      }
+    },
+    {
+      "id": "liter-mixed-two",
+      "description": "Mixto: con 2 mariscos se cobra la fila «Mixto», no la suma ni el más caro.",
+      "input": {
+        "product": "ceviche",
+        "variant": "liter",
+        "options": {
+          "seafood": ["pescado", "pulpo"]
+        }
+      },
+      "expected": {
+        "unit_price_cents": 32000,
+        "line_total_cents": 32000,
+        "matched_rule": "ceviche/liter/seafood>=2"
+      }
+    },
+    {
+      "id": "liter-mixed-three",
+      "description": "Borde: con 3 mariscos sigue siendo el precio Mixto.",
+      "input": {
+        "product": "ceviche",
+        "variant": "liter",
+        "options": {
+          "seafood": ["pescado", "camaron_cocido_en_limon", "camaron_cocido_en_agua"]
+        }
+      },
+      "expected": {
+        "unit_price_cents": 32000,
+        "line_total_cents": 32000,
+        "matched_rule": "ceviche/liter/seafood>=2"
+      }
+    },
+    {
+      "id": "liter-mixed-four",
+      "description": "Borde: con los 4 mariscos (el máximo del grupo) sigue siendo el precio Mixto.",
+      "input": {
+        "product": "ceviche",
+        "variant": "liter",
+        "options": {
+          "seafood": ["pescado", "camaron_cocido_en_limon", "camaron_cocido_en_agua", "pulpo"]
+        }
+      },
+      "expected": {
+        "unit_price_cents": 32000,
+        "line_total_cents": 32000,
+        "matched_rule": "ceviche/liter/seafood>=2"
+      }
+    },
+    {
+      "id": "two-liters",
+      "description": "Dos litros del mismo ceviche: el precio unitario no cambia y el renglón se multiplica por la cantidad.",
+      "input": {
+        "product": "ceviche",
+        "variant": "liter",
+        "options": {
+          "seafood": ["pescado"]
+        },
+        "quantity": 2
+      },
+      "expected": {
+        "unit_price_cents": 23000,
+        "line_total_cents": 46000,
+        "matched_rule": "ceviche/liter/seafood=pescado/seafood#1"
+      }
+    }
+  ]
+}

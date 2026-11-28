@@ -1,0 +1,121 @@
+{
+  "kind": "price",
+  "description": "Una sucursal puede cambiar el precio de una regla y quitar un producto sin duplicar el menú: el menú es de la empresa.",
+  "cases": [
+    {
+      "id": "center-pastor",
+      "description": "En el centro el taco de pastor cuesta lo del menú de la empresa.",
+      "input": {
+        "product": "taco",
+        "branch": "centro",
+        "options": {
+          "protein": ["pastor"]
+        }
+      },
+      "expected": {
+        "unit_price_cents": 2500,
+        "line_total_cents": 2500,
+        "matched_rule": "taco/unit/protein=pastor"
+      }
+    },
+    {
+      "id": "north-pastor-override",
+      "description": "En el norte la misma regla cuesta $28.00 (ajuste de precio de la sucursal).",
+      "input": {
+        "product": "taco",
+        "branch": "norte",
+        "options": {
+          "protein": ["pastor"]
+        }
+      },
+      "expected": {
+        "unit_price_cents": 2800,
+        "line_total_cents": 2800,
+        "matched_rule": "taco/unit/protein=pastor"
+      }
+    },
+    {
+      "id": "north-bistec-no-override",
+      "description": "En el norte el bistec no tiene ajuste: $35.00.",
+      "input": {
+        "product": "taco",
+        "branch": "norte",
+        "options": {
+          "protein": ["bistec"]
+        }
+      },
+      "expected": {
+        "unit_price_cents": 3500,
+        "line_total_cents": 3500,
+        "matched_rule": "taco/unit/protein=bistec"
+      }
+    },
+    {
+      "id": "north-surcharge-on-override",
+      "description": "El recargo se suma al precio de la sucursal: $28.00 + $10.00.",
+      "input": {
+        "product": "taco",
+        "branch": "norte",
+        "options": {
+          "protein": ["pastor"],
+          "extras": ["queso"]
+        }
+      },
+      "expected": {
+        "unit_price_cents": 3800,
+        "line_total_cents": 3800,
+        "matched_rule": "taco/unit/protein=pastor"
+      }
+    },
+    {
+      "id": "center-combo",
+      "description": "El combo se vende en el centro.",
+      "input": {
+        "product": "combo_taquero",
+        "branch": "centro",
+        "options": {
+          "tacos": ["pastor", "pastor", "pastor"],
+          "drink": ["refresco"]
+        }
+      },
+      "expected": {
+        "unit_price_cents": 12000,
+        "line_total_cents": 12000,
+        "matched_rule": "combo_taquero/unit"
+      }
+    },
+    {
+      "id": "north-combo-not-offered",
+      "description": "El norte no vende el combo: el producto está desactivado en esa sucursal.",
+      "input": {
+        "product": "combo_taquero",
+        "branch": "norte",
+        "options": {
+          "tacos": ["pastor", "pastor", "pastor"],
+          "drink": ["refresco"]
+        }
+      },
+      "expected": {
+        "error": {
+          "code": "NOT_OFFERED"
+        }
+      }
+    },
+    {
+      "id": "unknown-branch",
+      "description": "Una sucursal que no existe en el catálogo.",
+      "input": {
+        "product": "taco",
+        "branch": "sur",
+        "options": {
+          "protein": ["pastor"]
+        }
+      },
+      "expected": {
+        "error": {
+          "code": "UNKNOWN_BRANCH"
+        }
+      }
+    }
+  ]
+}
