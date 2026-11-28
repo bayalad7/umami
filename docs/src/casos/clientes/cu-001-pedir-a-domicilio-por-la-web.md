@@ -48,7 +48,8 @@ llega directo al panel de pedidos (CU-004).
 
 ## Resultado esperado (lo que la prueba comprueba)
 
-- Se crea una orden con canal `web`, modalidad `delivery`, estado «recibida», folio de la sucursal y del día, y los
+- Se crea una orden con canal `web`, modalidad `delivery`, estado «recibida» (`received`), folio de la sucursal y del día, y los
   artículos con su precio congelado.
-- El total de la orden es la suma de los artículos más el envío calculado por el servidor ($660.00 + $50.00).
+- El total de la orden es la suma de los artículos más el envío calculado por el servidor ($660.00 + $50.00); la
+  cuenta del restaurante es solo el consumo ($660.00).
 - El panel de pedidos recibe el aviso en tiempo real (CU-004).

@@ -14,6 +14,7 @@ se actualizan a propósito una vez por fase.
 | pnpm | **12.23.0** | Workspaces de TypeScript | `packageManager` en `package.json` (sesión 0.1.3) |
 | Docker Desktop / Engine | 29.9.x, Compose v5.7.x | PostgreSQL en desarrollo, imágenes | Etiqueta exacta de imagen en `docker-compose.yml` |
 | mdBook | 0.5.4 | Documentación | — |
+| mdbook-mermaid | **0.17.1** | Diagramas en la documentación (ADR-0021) | `docs/book.toml`; sumas SHA-256 abajo |
 | GitHub CLI (`gh`) | 2.105.x | Repositorio, CI | — |
 | VS Code | La más reciente | Editor | `.vscode/extensions.json` |
 
@@ -36,6 +37,10 @@ falta `--allow-scripts`.
    ```bash
    brew install git go gh mdbook
    ```
+   Homebrew no tiene `mdbook-mermaid`: descarga `mdbook-mermaid-v0.17.1-aarch64-apple-darwin.tar.gz` (Apple Silicon;
+   `x86_64-apple-darwin` en Intel) de sus [releases](https://github.com/badboy/mdbook-mermaid/releases), descomprime
+   `mdbook-mermaid` en una carpeta del `PATH` (por ejemplo `~/.local/bin`) y comprueba con `mdbook-mermaid --version`.
+   Comprueba la suma con `shasum -a 256 <archivo>` (tabla de abajo).
    Si Homebrew ya trae una Go más nueva que la fijada, instala la 1.27.4 desde [go.dev/dl](https://go.dev/dl/).
 3. **Node con nvm** (no con Homebrew: nvm lo desaconseja). Instala nvm con el script de su
    [repositorio oficial](https://github.com/nvm-sh/nvm#installing-and-updating) y asegúrate de que `~/.zshrc` tenga:
@@ -79,6 +84,8 @@ gh auth login
 - Si `winget` instala una Go distinta de la 1.27.4, usa el instalador de [go.dev/dl](https://go.dev/dl/).
 - **mdBook:** descarga `mdbook-v0.5.4-x86_64-pc-windows-msvc.zip` de sus
   [releases](https://github.com/rust-lang/mdBook/releases), descomprime `mdbook.exe` en una carpeta del `PATH`.
+- **mdbook-mermaid:** descarga `mdbook-mermaid-v0.17.1-x86_64-pc-windows-msvc.zip` de sus
+  [releases](https://github.com/badboy/mdbook-mermaid/releases) y descomprime `mdbook-mermaid.exe` junto a `mdbook.exe`.
 - Docker Desktop usa WSL 2; acepta activarlo en la instalación.
 
 ## Linux (Ubuntu / Debian)
@@ -95,6 +102,17 @@ sudo apt update && sudo apt install -y git curl
   y agrega tu usuario al grupo `docker`.
 - **GitHub CLI:** repositorio oficial de [cli.github.com](https://cli.github.com/); luego `gh auth login`.
 - **mdBook:** binario de sus [releases](https://github.com/rust-lang/mdBook/releases) en una carpeta del `PATH`.
+- **mdbook-mermaid:** `mdbook-mermaid-v0.17.1-x86_64-unknown-linux-gnu.tar.gz` de sus
+  [releases](https://github.com/badboy/mdbook-mermaid/releases), en la misma carpeta que `mdbook`.
+
+### Sumas SHA-256 de `mdbook-mermaid` 0.17.1
+
+| Archivo | SHA-256 |
+|---|---|
+| `mdbook-mermaid-v0.17.1-aarch64-apple-darwin.tar.gz` | `5be76bfffefd36efe5abf876c52530ba03c16df5f44c94164cc9ca88d16df1e1` |
+| `mdbook-mermaid-v0.17.1-x86_64-apple-darwin.tar.gz` | `9b752cc4f26251eaa5d85564345a6f7c8447a922ba6acbfa6ee4f2a17a68ef7e` |
+| `mdbook-mermaid-v0.17.1-x86_64-unknown-linux-gnu.tar.gz` | `9afcfa5b8463afe606d48595a7ae338564302903e626ea5b6edb8007d29393a5` (la usa el CI) |
+| `mdbook-mermaid-v0.17.1-x86_64-pc-windows-msvc.zip` | `bb1e3d99d06e799d4a95a7e6beb6e8e041ba2c3b1528185e873f3f751e52feb5` |
 
 ## Extensiones de VS Code
 

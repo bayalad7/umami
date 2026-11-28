@@ -15,7 +15,10 @@ En El Machín los clientes piden por tandas: primero unas micheladas y un cevich
 ## Reglas
 
 - Cada envío crea comandas nuevas; nunca se vuelve a mandar lo que ya estaba en cocina.
-- La cuenta acumula todas las tandas hasta cobrar (CU-013, CU-014).
+- Si ya hay una comanda abierta de la misma orden y estación, la nueva se muestra **agrupada con la mesa y marcada
+  «Agregado»**, con su propio reloj en 0 (CU-036).
+- La cuenta acumula todas las tandas hasta cobrar (CU-013, CU-014). Si la cuenta ya se pagó y piden algo más, se abre
+  una cuenta nueva con lo agregado; no hace falta autorización del administrador.
 
 ## Qué puede salir mal
 

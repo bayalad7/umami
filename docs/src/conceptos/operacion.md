@@ -131,7 +131,8 @@ recoger). Todos terminan en el mismo flujo de cocina y caja.
 
 - Un artículo ya enviado a cocina **no se borra**: se cancela con motivo. Si ya se preparó se sigue cobrando, salvo
   autorización del administrador.
-- Un precio se congela al pedir el artículo.
+- Un precio se congela al pedir el artículo. Si el cliente cambia una opción (por ejemplo, el marisco), se calcula y
+  se congela el precio de la nueva versión del artículo; el anterior queda guardado (CU-028).
 - Un producto u opción agotada desaparece de todos los canales al mismo tiempo (incluidas plataformas, fase 3).
 - Las cancelaciones, descuentos, reaperturas de cuenta, salidas de caja y diferencias de corte quedan en la bitácora
   de auditoría y las autoriza **solo el administrador**.

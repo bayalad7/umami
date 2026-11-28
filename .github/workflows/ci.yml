@@ -219,6 +219,10 @@ jobs:
     env:
       # La misma versión que en tu computadora (docs/src/desarrollo/entorno/instalacion.md).
       MDBOOK_VERSION: 0.5.4
+      # Preprocesador de diagramas Mermaid (ADR-0021). Su binario se verifica con la suma SHA-256
+      # del archivo de la versión 0.17.1 para Linux (calculada al aceptar el ADR).
+      MDBOOK_MERMAID_VERSION: 0.17.1
+      MDBOOK_MERMAID_SHA256: 9afcfa5b8463afe606d48595a7ae338564302903e626ea5b6edb8007d29393a5
     steps:
       - uses: actions/checkout@v7
 
@@ -230,9 +234,20 @@ jobs:
           curl -fsSL "$url" | tar -xz -C "$RUNNER_TEMP/mdbook"
           echo "$RUNNER_TEMP/mdbook" >> "$GITHUB_PATH"
 
+      # Si la suma no coincide, el paso falla y no se ejecuta nada de lo descargado.
+      - name: Instalar mdbook-mermaid
+        run: |
+          file="mdbook-mermaid-v${MDBOOK_MERMAID_VERSION}-x86_64-unknown-linux-gnu.tar.gz"
+          curl -fsSL -o "$RUNNER_TEMP/$file" "https://github.com/badboy/mdbook-mermaid/releases/download/v${MDBOOK_MERMAID_VERSION}/$file"
+          echo "${MDBOOK_MERMAID_SHA256}  $RUNNER_TEMP/$file" | sha256sum --check
+          mkdir -p "$RUNNER_TEMP/mdbook-mermaid"
+          tar -xz -f "$RUNNER_TEMP/$file" -C "$RUNNER_TEMP/mdbook-mermaid"
+          echo "$RUNNER_TEMP/mdbook-mermaid" >> "$GITHUB_PATH"
+
       - name: mdbook build
         run: |
           mdbook --version
+          mdbook-mermaid --version
           mdbook build docs
 
   # 6. Resultado único: una sola marca verde o roja para el commit.

@@ -31,4 +31,4 @@ aviso** son uno de los problemas que se repiten.
 ## Resultado esperado (lo que la prueba comprueba)
 
 - Cambiar la hora estimada guarda la anterior y la nueva, y genera el aviso al cliente.
-- Una orden que pasa su hora estimada sin estar lista se marca como retrasada (la regla exacta se decide en la 0.3.2).
+- Una orden que pasa su hora estimada sin estar lista se marca como retrasada (condición «Retrasada», `conceptos/estados.md` y CU-036).

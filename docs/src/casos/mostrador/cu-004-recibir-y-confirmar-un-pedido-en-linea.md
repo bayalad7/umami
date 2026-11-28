@@ -14,7 +14,9 @@ lugar y cada uno sabe cuáles son de sus clientes.
    pago y alias del cliente.
 2. Quien lo atiende lo abre, revisa los platillos y toca «Confirmar pedido · llega entre 14:00 y 14:10» (puede
    cambiar la hora estimada).
-3. Si el pago es por transferencia, la orden queda en «Esperando transferencia» hasta que caja la confirma (CU-013).
+3. Si el pago es por transferencia **por adelantado**, la orden queda retenida («Esperando transferencia») hasta que
+   caja la confirma (CU-013). La retención depende de cuándo se paga, no del método: una transferencia «al recoger» no
+   retiene la orden.
 4. Umami prepara el mensaje para el cliente (CU-003) y manda los artículos a su estación (CU-009), o los deja
    programados (CU-010).
 5. La orden queda registrada con **quién la atendió**.
@@ -39,5 +41,6 @@ lugar y cada uno sabe cuáles son de sus clientes.
 
 ## Resultado esperado (lo que la prueba comprueba)
 
-- La orden pasa de «recibida» a «confirmada» una sola vez, con la persona y la hora registradas.
-- Rechazar exige un motivo y deja la orden en «rechazada» sin mandarla a cocina.
+- La orden pasa de «recibida» a «abierta» (el cliente la ve «Confirmada») una sola vez, con la persona y la hora
+  registradas.
+- Rechazar exige un motivo y deja la orden en «rechazada» (estado final) sin mandarla a cocina.

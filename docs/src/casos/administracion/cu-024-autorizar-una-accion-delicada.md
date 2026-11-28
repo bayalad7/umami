@@ -20,7 +20,8 @@ Necesitan autorización:
 - descuentos y reabrir una cuenta cobrada;
 - salidas de caja, excepto el envío al repartidor (CU-015);
 - cerrar un corte con diferencia (CU-032);
-- preparar antes de confirmar una transferencia (CU-031).
+- preparar antes de confirmar una transferencia (CU-031);
+- anular una entrega que no se pudo hacer y no se reintenta (CU-039).
 
 ## Resultado esperado (lo que la prueba comprueba)
 

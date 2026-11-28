@@ -7,6 +7,20 @@ Todos los cambios importantes del proyecto se anotan aquí. Formato basado en
 
 ### Agregado
 
+- `conceptos/estados.md`: máquinas de estado de orden, artículo, comanda, cuenta, pago, entrega y turno, con diagramas
+  Mermaid, tablas de transiciones con casos y eventos, condiciones («retrasado» no es un estado), tabla de cobertura de
+  los 35 casos, contradicciones, huecos y decisiones (sesión 0.3.2). Casos CU-036 a CU-039 en borrador.
+- ADR-0021: diagramas con `mdbook-mermaid` 0.17.1 (Mermaid 11.6.0) en la documentación, con paso nuevo en el CI que
+  verifica la suma SHA-256 del binario.
+- Pendientes P-037 a P-040.
+
+### Cambiado
+
+- Casos de uso validados (CU-001, 003, 004, 006, 008, 016, 018, 024, 027 y 030) con nombres de estado definitivos y
+  aclaraciones de reglas: el envío queda fuera de la cuenta, cuenta nueva al agregar algo a una cuenta pagada, el
+  efectivo del repartidor no se cuenta dos veces en el corte y una entrega fallida solo la anula el administrador.
+- `mdbook serve` y `mdbook build` ahora necesitan `mdbook-mermaid` en el `PATH` (ADR-0021).
+
 - Operación real de El Machín en `conceptos/operacion.md` y 35 casos de uso (`docs/src/casos/`: 25 flujos felices y
   10 casos de error), validados con Benjamín (sesión 0.3.1). Tarifario de envío y ejemplo de corte de caja con
   números. Ocho términos nuevos en el glosario.

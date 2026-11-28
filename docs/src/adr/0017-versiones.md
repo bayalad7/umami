@@ -36,6 +36,7 @@ romper la caja un viernes en la noche.
 | Vitest / Testing Library / jsdom | **5.1.2** / React 16.3.3, DOM 10.4.2, jest-dom 8.0.0, user-event 14.6.13 / **31.0.1** | [vitest.dev](https://vitest.dev) |
 | ESLint / typescript-eslint | **10.15.0** (la 10.16.0 tenía menos de un día) / **8.74.0**; `eslint-plugin-react-hooks` 7.1.1 | [eslint.org](https://eslint.org) |
 | `prettier-plugin-tailwindcss` | **0.8.1** (raíz del monorepo) | [npm](https://www.npmjs.com/package/prettier-plugin-tailwindcss) |
+| mdbook-mermaid | **0.17.1** (2026-08-14; compatible con mdBook 0.5); trae Mermaid **11.6.0** (ADR-0021) | [releases](https://github.com/badboy/mdbook-mermaid/releases) |
 | Wails | v3.1.0 (v3.0.0 estable desde 2026-10-26; requiere Go ≥ 1.26) | [wails.io](https://wails.io/blog/wails-v3-released/) |
 | Expo | SDK 58 (React Native 0.88) | [expo.dev](https://expo.dev/changelog/sdk-58) |
 

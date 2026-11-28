@@ -6,6 +6,9 @@ build/
 .turbo/
 docs/book/
 docs/datos/
+# Archivos de terceros que copia `mdbook-mermaid install docs` (ADR-0021): no se formatean.
+docs/mermaid.min.js
+docs/mermaid-init.js
 backend/
 # La documentación en Markdown se escribe a mano con su propio ancho (ver docs/).
 *.md

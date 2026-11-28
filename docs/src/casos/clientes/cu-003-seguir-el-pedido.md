@@ -11,11 +11,15 @@ recoger o cuando se va a tardar. Con Umami, la página de seguimiento y los mens
 
 1. Después de enviar, el cliente ve la página de seguimiento: folio grande («#132»), estado con ícono y texto, hora
    estimada y lo que falta pagar.
-2. Cuando el restaurante acepta: «Tu pedido #132 ya está confirmado. Llega entre 14:00 y 14:10.»
+2. Si paga por transferencia por adelantado, mientras caja no la confirma: «Tu pedido #132 espera tu transferencia de
+   $710.00. En cuanto la veamos, lo preparamos.» Cuando el restaurante acepta (y la transferencia ya llegó): «Tu
+   pedido #132 ya está confirmado. Llega entre 14:00 y 14:10.»
 3. Cuando pasa a preparación: «Tu pedido #132 ya está en preparación.»
 4. Según la modalidad:
    - Recoger: «Tu pedido #132 está listo. Ya puedes pasar por él.»
-   - Domicilio: «Tu pedido #132 va en camino. Llega entre 14:00 y 14:10.»
+   - Domicilio, ya listo y esperando al repartidor: «Tu pedido #132 ya está listo. En cuanto salga el repartidor te
+     avisamos.»
+   - Domicilio, ya en camino: «Tu pedido #132 va en camino. Llega entre 14:00 y 14:10.»
 5. Si se retrasa: «Tu pedido #132 va a tardar un poco más. Llega entre 14:30 y 14:40.» (CU-030).
 6. Desde la página puede escribir por WhatsApp o pedir factura (CU-019).
 

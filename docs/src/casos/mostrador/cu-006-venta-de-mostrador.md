@@ -28,4 +28,5 @@ recibir.
 ## Resultado esperado (lo que la prueba comprueba)
 
 - Una orden de mostrador puede pasar a cocina sin pagos o con el pago completo.
-- Una orden entregada con saldo pendiente impide el corte final hasta cobrarla o cancelarla con autorización.
+- Una orden entregada con saldo pendiente impide el corte final hasta cobrarla o cancelarla con autorización; cancelar
+  algo ya entregado es una cortesía o pérdida y solo la autoriza el administrador (`conceptos/estados.md`, A9).

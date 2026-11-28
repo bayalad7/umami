@@ -20,6 +20,7 @@
 - [Visión general del sistema](conceptos/vision-general.md)
 - [Arquitectura](conceptos/arquitectura.md)
 - [Operación: roles, modalidades y canales](conceptos/operacion.md)
+- [Estados y transiciones](conceptos/estados.md)
 - [Glosario](conceptos/glosario.md)
 
 # Casos de uso
@@ -30,6 +31,10 @@
   - [CU-003 · Seguir el pedido y recibir avisos](casos/clientes/cu-003-seguir-el-pedido.md)
   - [CU-034 · Pedido duplicado por reintento](casos/clientes/cu-034-pedido-duplicado-por-reintento.md)
   - [CU-035 · Pedir fuera de horario](casos/clientes/cu-035-pedir-fuera-de-horario.md)
+  - [CU-036 · Ver retrasos en cocina y en sala](casos/cocina/cu-036-ver-retrasos-en-cocina-y-en-sala.md)
+  - [CU-037 · Retener el plato fuerte](casos/sala/cu-037-retener-el-plato-fuerte.md)
+  - [CU-038 · Cancelar un pago de una cuenta dividida](casos/caja/cu-038-cancelar-un-pago-de-una-cuenta-dividida.md)
+  - [CU-039 · Entrega que no se pudo hacer](casos/reparto/cu-039-entrega-que-no-se-pudo-hacer.md)
   - [CU-004 · Recibir y confirmar un pedido en línea](casos/mostrador/cu-004-recibir-y-confirmar-un-pedido-en-linea.md)
   - [CU-005 · Capturar un pedido de WhatsApp o teléfono](casos/mostrador/cu-005-capturar-un-pedido-de-whatsapp-o-telefono.md)
   - [CU-006 · Venta de mostrador](casos/mostrador/cu-006-venta-de-mostrador.md)
@@ -97,11 +102,13 @@
 - [ADR-0018 · Prettier y ESLint](adr/0018-formato-y-lint-de-typescript.md)
 - [ADR-0019 · Tokens y tipografía](adr/0019-tokens-y-tipografia.md)
 - [ADR-0020 · Herramientas de TypeScript](adr/0020-herramientas-de-typescript.md)
+- [ADR-0021 · Diagramas con Mermaid en la documentación](adr/0021-diagramas-mermaid.md)
 
 # Bitácora
 
 - [Bitácora](bitacora/README.md)
   - [Noviembre 2026]()
+    - [28 · Máquinas de estado](bitacora/2026-11-28-maquinas-de-estado.md)
     - [28 · Operación real y casos de uso](bitacora/2026-11-28-operacion-y-casos-de-uso.md)
     - [28 · Cierre del sprint 0.2](bitacora/2026-11-28-cierre-sprint-0-2.md)
     - [28 · Patrones por rol y voz](bitacora/2026-11-28-patrones-por-rol-y-voz.md)

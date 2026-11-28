@@ -22,7 +22,9 @@ Quién paga qué depende de la forma de pago. Ejemplo: pedido de $660.00 con env
 
 - En efectivo al recibir, el negocio cobra el pedido **antes** de que salga: el riesgo de cobro queda con el
   repartidor del proveedor.
-- El envío se registra aparte del consumo del restaurante (propuesta; cómo se factura se verifica en P-034).
+- El envío se registra aparte del consumo del restaurante y **no entra a la cuenta**: con transferencia, la parte del
+  envío ($50.00) queda «por pagar al repartidor» y se salda con la salida de caja; con efectivo, el repartidor se lo
+  queda. Cómo se factura se verifica en P-034.
 - El corte muestra lo recibido de repartidores y los envíos pagados (CU-016).
 - El rol «Repartidor» con app propia queda para cuando El Machín tenga repartidor propio (fase 3).
 

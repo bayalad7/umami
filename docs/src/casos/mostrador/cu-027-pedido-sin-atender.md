@@ -24,6 +24,8 @@ Hoy un pedido se puede perder entre los mensajes del grupo de WhatsApp: nadie lo
 
 - La pantalla del panel está apagada: el aviso al administrador llega a su dispositivo.
 
+Nota: «Sin atender» es una condición de la orden `recibida`, no un estado (`conceptos/estados.md`).
+
 ## Resultado esperado (lo que la prueba comprueba)
 
 - Un pedido «recibido» por más de 5 minutos aparece como «sin atender»; a los 10 se genera el aviso al administrador.

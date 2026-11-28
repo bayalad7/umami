@@ -10,6 +10,7 @@ detalle vive en [Pendientes](../pendientes.md)).
 
 | Fecha | Tema | Sesión | Área | Pendientes |
 |---|---|---|---|---|
+| 2026-11-28 | [Máquinas de estado](2026-11-28-maquinas-de-estado.md) | 0.3.2 | docs, infra | P-037 a P-040, P-023 (cerrado) |
 | 2026-11-28 | [Operación real y casos de uso](2026-11-28-operacion-y-casos-de-uso.md) | 0.3.1 | docs | P-031 a P-036 |
 | 2026-11-28 | [Cierre del sprint 0.2](2026-11-28-cierre-sprint-0-2.md) | 0.2.6 | docs, ui | P-003 y P-025 (cerrados), P-030 |
 | 2026-11-28 | [Patrones por rol y voz](2026-11-28-patrones-por-rol-y-voz.md) | 0.2.5 | ui, docs | P-028, P-029 |
