@@ -10,6 +10,7 @@ detalle vive en [Pendientes](../pendientes.md)).
 
 | Fecha | Tema | Sesión | Área | Pendientes |
 |---|---|---|---|---|
+| 2026-11-28 | [Cierre del sprint 0.3 y de la fase 0](2026-11-28-cierre-sprint-0-3.md) | Cierre del sprint 0.3 | docs | P-046 (a la 1.3.1) |
 | 2026-11-28 | [Contratos base](2026-11-28-contratos-base.md) | 0.3.4 | contratos, infra, docs | P-045 a P-049; P-043 (cerrado) |
 | 2026-11-28 | [Modelo de datos v1](2026-11-28-modelo-de-datos.md) | 0.3.3 | docs, contratos | P-041, P-042, P-043 y P-044; P-038 (cerrado) |
 | 2026-11-28 | [Máquinas de estado](2026-11-28-maquinas-de-estado.md) | 0.3.2 | docs, infra | P-037 a P-040, P-023 (cerrado) |

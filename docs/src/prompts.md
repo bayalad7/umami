@@ -544,16 +544,21 @@ Sprint 1.1, sesión 1: store y multiempresa (ADR-0003 y 0011).
    golang-migrate, tern, Atlas) y escribe el ADR con /nuevo-adr.
 2. Crea backend/internal/store con migrations/, queries/, sqlcgen/ y
    sqlc.yaml. Conexión con pgxpool desde la configuración.
-3. Primera migración: companies, branches (con zona horaria y moneda) y
-   la función/política de Row Level Security con SET LOCAL
-   app.company_id dentro de una transacción.
+3. Primera migración: companies (con moneda) y branches (con zona horaria
+   y día de operación), según conceptos/modelo-de-datos.md, y la
+   función/política de Row Level Security con SET LOCAL app.company_id
+   dentro de una transacción. Llaves foráneas compuestas con company_id
+   (ADR-0023): UNIQUE (company_id, id) en cada tabla padre.
 4. Un helper para ejecutar trabajo «como empresa X» que nunca permita
    olvidarse del SET LOCAL.
 5. Roles según ADR-0011: umami_owner (dueño de las tablas, solo
    migraciones) y umami_app (sin BYPASSRLS, no dueño), con ENABLE y FORCE
    ROW LEVEL SECURITY; sin empresa declarada no se devuelve ninguna fila.
 6. Pruebas contra PostgreSQL real (contenedor de prueba, reglas de Docker):
-   una empresa no puede leer ni escribir filas de otra, ni sin empresa.
+   una empresa no puede leer ni escribir filas de otra, ni sin empresa,
+   ni apuntar a una fila de otra empresa con una llave foránea.
+Incluye P-014 y P-010; decide P-044 (precios por horario y combos con
+productos reales) antes de escribir las tablas del catálogo.
 Explica pgx, transacciones y context en el capítulo correspondiente de
 docs/src/aprendizaje/go/ (créalo si no existe y enlázalo en SUMMARY.md).
 Primero propón el plan.
@@ -571,11 +576,14 @@ Primero propón el plan.
 ```
 Sprint 1.1, sesión 2: identity.
 
-Migraciones y consultas para users, memberships (usuario + rol +
-sucursal), devices. Paquete backend/internal/identity con los tipos y
-reglas: un usuario puede tener roles distintos en sucursales distintas;
-un usuario sin asignación activa no entra. Contraseñas todavía no
-(sesión 1.2). Pruebas de tabla y de separación por empresa.
+Migraciones y consultas para users (identidad global, sin company_id ni
+RLS: ADR-0023), memberships (usuario + sucursal, con el permiso «Atender
+pedidos»), membership_roles y devices. Paquete backend/internal/identity
+con los tipos y reglas: un usuario puede tener roles distintos en
+sucursales distintas y trabajar en más de una empresa; un usuario sin
+asignación activa no ve nada de esa empresa. Contraseñas todavía no
+(sesión 1.2). Pruebas de tabla y de separación por empresa (memberships sí
+tiene RLS).
 Sigue modelo-de-datos.md; si algo no cuadra, corrige el documento.
 ```
 
@@ -591,14 +599,21 @@ Sigue modelo-de-datos.md; si algo no cuadra, corrige el documento.
 ```
 Sprint 1.1, sesión 3: catalog.
 
-Migraciones y consultas para categories, products, variants,
-modifier_groups, modifiers, price_rules, stations, taxes y disponibilidad
-por sucursal. Paquete backend/internal/catalog con:
+Migraciones y consultas para el catálogo de modelo-de-datos.md: el menú
+es de la EMPRESA (categories, products, variants, option_groups con
+allow_repeats, options, option_group_variants, price_rules,
+price_rule_conditions, tax_profiles, menu_snapshots) y la sucursal solo
+lo ajusta (branch_products, branch_price_overrides, stations,
+availability_blocks por día de entrega). Paquete backend/internal/catalog
+con:
 - validación del menú (un grupo obligatorio sin opciones activas, una
   combinación sin precio, etc., con errores claros);
-- Quote(product, variant, selections) → precio en centavos o error, que
-  pase TODOS los casos de contracts/examples/pricing/ en una prueba que
-  lea los JSON (la misma lista que usará packages/domain);
+- Quote(branch, product, variant, selections, quantity) → precio en
+  centavos o error con los códigos de ErrorCode (contracts/openapi.yaml),
+  que pase TODOS los casos de contracts/examples/pricing/ de los dos
+  negocios (incluidos los ajustes por sucursal, las opciones repetidas y
+  el desglose de IVA) en una prueba que lea los JSON; la calculadora de
+  referencia price-calculator.mjs es la especificación;
 - «solo se ofrece lo que tiene precio»: lista de opciones disponibles
   dada una selección parcial.
 Pruebas de tabla con nombres que describan la regla
@@ -618,17 +633,19 @@ la guía de Go.
 ```
 Sprint 1.1, sesión 4: importar el menú de El Machín.
 
-Escribe backend/cmd/seed (o un subcomando) que lea el menu-default.json
-de el-machin (copiado a backend/internal/catalog/testdata/) y lo convierta
-al modelo nuevo: productos, variantes (kg, lt, medio, pieza), grupos
-(mariscos, sabores, picor, tostitos, micheladas), reglas de precio y
-extras. Documenta en conceptos/modelo-de-datos.md cada conversión.
-Prueba: después de importar, cada precio del JSON original se obtiene con
-Quote() y el menú pasa la validación. Lo que no se pueda convertir se
-reporta, no se inventa.
+Escribe backend/cmd/seed (o un subcomando) que cargue
+contracts/examples/pricing/el-machin/catalog.json (ya convertido y
+verificado contra el menú original en la 0.3.3) en las tablas del
+catálogo, con sus tres estaciones. NO copies menu-default.json al
+repositorio: trae nombres y un teléfono del personal (CLAUDE.md, «Datos
+reales»). Prueba: después de cargar, Quote() da lo mismo que los casos de
+el-machin/ y el menú pasa la validación; la comparación contra el menú
+original sigue siendo `verify.mjs --menu`. Lo que no se pueda cargar se
+reporta, no se inventa. Sirve también para cargar el catálogo de
+ejemplo de la taquería en una empresa de prueba.
 ```
 
-- **Terminada cuando:** el menú importado reproduce todos los precios originales.
+- **Terminada cuando:** el menú cargado reproduce todos los casos de precio de El Machín.
 
 ### 1.1.5 — Cierre del sprint 1.1
 

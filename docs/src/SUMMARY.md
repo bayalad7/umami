@@ -117,6 +117,7 @@
 
 - [Bitácora](bitacora/README.md)
   - [Noviembre 2026]()
+    - [28 · Cierre del sprint 0.3 y de la fase 0](bitacora/2026-11-28-cierre-sprint-0-3.md)
     - [28 · Contratos base](bitacora/2026-11-28-contratos-base.md)
     - [28 · Modelo de datos v1](bitacora/2026-11-28-modelo-de-datos.md)
     - [28 · Máquinas de estado](bitacora/2026-11-28-maquinas-de-estado.md)

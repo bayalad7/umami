@@ -268,26 +268,26 @@ Guía completa de las apps de TypeScript (puertos, compilar, mantenimiento y fal
 
 ## Estado
 
-- **Fase actual:** 0 — cimientos. Sprints 0.1 y 0.2 cerrados; **sprint 0.3** (operación, dominio y contratos) en
-  curso: las cuatro sesiones (0.3.1 casos de uso, 0.3.2 máquinas de estado, 0.3.3 modelo de datos y casos de precio,
-  0.3.4 contratos base) terminaron el 2026-11-28; falta cerrar el sprint con `/cerrar-sprint 0.3`.
+- **Fase actual:** 1 — pedidos en línea. **La fase 0 terminó el 2026-11-28** (sprints 0.1, 0.2 y 0.3 cerrados; criterio de
+  terminado cumplido). Sigue el **sprint 1.1** (base de datos, multiempresa y catálogo).
 - **Hecho:** documentación base, los **24 ADR aceptados**, entorno instalado, esqueleto del monorepo (backend en Go con
   `GET /health` en el puerto 8090, PostgreSQL 19 en Docker en el 5434, workspace de TypeScript con Turbo y Prettier,
   imagen Docker de la API) y **CI en verde** en GitHub. Repositorio `bayalad7/umami` (público) con `main` y `develop`,
   *secret scanning* y alertas de Dependabot activos. Sprint 0.2: marca (isotipo y logotipo «Los cinco sabores» en
   tinta y pitaya), tokens con tres temas, `@umami/ui` con seis componentes, bocetos de 11 pantallas (`apps/bocetos`),
-  guía de voz y el Design System «Umami UI» en claude.ai. Aún no hay lógica de negocio, base de datos conectada ni
-  apps reales.
+  guía de voz y el Design System «Umami UI» en claude.ai. Sprint 0.3: 39 casos de uso validados, 7 máquinas de estado,
+  modelo de datos v1, casos de precio en dos negocios y los contratos base (`contracts/`, validados en el CI). Aún no
+  hay lógica de negocio, base de datos conectada ni apps reales.
 - **Nivel de comentarios Go:** máximo (casi cada línea). Benjamín se siente cómodo; se mantiene por los conceptos que
   vienen (pgx, transacciones, RLS).
 - **Nivel de comentarios TypeScript:** máximo desde el primer paquete (0.2.4), igual que Go: explicar los conceptos de
   TypeScript y React la primera vez que aparecen.
-- **Siguiente paso:** `/cerrar-sprint 0.3` (cierra la fase 0 si se cumple su criterio de terminado) y después la sesión
-  1.1.1 (migraciones, empresas y RLS; incluye P-014, P-010 y P-046).
+- **Siguiente paso:** sesión 1.1.1 (migraciones, sqlc y separación por empresa), `opusplan` / `high`; incluye P-014 y
+  P-010 y decide P-044. Los prompts del sprint 1.1 se ajustaron al modelo de la 0.3.3 (bitácora «Cierre del sprint 0.3»).
 - **Pendientes:** registro completo en `docs/src/pendientes.md`. Los de Benjamín: P-040 (instalar
   `mdbook-mermaid` en tu Mac), P-045 (licencia del repositorio, antes de `v0.1.0`), P-031 (días y horas reales),
   P-035 y P-036 (valores de fábrica y permiso «Atender pedidos»), P-030 (nombre comercial con un especialista antes
   de la fase 4) y P-015 (comando `code`, opcional). Decisiones: P-032 y P-033 (antes de la 1.4 y la 1.5). Decisión aplazada: P-021
   (protección de `main`, antes de `v0.1.0`).
-- **Última sesión:** 2026-11-28, 0.3.4 (contratos base, ADR-0024 y el job «Contratos» del CI). Antes: 0.3.3, 0.3.2,
-  0.3.1, cierre del sprint 0.2 y el sprint 0.1.
+- **Última sesión:** 2026-11-28, cierre del sprint 0.3 y de la fase 0, después de la 0.3.4 (contratos base). Antes:
+  0.3.1 a 0.3.3, el sprint 0.2 y el sprint 0.1.

@@ -117,6 +117,8 @@ Al terminar, el stack está aceptado y montado, la marca existe y cada flujo del
 
 ### Sprint 0.3 — Operación, dominio y contratos
 
+> Cerrado el 2026-11-28 (sesiones 0.3.1 a 0.3.4). **Con él termina la fase 0.**
+
 - [x] Operación real de El Machín documentada por rol y modalidad; casos de uso `CU-NNN` validados con Benjamín.
 - [x] Máquinas de estado: orden, artículo, comanda, cuenta, pago, pedido en línea, entrega, turno.
 - [x] Modelo de datos v1 con diagrama (`conceptos/modelo-de-datos.md`), incluyendo opciones y reglas de precio.
