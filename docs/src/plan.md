@@ -110,7 +110,7 @@ Al terminar, el stack está aceptado y montado, la marca existe y cada flujo del
       Benjamín y refinada (isotipo, logotipo, claro/oscuro, favicon, ícono de app). *Hecho el isotipo, el claro/oscuro,
       el favicon y el ícono; falta el logotipo con el nombre (P-025).*
 - [x] Tokens: color por función con estados de operación, tipografía, espacio, radios, elevación; contraste revisado.
-- [ ] `packages/ui` con Tailwind v4, tokens, `<Logo>`, `<Icon>`, botón, insignia de estado y vista previa.
+- [x] `packages/ui` con Tailwind v4, tokens, `<Logo>`, `<Icon>`, botón, insignia de estado y vista previa. *(`<Logo>` solo con el isotipo; ver P-025.)*
 - [ ] Patrones por rol: bocetos de las pantallas clave (`ux/pantallas.md`) y guía de voz.
 - [ ] Artifact oficial de marca y sistema de diseño (nace de la comparación de logos y crece en cada sesión), con
       su URL en `ux/sistema-diseno.md`.

@@ -1,0 +1,10 @@
+/*
+ * Umami UI para Tailwind CSS v4. GENERADO por scripts/tokens.mjs: no se edita a mano.
+ *
+ * Uso en una app: `@import '@umami/ui/styles.css';` en su CSS principal. Trae Tailwind (base y utilidades), los
+ * tokens (tokens.css) y el puente que le dice a Tailwind cuáles son las utilidades de Umami (tailwind-theme.css).
+ */
+
+@import 'tailwindcss';
+@import './tokens.css';
+@import './tailwind-theme.css';

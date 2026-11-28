@@ -90,6 +90,8 @@ oscuro se escriben juntos con `light-dark()` y siguen al sistema; `data-theme="l
 | `--color-on-accent` | Texto sobre el acento | `#FFFFFF` | `#060C19` | `#020306` |
 | `--color-accent-text` | Enlaces y texto de acento | `#C62160` | `#FE799C` | `#FF9CB3` |
 | `--color-accent-subtle` | Fondo suave de acento | `#FFE6EA` | `#4A1D29` | `#411522` |
+| `--color-accent-hover` | Botón principal bajo el ratón: se aleja de su tinta para conservar el contraste | `#BF1F5C` | `#FF7DA2` | `#FF9FB8` |
+| `--color-error-hover` | Botón «peligro» bajo el ratón (`color-error` es el alias de «cancelado») | `#B93200` | `#FF926E` | `#FF926E` |
 | `--color-border-subtle` | Divisores | `#DCD8D3` | `#2E3545` | `#3A3D44` |
 | `--color-border-strong` | Bordes de campos y botones secundarios (3:1) | `#808693` | `#6A7281` | `#777E8D` |
 | `--color-border-focus` | Anillo de foco del teclado (3:1) | `#C62160` | `#FE799C` | `#FF9CB3` |
@@ -97,6 +99,10 @@ oscuro se escriben juntos con `light-dark()` y siguen al sistema; `data-theme="l
 **Reglas:**
 
 - La pitaya (`accent`) se usa poco: la acción principal de la pantalla y la marca. **Nunca** comunica un estado.
+- Los colores `status-*` son solo para mostrar estados. Las acciones destructivas y los avisos de error usan los
+  colores de sistema `error-*` (mismo tono que «cancelado»).
+- Bajo el ratón, un fondo se aleja de su tinta (`accent-hover`, `error-hover`); nunca se aclara con un filtro de brillo,
+  que en el tema claro bajaba el contraste del botón principal de 4.6:1 a cerca de 3.6:1.
 - En cocina y caja manda el color de los estados, no el del acento.
 - Ninguna pantalla escribe un color a mano: usa estos tokens (o los de Tailwind que los leen, desde la 0.2.4).
 
@@ -127,7 +133,7 @@ cancelado, **información** = en preparación (`--color-success-*`, `--color-war
 
 ### Contraste
 
-`node packages/ui/scripts/contrast.mjs` lee `tokens.css` y comprueba 113 parejas en los tres temas: texto a 4.5:1
+`node packages/ui/scripts/contrast.mjs` lee `tokens.css` y comprueba 155 parejas en los tres temas: texto a 4.5:1
 (7:1 en cocina) y bordes e indicadores a 3:1. Sale con error si alguna falla. **No se cambia un color sin correrlo.**
 
 ## Tipografía
@@ -161,6 +167,25 @@ cancelado, **información** = en preparación (`--color-success-*`, `--color-war
   caracteres.
 - **Movimiento:** `--duration-fast` 120 ms, `--duration-base` 200 ms, `--ease-standard`; se apaga con
   `prefers-reduced-motion`.
+## Componentes
+
+Viven en `packages/ui` (`@umami/ui`); su guía de uso detallada está en el Design System «Umami UI» (cada componente
+con su README y su vista previa) y en `packages/ui/README.md`. Todos son de presentación: no hablan con la API ni
+guardan estado global.
+
+| Componente | Para qué | Reglas |
+|---|---|---|
+| `Button` | La acción con texto (verbo + objeto) | Una sola `primary` por pantalla; `isPending` ignora más toques (evita cobros dobles); `size="staff"` 48 px, `"customer"` 44 px |
+| `IconButton` | Acción de solo ícono | `label` obligatorio (lector de pantalla y pruebas) |
+| `StatusBadge` | Un estado de operación | Color + ícono + texto, siempre; `size="lg"` en cocina |
+| `Money` | Un importe | Recibe centavos enteros (ADR-0012); falla con decimales; solo muestra, no calcula |
+| `Logo` | El isotipo | Cambia de tema solo (usa `--color-ink` y `--color-accent`); sin logotipo hasta P-025 |
+| `Icon` | Un ícono del vocabulario `appIcons` | Un significado, un dibujo; sin `label` es decorativo |
+
+- **Vista previa:** `pnpm --filter @umami/ui preview` (los tres temas lado a lado).
+- **Apps:** importan `@umami/ui/styles.css` y fijan `build.cssTarget` a los navegadores del ADR-0019 (ADR-0020); sin
+  eso, los temas por elemento dejan de funcionar.
+
 ## Página oficial
 
 El sistema de diseño se publica como un **Design System de claude.ai** llamado **«Umami UI»**. Aparece en
@@ -172,10 +197,11 @@ o proyecto.
 - **Qué tiene:** el manual de marca (`README.md`: voz, isotipo, color, estados, tipografía, espacio, iconografía y
   marca blanca), los tokens (`tokens.json`, con los temas claro, oscuro y cocina), la fuente con su licencia, los
   siete SVG del isotipo y la portada.
-- **Cómo crece:** la 0.2.4 suma los componentes de `@umami/ui` (README y vista previa de cada uno); la 0.2.5, los
-  patrones por rol y la guía de voz.
-- **Cómo se genera:** `tokens.json` sale de `packages/ui/src/styles/tokens.css`. Hoy lo genera un script que vive
-  fuera del repo; en la 0.2.4 pasa al repo y además comprueba que los dos coinciden (P-026).
+- **Cómo crece:** la 0.2.4 sumó los componentes de `@umami/ui` (README, vista previa y bundle con React 19); la
+  0.2.5 suma los patrones por rol y la guía de voz.
+- **Cómo se genera:** los archivos viven en `packages/ui/design-system/project/`. `tokens.json` lo genera
+  `scripts/tokens.mjs` desde `tokens.css` (y `pnpm lint` falla si quedó viejo); el bundle de componentes lo arma
+  `pnpm --filter @umami/ui design-system`. Después se publican en el artifact.
 - **Fuente de verdad:** el repositorio. Si el Design System y `tokens.css` difieren, manda `tokens.css` y el Design
   System se regenera. No se editan los tokens desde la página del Design System.
 

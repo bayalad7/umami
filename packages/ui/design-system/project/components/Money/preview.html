@@ -1,0 +1,51 @@
+<!-- @dsCard group="Datos" height=150 -->
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <title>Money — vista previa</title>
+  </head>
+  <body style="margin: 0">
+    <div
+      id="root"
+      style="
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: var(--space-3);
+        padding: var(--space-4);
+        background: var(--color-surface-canvas);
+        color: var(--color-ink);
+        font-family: var(--font-sans);
+      "
+    ></div>
+    <script>
+      // El bundle trae React 19 y los componentes en window.UmamiUI (React 19 no tiene versión de CDN).
+      var U = window.UmamiUI;
+      var h = U.React.createElement;
+      U.createRoot(document.getElementById('root')).render(
+        h(
+          U.React.Fragment,
+          null,
+          h(
+            'div',
+            { style: { display: 'grid', gap: 'var(--space-1)' } },
+            h(
+              'span',
+              { style: { fontSize: 'var(--text-sm)', color: 'var(--color-ink-muted)' } },
+              'Total a cobrar',
+            ),
+            h(U.Money, { cents: 125000, className: 'text-5xl font-bold' }),
+          ),
+          h(
+            'div',
+            { style: { display: 'grid', justifyItems: 'end', fontSize: 'var(--text-lg)' } },
+            h(U.Money, { cents: 18500 }),
+            h(U.Money, { cents: 99950 }),
+            h(U.Money, { cents: -3500 }),
+          ),
+        ),
+      );
+    </script>
+  </body>
+</html>

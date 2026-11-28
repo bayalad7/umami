@@ -1,0 +1,168 @@
+// Pruebas de los componentes de @umami/ui.
+//
+// Cómo se prueba: Testing Library pinta el componente en un navegador simulado (jsdom) y lo busca COMO LO HARÍA UNA
+// PERSONA: por su papel («botón», «imagen») y por su nombre accesible, no por clases de CSS. Si una prueba no
+// encuentra un botón por su nombre, un lector de pantalla tampoco.
+
+import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { describe, expect, it, vi } from 'vitest';
+
+import { Button, IconButton } from './Button';
+import { Icon, appIcons } from './icons';
+import { Logo } from './Logo';
+import { Money } from './Money';
+import { StatusBadge, statusLabels } from './StatusBadge';
+import type { OperationStatus } from './StatusBadge';
+import { colors, themeNames } from './tokens';
+
+describe('StatusBadge', () => {
+  // Prueba de tabla: los seis estados, cada uno con su texto en español y su ícono.
+  it.each<[OperationStatus, string]>([
+    ['pending', 'Pendiente'],
+    ['preparing', 'En preparación'],
+    ['ready', 'Listo'],
+    ['delivered', 'Entregado'],
+    ['cancelled', 'Cancelado'],
+    ['late', 'Retrasado'],
+  ])('el estado %s se lee «%s» y lleva ícono (nunca solo color)', (status, label) => {
+    const { container } = render(<StatusBadge status={status} />);
+    // El texto está visible…
+    expect(screen.getByText(label)).toBeInTheDocument();
+    // …y hay un ícono (un <svg>), oculto para el lector porque el texto ya lo dice.
+    const svg = container.querySelector('svg');
+    expect(svg).not.toBeNull();
+    expect(svg).toHaveAttribute('aria-hidden', 'true');
+  });
+
+  it('statusLabels tiene el mismo texto que la insignia', () => {
+    expect(statusLabels.cancelled).toBe('Cancelado');
+  });
+});
+
+describe('Money', () => {
+  it('muestra los centavos con el formato de Umami y cifras tabulares', () => {
+    const { container } = render(<Money cents={125000} />);
+    const el = container.querySelector('span');
+    // Se compara el texto exacto: getByText normaliza los espacios y no distinguiría el espacio que no se parte.
+    expect(el?.textContent).toBe('$1 250.00');
+    expect(el).toHaveClass('tabular-nums');
+  });
+
+  it('con un importe que no es de centavos enteros muestra «—» y registra el error, sin romper la pantalla', () => {
+    // vi.spyOn reemplaza console.error durante la prueba para comprobar que se llamó (y no ensuciar la salida).
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const { container } = render(<Money cents={185.5} />);
+    expect(container.textContent).toBe('—');
+    expect(container.querySelector('span')).toHaveAttribute('aria-label', 'Importe no disponible');
+    expect(spy).toHaveBeenCalled();
+    spy.mockRestore();
+  });
+});
+
+describe('Button', () => {
+  it('llama a onPress al tocarlo', async () => {
+    const onPress = vi.fn();
+    render(<Button onPress={onPress}>Enviar a cocina</Button>);
+    await userEvent.click(screen.getByRole('button', { name: 'Enviar a cocina' }));
+    expect(onPress).toHaveBeenCalledTimes(1);
+  });
+
+  it('mientras carga ignora más toques: un cajero que toca dos veces no cobra dos veces', async () => {
+    const onPress = vi.fn();
+    render(
+      <Button onPress={onPress} isPending>
+        Cobrar $1 250.00
+      </Button>,
+    );
+    const button = screen.getByRole('button', { name: /Cobrar/ });
+    await userEvent.click(button);
+    await userEvent.click(button);
+    expect(onPress).not.toHaveBeenCalled();
+  });
+
+  it('variante peligro usa el color de sistema «error», no el del estado «cancelado»', () => {
+    render(<Button variant="danger">Cancelar pedido</Button>);
+    const button = screen.getByRole('button', { name: 'Cancelar pedido' });
+    expect(button).toHaveClass('bg-error');
+    expect(button).not.toHaveClass('bg-status-cancelled');
+  });
+
+  it('deshabilitado no responde', async () => {
+    const onPress = vi.fn();
+    render(
+      <Button onPress={onPress} isDisabled>
+        Dividir cuenta
+      </Button>,
+    );
+    const button = screen.getByRole('button', { name: 'Dividir cuenta' });
+    expect(button).toBeDisabled();
+    await userEvent.click(button);
+    expect(onPress).not.toHaveBeenCalled();
+  });
+
+  it('responde al teclado (Enter) igual que al toque', async () => {
+    const onPress = vi.fn();
+    render(<Button onPress={onPress}>Enviar a cocina</Button>);
+    await userEvent.tab();
+    await userEvent.keyboard('{Enter}');
+    expect(onPress).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('IconButton', () => {
+  it('un botón de solo ícono tiene nombre para el lector de pantalla', () => {
+    render(<IconButton icon="close" label="Cerrar" />);
+    expect(screen.getByRole('button', { name: 'Cerrar' })).toBeInTheDocument();
+  });
+});
+
+describe('Icon', () => {
+  it('sin label es decoración; con label es una imagen con nombre', () => {
+    const { container } = render(<Icon name="ready" />);
+    expect(container.querySelector('svg')).toHaveAttribute('aria-hidden', 'true');
+    render(<Icon name="close" label="Cerrar" />);
+    expect(screen.getByRole('img', { name: 'Cerrar' })).toBeInTheDocument();
+  });
+
+  it('los seis estados de operación están en el vocabulario', () => {
+    for (const s of ['pending', 'preparing', 'ready', 'delivered', 'cancelled', 'late']) {
+      expect(appIcons).toHaveProperty(s);
+    }
+  });
+});
+
+describe('Logo', () => {
+  it('es una imagen llamada «Umami» con el punto de acento en pitaya y el resto en tinta', () => {
+    const { container } = render(<Logo />);
+    expect(screen.getByRole('img', { name: 'Umami' })).toBeInTheDocument();
+    const fills = [...container.querySelectorAll('circle')].map((c) => c.getAttribute('fill'));
+    expect(fills).toEqual([
+      'var(--color-accent)',
+      'var(--color-ink)',
+      'var(--color-ink)',
+      'var(--color-ink)',
+      'var(--color-ink)',
+    ]);
+  });
+
+  it('junto al nombre escrito (title={null}) queda oculto para no leerse dos veces', () => {
+    const { container } = render(<Logo title={null} />);
+    expect(container.querySelector('svg')).toHaveAttribute('aria-hidden', 'true');
+  });
+});
+
+describe('tokens para React Native', () => {
+  it('cada tema tiene los mismos colores, en hexadecimal #RRGGBB', () => {
+    const names = Object.keys(colors.light);
+    for (const theme of themeNames) {
+      expect(Object.keys(colors[theme])).toEqual(names);
+      for (const hex of Object.values(colors[theme])) expect(hex).toMatch(/^#[0-9A-F]{6}$/);
+    }
+  });
+
+  it('la tinta y la pitaya del tema claro son las de la marca', () => {
+    expect(colors.light.ink).toBe('#16213A');
+    expect(colors.light.accent).toBe('#D6336C');
+  });
+});

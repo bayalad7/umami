@@ -1,0 +1,17 @@
+/*
+ * CSS del bundle del Design System «Umami UI»: solo las utilidades de Tailwind que usan los componentes.
+ *
+ * Por qué sin tokens.css ni la base de Tailwind: la página del Design System ya carga los colores, la fuente, los
+ * radios y los espacios desde su tokens.json (mismos nombres que tokens.css). Si este archivo los repitiera, un
+ * cambio hecho en la página no se vería (regla «una sola fuente» del Design System). Los tamaños de letra y los
+ * pesos sí se agregan aparte (scripts/design-system.mjs), porque el Design System no los publica como variables.
+ */
+@layer theme, base, utilities;
+/* La base de Tailwind (preflight) quita los estilos del navegador, como el borde gris de los botones. Cada vista
+   previa corre en su propio marco, así que no toca el resto de la página del Design System. */
+@import 'tailwindcss/preflight.css' layer(base);
+@import 'tailwindcss/utilities.css' layer(utilities);
+@import '../src/styles/tailwind-theme.css';
+
+/* Tailwind también busca clases en las vistas previas del Design System (por ejemplo, text-5xl en Money). */
+@source './project/components';

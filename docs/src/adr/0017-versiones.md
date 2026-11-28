@@ -26,11 +26,16 @@ romper la caja un viernes en la noche.
 | Node.js | 26.13.1 LTS (fijada en `.nvmrc`, sesión 0.1.2) | [nodejs.org](https://nodejs.org/en/blog/announcements/evolving-the-nodejs-release-schedule) |
 | pnpm | 12.23.0 (`latest` en npm el 2026-11-27; se instala con npm, sin Corepack) | [pnpm.io](https://pnpm.io/installation) |
 | Turbo / Prettier | 2.11.13 / 3.10.1 (fijadas en `package.json`, sesión 0.1.3) | [npm](https://www.npmjs.com/package/turbo) |
-| React | 19.3 | [react.dev](https://react.dev/blog/2026/09/09/react-19-3) |
-| Vite | 8.x (8.1 o posterior) | [vite.dev](https://vite.dev/blog/announcing-vite8-1) |
+| React | **19.3.1** (fijada en `packages/ui`, sesión 0.2.4) | [react.dev](https://react.dev/blog/2026/09/09/react-19-3) |
+| Vite | **8.4.0** (sesión 0.2.4) | [vite.dev](https://vite.dev/blog/announcing-vite8-1) |
 | TanStack Router / Query | v1 / **v5** (v6 en beta: no se usa todavía) | [tanstack.com](https://tanstack.com/query) |
-| Tailwind CSS | 4.3.x | [tailwindcss.com](https://tailwindcss.com/blog/tailwindcss-v4-3) |
-| React Aria Components | 1.2x | [react-aria.adobe.com](https://react-aria.adobe.com/releases/) |
+| Tailwind CSS | **4.3.5** (y `@tailwindcss/vite` 4.3.5, sesión 0.2.4) | [tailwindcss.com](https://tailwindcss.com/blog/tailwindcss-v4-3) |
+| React Aria Components | **1.22.1** (sesión 0.2.4) | [react-aria.adobe.com](https://react-aria.adobe.com/releases/) |
+| TypeScript | **6.0.3**, no la 7 (ADR-0020; P-027) | [npm](https://www.npmjs.com/package/typescript) |
+| Lucide (`lucide-react`) | **1.77.0** (la 1.82.0 tenía menos de un día; ADR-0020) | [npm](https://www.npmjs.com/package/lucide-react) |
+| Vitest / Testing Library / jsdom | **5.1.2** / React 16.3.3, DOM 10.4.2, jest-dom 8.0.0, user-event 14.6.13 / **31.0.1** | [vitest.dev](https://vitest.dev) |
+| ESLint / typescript-eslint | **10.15.0** (la 10.16.0 tenía menos de un día) / **8.74.0**; `eslint-plugin-react-hooks` 7.1.1 | [eslint.org](https://eslint.org) |
+| `prettier-plugin-tailwindcss` | **0.8.1** (raíz del monorepo) | [npm](https://www.npmjs.com/package/prettier-plugin-tailwindcss) |
 | Wails | v3.1.0 (v3.0.0 estable desde 2026-10-26; requiere Go ≥ 1.26) | [wails.io](https://wails.io/blog/wails-v3-released/) |
 | Expo | SDK 58 (React Native 0.88) | [expo.dev](https://expo.dev/changelog/sdk-58) |
 

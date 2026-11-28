@@ -1,0 +1,23 @@
+// Compilación del paquete a dist/ (`pnpm --filter @umami/ui build`).
+//
+// Cómo funciona: `extends` hereda todo de tsconfig.json y aquí solo se cambia lo necesario para ESCRIBIR archivos:
+// el JavaScript que usan las apps y los archivos de tipos (.d.ts) que les dan autocompletado y revisión.
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    // Ahora sí escribe archivos.
+    "noEmit": false,
+    // Junto a cada .js escribe su .d.ts (solo tipos, sin código).
+    "declaration": true,
+    // Mapas para que el editor salte del tipo al archivo fuente original.
+    "declarationMap": true,
+    // De dónde sale el código y a dónde va.
+    "rootDir": "src",
+    "outDir": "dist",
+    // En la compilación no hacen falta los tipos de pruebas.
+    "types": []
+  },
+  "include": ["src"],
+  // Las pruebas no se publican.
+  "exclude": ["src/**/*.test.ts", "src/**/*.test.tsx", "src/test"]
+}

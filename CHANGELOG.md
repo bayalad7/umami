@@ -7,9 +7,16 @@ Todos los cambios importantes del proyecto se anotan aquí. Formato basado en
 
 ### Agregado
 
+- Paquete `@umami/ui` (`packages/ui`), el primer paquete de TypeScript: componentes `Button`, `IconButton`,
+  `StatusBadge`, `Money`, `Logo` e `Icon` sobre React Aria y Tailwind v4, tokens como datos de TypeScript para Expo,
+  vista previa en los tres temas y 35 pruebas. ESLint estricto y `prettier-plugin-tailwindcss`.
+- Scripts del paquete: `tokens.mjs` (genera lo que depende de `tokens.css` y falla si queda viejo),
+  `design-system.mjs` (bundle del Design System) y el contraste (155 parejas) dentro de `pnpm lint`. ADR-0020.
+- Componentes en el Design System «Umami UI» de claude.ai, con su guía y vista previa.
+
 - Tokens de diseño en `packages/ui/src/styles/tokens.css` (OKLCH con `light-dark()`): tres temas (claro, oscuro y cocina
   de alto contraste), seis estados de operación y cuatro del sistema, tipografía Atkinson Hyperlegible Next (alojada en
-  el repo), espacio, radios, sombras y tamaños táctiles. `packages/ui/scripts/contrast.mjs` comprueba 149 parejas de
+  el repo), espacio, radios, sombras y tamaños táctiles. `packages/ui/scripts/contrast.mjs` comprueba 155 parejas de
   contraste. ADR-0019.
 - Design System «Umami UI» en claude.ai (manual de marca, tokens, fuente e isotipo), que Claude puede leer como referencia.
 

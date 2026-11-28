@@ -1,0 +1,87 @@
+<!-- @dsCard height=288 -->
+<style>
+  html,
+  body {
+    margin: 0;
+    background: var(--color-surface-canvas);
+  }
+  .cover {
+    position: relative;
+    width: 960px;
+    height: 288px;
+    overflow: hidden;
+    background: var(--color-surface-canvas);
+  }
+  .cover svg {
+    position: absolute;
+    inset: 0;
+    width: 960px;
+    height: 288px;
+  }
+  .ink {
+    fill: var(--color-ink);
+  }
+  .accent {
+    fill: var(--color-accent);
+  }
+  .tint {
+    fill: var(--color-accent-subtle);
+  }
+  .ground {
+    fill: var(--color-surface-canvas);
+  }
+  .tile {
+    rx: var(--radius-xl);
+  }
+  .text {
+    position: absolute;
+    left: 48px;
+    bottom: 40px;
+    max-width: 440px;
+    display: grid;
+    gap: 8px;
+  }
+  .name {
+    margin: 0;
+    font-family: var(--font-sans);
+    font-weight: 700;
+    font-size: 88px;
+    line-height: 0.92;
+    color: var(--color-ink);
+    letter-spacing: -0.01em;
+  }
+  .tagline {
+    margin: 0;
+    font-family: var(--font-sans);
+    font-size: 14px;
+    line-height: 1.4;
+    color: var(--color-ink-muted);
+  }
+</style>
+<div class="cover">
+  <svg viewBox="0 0 960 288" aria-hidden="true">
+    <!--
+      Bloques: color-ink (losa de 192 × 288, a sangre arriba y abajo), color-accent (píldora de 96 × 160),
+               color-accent-subtle (64 × 112 con radius-xl, a sangre abajo), color-ink (disco de 48).
+      Arreglo: una losa alta con satélites, todo a la derecha de x = 480.
+      Patrón: motivo literal: el isotipo de los cinco sabores recortado en la losa (puntos en color-surface-canvas,
+              el quinto en color-accent), porque los cinco puntos son la marca.
+      Escalas: space-24 (96), space-12 (48), space-16 (64) y space-8 (32) para medidas; radius-xl y píldoras a la mitad del lado corto.
+    -->
+    <rect class="tint tile" x="496" y="176" width="64" height="140" />
+    <rect class="ink" x="592" y="0" width="192" height="288" />
+    <g transform="translate(688 144) scale(2.6) translate(-32 -30)">
+      <circle class="accent" cx="32" cy="13.5" r="8.5" />
+      <circle class="ground" cx="49.1" cy="26.4" r="6.5" />
+      <circle class="ground" cx="42.6" cy="46.6" r="6.5" />
+      <circle class="ground" cx="21.4" cy="46.6" r="6.5" />
+      <circle class="ground" cx="14.9" cy="26.4" r="6.5" />
+    </g>
+    <rect class="accent" x="816" y="32" width="96" height="160" rx="48" />
+    <circle class="ink" cx="864" cy="240" r="24" />
+  </svg>
+  <div class="text">
+    <p class="name">Umami UI</p>
+    <p class="tagline">Claro en la caja, legible en la cocina, cálido para el comensal.</p>
+  </div>
+</div>

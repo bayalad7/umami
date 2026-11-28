@@ -59,11 +59,13 @@
 - [ADR-0017 · Versiones](adr/0017-versiones.md)
 - [ADR-0018 · Prettier y ESLint](adr/0018-formato-y-lint-de-typescript.md)
 - [ADR-0019 · Tokens y tipografía](adr/0019-tokens-y-tipografia.md)
+- [ADR-0020 · Herramientas de TypeScript](adr/0020-herramientas-de-typescript.md)
 
 # Bitácora
 
 - [Bitácora](bitacora/README.md)
   - [Noviembre 2026]()
+    - [27 · Paquete @umami/ui base](bitacora/2026-11-27-paquete-ui-base.md)
     - [27 · Tokens de diseño](bitacora/2026-11-27-tokens-de-diseno.md)
     - [27 · Isotipo oficial](bitacora/2026-11-27-isotipo-oficial.md)
     - [27 · Brief de marca y referentes](bitacora/2026-11-27-brief-de-marca.md)

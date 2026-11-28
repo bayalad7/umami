@@ -1,0 +1,42 @@
+<!-- @dsCard group="Estados" height=120 -->
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <title>StatusBadge — vista previa</title>
+  </head>
+  <body style="margin: 0">
+    <div
+      id="root"
+      style="
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: var(--space-3);
+        padding: var(--space-4);
+        background: var(--color-surface-canvas);
+        color: var(--color-ink);
+        font-family: var(--font-sans);
+      "
+    ></div>
+    <script>
+      // El bundle trae React 19 y los componentes en window.UmamiUI (React 19 no tiene versión de CDN).
+      var U = window.UmamiUI;
+      var h = U.React.createElement;
+      U.createRoot(document.getElementById('root')).render(
+        h(
+          U.React.Fragment,
+          null,
+          h(U.StatusBadge, { status: 'pending' }),
+          h(U.StatusBadge, { status: 'preparing' }),
+          h(U.StatusBadge, { status: 'ready' }),
+          h(U.StatusBadge, { status: 'delivered' }),
+          h(U.StatusBadge, { status: 'cancelled' }),
+          h(U.StatusBadge, { status: 'late' }),
+          h(U.StatusBadge, { status: 'late', size: 'lg' }),
+          h(U.StatusBadge, { status: 'ready', size: 'lg' }),
+        ),
+      );
+    </script>
+  </body>
+</html>

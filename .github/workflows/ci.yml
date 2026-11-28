@@ -185,7 +185,8 @@ jobs:
       - name: Formato (Prettier)
         run: pnpm format:check
 
-      # Mientras no haya paquetes, Turbo no encuentra tareas y termina bien (es lo esperado).
+      # Turbo corre lint, test y build de cada paquete. En @umami/ui, lint incluye el contraste de los tokens
+      # (scripts/contrast.mjs) y que los archivos generados estén al día (scripts/tokens.mjs --check).
       - name: Lint, pruebas y build
         run: pnpm turbo run lint test build
 

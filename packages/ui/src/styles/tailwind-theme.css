@@ -1,0 +1,128 @@
+/*
+ * Puente entre los tokens de Umami y Tailwind CSS v4. GENERADO por scripts/tokens.mjs: no se edita a mano.
+ *
+ * Lo importan theme.css (apps) y design-system/bundle.css (Design System). No declara ningún valor: solo
+ * le dice a Tailwind qué utilidades existen y a qué variable de tokens.css apunta cada una.
+ *
+ * Cómo funciona:
+ * - `@theme inline reference` le dice a Tailwind qué utilidades existen (bg-ink, text-lg, rounded-md, p-4…).
+ *   «reference»: Tailwind NO vuelve a declarar las variables; solo las usa. Las declara tokens.css, una vez.
+ *   «inline»: cada utilidad lleva el valor tal cual (por ejemplo `var(--color-ink)` o `0.25rem × 4`).
+ * - `--color-*: initial` (y los demás «initial») apagan las paletas de Tailwind: no existe bg-red-500; solo
+ *   los colores de Umami.
+ */
+
+/* Tailwind busca clases también en los componentes de este paquete (src/). */
+@source '..';
+
+@theme inline reference {
+  /* Paletas y escalas de Tailwind apagadas: solo valen los tokens de Umami. */
+  --color-*: initial;
+  --font-*: initial;
+  --text-*: initial;
+  --font-weight-*: initial;
+  --radius-*: initial;
+  --shadow-*: initial;
+
+  /* Colores: bg-surface-canvas, text-ink, border-border-strong, bg-status-ready… */
+  --color-surface-canvas: var(--color-surface-canvas);
+  --color-surface-raised: var(--color-surface-raised);
+  --color-surface-sunken: var(--color-surface-sunken);
+  --color-surface-overlay: var(--color-surface-overlay);
+  --color-ink: var(--color-ink);
+  --color-ink-secondary: var(--color-ink-secondary);
+  --color-ink-muted: var(--color-ink-muted);
+  --color-ink-inverse: var(--color-ink-inverse);
+  --color-accent: var(--color-accent);
+  --color-on-accent: var(--color-on-accent);
+  --color-accent-text: var(--color-accent-text);
+  --color-accent-hover: var(--color-accent-hover);
+  --color-accent-subtle: var(--color-accent-subtle);
+  --color-border-subtle: var(--color-border-subtle);
+  --color-border-strong: var(--color-border-strong);
+  --color-border-focus: var(--color-border-focus);
+  --color-status-pending: var(--color-status-pending);
+  --color-status-pending-on: var(--color-status-pending-on);
+  --color-status-pending-subtle: var(--color-status-pending-subtle);
+  --color-status-pending-text: var(--color-status-pending-text);
+  --color-status-preparing: var(--color-status-preparing);
+  --color-status-preparing-on: var(--color-status-preparing-on);
+  --color-status-preparing-subtle: var(--color-status-preparing-subtle);
+  --color-status-preparing-text: var(--color-status-preparing-text);
+  --color-status-ready: var(--color-status-ready);
+  --color-status-ready-on: var(--color-status-ready-on);
+  --color-status-ready-subtle: var(--color-status-ready-subtle);
+  --color-status-ready-text: var(--color-status-ready-text);
+  --color-status-delivered: var(--color-status-delivered);
+  --color-status-delivered-on: var(--color-status-delivered-on);
+  --color-status-delivered-subtle: var(--color-status-delivered-subtle);
+  --color-status-delivered-text: var(--color-status-delivered-text);
+  --color-status-cancelled: var(--color-status-cancelled);
+  --color-status-cancelled-on: var(--color-status-cancelled-on);
+  --color-error-hover: var(--color-error-hover);
+  --color-status-cancelled-subtle: var(--color-status-cancelled-subtle);
+  --color-status-cancelled-text: var(--color-status-cancelled-text);
+  --color-status-late: var(--color-status-late);
+  --color-status-late-on: var(--color-status-late-on);
+  --color-status-late-subtle: var(--color-status-late-subtle);
+  --color-status-late-text: var(--color-status-late-text);
+  --color-success: var(--color-success);
+  --color-success-on: var(--color-success-on);
+  --color-success-subtle: var(--color-success-subtle);
+  --color-success-text: var(--color-success-text);
+  --color-warning: var(--color-warning);
+  --color-warning-on: var(--color-warning-on);
+  --color-warning-subtle: var(--color-warning-subtle);
+  --color-warning-text: var(--color-warning-text);
+  --color-error: var(--color-error);
+  --color-error-on: var(--color-error-on);
+  --color-error-subtle: var(--color-error-subtle);
+  --color-error-text: var(--color-error-text);
+  --color-info: var(--color-info);
+  --color-info-on: var(--color-info-on);
+  --color-info-subtle: var(--color-info-subtle);
+  --color-info-text: var(--color-info-text);
+
+  /* Tipografía: font-sans, font-mono, text-xs … text-6xl, font-regular … font-bold. */
+  --font-sans: var(--font-sans);
+  --font-mono: var(--font-mono);
+  --text-xs: var(--text-xs);
+  --text-xs--line-height: var(--text-xs--line-height);
+  --text-sm: var(--text-sm);
+  --text-sm--line-height: var(--text-sm--line-height);
+  --text-base: var(--text-base);
+  --text-base--line-height: var(--text-base--line-height);
+  --text-lg: var(--text-lg);
+  --text-lg--line-height: var(--text-lg--line-height);
+  --text-xl: var(--text-xl);
+  --text-xl--line-height: var(--text-xl--line-height);
+  --text-2xl: var(--text-2xl);
+  --text-2xl--line-height: var(--text-2xl--line-height);
+  --text-3xl: var(--text-3xl);
+  --text-3xl--line-height: var(--text-3xl--line-height);
+  --text-4xl: var(--text-4xl);
+  --text-4xl--line-height: var(--text-4xl--line-height);
+  --text-5xl: var(--text-5xl);
+  --text-5xl--line-height: var(--text-5xl--line-height);
+  --text-6xl: var(--text-6xl);
+  --text-6xl--line-height: var(--text-6xl--line-height);
+  --font-weight-regular: var(--font-weight-regular);
+  --font-weight-medium: var(--font-weight-medium);
+  --font-weight-semibold: var(--font-weight-semibold);
+  --font-weight-bold: var(--font-weight-bold);
+
+  /* Espacio: base de 4 px, como --space-1 (p-4 = 16 px). Tamaños táctiles: min-h-touch-staff, size-touch-customer. */
+  --spacing: 0.25rem;
+  --spacing-touch-staff: var(--size-touch-staff);
+  --spacing-touch-customer: var(--size-touch-customer);
+
+  /* Radios y sombras: rounded-sm … rounded-full, shadow-sm … shadow-lg. */
+  --radius-sm: var(--radius-sm);
+  --radius-md: var(--radius-md);
+  --radius-lg: var(--radius-lg);
+  --radius-xl: var(--radius-xl);
+  --radius-full: var(--radius-full);
+  --shadow-sm: var(--shadow-sm);
+  --shadow-md: var(--shadow-md);
+  --shadow-lg: var(--shadow-lg);
+}

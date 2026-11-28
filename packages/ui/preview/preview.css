@@ -1,0 +1,12 @@
+/* Estilos de la vista previa: Tailwind + tokens de Umami. Solo tokens: ningún color escrito a mano. */
+@import '../src/styles/theme.css';
+
+/* Tailwind busca clases también en la página de la vista previa. */
+@source '.';
+
+body {
+  margin: 0;
+  background: var(--color-surface-canvas);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+}

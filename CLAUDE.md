@@ -256,12 +256,12 @@ mdbook serve docs --open              # sitio de documentación
   vienen (pgx, transacciones, RLS).
 - **Nivel de comentarios TypeScript:** máximo desde el primer paquete (0.2.4), igual que Go: explicar los conceptos de
   TypeScript y React la primera vez que aparecen.
-- **Siguiente paso:** sesión 0.2.4 (paquete `@umami/ui` base), modelo `sonnet` / `medium`; es el primer paquete de
-  TypeScript. Pendiente antes de ella: el logotipo con el nombre (P-025), que necesita P-003 resuelto; sin él, el
-  componente `<Logo>` usa solo el isotipo.
+- **Siguiente paso:** sesión 0.2.5 (patrones por rol y voz), modelo `opus` / `medium`. El logotipo con el nombre
+  (P-025) queda para la 1.3.1 y necesita P-003 resuelto. Cada app que use `@umami/ui` debe fijar `build.cssTarget`
+  (ver `packages/ui/README.md` y ADR-0020).
 - **Pendientes:** registro completo en `docs/src/pendientes.md`. Los de Benjamín más urgentes: P-003 (búsqueda de la
   marca «Umami» en el IMPI, **bloquea el logotipo, P-025**) y P-015 (comando `code`, opcional). Decisión aplazada: P-021
   (protección de `main`, antes de `v0.1.0`).
-- **Última sesión:** 2026-11-27, sesión 0.2.3: tokens de diseño (`packages/ui/src/styles/tokens.css`, tres temas,
-  fuente Atkinson, script de contraste) y Design System «Umami UI» en claude.ai. Antes, el mismo día: 0.2.1, 0.2.2
-  (parcial), 0.1.1 a 0.1.5 y el arranque del proyecto.
+- **Última sesión:** 2026-11-27, sesión 0.2.4: paquete `@umami/ui` (componentes, ESLint, Vitest, vista previa) y
+  sus componentes en el Design System «Umami UI». Antes, el mismo día: 0.2.1 a 0.2.3 (la 0.2.2 parcial), 0.1.1 a
+  0.1.5 y el arranque del proyecto.

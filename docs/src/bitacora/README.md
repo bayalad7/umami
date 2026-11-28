@@ -10,6 +10,7 @@ detalle vive en [Pendientes](../pendientes.md)).
 
 | Fecha | Tema | Sesión | Área | Pendientes |
 |---|---|---|---|---|
+| 2026-11-27 | [Paquete @umami/ui base](2026-11-27-paquete-ui-base.md) | 0.2.4 | ui, docs, infra | P-018 y P-026 (cerrados), P-027 |
 | 2026-11-27 | [Tokens de diseño](2026-11-27-tokens-de-diseno.md) | 0.2.3 | ui, docs | P-022 (cerrado), P-026 |
 | 2026-11-27 | [Isotipo oficial](2026-11-27-isotipo-oficial.md) | 0.2.2 (parcial) | docs, ui | P-003, P-025 |
 | 2026-11-27 | [Brief de marca y referentes](2026-11-27-brief-de-marca.md) | 0.2.1 | docs | P-003, P-022 a P-024 |

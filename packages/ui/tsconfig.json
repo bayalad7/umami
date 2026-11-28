@@ -1,0 +1,47 @@
+// Configuración de TypeScript del paquete @umami/ui (ADR-0020).
+//
+// Este archivo es JSON con comentarios (JSONC): TypeScript permite comentarios aquí, a diferencia de package.json.
+// Es la configuración para REVISAR tipos (`tsc --noEmit`, dentro de `pnpm lint`) y la que usa el editor.
+// La compilación a `dist/` usa tsconfig.build.json, que extiende esta.
+{
+  "compilerOptions": {
+    // A qué versión de JavaScript se traduce el código. ES2024: navegadores de 2024 en adelante, como los que exige
+    // light-dark() en los tokens (ADR-0019).
+    "target": "ES2024",
+    // Qué funciones del navegador conoce TypeScript: JavaScript moderno y el DOM (document, HTMLElement…).
+    "lib": ["ES2024", "DOM", "DOM.Iterable"],
+    // Módulos con `import`/`export` (ES modules), resueltos como lo hace un empaquetador (Vite).
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    // JSX: la sintaxis tipo HTML dentro de TypeScript (<Button />). "react-jsx" la traduce a llamadas de React sin
+    // tener que importar React en cada archivo.
+    "jsx": "react-jsx",
+
+    // ---- Modo estricto (CLAUDE.md: «strict siempre») ----
+    // strict activa todas las revisiones estrictas: por ejemplo, un valor que puede ser `undefined` no se puede usar
+    // como si siempre existiera.
+    "strict": true,
+    // Leer `lista[3]` o `objeto[clave]` da un tipo que puede ser `undefined`: obliga a revisar que exista.
+    "noUncheckedIndexedAccess": true,
+    // Un `switch` sobre una unión que olvida un caso, o una función que a veces no regresa nada: error.
+    "noFallthroughCasesInSwitch": true,
+    "noImplicitReturns": true,
+    // Variables o parámetros declarados y nunca usados: error (el código muerto confunde).
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    // Cada `import` que solo trae tipos se escribe `import type`; así el JavaScript final no arrastra imports vacíos.
+    "verbatimModuleSyntax": true,
+    // Cada archivo se puede traducir solo (lo exigen Vite y Vitest, que traducen archivo por archivo).
+    "isolatedModules": true,
+
+    // No revisa los tipos de las librerías de node_modules: ya vienen revisados y hacerlo tarda.
+    "skipLibCheck": true,
+    // Esta configuración solo revisa; no escribe archivos.
+    "noEmit": true,
+    // Tipos globales: Node (para vite.config.ts y vitest.config.ts), las aserciones de jest-dom en pruebas y los de
+    // Vite (`vite/client`), que declaran qué es importar un .css o un .svg en la vista previa.
+    "types": ["node", "@testing-library/jest-dom/vitest", "vite/client"]
+  },
+  // Qué archivos revisa: el código, las pruebas, la vista previa y las configuraciones en TypeScript.
+  "include": ["src", "preview", "vitest.config.ts"]
+}

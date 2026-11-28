@@ -3,5 +3,8 @@
   "printWidth": 100,
   "singleQuote": true,
   "semi": true,
-  "trailingComma": "all"
+  "trailingComma": "all",
+  "plugins": ["prettier-plugin-tailwindcss"],
+  "tailwindStylesheet": "./packages/ui/src/styles/theme.css",
+  "tailwindFunctions": ["cx"]
 }
