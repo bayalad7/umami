@@ -106,11 +106,11 @@ Al terminar, el stack está aceptado y montado, la marca existe y cada flujo del
 ### Sprint 0.2 — Marca y sistema de diseño
 
 - [x] Brief de marca aprobado y estudio de referentes (`ux/marca.md`).
-- [ ] Tres propuestas de logo en SVG, comparadas en un artifact con la recomendación de Claude; una elegida por
-      Benjamín y refinada (isotipo, logotipo, claro/oscuro, favicon, ícono de app). *Hecho el isotipo, el claro/oscuro,
-      el favicon y el ícono; falta el logotipo con el nombre (P-025).*
+- [x] Tres propuestas de logo en SVG, comparadas en un artifact con la recomendación de Claude; una elegida por
+      Benjamín y refinada (isotipo, logotipo, claro/oscuro, favicon, ícono de app). *Logotipo horizontal (principal) y
+      apilado (secundario) el 2026-11-28; «Umami» es nombre interno hasta P-030.*
 - [x] Tokens: color por función con estados de operación, tipografía, espacio, radios, elevación; contraste revisado.
-- [x] `packages/ui` con Tailwind v4, tokens, `<Logo>`, `<Icon>`, botón, insignia de estado y vista previa. *(`<Logo>` solo con el isotipo; ver P-025.)*
+- [x] `packages/ui` con Tailwind v4, tokens, `<Logo>`, `<Icon>`, botón, insignia de estado y vista previa. *(`<Logo>` con isotipo, horizontal y apilado.)*
 - [x] Patrones por rol: bocetos de las pantallas clave (`ux/pantallas.md`) y guía de voz.
 - [x] Artifact oficial de marca y sistema de diseño (nace de la comparación de logos y crece en cada sesión), con
       su URL en `ux/sistema-diseno.md`.

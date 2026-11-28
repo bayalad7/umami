@@ -43,7 +43,8 @@ Para React Native (Expo) no hay CSS: se usan los datos de `src/tokens.ts` (`colo
 | `src/styles/tailwind-theme.css` | El puente: qué utilidades de Tailwind existen y a qué token apuntan | No: generado |
 | `src/tokens.ts` | Los tokens como datos de TypeScript, para Expo | No: generado |
 | `src/fonts/` | Atkinson Hyperlegible Next (woff2) y su licencia `OFL.txt` | No |
-| `src/brand/` | Los SVG oficiales del isotipo | No (salen de la sesión 0.2.2) |
+| `src/brand/` | Isotipo, logotipo (horizontal y apilado), favicons e ícono de app (SVG y PNG) | No: el logotipo lo genera `scripts/logotipo.py` |
+| `src/logotype-paths.ts` | Los trazos del nombre para `<Logo>` | No: lo genera `scripts/logotipo.py` |
 | `src/*.tsx` | Componentes: `Button`, `IconButton`, `StatusBadge`, `Money`, `Logo`, `Icon` | Sí |
 | `src/*.test.ts(x)` | Pruebas (Vitest + Testing Library) | Sí |
 | `preview/` | Vista previa de todos los componentes en los tres temas | Sí |

@@ -24,7 +24,7 @@ Umami es el sistema de operación de restaurantes para México: punto de venta, 
 - **Versiones:** usa `isotipo-claro.svg` sobre fondos claros, `isotipo-oscuro.svg` sobre fondos oscuros, y las de una tinta (`isotipo-mono-negro.svg`, `isotipo-mono-blanco.svg`) solo donde no hay color: tickets térmicos, sellos, grabado.
 - **Tamaños:** isotipo completo desde 24 px; de 16 a 23 px, `favicon-16.svg` (simplificado); `favicon-32.svg` a 32 px; ticket térmico, 6 mm o más.
 - **Espacio libre:** alrededor queda libre, como mínimo, el diámetro del punto de acento (17 de 64 unidades).
-- **Logotipo con el nombre:** todavía no existe. Mientras tanto, el nombre se escribe en `text-2xl` peso 700 con `color-ink`, junto al isotipo y sin deformarlo.
+- **Logotipo:** el principal es el **horizontal** (`logotipo-claro.svg` y sus versiones): isotipo + «umami» en minúsculas, peso 700, convertido a trazos. El **apilado** (`logotipo-apilado-*.svg`) es secundario: solo espacios cuadrados de 48 px o más de alto. Usa el logotipo horizontal en encabezados y documentos; el isotipo solo, en barras estrechas y avatares. «Umami» es por ahora el nombre interno del producto.
 - **No se hace:** girarlo, estirarlo o aplastarlo; cambiar el color del punto de acento o pintar los cinco de acento; mover o separar los puntos; ponerlo sobre un fondo con menos de 3:1 de contraste (usa la versión de una tinta); agregarle sombras, contornos, degradados o efectos.
 
 ## Color

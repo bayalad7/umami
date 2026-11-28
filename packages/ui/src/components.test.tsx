@@ -152,6 +152,20 @@ describe('Logo', () => {
     ]);
   });
 
+  // Prueba de tabla: las tres versiones; las que llevan nombre tienen un trazo y son más anchas que altas.
+  it.each<['isotipo' | 'horizontal' | 'apilado', boolean]>([
+    ['isotipo', false],
+    ['horizontal', true],
+    ['apilado', true],
+  ])('la versión %s lleva el nombre escrito: %s', (variant, withName) => {
+    const { container } = render(<Logo variant={variant} size={40} />);
+    const svg = container.querySelector('svg');
+    expect(svg?.getAttribute('height')).toBe('40');
+    expect(container.querySelectorAll('circle')).toHaveLength(5);
+    expect(container.querySelector('path') !== null).toBe(withName);
+    if (variant === 'horizontal') expect(Number(svg?.getAttribute('width'))).toBeGreaterThan(40);
+  });
+
   it('junto al nombre escrito (title={null}) queda oculto para no leerse dos veces', () => {
     const { container } = render(<Logo title={null} />);
     expect(container.querySelector('svg')).toHaveAttribute('aria-hidden', 'true');

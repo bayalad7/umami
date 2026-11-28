@@ -20,8 +20,10 @@
 
 ## Logo
 
-Elegido por Benjamín en la sesión 0.2.2: la ruta **«Los cinco sabores»** con la paleta **tinta y pitaya**. Por ahora
-es solo el **isotipo**; el logotipo con el nombre escrito espera la búsqueda de la marca en el IMPI (P-003, P-025).
+Elegido por Benjamín en la sesión 0.2.2: la ruta **«Los cinco sabores»** con la paleta **tinta y pitaya**, y el
+**logotipo horizontal** («umami» en minúsculas, Atkinson Hyperlegible Next peso 700, a la derecha del isotipo) como
+principal, con el **apilado** como secundario. «Umami» es por ahora el nombre interno; el comercial se decide antes de
+la fase 4 (P-030, `ux/marca.md` §Resultado). Si cambia, se corre de nuevo `packages/ui/scripts/logotipo.py`.
 
 **Idea:** cinco puntos en círculo; cuatro iguales y el de arriba, más grande y de color pitaya, es el umami. Son las
 cinco partes del restaurante que Umami une: cliente, sala, cocina, caja y administración.
@@ -37,6 +39,13 @@ cinco partes del restaurante que Umami une: cliente, sala, cocina, caja y admini
 | `favicon-16.svg` | Versión simplificada para 16 a 23 px: puntos más grandes y más juntos |
 | `favicon-32.svg` | Isotipo completo a 32 px |
 | `icono-app.svg` | Ícono de app y de PWA: fondo tinta a sangre, dibujo en el 62 % central (zona segura) |
+| `icono-app-180.png`, `-192.png`, `-512.png` | El mismo ícono en PNG: iOS (180), Android y PWA (192 y 512) |
+| `logotipo-{claro,oscuro,mono-negro,mono-blanco}.svg` | **Logotipo principal** (horizontal): isotipo + «umami» |
+| `logotipo-apilado-{claro,oscuro,mono-negro,mono-blanco}.svg` | **Logotipo secundario** (apilado): solo espacios cuadrados |
+
+El nombre va **convertido a trazos** (no depende de tener la fuente instalada). Los genera
+`python3 packages/ui/scripts/logotipo.py` (necesita fontTools), que escribe también `src/logotype-paths.ts` para el
+componente `<Logo>`.
 
 ### Colores del isotipo
 
@@ -54,7 +63,9 @@ un gris cercano a `--color-surface-canvas` del tema claro (ver §Color). El ries
 
 | Dónde | Tamaño | Versión |
 |---|---|---|
-| Pantallas, encabezados, documentos | 24 px o más | Isotipo completo |
+| Encabezados, documentos, tickets impresos con espacio | 20 px o más de alto | **Logotipo horizontal** (el principal) |
+| Espacios cuadrados: arranque de la app, sellos, empaque | 48 px o más de alto | Logotipo apilado (secundario) |
+| Barras estrechas, avatares, íconos | 24 px o más | Isotipo solo |
 | Pestaña del navegador, listas | 16 a 23 px | Favicon simplificado (`favicon-16.svg`) |
 | Ticket térmico | 6 mm o más | A una tinta, negro |
 | Ícono de app | Lo define el sistema | `icono-app.svg` |
@@ -179,7 +190,7 @@ guardan estado global.
 | `IconButton` | Acción de solo ícono | `label` obligatorio (lector de pantalla y pruebas) |
 | `StatusBadge` | Un estado de operación | Color + ícono + texto, siempre; `size="lg"` en cocina |
 | `Money` | Un importe | Recibe centavos enteros (ADR-0012); falla con decimales; solo muestra, no calcula |
-| `Logo` | El isotipo | Cambia de tema solo (usa `--color-ink` y `--color-accent`); sin logotipo hasta P-025 |
+| `Logo` | El logo | `variant`: `isotipo` (por omisión), `horizontal` (principal) o `apilado` (solo 48 px o más); `size` es el alto. Cambia de tema solo (usa `--color-ink` y `--color-accent`) |
 | `Icon` | Un ícono del vocabulario `appIcons` | Un significado, un dibujo; sin `label` es decorativo |
 
 - **Vista previa:** `pnpm --filter @umami/ui preview` (los tres temas lado a lado).

@@ -15,13 +15,24 @@
       "name": "Logos",
       "tile": "m",
       "order": [
+        "logotipo-claro.svg",
+        "logotipo-oscuro.svg",
+        "logotipo-mono-negro.svg",
+        "logotipo-mono-blanco.svg",
+        "logotipo-apilado-claro.svg",
+        "logotipo-apilado-oscuro.svg",
+        "logotipo-apilado-mono-negro.svg",
+        "logotipo-apilado-mono-blanco.svg",
         "isotipo-claro.svg",
         "isotipo-oscuro.svg",
         "isotipo-mono-negro.svg",
         "isotipo-mono-blanco.svg",
         "favicon-32.svg",
         "favicon-16.svg",
-        "icono-app.svg"
+        "icono-app.svg",
+        "icono-app-180.png",
+        "icono-app-192.png",
+        "icono-app-512.png"
       ],
       "files": {
         "isotipo-claro.svg": {
@@ -65,6 +76,72 @@
           "blob": "ffb822bd387e0c397d0a89e4e56310a7",
           "size": 606,
           "type": "image/svg+xml"
+        },
+        "logotipo-claro.svg": {
+          "name": "logotipo-claro.svg",
+          "blob": "39571c376371feeb39c12ceaa5a4c0c1",
+          "size": 3045,
+          "type": "image/svg+xml"
+        },
+        "logotipo-oscuro.svg": {
+          "name": "logotipo-oscuro.svg",
+          "blob": "26ba0b89a5d60e089278b016cafe5cfb",
+          "size": 3047,
+          "type": "image/svg+xml"
+        },
+        "logotipo-mono-negro.svg": {
+          "name": "logotipo-mono-negro.svg",
+          "blob": "5b5d278d9fd90b94607140e567f7c2db",
+          "size": 3049,
+          "type": "image/svg+xml"
+        },
+        "logotipo-mono-blanco.svg": {
+          "name": "logotipo-mono-blanco.svg",
+          "blob": "4991b54d299436d64f4c0c6e8902d174",
+          "size": 3051,
+          "type": "image/svg+xml"
+        },
+        "logotipo-apilado-claro.svg": {
+          "name": "logotipo-apilado-claro.svg",
+          "blob": "20e1d2b77e8c19c0ad61ac1f05e1e868",
+          "size": 2990,
+          "type": "image/svg+xml"
+        },
+        "logotipo-apilado-oscuro.svg": {
+          "name": "logotipo-apilado-oscuro.svg",
+          "blob": "700d6d50df0c09d906206e120941f38f",
+          "size": 2992,
+          "type": "image/svg+xml"
+        },
+        "logotipo-apilado-mono-negro.svg": {
+          "name": "logotipo-apilado-mono-negro.svg",
+          "blob": "f8cb32c1f7f3eb8db914d3dfe4600035",
+          "size": 2994,
+          "type": "image/svg+xml"
+        },
+        "logotipo-apilado-mono-blanco.svg": {
+          "name": "logotipo-apilado-mono-blanco.svg",
+          "blob": "b904f6267e6cc237f659599093e93a14",
+          "size": 2996,
+          "type": "image/svg+xml"
+        },
+        "icono-app-180.png": {
+          "name": "icono-app-180.png",
+          "blob": "35ad36d80a7a0f66ff86d9979527ae9a",
+          "size": 3329,
+          "type": "image/png"
+        },
+        "icono-app-192.png": {
+          "name": "icono-app-192.png",
+          "blob": "8a69939fb0213ac629f6c76550b4fc19",
+          "size": 3609,
+          "type": "image/png"
+        },
+        "icono-app-512.png": {
+          "name": "icono-app-512.png",
+          "blob": "d4c174b40128c6df9e0de33c4846d965",
+          "size": 10790,
+          "type": "image/png"
         }
       }
     },
@@ -161,8 +238,8 @@
   },
   "lastChange": {
     "by": "Benjamín",
-    "at": "2026-11-28T06:06:18Z",
+    "at": "2026-11-28T06:53:15Z",
     "via": "Claude Code",
-    "note": "Revisión 0.2.5: platillo agotado legible (sin transparencia) y total de la orden corregido."
+    "note": "Sesión 0.2.2: logotipo horizontal (principal) y apilado (secundario); <Logo variant>; ícono de app en PNG."
   }
 }

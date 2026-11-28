@@ -17,7 +17,7 @@ export type { ButtonProps, ButtonSize, ButtonVariant, IconButtonProps } from './
 export { Icon, appIcons } from './icons';
 export type { AppIconName, IconProps } from './icons';
 export { Logo } from './Logo';
-export type { LogoProps } from './Logo';
+export type { LogoProps, LogoVariant } from './Logo';
 export { Money } from './Money';
 export type { MoneyProps } from './Money';
 export { formatMoney } from './format-money';

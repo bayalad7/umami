@@ -1,4 +1,4 @@
-<!-- @dsCard group="Marca" height=100 -->
+<!-- @dsCard group="Marca" height=170 -->
 <!doctype html>
 <html lang="es">
   <head>
@@ -27,14 +27,14 @@
         h(
           U.React.Fragment,
           null,
-          h(U.Logo, { size: 24 }),
-          h(U.Logo, { size: 32 }),
+          h(U.Logo, { variant: 'horizontal', size: 40 }),
+          h(U.Logo, { variant: 'horizontal', size: 24 }),
+          h(U.Logo, { variant: 'apilado', size: 96 }),
           h(U.Logo, { size: 48 }),
-          h(U.Logo, { size: 64 }),
           h(
             'span',
             { style: { color: 'var(--color-ink-secondary)' } },
-            h(U.Logo, { size: 48, tone: 'mono' }),
+            h(U.Logo, { variant: 'horizontal', size: 32, tone: 'mono' }),
           ),
         ),
       );

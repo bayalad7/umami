@@ -85,6 +85,7 @@ export declare function Money(props: MoneyProps): React.ReactElement;
 
 /** Isotipo de Umami; cambia de tema solo. */
 export interface LogoProps {
+  variant?: 'isotipo' | 'horizontal' | 'apilado';
   size?: number;
   tone?: 'color' | 'mono';
   title?: string | null;

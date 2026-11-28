@@ -107,8 +107,10 @@ Benjamín eligió la ruta **1. Los cinco sabores** con la paleta **tinta y pitay
 punto en pitaya (`#D6336C`) y superficie gris cálido (`#EFEDEA`). Detalle, archivos y reglas de uso en
 [Sistema de diseño](sistema-diseno.md) §Logo.
 
-Se avanzó **solo con el isotipo**, sin el resultado del IMPI (P-003), por decisión de Benjamín. El logotipo con el
-nombre queda en P-025.
+Primero se avanzó solo con el isotipo, sin el resultado del IMPI. Con la búsqueda hecha (§Resultado, al final), el
+2026-11-28 Benjamín eligió el **logotipo horizontal** («umami» en minúsculas, peso 700) como principal y el
+**apilado** como secundario, entre tres opciones (la tercera, «Umami» con mayúscula, se descartó por verse más
+corporativa). «Umami» es nombre interno hasta decidir el comercial (P-030).
 
 Cómo se llegó, en tres rondas publicadas en el artifact oficial. Al elegir, Benjamín pidió **borrar todas las
 propuestas** del proyecto; aquí queda solo el registro de la decisión:
@@ -183,11 +185,10 @@ que valen para cualquiera:
 
 ## Riesgos de marca
 
-### Revisión en el IMPI (P-003, abierta)
+### Revisión en el IMPI (P-003, cerrada el 2026-11-28)
 
-Al cierre de la 0.2.1 Benjamín **aún no tiene el resultado**. Existe software llamado «Umami» (analítica web de
-código abierto) y restaurantes con ese nombre. La 0.2.2 dibujó solo el isotipo sin este resultado, por decisión de
-Benjamín; **el logotipo con el nombre (P-025) no empieza sin él.**
+Benjamín hizo la búsqueda fonética de «UMAMI» en MARCia (300 resultados). El resultado y la decisión están en
+§Resultado, al final de esta sección. La guía de cómo se hizo la búsqueda se conserva para repetirla.
 
 Cómo hacer la búsqueda en MARCia (<https://marcia.impi.gob.mx>), con búsqueda fonética:
 
@@ -210,4 +211,28 @@ Cómo hacer la búsqueda en MARCia (<https://marcia.impi.gob.mx>), con búsqueda
 
 Esta revisión sirve para decidir si se sigue con el logo; no sustituye una opinión legal antes de registrar la marca.
 
-**Resultado:** pendiente.
+### Resultado (2026-11-28)
+
+**Hay conflicto claro en las clases de software.** Lo relevante:
+
+| Denominación | Clase | Estado | Expediente | Productos y servicios (resumen) | Riesgo |
+|---|---|---|---|---|---|
+| UMMAMI | 42 | Registrada (2013) | 1380382 | Diseño, desarrollo, instalación y mantenimiento de software; consultoría en software y TI; alojamiento de servidores; control a distancia de sistemas | **Alto:** suena igual y cubre lo que es Umami como servicio |
+| UMAMI INGENIERIA ESPECIALIZADA | 42 | Registrada (2026) | 3560822 | Seguridad informática: antivirus, firewall, protección de datos | Medio: contiene «UMAMI» en la misma clase, pero otro giro |
+| UMAMI INGENIERIA ESPECIALIZADA | 9 | En trámite (2026) | 3560132 | Software antivirus y de seguridad | Medio |
+| UMAMA | 9 | Registrada (2023) | 3075566 | Sin revisar | Medio: parecida al oído |
+
+- **Clase 35 (gestión de negocios):** muy ocupada: `UMAMI` registrada (1166982) y otra en trámite (3703870),
+  `HUMAMI`, `UMAMI, MARKETING CULINARIO`, `UMAMI POP`.
+- **Clase 43 (restaurantes):** más de veinte (`UMAMI` registrada desde 2004, Umami Burger, Umami Ramen…). No bloquea el
+  software, pero confirma que el nombre es muy común en el giro.
+- **Conclusión:** «UMAMI» no es registrable como marca de software en México sin resolver UMMAMI; con un nombre
+  compuesto («Umami POS») el riesgo sigue alto, porque el elemento distintivo es el mismo. Si UMMAMI no se usa desde
+  hace tres años, un especialista podría evaluar pedir su cancelación por falta de uso; no se da por hecho.
+
+**Decisión de Benjamín (camino 1):** «Umami» se queda como **nombre interno** mientras solo lo use El Machín. Antes de
+la fase 4 (cuando se venda como SaaS) se consulta a un especialista en propiedad industrial con estos expedientes y se
+decide el nombre comercial (P-030). El isotipo de los cinco sabores no depende del nombre; el logotipo sí, y se
+rehará si el nombre cambia.
+
+**Dominios:** sin revisar todavía (P-006).
