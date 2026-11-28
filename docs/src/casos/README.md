@@ -18,5 +18,86 @@ un id `CU-NNN` que no se reutiliza y se convierte en pruebas en el sprint que lo
 
 ## Índice
 
-Se llena en la sesión 0.3.1. Categorías previstas: `clientes/`, `sala/`, `mostrador/`, `cocina/`, `caja/`,
-`reparto/`, `plataformas/`, `facturacion/`, `administracion/`.
+Escritos en la sesión 0.3.1 con la entrevista a Benjamín sobre la operación de El Machín
+([Operación](../conceptos/operacion.md)). Los ids no siguen la carpeta: del CU-001 al CU-025 son los flujos felices
+de cada rol y del CU-026 al CU-035, los diez casos de error más importantes (el primero, el que más duele hoy: el
+platillo mal capturado). Categorías sin casos todavía: `plataformas/` (fase 3, con el local nuevo).
+
+Los nombres de estado que usan los casos («recibida», «confirmada», «rechazada», «Esperando transferencia», «Sin
+atender», «Retrasado», «Por cobrar») son provisionales: la sesión 0.3.2 los ordena en `conceptos/estados.md` partiendo
+de estos nombres, y corrige aquí los que cambien.
+
+### Clientes
+
+| Caso | Rol | Sprint | Tipo | Estado |
+|---|---|---|---|---|
+| [CU-001 · Pedir a domicilio por la web](clientes/cu-001-pedir-a-domicilio-por-la-web.md) | Cliente | 1.4 | Flujo feliz | Validado con El Machín |
+| [CU-002 · Pedir para recoger, programado](clientes/cu-002-pedir-para-recoger-programado.md) | Cliente | 1.4 | Flujo feliz | Validado con El Machín |
+| [CU-003 · Seguir el pedido y recibir avisos](clientes/cu-003-seguir-el-pedido.md) | Cliente | 1.4 y 1.5 | Flujo feliz | Validado con El Machín |
+| [CU-034 · Pedido duplicado por reintento](clientes/cu-034-pedido-duplicado-por-reintento.md) | Cliente | 1.4 | Error | Validado con El Machín |
+| [CU-035 · Pedir fuera de horario](clientes/cu-035-pedir-fuera-de-horario.md) | Cliente | 1.4 | Error | Validado con El Machín |
+
+### Pedidos y mostrador
+
+| Caso | Rol | Sprint | Tipo | Estado |
+|---|---|---|---|---|
+| [CU-004 · Recibir y confirmar un pedido en línea](mostrador/cu-004-recibir-y-confirmar-un-pedido-en-linea.md) | Cajero (quien atiende los pedidos) | 1.5 | Flujo feliz | Validado con El Machín |
+| [CU-005 · Capturar un pedido de WhatsApp o teléfono](mostrador/cu-005-capturar-un-pedido-de-whatsapp-o-telefono.md) | Cajero (quien atiende los pedidos) | 1.5 (ver P-032) | Flujo feliz | Validado con El Machín |
+| [CU-006 · Venta de mostrador](mostrador/cu-006-venta-de-mostrador.md) | Cajero | 2.2 | Flujo feliz | Validado con El Machín |
+| [CU-027 · Pedido sin atender](mostrador/cu-027-pedido-sin-atender.md) | Cajero (quien atiende los pedidos) | 1.5 | Error | Validado con El Machín |
+| [CU-030 · Mucha carga: avisar al cliente que se tarda](mostrador/cu-030-mucha-carga-avisar-al-cliente.md) | Cajero (quien atiende los pedidos) | 1.5 | Error | Validado con El Machín |
+
+### Sala
+
+| Caso | Rol | Sprint | Tipo | Estado |
+|---|---|---|---|---|
+| [CU-007 · Abrir mesa y enviar a cocina](sala/cu-007-abrir-mesa-y-enviar-a-cocina.md) | Mesero | 2.2 | Flujo feliz | Validado con El Machín |
+| [CU-008 · Agregar otra tanda a la mesa](sala/cu-008-agregar-otra-tanda-a-la-mesa.md) | Mesero | 2.2 | Flujo feliz | Validado con El Machín |
+| [CU-026 · Platillo mal capturado](sala/cu-026-platillo-mal-capturado.md) | Mesero, cajero y cocinero | 1.3 (opciones) y 2.3 (comandas) | Error | Validado con El Machín |
+| [CU-029 · Cancelar un platillo ya enviado](sala/cu-029-cancelar-un-platillo-enviado.md) | Mesero o cajero, con el administrador | 2.2 | Error | Validado con El Machín |
+
+### Cocina y barra
+
+| Caso | Rol | Sprint | Tipo | Estado |
+|---|---|---|---|---|
+| [CU-009 · Preparar y marcar listo en su estación](cocina/cu-009-preparar-y-marcar-listo.md) | Cocinero o bartender | 2.3 (en la fase 1, versión sencilla en 1.5) | Flujo feliz | Validado con El Machín |
+| [CU-010 · Preparar pedidos programados con anticipación](cocina/cu-010-preparar-pedidos-programados.md) | Cocinero | 1.5 y 2.3 | Flujo feliz | Validado con El Machín |
+| [CU-011 · Marcar un producto o una opción agotada](cocina/cu-011-marcar-un-producto-agotado.md) | Cocinero | 1.5 (desde el panel) y 2.3 (desde cocina) | Flujo feliz | Validado con El Machín |
+| [CU-028 · Se acabó un marisco con pedidos ya confirmados](cocina/cu-028-se-acabo-un-marisco-con-pedidos-confirmados.md) | Cocinero y cajero (quien atiende) | 2.3 | Error | Validado con El Machín |
+
+### Caja
+
+| Caso | Rol | Sprint | Tipo | Estado |
+|---|---|---|---|---|
+| [CU-012 · Abrir turno con fondo](caja/cu-012-abrir-turno-con-fondo.md) | Cajero | 2.1 | Flujo feliz | Validado con El Machín |
+| [CU-013 · Cobrar con efectivo y transferencia, con propina](caja/cu-013-cobrar-con-efectivo-y-transferencia.md) | Cajero | 2.4 (transferencias del pedido en línea: 1.5) | Flujo feliz | Validado con El Machín |
+| [CU-014 · Dividir la cuenta](caja/cu-014-dividir-la-cuenta.md) | Cajero o mesero | 2.4 | Flujo feliz | Validado con El Machín |
+| [CU-015 · Pagar a un proveedor desde la caja](caja/cu-015-pagar-a-un-proveedor-desde-caja.md) | Cajero, con el administrador | 2.1 | Flujo feliz | Validado con El Machín |
+| [CU-016 · Corte de caja y reparto de propinas](caja/cu-016-corte-de-caja.md) | Cajero | 2.1 | Flujo feliz | Validado con El Machín |
+| [CU-031 · Transferencia que no llega](caja/cu-031-transferencia-que-no-llega.md) | Cajero | 1.5 | Error | Validado con El Machín |
+| [CU-032 · El corte no cuadra](caja/cu-032-el-corte-no-cuadra.md) | Cajero, con el administrador | 2.1 | Error | Validado con El Machín |
+
+### Reparto
+
+| Caso | Rol | Sprint | Tipo | Estado |
+|---|---|---|---|---|
+| [CU-017 · Mandar la entrega al repartidor del proveedor](reparto/cu-017-mandar-la-entrega-al-repartidor.md) | Cajero (quien atiende los pedidos) | 1.4 (tarifa) y 1.5 (mensaje) | Flujo feliz | Validado con El Machín |
+| [CU-018 · Liquidar con el repartidor](reparto/cu-018-liquidar-con-el-repartidor.md) | Repartidor (del proveedor) y cajero | 1.5 y 2.1 | Flujo feliz | Validado con El Machín |
+| [CU-033 · Envío mal calculado](reparto/cu-033-envio-mal-calculado.md) | Cajero (quien atiende) | 1.4 | Error | Validado con El Machín |
+
+### Facturación
+
+| Caso | Rol | Sprint | Tipo | Estado |
+|---|---|---|---|---|
+| [CU-019 · El cliente pide su factura (autofactura)](facturacion/cu-019-autofactura-del-cliente.md) | Cliente | 3.1 | Flujo feliz | Validado con El Machín |
+| [CU-020 · Facturar desde caja](facturacion/cu-020-facturar-desde-caja.md) | Cajero | 3.1 | Flujo feliz | Validado con El Machín |
+| [CU-021 · Factura global del periodo](facturacion/cu-021-factura-global.md) | Administrador | 3.1 | Flujo feliz | Validado con El Machín |
+
+### Administración
+
+| Caso | Rol | Sprint | Tipo | Estado |
+|---|---|---|---|---|
+| [CU-022 · Cambiar el precio de un platillo](administracion/cu-022-cambiar-el-precio-de-un-platillo.md) | Administrador | 1.3 | Flujo feliz | Validado con El Machín |
+| [CU-023 · Dar de alta al personal con su rol](administracion/cu-023-dar-de-alta-al-personal.md) | Administrador | 1.2 | Flujo feliz | Validado con El Machín |
+| [CU-024 · Autorizar una acción delicada](administracion/cu-024-autorizar-una-accion-delicada.md) | Administrador | 2.2 | Flujo feliz | Validado con El Machín |
+| [CU-025 · Configurar horarios y pausar los pedidos en línea](administracion/cu-025-configurar-horarios-y-pausar-pedidos.md) | Administrador | 1.4 | Flujo feliz | Validado con El Machín |

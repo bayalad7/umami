@@ -7,6 +7,12 @@ Todos los cambios importantes del proyecto se anotan aquí. Formato basado en
 
 ### Agregado
 
+- Operación real de El Machín en `conceptos/operacion.md` y 35 casos de uso (`docs/src/casos/`: 25 flujos felices y
+  10 casos de error), validados con Benjamín (sesión 0.3.1). Tarifario de envío y ejemplo de corte de caja con
+  números. Ocho términos nuevos en el glosario.
+- Pendientes P-031 a P-036 (horarios reales, captura de pedidos de WhatsApp, tarifa de lluvia, facturación del envío,
+  valores de fábrica y permiso «Atender pedidos»).
+
 - Bocetos de once pantallas por rol (`apps/bocetos`, `docs/src/ux/pantallas.md`) con los componentes reales de
   `@umami/ui`, y guía de voz y textos (tono, botones, íconos, formatos y errores) en `ux/sistema-diseno.md`.
 - Íconos `location`, `forward` y `split` en `@umami/ui`. El script de contraste revisa 161 parejas.

@@ -117,7 +117,7 @@ Al terminar, el stack está aceptado y montado, la marca existe y cada flujo del
 
 ### Sprint 0.3 — Operación, dominio y contratos
 
-- [ ] Operación real de El Machín documentada por rol y modalidad; casos de uso `CU-NNN` validados con Benjamín.
+- [x] Operación real de El Machín documentada por rol y modalidad; casos de uso `CU-NNN` validados con Benjamín.
 - [ ] Máquinas de estado: orden, artículo, comanda, cuenta, pago, pedido en línea, entrega, turno.
 - [ ] Modelo de datos v1 con diagrama (`conceptos/modelo-de-datos.md`), incluyendo opciones y reglas de precio.
 - [ ] `contracts/openapi.yaml` y `contracts/asyncapi.yaml` base: convenciones, errores, paginación, idempotencia.

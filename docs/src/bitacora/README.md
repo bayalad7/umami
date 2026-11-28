@@ -10,6 +10,7 @@ detalle vive en [Pendientes](../pendientes.md)).
 
 | Fecha | Tema | Sesión | Área | Pendientes |
 |---|---|---|---|---|
+| 2026-11-28 | [Operación real y casos de uso](2026-11-28-operacion-y-casos-de-uso.md) | 0.3.1 | docs | P-031 a P-036 |
 | 2026-11-28 | [Cierre del sprint 0.2](2026-11-28-cierre-sprint-0-2.md) | 0.2.6 | docs, ui | P-003 y P-025 (cerrados), P-030 |
 | 2026-11-28 | [Patrones por rol y voz](2026-11-28-patrones-por-rol-y-voz.md) | 0.2.5 | ui, docs | P-028, P-029 |
 | 2026-11-27 | [Paquete @umami/ui base](2026-11-27-paquete-ui-base.md) | 0.2.4 | ui, docs, infra | P-018 y P-026 (cerrados), P-027 |

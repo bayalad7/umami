@@ -38,6 +38,14 @@ código (ADR-0016). Si un término nuevo aparece en una sesión, se agrega aquí
 | Factura | `invoice` | CFDI 4.0 timbrado por el PAC |
 | Factura global | `global_invoice` | CFDI de las ventas al público en general de un periodo |
 | Folio | `folio` | Número legible de una orden (`MACH-20261127-003`), aparte del id |
+| Alias del cliente | `customer.nickname` | Nombre libre con el que el personal reconoce al cliente («Mamá de Sofi, primaria»); reemplaza los «grupos» de el-machin |
+| Quién atendió | `order.taken_by` | Persona del personal que confirmó o capturó la orden |
+| Orden programada (al cliente: «pedido programado») | `order.scheduled_for` | Orden con día y hora de entrega elegidos; se prepara antes de esa hora |
+| Hora estimada | `order.promised_at` | Rango que se le promete al cliente («entre 14:00 y 14:10»); se puede cambiar con aviso |
+| Fondo de caja | `shift.opening_float` | Efectivo con el que se abre el turno para dar cambio |
+| Salida de caja | `cash_movement` (`out`) | Efectivo que sale del turno: pago a proveedor, envío al repartidor, retiro |
+| Liquidación del repartidor | `courier_settlement` | Lo que el repartidor paga al negocio o el negocio le paga por una entrega |
+| Tarifa de lluvia | `delivery_rate` (`rain`) | Tabla de envío que aplica cuando el proveedor la pide |
 
 ## Términos que **no** se usan
 

@@ -1,0 +1,27 @@
+# CU-024 · Autorizar una acción delicada
+
+- **Rol:** Administrador · **Canal / modalidad:** — · **Sprint:** 2.2 · **Estado:** Validado con El Machín
+
+## Situación
+
+Benjamín decidió que **solo el administrador** autoriza lo delicado.
+
+## Pasos
+
+1. Alguien intenta una acción delicada; Umami pide: «Esta acción necesita autorización del administrador.»
+2. El administrador escribe su PIN en ese mismo dispositivo (o aprueba desde el suyo).
+3. La acción se hace y queda en la bitácora con quién la pidió y quién la autorizó.
+
+## Reglas
+
+Necesitan autorización:
+
+- cancelar un platillo ya preparado sin cobrarlo (CU-029);
+- descuentos y reabrir una cuenta cobrada;
+- salidas de caja, excepto el envío al repartidor (CU-015);
+- cerrar un corte con diferencia (CU-032);
+- preparar antes de confirmar una transferencia (CU-031).
+
+## Resultado esperado (lo que la prueba comprueba)
+
+- Ninguna de esas acciones se completa sin el PIN de un usuario con rol de administrador en esa sucursal.

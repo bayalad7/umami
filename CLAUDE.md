@@ -261,8 +261,8 @@ Guía completa de las apps de TypeScript (puertos, compilar, mantenimiento y fal
 
 ## Estado
 
-- **Fase actual:** 0 — cimientos. Sprint 0.1 cerrado el 2026-11-27; **sprint 0.2 cerrado el 2026-11-28**; sigue el
-  sprint 0.3 (operación, dominio y contratos), el último de la fase 0.
+- **Fase actual:** 0 — cimientos. Sprints 0.1 y 0.2 cerrados; **sprint 0.3** (operación, dominio y contratos) en
+  curso: la 0.3.1 terminó el 2026-11-28 (35 casos de uso validados); siguen la 0.3.2 a la 0.3.4.
 - **Hecho:** documentación base, los **18 ADR aceptados**, entorno instalado, esqueleto del monorepo (backend en Go con
   `GET /health` en el puerto 8090, PostgreSQL 19 en Docker en el 5434, workspace de TypeScript con Turbo y Prettier,
   imagen Docker de la API) y **CI en verde** en GitHub. Repositorio `bayalad7/umami` (público) con `main` y `develop`,
@@ -274,10 +274,11 @@ Guía completa de las apps de TypeScript (puertos, compilar, mantenimiento y fal
   vienen (pgx, transacciones, RLS).
 - **Nivel de comentarios TypeScript:** máximo desde el primer paquete (0.2.4), igual que Go: explicar los conceptos de
   TypeScript y React la primera vez que aparecen.
-- **Siguiente paso:** sesión 0.3.1 (operación real de El Machín y casos de uso), modelo `opus` / `high`. Necesita
-  el menú actual, el tarifario y tiempo para la entrevista.
-- **Pendientes:** registro completo en `docs/src/pendientes.md`. Los de Benjamín más urgentes: P-030 (nombre
-  comercial con un especialista antes de la fase 4) y P-015 (comando `code`, opcional). Decisión aplazada: P-021
+- **Siguiente paso:** sesión 0.3.2 (máquinas de estado; incluye P-023 y decidir si «retrasado» es estado o
+  condición), parte de los nombres de estado provisionales de los casos. Modelo según `prompts.md`.
+- **Pendientes:** registro completo en `docs/src/pendientes.md`. Los de Benjamín: P-031 (días y horas reales),
+  P-035 y P-036 (valores de fábrica y permiso «Atender pedidos»), P-030 (nombre comercial con un especialista antes
+  de la fase 4) y P-015 (comando `code`, opcional). Decisiones: P-032 y P-033 (antes de la 1.4 y la 1.5). Decisión aplazada: P-021
   (protección de `main`, antes de `v0.1.0`).
-- **Última sesión:** 2026-11-28, cierre del sprint 0.2 (marca y sistema de diseño), después de terminar el logotipo
-  en la 0.2.2. Antes: 0.2.1 a 0.2.5, sprint 0.1 y el arranque del proyecto.
+- **Última sesión:** 2026-11-28, 0.3.1 (operación real de El Machín y 35 casos de uso). Antes: cierre del sprint
+  0.2, 0.2.1 a 0.2.5, sprint 0.1 y el arranque del proyecto.
