@@ -1,0 +1,118 @@
+{
+  "kind": "offered_options",
+  "description": "Qué opciones se ofrecen con una selección a medias: solo las que todavía pueden terminar en un precio.",
+  "cases": [
+    {
+      "id": "torta-small-hides-milanesa",
+      "description": "Con la torta chica elegida, la milanesa no se ofrece: no hay ninguna torta chica de milanesa con precio.",
+      "input": {
+        "product": "torta",
+        "variant": "small"
+      },
+      "expected": {
+        "offered": {
+          "protein": ["pastor", "bistec"]
+        },
+        "complete": false
+      }
+    },
+    {
+      "id": "torta-large-offers-all",
+      "description": "La torta grande sí se vende en las tres proteínas.",
+      "input": {
+        "product": "torta",
+        "variant": "large"
+      },
+      "expected": {
+        "offered": {
+          "protein": ["pastor", "bistec", "milanesa"]
+        },
+        "complete": false
+      }
+    },
+    {
+      "id": "torta-radio-replaces",
+      "description": "Con pastor elegido en un grupo de una sola opción, elegir bistec lo reemplaza: las dos se siguen ofreciendo, y lo elegido ya tiene precio.",
+      "input": {
+        "product": "torta",
+        "variant": "large",
+        "options": {
+          "protein": ["pastor"]
+        }
+      },
+      "expected": {
+        "offered": {
+          "protein": ["pastor", "bistec", "milanesa"]
+        },
+        "complete": true
+      }
+    },
+    {
+      "id": "taco-default-tortilla-completes",
+      "description": "El taco solo pide la proteína: la tortilla tiene opción por omisión (maíz) y los extras son opcionales, así que con pastor ya tiene precio.",
+      "input": {
+        "product": "taco",
+        "options": {
+          "protein": ["pastor"]
+        }
+      },
+      "expected": {
+        "offered": {
+          "protein": ["pastor", "bistec", "suadero"],
+          "tortilla": ["maiz", "harina"],
+          "extras": ["queso", "guacamole", "doble_carne"]
+        },
+        "complete": true
+      }
+    },
+    {
+      "id": "taco-extras-full",
+      "description": "Con dos extras elegidos (el máximo), los otros extras ya no se ofrecen; los elegidos sí.",
+      "input": {
+        "product": "taco",
+        "options": {
+          "protein": ["bistec"],
+          "extras": ["queso", "guacamole"]
+        }
+      },
+      "expected": {
+        "offered": {
+          "protein": ["pastor", "bistec", "suadero"],
+          "tortilla": ["maiz", "harina"],
+          "extras": ["queso", "guacamole"]
+        },
+        "complete": true
+      }
+    },
+    {
+      "id": "combo-repeats-until-full",
+      "description": "El combo pide tres tacos y admite repetir: con dos de pastor, cualquier sabor completa el tercero; todavía no tiene precio porque faltan un taco y la bebida.",
+      "input": {
+        "product": "combo_taquero",
+        "options": {
+          "tacos": ["pastor", "pastor"]
+        }
+      },
+      "expected": {
+        "offered": {
+          "tacos": ["pastor", "bistec", "suadero"],
+          "drink": ["refresco", "agua_fresca"]
+        },
+        "complete": false
+      }
+    },
+    {
+      "id": "north-combo-not-offered",
+      "description": "En la sucursal norte el combo no se vende: no se ofrece nada.",
+      "input": {
+        "product": "combo_taquero",
+        "branch": "norte"
+      },
+      "expected": {
+        "error": {
+          "code": "NOT_OFFERED"
+        }
+      }
+    }
+  ]
+}

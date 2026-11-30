@@ -94,7 +94,9 @@ jobs:
           }
 
           {
-            echo "go=$(has '^backend/|^go\.work')"
+            # Los casos de precio también: las pruebas de catalog y money los leen (el servidor tiene que dar lo mismo
+            # que la calculadora de referencia).
+            echo "go=$(has '^backend/|^go\.work|^contracts/examples/pricing/')"
             echo "docker=$(has '^backend/')"
             # TypeScript y además cualquier archivo que revisa Prettier (YAML, JSON, CSS, HTML…).
             echo "typescript=$(has '^(apps|packages)/|^(package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml|turbo\.json|\.nvmrc)$|^\.prettier|\.(ya?ml|json|jsonc|css|html?|js|mjs|cjs|ts|tsx)$')"

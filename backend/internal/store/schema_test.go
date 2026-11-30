@@ -21,6 +21,10 @@ import (
 // una decisión que se revisa: sin estar en esta lista, toda tabla debe tener RLS forzado.
 var globalTables = []string{
 	"currencies",       // Catálogo c_Moneda del SAT: público e igual para todas las empresas.
+	"taxes",            // Catálogo c_Impuesto del SAT.
+	"tax_factor_types", // Catálogo c_TipoFactor del SAT.
+	"tax_rates",        // Catálogo c_TasaOCuota del SAT.
+	"tax_objects",      // Catálogo c_ObjetoImp del SAT.
 	"goose_db_version", // Tabla de goose con las migraciones aplicadas (ADR-0025). No es de negocio.
 }
 

@@ -115,6 +115,23 @@
         "line_total_cents": 46000,
         "matched_rule": "ceviche/liter/seafood=pescado/seafood#1"
       }
+    },
+    {
+      "id": "max-quantity",
+      "description": "999 litros es lo más que se acepta en un artículo: $230.00 × 999 = $229,770.00.",
+      "input": {
+        "product": "ceviche",
+        "variant": "liter",
+        "options": {
+          "seafood": ["pescado"]
+        },
+        "quantity": 999
+      },
+      "expected": {
+        "unit_price_cents": 23000,
+        "line_total_cents": 22977000,
+        "matched_rule": "ceviche/liter/seafood=pescado/seafood#1"
+      }
     }
   ]
 }

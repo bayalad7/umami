@@ -75,6 +75,13 @@ y reglas de precio) y [ADR-0023](../adr/0023-convenciones-del-modelo-de-datos.md
     | `cfdi_uses` | `c_UsoCFDI` | Uso que el receptor le da a la factura |
     | `product_service_keys` | `c_ClaveProdServ` | Clave de producto o servicio de cada concepto |
     | `unit_keys` | `c_ClaveUnidad` | Clave de unidad de medida |
+    | `taxes` | `c_Impuesto` | Impuestos (`001` ISR, `002` IVA, `003` IEPS) y si se pueden retener o trasladar. Migración `00004` |
+    | `tax_factor_types` | `c_TipoFactor` | Tasa, Cuota o Exento. Migración `00004` |
+    | `tax_rates` | `c_TasaOCuota` | Los 19 valores fijos o rangos permitidos por impuesto y factor, en millonésimas, y si sirven para traslado o retención. Es el único catálogo sin clave propia: su `id` lo pone PostgreSQL y su llave natural es un `UNIQUE`. Migración `00004` |
+    | `tax_objects` | `c_ObjetoImp` | Si un concepto es objeto de impuesto (`01` a `08`). Migración `00004` |
+
+    Los datos salen del archivo del Anexo 20 (`catCFDI_V_4_20261120.xls`), que se guarda en `docs/SAT/Anexo 20/v4.0/`
+    y no se sube a git (pesa unos 50 MB); los generan `scripts/sat/c_moneda.py` y `scripts/sat/c_impuestos.py`.
 
     Ejemplo del comentario:
 
@@ -162,8 +169,7 @@ sucursales distintas. Las claves son las mismas que `identity.AllRoles` (una pru
 **`devices`** `[S]`: `(company_id, branch_id) → branches`, `name text`, `kind text CHECK
 (tablet|kitchen_screen|register|phone)`, `token_hash text null` (huella del token; nula hasta emparejar el dispositivo
 en la 1.2; única donde no es nula), `last_seen_at`, `archived_at`, `created_by`. `UNIQUE (company_id, branch_id, id)`.
-**`device_stations`** (sesión 1.1.3, con `stations`): `device_id → devices`, `station_id → stations`, `PK (device_id,
-station_id)` (una pantalla puede mostrar varias estaciones, CU-009).
+Qué estaciones muestra cada pantalla está en `device_stations` (ver §Catálogo).
 
 `companies` y `branches` también llevan `created_by → users` (nulo si lo creó la semilla o el sistema), desde la
 migración `00003`.
@@ -267,7 +273,8 @@ erDiagram
 | `option_group_variants` | [E] | Variantes a las que aplica un grupo (si no hay filas, a todas) |
 | `price_rules` | [E] | Cuánto cuesta una combinación |
 | `price_rule_conditions` | [E] | Las condiciones que debe cumplir la combinación |
-| `tax_profiles` | [E] | Tasa y claves del SAT de un producto |
+| `tax_profiles` | [E] | Perfil de impuesto de un producto: si es objeto de impuesto (`c_ObjetoImp`) |
+| `tax_profile_lines` | [E] | Los impuestos que traslada un perfil (`c_Impuesto`, `c_TipoFactor`, `c_TasaOCuota`) |
 | `menu_snapshots` | [E] | Versión guardada del menú completo y de los ajustes de cada sucursal |
 | `branch_products` | [S] | Qué productos vende una sucursal y dónde se preparan |
 | `branch_price_overrides` | [S] | Otro precio para una regla en una sucursal |
@@ -284,8 +291,8 @@ erDiagram
 `station_id → stations null` (si es nulo, se usa la estación de la sucursal del tipo `station_kind`; si la sucursal
 tiene dos estaciones frías, aquí se elige), `sort int null`. `PK (branch_id, product_id)`. Sin fila = vende el producto en
 la estación por omisión. **`branch_price_overrides`:** `rule_id → price_rules`, `price_cents cents > 0`. `PK (branch_id,
-rule_id)`. Cambia **solo el importe** de una regla en esa sucursal: sus condiciones son las mismas, así que sigue
-coincidiendo exactamente una regla.
+rule_id)`, `archived_at` (quitar el ajuste regresa al precio de la empresa). Cambia **solo el importe** de una regla en
+esa sucursal: sus condiciones son las mismas, así que sigue coincidiendo exactamente una regla.
 
 **`variants`:** `product_id → products`, `name text`, `unit text CHECK (size|piece|unit)` (tamaño, pieza o unidad),
 `sort int`, `archived_at`. Todo producto tiene **al menos una** variante: un extra («Coca Cola») tiene una sola
@@ -296,27 +303,55 @@ null` (lo que ya viene elegido: «sin picante»), `allow_repeats bool = false` (
 elegir varias veces: «3 tacos de pastor» en un combo), `sort int`. Los grupos pertenecen al **producto** (ADR-0022).
 
 **`options`:** `group_id → option_groups`, `name text`, `price_delta_cents cents = 0` (recargo; El Machín no lo usa),
-`sort int`, `archived_at`. **`option_group_variants`:** `group_id`, `variant_id`, `PK (group_id, variant_id)`.
+`sort int`, `archived_at`. **`option_group_variants`:** `(company_id, product_id, group_id) → option_groups`,
+`(company_id, product_id, variant_id) → variants` (el grupo y la presentación tienen que ser del mismo producto),
+`archived_at` (dejar de aplicar un grupo lo archiva; volver a aplicarlo lo reactiva), `PK (group_id, variant_id)`.
 
-**`price_rules`:** `product_id → products`, `variant_id → variants null` (nulo = cualquier variante),
-`price_cents cents > 0` (con IVA incluido), `active bool`. **`price_rule_conditions`:** `rule_id → price_rules`,
-`group_id → option_groups`, `kind text CHECK (includes|count|count_at_least)`, `option_id → options null` (solo
-`includes`), `n int null` (solo `count` y `count_at_least`). Una regla coincide cuando se cumplen **todas** sus
-condiciones; **exactamente una** regla coincide con cada combinación completa (se valida al guardar el menú).
+**`price_rules`:** `product_id → products`, `variant_id → variants null` (nulo = cualquier variante; tiene que ser del
+mismo producto), `price_cents cents > 0` (con IVA incluido), `active bool`. **`price_rule_conditions`:** `(company_id,
+product_id, rule_id) → price_rules`, `(company_id, product_id, group_id) → option_groups` (del mismo producto que la
+regla), `kind text CHECK (includes|count|count_at_least)`, `option_id → options null` (solo `includes`; tiene que ser del
+mismo grupo), `n int null` (solo `count` y `count_at_least`; un `CHECK` exige que cada tipo lleve solo lo suyo). Una regla
+coincide cuando se cumplen **todas** sus condiciones; **exactamente una** regla activa coincide con cada combinación
+completa (se valida al guardar el menú: `catalog.Validate`). **Las condiciones no se editan** (la API solo puede
+insertarlas): para cambiar una regla se desactiva (`active = false`) y se crea otra, así un artículo ya pedido conserva la
+regla con la que se calculó. El precio de una regla sí se puede cambiar en la misma fila.
+
+**Llaves que impiden mezclar piezas** (sesión 1.1.3): además de la empresa, cada llave repite el producto o el grupo.
+Una regla del ceviche no puede mirar el grupo «sabor» del aguachile, el picor por omisión de un grupo tiene que ser una
+opción de ese grupo (`option_groups.default_option_id`, llave `(company_id, id, default_option_id) → options
+(company_id, group_id, id)`) y una pantalla solo muestra estaciones de su misma sucursal.
 
 **`stations`:** `name text`, `kind text CHECK (cold|hot|bar)`, `late_enabled bool = true`, `late_after_minutes int`
-(de fábrica: frío 20, caliente 20, barra 10; D4), `sort int`. **`tax_profiles`:** `name text`, `rate_bps int`
-(1600 = 16 %), `tax_object_code text` (catálogo `c_ObjetoImp`), `tax_code text` (catálogo `c_Impuesto`), `included_in_price bool = true`. Un producto tiene
-**un** perfil; si hiciera falta más de un impuesto, el perfil lo agrupa (la cerveza y el IEPS se resuelven en la
-sesión 3.1, P-041).
+(de fábrica: frío 20, caliente 20, barra 10; D4), `sort int`. **`tax_profiles`:** `name text`,
+`tax_object_code char(2) → tax_objects` (catálogo `c_ObjetoImp`: 01 no objeto, 02 sí objeto…), `included_in_price bool
+= true`. Un producto tiene **un** perfil, y el perfil tiene **un renglón por impuesto que traslada** en
+**`tax_profile_lines`** (sesión 1.1.3, a pedido de Benjamín): `tax_code → taxes` (`c_Impuesto`: 002 IVA, 003 IEPS),
+`factor_type → tax_factor_types` (`c_TipoFactor`: Tasa, Cuota o Exento), `tax_rate_id → tax_rates` (el renglón de
+`c_TasaOCuota`; la llave exige el mismo impuesto, el mismo factor y que permita el traslado) y `rate_micros bigint` (la
+tasa o cuota en **millonésimas**: 0.160000 = 160000; el SAT usa seis decimales). Exento no lleva renglón ni valor.
+`UNIQUE (profile_id, tax_code)`. La cerveza es un perfil con dos renglones, IEPS 26.5 % e IVA 16 %; `sort` dice el orden
+de cálculo. `catalog.ValidateTaxProfile` revisa que el valor sea el fijo del renglón o esté dentro de su rango.
 
-**`availability_blocks`:** `target_type text CHECK (product|option)`, `target_id uuid`, `from_date date`, `to_date date
-null` (nulo = hasta que se reactive), `reason text`, `created_by`. **La disponibilidad se mide por día de
+**Las retenciones no van en el perfil del producto**: dependen de quién recibe la factura (por ejemplo, una persona
+moral) y del régimen de quien la emite, no de lo que se vendió. Se resuelven al facturar (sesión 3.1, P-057). El
+desglose con varios impuestos (la base del IVA incluye el IEPS) también se confirma en la 3.1 con el PAC (P-041); hasta
+entonces el cálculo del desglose usa un solo impuesto de tasa.
+
+**`availability_blocks`:** `product_id → products null` y `option_id → options null` (**exactamente uno**:
+`CHECK (num_nonnulls(product_id, option_id) = 1)`), `from_date date`, `to_date date null` (nulo = hasta que se reactive),
+`reason text`, `archived_at`, `created_by`. *Cambio de la sesión 1.1.3:* el modelo tenía `target_type` y `target_id`,
+pero `target_id` no podía tener llave foránea y una fila podría haber apuntado a un producto de otra empresa; con dos
+columnas, cada una tiene su llave compuesta. **La disponibilidad se mide por día de
 entrega**: un platillo «agotado por hoy» no bloquea un pedido programado para el viernes (resuelve H6). Las opciones
 y combinaciones **sin precio** no se ofrecen por la regla de precio, no por un bloqueo.
 
+**`device_stations`** `[S]` (sesión 1.1.3): `(company_id, branch_id, device_id) → devices`, `(company_id, branch_id,
+station_id) → stations` (la pantalla y la estación son de la misma sucursal), `archived_at`, `PK (device_id,
+station_id)`.
+
 **`menu_snapshots`:** `version int`, `data jsonb` (el menú de la empresa **y** los ajustes de cada sucursal), `label
-text`, `published_by`. `UNIQUE (company_id, version)`. Cada «Guardar» del administrador crea una versión que se puede consultar y restaurar
+text`, `published_by`. La API solo inserta y lee: una versión guardada no cambia. `UNIQUE (company_id, version)`. Cada «Guardar» del administrador crea una versión que se puede consultar y restaurar
 (CU-022).
 
 ## Clientes (`customers`)
@@ -458,11 +493,11 @@ pedir dos aguachiles distintos):
 | `ticket_id` | `uuid null → tickets` | Comanda que lo lleva; nulo mientras `draft` |
 | `product_id`, `variant_id` | `uuid → products, variants` | Referencias; el texto es la instantánea |
 | `product_name`, `variant_name` | `text` | Instantánea |
-| `quantity` | `int ≥ 1` | |
+| `quantity` | `int` de 1 a 999 | El tope es `MAX_QUANTITY` de los casos de precio y `catalog.MaxQuantity` (sesión 1.1.3): con él, el total nunca se sale de los enteros |
 | `unit_price_cents` | `cents` | Congelado, **ya con los recargos de opciones** |
 | `price_rule_id` | `uuid → price_rules` | Con qué regla se calculó (para auditar) |
 | `line_total_cents` | `cents` | `unit_price_cents × quantity` |
-| `tax_rate_bps` | `int` | Instantánea de la tasa del producto |
+| `tax_rate_bps` | `int` | Instantánea de la tasa del producto. *Se ajusta al crear la tabla (2.x/3.1): será la instantánea de los renglones del perfil (`tax_profile_lines`, en millonésimas)* |
 | `notes` | `text null` | Texto libre (lo que no tiene opción: «sin cebolla») |
 | `course` | `text CHECK (starter\|main\|other)` | El tiempo («entradas», «fuertes») |
 | `status` | `text CHECK (draft\|pending\|preparing\|ready\|delivered\|cancelled)` | [Artículo](estados.md#artículo-de-la-orden) |
@@ -556,7 +591,8 @@ Una transferencia de consumo + envío es **un** pago con `amount_cents` y `deliv
 envío no cuenta para la cuenta y queda como «por pagar al repartidor» hasta que sale la salida de caja
 (`cash_movements.reason = courier_fee`).
 
-**`check_tax_lines`:** `check_id → checks`, `tax_profile_id → tax_profiles`, `rate_bps int`, `gross_cents cents`,
+**`check_tax_lines`:** `check_id → checks`, `tax_profile_id → tax_profiles`, `rate_bps int` (*se ajusta en la 3.1 a un
+renglón por impuesto, en millonésimas, como `tax_profile_lines`*), `gross_cents cents`,
 `base_cents cents`, `tax_cents cents`. Se escribe cuando la cuenta pasa a `paid`: agrupa las líneas **cobrables** por
 perfil de impuesto y desglosa el total del grupo (no cada unidad) con la regla del ADR-0022. `base + tax = gross`
 siempre. La propina y el envío no entran.

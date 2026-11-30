@@ -4,9 +4,13 @@ PostgreSQL 19 corre en el contenedor `umami-db-1` ([Levantar y detener servicios
 te conectas como si estuviera instalado localmente, en el puerto **5434**. Esta página explica cómo verlo con
 **pgAdmin** (interfaz gráfica) o con **psql** (terminal), y qué cambia según el **rol** con el que entres.
 
-> **Qué hay hoy (sesión 1.1.2):** el catálogo de monedas del SAT (`currencies`, 183 filas); `companies` y `branches`;
-> el personal (`users`, `memberships`, `membership_roles`) y los dispositivos (`devices`), todas vacías hasta que se
-> cargue la semilla en la 1.1.4; y `goose_db_version` (las migraciones aplicadas). Las tablas se
+> **Qué hay hoy (sesión 1.1.3):** los catálogos del SAT de monedas (`currencies`, 183 filas) y de impuestos (`taxes`,
+> `tax_factor_types`, `tax_rates`, `tax_objects`); `companies` y `branches`;
+> el personal (`users`, `memberships`, `membership_roles`) y los dispositivos (`devices`); el menú de la empresa
+> (`tax_profiles` y `tax_profile_lines`, `categories`, `products`, `variants`, `option_groups`, `options`, `option_group_variants`,
+> `price_rules`, `price_rule_conditions`, `menu_snapshots`) y sus ajustes por sucursal (`stations`, `branch_products`,
+> `branch_price_overrides`, `availability_blocks`, `device_stations`). Todas vacías hasta que se cargue la semilla en la
+> 1.1.4. Y `goose_db_version` (las migraciones aplicadas). Las tablas se
 > crean con las migraciones de `backend/internal/store/migrations/` (ADR-0025); cómo se instala todo, en la sección
 > siguiente.
 

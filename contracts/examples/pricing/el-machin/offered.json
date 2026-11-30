@@ -1,0 +1,92 @@
+{
+  "kind": "offered_options",
+  "description": "Qué opciones se ofrecen con una selección a medias en el menú real: un marisco sin precio solo se ofrece porque puede terminar en «mixto».",
+  "cases": [
+    {
+      "id": "mariposa-octopus-alone-needs-more",
+      "description": "En el aguachile mariposa el pulpo solo no tiene precio, pero se ofrece porque con otro marisco entra en «mixto»; con solo el pulpo, todavía no tiene precio.",
+      "input": {
+        "product": "aguachile_mariposa",
+        "variant": "liter",
+        "options": {
+          "seafood": ["pulpo"],
+          "flavor": ["rojo"],
+          "heat": ["2"]
+        }
+      },
+      "expected": {
+        "offered": {
+          "seafood": ["pescado", "camaron_cocido_en_limon", "camaron_cocido_en_agua", "pulpo"],
+          "flavor": ["rojo", "verde", "negro"],
+          "heat": ["sin", "1", "2", "3"]
+        },
+        "complete": false
+      }
+    },
+    {
+      "id": "mariposa-fish-complete",
+      "description": "Pescado, sabor y picor: ya tiene precio.",
+      "input": {
+        "product": "aguachile_mariposa",
+        "variant": "liter",
+        "options": {
+          "seafood": ["pescado"],
+          "flavor": ["verde"],
+          "heat": ["1"]
+        }
+      },
+      "expected": {
+        "offered": {
+          "seafood": ["pescado", "camaron_cocido_en_limon", "camaron_cocido_en_agua", "pulpo"],
+          "flavor": ["rojo", "verde", "negro"],
+          "heat": ["sin", "1", "2", "3"]
+        },
+        "complete": true
+      }
+    },
+    {
+      "id": "michelada-plain-has-no-shrimp-group",
+      "description": "La michelada sencilla no pregunta por el camarón: ese grupo solo aplica a las que llevan camarón.",
+      "input": {
+        "product": "micheladas",
+        "variant": "sencilla"
+      },
+      "expected": {
+        "offered": {
+          "beer": ["victoria", "corona", "pacifico"],
+          "mix": ["chelada", "cielo_rojo", "salsas_negras"]
+        },
+        "complete": false
+      }
+    },
+    {
+      "id": "extra-has-no-groups",
+      "description": "Un extra (Coca Cola) no tiene preguntas: no hay nada que ofrecer y ya tiene precio.",
+      "input": {
+        "product": "coca_cola"
+      },
+      "expected": {
+        "offered": {},
+        "complete": true
+      }
+    },
+    {
+      "id": "unknown-option-is-an-error",
+      "description": "Una opción que no existe da el mismo error que al calcular el precio.",
+      "input": {
+        "product": "ceviche",
+        "variant": "liter",
+        "options": {
+          "seafood": ["langosta"]
+        }
+      },
+      "expected": {
+        "error": {
+          "code": "UNKNOWN_OPTION",
+          "group": "seafood",
+          "option": "langosta"
+        }
+      }
+    }
+  ]
+}

@@ -7,6 +7,13 @@ Todos los cambios importantes del proyecto se anotan aquí. Formato basado en
 
 ### Agregado
 
+- Sesión 1.1.3: catálogo del menú (migraciones `00005_catalog` y `00006_branch_catalog`), catálogos de impuestos del SAT
+  (`00004_tax_catalogs`: `c_Impuesto`, `c_TipoFactor`, `c_TasaOCuota`, `c_ObjetoImp`), paquete `internal/catalog`
+  (`Quote`, `OfferedOptions`, `Validate`, `ValidateTaxProfile`), `internal/money` (`TaxBreakdown`) y `store.LoadMenu`; las
+  pruebas de Go corren los casos compartidos de `contracts/examples/pricing/`.
+- Casos de precio: `offered_options` («solo se ofrece lo que tiene precio» con una selección a medias), la torta de la
+  taquería ficticia y el tope de cantidad (999); `offeredOptions` y `MAX_QUANTITY` en la calculadora de referencia.
+- `scripts/sat/c_impuestos.py` y el capítulo `aprendizaje/go/03-interfaces-y-pruebas-de-tabla.md`. Pendientes P-057 a P-060.
 - Sesión 1.1.2: migración `00003_identity` (`users` con RLS por asignación, `memberships`, `membership_roles`, `devices`,
   `created_by` en `companies` y `branches`), consultas de sqlc de identidad, paquete `backend/internal/identity` (roles,
   asignaciones y `Access`) y sus pruebas de separación y de reglas.
@@ -33,6 +40,11 @@ Todos los cambios importantes del proyecto se anotan aquí. Formato basado en
 
 ### Cambiado
 
+- El perfil de impuesto usa los catálogos del SAT y tiene un renglón por impuesto trasladado, en millonésimas
+  (`tax_profile_lines`); las retenciones se resuelven al facturar (P-057). `availability_blocks` usa `product_id` y
+  `option_id` con llave.
+- `scripts/sat/c_moneda.py` lee por omisión `docs/SAT/Anexo 20/v4.0/`, que no se sube a git (`.gitignore`).
+- El job de Go del CI también corre cuando cambian los casos de precio.
 - ADR-0023 §9: `users` sí lleva RLS (solo se ve a quien tiene una asignación en la empresa declarada), y la API solo puede
   cambiar su `name` y `phone`. Glosario: una asignación tiene varios roles.
 - P-051 y P-055 cerrados.

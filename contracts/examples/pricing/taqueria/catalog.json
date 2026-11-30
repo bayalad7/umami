@@ -1,6 +1,6 @@
 {
   "catalog": "taqueria-ejemplo",
-  "description": "Negocio FICTICIO de ejemplo (no es un cliente): una taquería con dos sucursales. Existe para probar que el modelo de catálogo no está hecho a la medida de El Machín: recargos por opción, combos con opciones repetidas y precios y productos distintos por sucursal. Escrito a mano.",
+  "description": "Negocio FICTICIO de ejemplo (no es un cliente): una taquería con dos sucursales. Existe para probar que el modelo de catálogo no está hecho a la medida de El Machín: recargos por opción, una opción que solo se vende en un tamaño (la torta de milanesa, solo grande), combos con opciones repetidas y precios y productos distintos por sucursal. Escrito a mano.",
   "currency": "MXN",
   "prices_include_tax": true,
   "tax_rate_bps": 1600,
@@ -133,6 +133,107 @@
             }
           ],
           "price_cents": 3000
+        }
+      ]
+    },
+    {
+      "key": "torta",
+      "name": "Torta",
+      "category": "Tortas",
+      "station": "hot",
+      "variants": [
+        {
+          "key": "small",
+          "name": "Chica"
+        },
+        {
+          "key": "large",
+          "name": "Grande"
+        }
+      ],
+      "option_groups": [
+        {
+          "key": "protein",
+          "name": "Proteína",
+          "min": 1,
+          "max": 1,
+          "default": null,
+          "applies_to_variants": null,
+          "allow_repeats": false,
+          "options": [
+            {
+              "key": "pastor",
+              "name": "Pastor",
+              "price_delta_cents": 0
+            },
+            {
+              "key": "bistec",
+              "name": "Bistec",
+              "price_delta_cents": 0
+            },
+            {
+              "key": "milanesa",
+              "name": "Milanesa",
+              "price_delta_cents": 0
+            }
+          ]
+        }
+      ],
+      "price_rules": [
+        {
+          "key": "torta/small/protein=pastor",
+          "variant": "small",
+          "when": [
+            {
+              "group": "protein",
+              "includes": "pastor"
+            }
+          ],
+          "price_cents": 6500
+        },
+        {
+          "key": "torta/small/protein=bistec",
+          "variant": "small",
+          "when": [
+            {
+              "group": "protein",
+              "includes": "bistec"
+            }
+          ],
+          "price_cents": 7000
+        },
+        {
+          "key": "torta/large/protein=pastor",
+          "variant": "large",
+          "when": [
+            {
+              "group": "protein",
+              "includes": "pastor"
+            }
+          ],
+          "price_cents": 8500
+        },
+        {
+          "key": "torta/large/protein=bistec",
+          "variant": "large",
+          "when": [
+            {
+              "group": "protein",
+              "includes": "bistec"
+            }
+          ],
+          "price_cents": 9000
+        },
+        {
+          "key": "torta/large/protein=milanesa",
+          "variant": "large",
+          "when": [
+            {
+              "group": "protein",
+              "includes": "milanesa"
+            }
+          ],
+          "price_cents": 9500
         }
       ]
     },

@@ -11,20 +11,56 @@ import (
 )
 
 type Querier interface {
+	// Agrega una condición a una regla: includes con option_id, o count / count_at_least con n.
+	AddRuleCondition(ctx context.Context, arg AddRuleConditionParams) error
+	// Agrega un impuesto trasladado a un perfil: impuesto (c_Impuesto), tipo de factor (c_TipoFactor) y, si no es Exento,
+	// el renglón de c_TasaOCuota y su valor en millonésimas. Antes de guardar se revisa con catalog.ValidateTaxProfile.
+	AddTaxProfileLine(ctx context.Context, arg AddTaxProfileLineParams) (uuid.UUID, error)
+	// Hace que un grupo se pregunte en una presentación (si un grupo no tiene ninguna, aplica a todas). Si ya se había
+	// quitado, lo reactiva.
+	ApplyGroupToVariant(ctx context.Context, arg ApplyGroupToVariantParams) error
 	// Da de baja a una persona en una sucursal: pierde la entrada, pero lo que hizo se conserva (CU-023).
 	// Devuelve 0 si no existe, ya estaba archivada o es de otra empresa.
 	ArchiveMembership(ctx context.Context, arg ArchiveMembershipParams) (int64, error)
+	// Hace que una pantalla muestre una estación de su misma sucursal (o lo reactiva).
+	AssignDeviceStation(ctx context.Context, arg AssignDeviceStationParams) error
+	// Marca un producto o una opción como agotados en una sucursal desde un día de entrega (to_date nulo = hasta que se
+	// reactive). Exactamente uno de product_id y option_id.
+	BlockAvailability(ctx context.Context, arg BlockAvailabilityParams) (uuid.UUID, error)
 	// Todas las consultas de sucursales filtran por company_id además de RLS (ADR-0011: doble candado).
 	CreateBranch(ctx context.Context, arg CreateBranchParams) (Branch, error)
+	// Crea una sección del menú de la empresa.
+	CreateCategory(ctx context.Context, arg CreateCategoryParams) (uuid.UUID, error)
 	// Crea la empresa declarada en la transacción: RLS exige que id sea esa misma empresa.
 	CreateCompany(ctx context.Context, arg CreateCompanyParams) (Company, error)
 	// Registra un dispositivo en una sucursal, todavía sin token (se empareja en la sesión 1.2).
 	CreateDevice(ctx context.Context, arg CreateDeviceParams) (Device, error)
 	// Asigna a una persona a una sucursal de la empresa, con o sin el permiso «Atender pedidos».
 	CreateMembership(ctx context.Context, arg CreateMembershipParams) (Membership, error)
+	// Guarda una versión del menú completo. version es la siguiente de la empresa.
+	CreateMenuSnapshot(ctx context.Context, arg CreateMenuSnapshotParams) (CreateMenuSnapshotRow, error)
+	// Agrega una respuesta a un grupo, con su recargo (0 si no cambia el precio).
+	CreateOption(ctx context.Context, arg CreateOptionParams) (uuid.UUID, error)
+	// Agrega una pregunta a un producto, todavía sin opción por omisión (se pone con SetGroupDefault, después de crear
+	// sus opciones).
+	CreateOptionGroup(ctx context.Context, arg CreateOptionGroupParams) (uuid.UUID, error)
+	// Crea una regla de precio de un producto; variant_id nulo = cualquier presentación. Sus condiciones se agregan con
+	// AddRuleCondition en la misma transacción y ya no cambian (para cambiarlas, se desactiva y se crea otra).
+	CreatePriceRule(ctx context.Context, arg CreatePriceRuleParams) (uuid.UUID, error)
+	// Crea un producto del menú de la empresa, en una sección y con un perfil de impuesto de la misma empresa.
+	CreateProduct(ctx context.Context, arg CreateProductParams) (uuid.UUID, error)
+	// Crea una estación de una sucursal (barra fría, cocina caliente, barra de bebidas).
+	CreateStation(ctx context.Context, arg CreateStationParams) (uuid.UUID, error)
+	// Crea un perfil de impuesto de la empresa («IVA 16 %»), con su clave de c_ObjetoImp. Sus impuestos se agregan con
+	// AddTaxProfileLine.
+	CreateTaxProfile(ctx context.Context, arg CreateTaxProfileParams) (uuid.UUID, error)
 	// Crea a una persona. Va dentro de InCompany y justo después se crea su asignación (CreateMembership):
 	// sin asignación, RLS no deja leer la fila, por eso no hay RETURNING y el id lo genera Go.
 	CreateUser(ctx context.Context, arg CreateUserParams) error
+	// Agrega una presentación a un producto.
+	CreateVariant(ctx context.Context, arg CreateVariantParams) (uuid.UUID, error)
+	// Desactiva una regla (deja de usarse al calcular). Los artículos ya pedidos con ella la conservan.
+	DeactivateRule(ctx context.Context, arg DeactivateRuleParams) (int64, error)
 	// Una sucursal de la empresa; pgx.ErrNoRows si no existe o es de otra empresa.
 	GetBranch(ctx context.Context, arg GetBranchParams) (Branch, error)
 	// La empresa por su id; pgx.ErrNoRows si no existe o no es la declarada en la transacción.
@@ -35,6 +71,10 @@ type Querier interface {
 	GetUser(ctx context.Context, id uuid.UUID) (User, error)
 	// Da un rol a una asignación. Si ya lo tuvo y se le quitó, lo reactiva (no crea otra fila).
 	GrantRole(ctx context.Context, arg GrantRoleParams) error
+	// Los productos que una sucursal no vende.
+	ListBranchDisabledProducts(ctx context.Context, arg ListBranchDisabledProductsParams) ([]uuid.UUID, error)
+	// Los precios propios vigentes de una sucursal, por regla.
+	ListBranchPriceOverrides(ctx context.Context, arg ListBranchPriceOverridesParams) ([]ListBranchPriceOverridesRow, error)
 	// El personal activo de una sucursal con sus roles activos, por nombre. roles es un arreglo de claves
 	// (ADM, CAJ…); vacío si la persona no tiene ninguno. El FILTER descarta también la fila vacía que deja
 	// el LEFT JOIN cuando no hay roles (si no, saldría {NULL} en lugar de {}).
@@ -43,6 +83,25 @@ type Querier interface {
 	ListBranches(ctx context.Context, companyID uuid.UUID) ([]Branch, error)
 	// Los dispositivos activos de una sucursal, por nombre.
 	ListDevices(ctx context.Context, arg ListDevicesParams) ([]Device, error)
+	// Las condiciones de las reglas activas de la empresa.
+	ListMenuConditions(ctx context.Context, companyID uuid.UUID) ([]ListMenuConditionsRow, error)
+	// A qué presentaciones aplica cada grupo (solo las vigentes).
+	ListMenuGroupVariants(ctx context.Context, companyID uuid.UUID) ([]ListMenuGroupVariantsRow, error)
+	// Las preguntas vigentes de todos los productos de la empresa.
+	ListMenuGroups(ctx context.Context, companyID uuid.UUID) ([]ListMenuGroupsRow, error)
+	// Las respuestas vigentes de todos los grupos de la empresa.
+	ListMenuOptions(ctx context.Context, companyID uuid.UUID) ([]ListMenuOptionsRow, error)
+	// Los productos vigentes del menú de la empresa, en el orden del menú. Un producto de una sección archivada tampoco
+	// está vigente: archivar «Micheladas» quita todas las micheladas.
+	ListMenuProducts(ctx context.Context, companyID uuid.UUID) ([]ListMenuProductsRow, error)
+	// Las reglas de precio activas de la empresa.
+	ListMenuRules(ctx context.Context, companyID uuid.UUID) ([]ListMenuRulesRow, error)
+	// Las presentaciones vigentes de todos los productos de la empresa.
+	ListMenuVariants(ctx context.Context, companyID uuid.UUID) ([]ListMenuVariantsRow, error)
+	// Los impuestos vigentes de los perfiles de la empresa, en su orden de cálculo.
+	ListTaxProfileLines(ctx context.Context, companyID uuid.UUID) ([]ListTaxProfileLinesRow, error)
+	// El catálogo c_TasaOCuota vigente (global, sin empresa).
+	ListTaxRates(ctx context.Context) ([]ListTaxRatesRow, error)
 	// Todas las asignaciones de una persona en la empresa declarada (activas y archivadas), con sus roles
 	// activos. Es lo que necesita identity.NewAccess para decidir qué puede hacer y dónde. archived es
 	// verdadero si se dio de baja la asignación O si se archivó a la persona en todo Umami: en los dos
@@ -60,6 +119,12 @@ type Querier interface {
 	RenameUser(ctx context.Context, arg RenameUserParams) (int64, error)
 	// Quita un rol (lo archiva). Devuelve 0 si la asignación no lo tenía o es de otra empresa.
 	RevokeRole(ctx context.Context, arg RevokeRoleParams) (int64, error)
+	// Pone otro precio para una regla en una sucursal (o lo cambia, o lo reactiva si se había quitado).
+	SetBranchPriceOverride(ctx context.Context, arg SetBranchPriceOverrideParams) error
+	// Ajusta un producto en una sucursal: si lo vende y en qué estación se prepara (NULL = la de su tipo).
+	SetBranchProduct(ctx context.Context, arg SetBranchProductParams) error
+	// Pone (o quita, con NULL) la opción por omisión de un grupo. La llave compuesta exige que sea del mismo grupo.
+	SetGroupDefault(ctx context.Context, arg SetGroupDefaultParams) (int64, error)
 }
 
 var _ Querier = (*Queries)(nil)

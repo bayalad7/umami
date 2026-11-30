@@ -1,0 +1,55 @@
+{
+  "kind": "price",
+  "description": "Una opción que solo tiene precio en un tamaño: la torta de milanesa se vende grande, no chica.",
+  "cases": [
+    {
+      "id": "torta-large-milanesa",
+      "description": "La torta grande de milanesa cuesta $95.00.",
+      "input": {
+        "product": "torta",
+        "variant": "large",
+        "options": {
+          "protein": ["milanesa"]
+        }
+      },
+      "expected": {
+        "unit_price_cents": 9500,
+        "line_total_cents": 9500,
+        "matched_rule": "torta/large/protein=milanesa"
+      }
+    },
+    {
+      "id": "torta-small-milanesa-not-offered",
+      "description": "No hay torta chica de milanesa: el menú no le pone precio, así que no se vende.",
+      "input": {
+        "product": "torta",
+        "variant": "small",
+        "options": {
+          "protein": ["milanesa"]
+        }
+      },
+      "expected": {
+        "error": {
+          "code": "NOT_OFFERED"
+        }
+      }
+    },
+    {
+      "id": "torta-small-pastor-two",
+      "description": "Dos tortas chicas de pastor: $65.00 cada una, $130.00 la línea.",
+      "input": {
+        "product": "torta",
+        "variant": "small",
+        "options": {
+          "protein": ["pastor"]
+        },
+        "quantity": 2
+      },
+      "expected": {
+        "unit_price_cents": 6500,
+        "line_total_cents": 13000,
+        "matched_rule": "torta/small/protein=pastor"
+      }
+    }
+  ]
+}

@@ -1,6 +1,6 @@
 # Casos de precio
 
-Los casos que **todo cálculo de precio de Umami tiene que pasar**: el de Go (servidor, sesión 1.1.5) y el de TypeScript
+Los casos que **todo cálculo de precio de Umami tiene que pasar**: el de Go (servidor, `backend/internal/catalog`, sesión 1.1.3) y el de TypeScript
 (vista previa en `packages/domain`, sesión 1.3.3). Son el contrato de precios (ADR-0005, ADR-0012, ADR-0022). Salen del
 menú real de El Machín (`menu-default.json` del repositorio público `bayalad7/el-machin`).
 
@@ -9,14 +9,14 @@ menú real de El Machín (`menu-default.json` del repositorio público `bayalad7
 Hay **más de un negocio de ejemplo a propósito**: un modelo probado con un solo menú termina siendo ese menú
 (ADR-0022). `verify.mjs` exige al menos dos.
 
-| Carpeta o archivo | Qué es |
-|---|---|
-| `el-machin/` | El menú **real** de Mariscos El Machín: `catalog.json` (16 productos, 77 reglas; semilla de la sesión 1.1.4) y los casos `ceviche`, `aguachile`, `by-piece`, `michelada`, `extras` y `errors` |
-| `taqueria/` | Una taquería **ficticia** de dos sucursales, escrita a mano: recargos por extras, un combo con tacos repetidos, aguas por tamaño y, en la sucursal norte, otro precio y un producto que no se vende. Casos `taco`, `combo` y `branches` |
-| `tax-breakdown.json` | Desglose de IVA de un importe con IVA incluido (regla del ADR-0022; se confirma en la sesión 3.1). No depende de un negocio |
-| `build-catalog.mjs` | Convierte `menu-default.json` de El Machín a `el-machin/catalog.json` |
-| `price-calculator.mjs` | Calculadora **de referencia** (no es producción): fija las reglas con código |
-| `verify.mjs` | Corre todos los casos de todos los negocios y, con el menú original de El Machín, recorre cada combinación |
+| Carpeta o archivo      | Qué es                                                                                                                                                                                                                                                                                                      |
+| ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `el-machin/`           | El menú **real** de Mariscos El Machín: `catalog.json` (16 productos, 77 reglas; semilla de la sesión 1.1.4) y los casos `ceviche`, `aguachile`, `by-piece`, `michelada`, `extras`, `errors` y `offered`                                                                                                    |
+| `taqueria/`            | Una taquería **ficticia** de dos sucursales, escrita a mano: recargos por extras, un combo con tacos repetidos, aguas por tamaño, una torta de milanesa que solo se vende grande y, en la sucursal norte, otro precio y un producto que no se vende. Casos `taco`, `torta`, `combo`, `branches` y `offered` |
+| `tax-breakdown.json`   | Desglose de IVA de un importe con IVA incluido (regla del ADR-0022; se confirma en la sesión 3.1). No depende de un negocio                                                                                                                                                                                 |
+| `build-catalog.mjs`    | Convierte `menu-default.json` de El Machín a `el-machin/catalog.json`                                                                                                                                                                                                                                       |
+| `price-calculator.mjs` | Calculadora **de referencia** (no es producción): fija las reglas con código. `priceItem` (precio) y `offeredOptions` (qué opciones se ofrecen con una selección a medias)                                                                                                                                  |
+| `verify.mjs`           | Corre todos los casos de todos los negocios y, con el menú original de El Machín, recorre cada combinación                                                                                                                                                                                                  |
 
 Para agregar un negocio de ejemplo: una carpeta con su `catalog.json` y sus casos.
 
@@ -44,14 +44,20 @@ Para agregar un negocio de ejemplo: una carpeta con su `catalog.json` y sus caso
   producto tiene una sola; `options` y `quantity` (1 por omisión) también. `branch` (opcional) elige una sucursal del
   catálogo (`branches` en `catalog.json`): puede cambiar el precio de una regla (`price_overrides`) o quitar un producto
   (`disabled_products`).
+- `quantity` es un entero de 1 a 999 (`MAX_QUANTITY`); fuera de eso, `INVALID_QUANTITY`.
 - `expected` es el precio **en centavos enteros** (ADR-0012) y la regla que se aplicó, o un error:
   `{ "error": { "code": "NOT_OFFERED" } }`.
 - Los códigos de error son estables y los repite el contrato de la API (0.3.4): `UNKNOWN_PRODUCT`, `INVALID_QUANTITY`,
   `UNKNOWN_BRANCH`, `MISSING_VARIANT`, `UNKNOWN_VARIANT`, `UNKNOWN_GROUP`, `UNKNOWN_OPTION`, `DUPLICATE_OPTION`, `OPTION_NOT_APPLICABLE`,
   `MISSING_REQUIRED_OPTION`, `TOO_MANY_OPTIONS`, `NOT_OFFERED` y `AMBIGUOUS_RULES` (el catálogo está mal; no se puede
   guardar). El orden en que se revisan está en `price-calculator.mjs`.
+- Un archivo con `"kind": "offered_options"` trae casos de **qué opciones se ofrecen** con una selección a medias
+  (`input` igual que el de precio, sin cantidad): `expected` es `{ "offered": { "<grupo>": ["<opción>", …] }, "complete":
+true|false }` o un error con los mismos códigos. Una opción se ofrece si, al elegirla, todavía hay al menos una forma de
+  completar el pedido que tenga precio; en un grupo de una sola opción, elegir otra reemplaza a la elegida. `complete`
+  dice si lo elegido hasta ahora ya tiene precio. La regla completa está en `offeredOptions`.
 - Un archivo con `"kind": "tax_breakdown"` trae casos `{ input: { total_cents, rate_bps }, expected: { base_cents,
-  tax_cents } }`.
+tax_cents } }`.
 
 ## Cómo se usa
 

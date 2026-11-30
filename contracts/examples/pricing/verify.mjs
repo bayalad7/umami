@@ -5,7 +5,9 @@
 // Sale:  0 si todo coincide; 1 si algún caso o comprobación falla.
 //
 // Qué comprueba:
-// 1. Cada caso de cada negocio (`el-machin/`, `taqueria/`…) y los de impuestos dan exactamente lo que dice `expected`.
+// 1. Cada caso de cada negocio (`el-machin/`, `taqueria/`…) y los de impuestos dan exactamente lo que dice `expected`:
+//    los de precio (`priceItem`) y los de opciones que se ofrecen (`offeredOptions`, archivos con
+//    `"kind": "offered_options"`).
 // 2. Cada regla de cada `catalog.json` tiene llave única, y los ajustes por sucursal apuntan a reglas y productos reales.
 // 3. Con `--menu`: el catálogo sale de ese menú (`build-catalog.mjs`) y, **por separado**, se recorre cada celda de la
 //    matriz de precios original (producto × marisco × sabor × tamaño): lo que tenía precio da ese precio en centavos y
@@ -17,7 +19,7 @@
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { buildCatalog, slug, toCents } from './build-catalog.mjs';
-import { priceItem, taxBreakdown } from './price-calculator.mjs';
+import { offeredOptions, priceItem, taxBreakdown } from './price-calculator.mjs';
 
 const dir = fileURLToPath(new URL('.', import.meta.url));
 
@@ -75,7 +77,11 @@ for (const name of businesses) {
     const doc = JSON.parse(readFileSync(`${dir}${name}/${file}`, 'utf8'));
     for (const c of doc.cases) {
       caseCount += 1;
-      const actual = priceItem(catalogs[name], c.input);
+      // Cada archivo dice qué clase de casos trae: precio de un artículo (por omisión) u opciones que se ofrecen.
+      const actual =
+        doc.kind === 'offered_options'
+          ? offeredOptions(catalogs[name], c.input)
+          : priceItem(catalogs[name], c.input);
       check(
         same(actual, c.expected),
         `${name}/${file} · ${c.id}: esperado ${JSON.stringify(c.expected)}, obtenido ${JSON.stringify(actual)}`,

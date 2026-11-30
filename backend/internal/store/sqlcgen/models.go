@@ -9,6 +9,34 @@ import (
 	"uuid"
 )
 
+// Un producto o una opción agotados en una sucursal, por día de entrega: «agotado por hoy» no bloquea un pedido programado para otro día (H6). Lo que no tiene precio no se bloquea aquí: no se ofrece por la regla de precio. RLS por empresa.
+type AvailabilityBlock struct {
+	// Identificador del bloqueo (UUIDv7).
+	ID uuid.UUID
+	// Empresa (companies.id).
+	CompanyID uuid.UUID
+	// Sucursal donde está agotado (branches.id, de la misma empresa).
+	BranchID uuid.UUID
+	// El producto agotado (products.id); nulo si lo agotado es una opción.
+	ProductID *uuid.UUID
+	// La opción agotada (options.id), por ejemplo el pulpo; nula si lo agotado es un producto.
+	OptionID *uuid.UUID
+	// Primer día de entrega (día de operación de la sucursal) en que está agotado.
+	FromDate pgtype.Date
+	// Último día de entrega en que está agotado; nulo = hasta que alguien lo reactive.
+	ToDate pgtype.Date
+	// Por qué («se acabó el pulpo»); nulo si no se escribió.
+	Reason pgtype.Text
+	// Cuándo se quitó el bloqueo antes de tiempo; nulo si sigue.
+	ArchivedAt pgtype.Timestamptz
+	// Cuándo se creó la fila (UTC).
+	CreatedAt pgtype.Timestamptz
+	// Última modificación de la fila (UTC).
+	UpdatedAt pgtype.Timestamptz
+	// Quién marcó el agotado (users.id); nulo si lo hizo el sistema.
+	CreatedBy *uuid.UUID
+}
+
 // Sucursal de una empresa: donde se opera (pedidos, caja, cocina). RLS por empresa; la sucursal la filtran las consultas (ADR-0011).
 type Branch struct {
 	// Identificador de la sucursal (UUIDv7, ADR-0013). Es el branch_id de las tablas de sucursal.
@@ -40,6 +68,68 @@ type Branch struct {
 	// Última modificación de la fila (UTC); la actualiza cada consulta que la cambia.
 	UpdatedAt pgtype.Timestamptz
 	// Quién creó la sucursal (users.id); nulo si la creó la semilla o el sistema.
+	CreatedBy *uuid.UUID
+}
+
+// Otro precio para una regla en una sucursal. Cambia solo el importe: las condiciones son las de la regla, así que sigue coincidiendo exactamente una regla. RLS por empresa.
+type BranchPriceOverride struct {
+	// Empresa (companies.id).
+	CompanyID uuid.UUID
+	// La sucursal con otro precio (branches.id, de la misma empresa).
+	BranchID uuid.UUID
+	// La regla del menú de la empresa (price_rules.id).
+	RuleID uuid.UUID
+	// Precio en centavos con IVA incluido en esta sucursal, en lugar de price_rules.price_cents. Mayor que cero.
+	PriceCents int64
+	// Cuándo se quitó el ajuste (la sucursal vuelve al precio de la empresa); nulo si está vigente.
+	ArchivedAt pgtype.Timestamptz
+	// Cuándo se creó la fila (UTC).
+	CreatedAt pgtype.Timestamptz
+	// Última modificación de la fila (UTC).
+	UpdatedAt pgtype.Timestamptz
+	// Quién hizo el ajuste (users.id); nulo si lo hizo la semilla o el sistema.
+	CreatedBy *uuid.UUID
+}
+
+// Ajuste de un producto en una sucursal: si lo vende y en qué estación se prepara. Sin fila, la sucursal vende el producto en su estación del tipo products.station_kind. RLS por empresa.
+type BranchProduct struct {
+	// Empresa (companies.id).
+	CompanyID uuid.UUID
+	// La sucursal (branches.id, de la misma empresa).
+	BranchID uuid.UUID
+	// El producto del menú de la empresa (products.id).
+	ProductID uuid.UUID
+	// Falso si la sucursal no vende este producto (no se ofrece ahí).
+	Enabled bool
+	// Estación de esta sucursal donde se prepara (stations.id, de la misma sucursal); nula = la de su tipo.
+	StationID *uuid.UUID
+	// Orden propio del producto en esta sucursal; nulo = el de la empresa.
+	Sort pgtype.Int4
+	// Cuándo se creó la fila (UTC).
+	CreatedAt pgtype.Timestamptz
+	// Última modificación de la fila (UTC).
+	UpdatedAt pgtype.Timestamptz
+	// Quién hizo el ajuste (users.id); nulo si lo hizo la semilla o el sistema.
+	CreatedBy *uuid.UUID
+}
+
+// Sección del menú de una empresa (Ceviches, Micheladas, Refrescos). RLS por empresa.
+type Category struct {
+	// Identificador de la sección (UUIDv7).
+	ID uuid.UUID
+	// Empresa dueña del menú (companies.id).
+	CompanyID uuid.UUID
+	// Nombre de la sección como lo ve el cliente; único en la empresa.
+	Name string
+	// Orden en el menú: de menor a mayor.
+	Sort int32
+	// Cuándo se archivó la sección; nulo si está activa.
+	ArchivedAt pgtype.Timestamptz
+	// Cuándo se creó la fila (UTC).
+	CreatedAt pgtype.Timestamptz
+	// Última modificación de la fila (UTC).
+	UpdatedAt pgtype.Timestamptz
+	// Quién creó la sección (users.id); nulo si la creó la semilla o el sistema.
 	CreatedBy *uuid.UUID
 }
 
@@ -107,6 +197,26 @@ type Device struct {
 	CreatedBy *uuid.UUID
 }
 
+// Qué estaciones muestra una pantalla de cocina o de barra; una pantalla puede mostrar varias (CU-009). RLS por empresa.
+type DeviceStation struct {
+	// Empresa (companies.id).
+	CompanyID uuid.UUID
+	// Sucursal de la pantalla y de la estación (las dos de la misma).
+	BranchID uuid.UUID
+	// La pantalla (devices.id).
+	DeviceID uuid.UUID
+	// Una estación que muestra (stations.id).
+	StationID uuid.UUID
+	// Cuándo dejó de mostrarla; nulo si la muestra. Volver a mostrarla la reactiva.
+	ArchivedAt pgtype.Timestamptz
+	// Cuándo se creó la fila (UTC).
+	CreatedAt pgtype.Timestamptz
+	// Última modificación de la fila (UTC).
+	UpdatedAt pgtype.Timestamptz
+	// Quién la asignó (users.id); nulo si lo hizo la semilla o el sistema.
+	CreatedBy *uuid.UUID
+}
+
 // Asignación: una persona en una sucursal, con sus roles (membership_roles) y el permiso «Atender pedidos». Sin una asignación activa, la persona no ve nada de esa empresa. RLS por empresa.
 type Membership struct {
 	// Identificador de la asignación (UUIDv7).
@@ -149,6 +259,322 @@ type MembershipRole struct {
 	CreatedBy *uuid.UUID
 }
 
+// Versión guardada del menú completo de una empresa y de los ajustes de cada sucursal. Cada «Guardar» del administrador crea una, que se puede consultar y restaurar (CU-022). RLS por empresa.
+type MenuSnapshot struct {
+	// Identificador de la versión (UUIDv7).
+	ID uuid.UUID
+	// Empresa dueña del menú (companies.id).
+	CompanyID uuid.UUID
+	// Número de versión, consecutivo por empresa: 1, 2, 3…
+	Version int32
+	// El menú y los ajustes por sucursal tal como quedaron al guardar (JSON).
+	Data []byte
+	// Nota del administrador sobre el cambio («Precios de diciembre»); nula si no puso.
+	Label pgtype.Text
+	// Quién guardó la versión (users.id); nulo si la creó la semilla o el sistema.
+	PublishedBy *uuid.UUID
+	// Cuándo se guardó la versión (UTC).
+	CreatedAt pgtype.Timestamptz
+}
+
+// Una respuesta posible de un grupo (pescado, sabor rojo, picor 2), con su recargo si lo tiene. RLS por empresa.
+type Option struct {
+	// Identificador de la respuesta (UUIDv7).
+	ID uuid.UUID
+	// Empresa dueña (companies.id).
+	CompanyID uuid.UUID
+	// Grupo al que pertenece (option_groups.id, de la misma empresa).
+	GroupID uuid.UUID
+	// La respuesta como la ve el cliente; única en el grupo.
+	Name string
+	// Recargo en centavos que suma al precio de la regla (guacamole +$15.00); 0 si no cambia el precio. Con IVA incluido.
+	PriceDeltaCents int64
+	// Orden en el que se muestran: de menor a mayor.
+	Sort int32
+	// Cuándo se archivó la respuesta; nula si existe.
+	ArchivedAt pgtype.Timestamptz
+	// Cuándo se creó la fila (UTC).
+	CreatedAt pgtype.Timestamptz
+	// Última modificación de la fila (UTC).
+	UpdatedAt pgtype.Timestamptz
+	// Quién creó la respuesta (users.id); nulo si la creó la semilla o el sistema.
+	CreatedBy *uuid.UUID
+}
+
+// Una pregunta al pedir un producto (marisco, sabor, picor), con cuántas respuestas se piden como mínimo y como máximo. Los grupos son del producto (ADR-0022). RLS por empresa.
+type OptionGroup struct {
+	// Identificador del grupo (UUIDv7).
+	ID uuid.UUID
+	// Empresa dueña (companies.id).
+	CompanyID uuid.UUID
+	// Producto que hace la pregunta (products.id, de la misma empresa).
+	ProductID uuid.UUID
+	// La pregunta como la ve el cliente («Marisco», «Picor»); única en el producto.
+	Name string
+	// Cuántas respuestas hay que elegir como mínimo (0 = opcional).
+	Min int32
+	// Cuántas respuestas se pueden elegir como máximo (al menos 1, y no menos que min).
+	Max int32
+	// Respuesta que ya viene elegida si el cliente no elige ninguna («sin picante»); tiene que ser de este grupo. Nula si no hay.
+	DefaultOptionID *uuid.UUID
+	// Verdadero si la misma respuesta se puede elegir varias veces («3 tacos de pastor» en un combo).
+	AllowRepeats bool
+	// Orden en el que se hacen las preguntas: de menor a mayor.
+	Sort int32
+	// Cuándo se archivó el grupo; nulo si existe.
+	ArchivedAt pgtype.Timestamptz
+	// Cuándo se creó la fila (UTC).
+	CreatedAt pgtype.Timestamptz
+	// Última modificación de la fila (UTC).
+	UpdatedAt pgtype.Timestamptz
+	// Quién creó el grupo (users.id); nulo si lo creó la semilla o el sistema.
+	CreatedBy *uuid.UUID
+}
+
+// A qué presentaciones aplica un grupo (el camarón de la michelada solo en las que llevan camarón). Si un grupo no tiene filas activas aquí, aplica a todas. RLS por empresa.
+type OptionGroupVariant struct {
+	// Empresa dueña (companies.id).
+	CompanyID uuid.UUID
+	// Producto del grupo y de la presentación: los dos tienen que ser del mismo producto.
+	ProductID uuid.UUID
+	// El grupo (option_groups.id).
+	GroupID uuid.UUID
+	// Una presentación en la que se hace la pregunta (variants.id).
+	VariantID uuid.UUID
+	// Cuándo dejó de aplicar el grupo a esta presentación; nula si aplica. Volver a aplicarlo la reactiva.
+	ArchivedAt pgtype.Timestamptz
+	// Cuándo se creó la fila (UTC).
+	CreatedAt pgtype.Timestamptz
+	// Última vez que se aplicó o se dejó de aplicar (UTC).
+	UpdatedAt pgtype.Timestamptz
+	// Quién la creó (users.id); nulo si la creó la semilla o el sistema.
+	CreatedBy *uuid.UUID
+}
+
+// Cuánto cuesta una combinación de un producto: si se cumplen todas sus condiciones (price_rule_conditions), cuesta price_cents. Con cada combinación completa coincide exactamente una regla activa (ADR-0022). Sus condiciones no se editan: para cambiarlas se desactiva la regla y se crea otra, así un artículo ya pedido conserva la regla con la que se calculó. RLS por empresa.
+type PriceRule struct {
+	// Identificador de la regla (UUIDv7). Los artículos de un pedido guardan con qué regla se calcularon.
+	ID uuid.UUID
+	// Empresa dueña (companies.id).
+	CompanyID uuid.UUID
+	// Producto al que pone precio (products.id).
+	ProductID uuid.UUID
+	// Presentación a la que aplica (variants.id, del mismo producto); nula = cualquier presentación.
+	VariantID *uuid.UUID
+	// Precio en centavos con IVA incluido (ADR-0012), antes de recargos de opciones. Mayor que cero.
+	PriceCents int64
+	// Falso si la regla ya no se usa (se reemplazó o se quitó); una regla inactiva no se considera al calcular. El precio sí se puede cambiar en la misma regla.
+	Active bool
+	// Cuándo se creó la fila (UTC).
+	CreatedAt pgtype.Timestamptz
+	// Última modificación de la fila (UTC).
+	UpdatedAt pgtype.Timestamptz
+	// Quién creó la regla (users.id); nulo si la creó la semilla o el sistema.
+	CreatedBy *uuid.UUID
+}
+
+// Una condición de una regla de precio. La regla coincide si se cumplen todas las suyas; una regla sin condiciones coincide siempre (para su presentación). No se modifican ni se borran: son parte de la regla. RLS por empresa.
+type PriceRuleCondition struct {
+	// Identificador de la condición (UUIDv7).
+	ID uuid.UUID
+	// Empresa dueña (companies.id).
+	CompanyID uuid.UUID
+	// Producto de la regla y del grupo: los dos tienen que ser del mismo producto.
+	ProductID uuid.UUID
+	// La regla a la que pertenece (price_rules.id).
+	RuleID uuid.UUID
+	// El grupo que mira la condición (option_groups.id, del mismo producto).
+	GroupID uuid.UUID
+	// includes = se eligió option_id; count = se eligieron exactamente n del grupo; count_at_least = se eligieron n o más.
+	Kind string
+	// La opción que debe estar elegida (options.id, del mismo grupo); solo con kind = includes.
+	OptionID *uuid.UUID
+	// Cuántas opciones del grupo; solo con kind = count o count_at_least.
+	N pgtype.Int4
+	// Cuándo se creó la fila (UTC).
+	CreatedAt pgtype.Timestamptz
+	// Quién la creó (users.id); nulo si la creó la semilla o el sistema.
+	CreatedBy *uuid.UUID
+}
+
+// Lo que vende una empresa (ceviche, michelada, Coca Cola). El menú es de la empresa; cada sucursal solo lo ajusta (branch_products). RLS por empresa.
+type Product struct {
+	// Identificador del producto (UUIDv7).
+	ID uuid.UUID
+	// Empresa dueña del producto (companies.id).
+	CompanyID uuid.UUID
+	// Sección del menú en la que aparece (categories.id, de la misma empresa).
+	CategoryID uuid.UUID
+	// Nombre del producto como lo ve el cliente; único en la empresa.
+	Name string
+	// Descripción para el cliente; nula si no tiene.
+	Description pgtype.Text
+	// A qué tipo de estación va la comanda: cold (frío), hot (caliente) o bar (barra). La estación exacta de cada sucursal se elige en branch_products.
+	StationKind string
+	// Perfil de impuesto con el que se cobra y se factura (tax_profiles.id, de la misma empresa).
+	TaxProfileID uuid.UUID
+	// Orden dentro de su sección: de menor a mayor.
+	Sort int32
+	// Dirección de la foto del producto; nula si no tiene.
+	ImageUrl pgtype.Text
+	// Falso si el producto se quitó del menú por ahora (no se ofrece); para un agotado del día se usa availability_blocks.
+	Active bool
+	// Cuándo se archivó el producto; nulo si existe. Los pedidos viejos lo conservan en su instantánea.
+	ArchivedAt pgtype.Timestamptz
+	// Cuándo se creó la fila (UTC).
+	CreatedAt pgtype.Timestamptz
+	// Última modificación de la fila (UTC).
+	UpdatedAt pgtype.Timestamptz
+	// Quién creó el producto (users.id); nulo si lo creó la semilla o el sistema.
+	CreatedBy *uuid.UUID
+}
+
+// Lugar de una sucursal donde se prepara algo (barra fría, cocina caliente, barra de bebidas): recibe las comandas de su tipo. RLS por empresa.
+type Station struct {
+	// Identificador de la estación (UUIDv7).
+	ID uuid.UUID
+	// Empresa de la sucursal (companies.id).
+	CompanyID uuid.UUID
+	// Sucursal en la que está (branches.id, de la misma empresa).
+	BranchID uuid.UUID
+	// Nombre como lo ve el personal («Barra fría»); único en la sucursal.
+	Name string
+	// Tipo: cold (frío), hot (caliente) o bar (barra). Un producto va a la estación de su products.station_kind, salvo que branch_products diga otra.
+	Kind string
+	// Verdadero si la estación marca como retrasadas las comandas que pasan de late_after_minutes (condición «retrasado», estados.md).
+	LateEnabled bool
+	// Minutos después de los cuales una comanda se marca retrasada. De fábrica: frío 20, caliente 20, barra 10 (D4).
+	LateAfterMinutes int32
+	// Orden en el que se muestran: de menor a mayor.
+	Sort int32
+	// Cuándo se archivó la estación; nula si está activa.
+	ArchivedAt pgtype.Timestamptz
+	// Cuándo se creó la fila (UTC).
+	CreatedAt pgtype.Timestamptz
+	// Última modificación de la fila (UTC).
+	UpdatedAt pgtype.Timestamptz
+	// Quién creó la estación (users.id); nulo si la creó la semilla o el sistema.
+	CreatedBy *uuid.UUID
+}
+
+// Catálogo c_Impuesto del SAT (CFDI 4.0): los impuestos que se pueden trasladar o retener en una factura.
+type Tax struct {
+	// Clave del impuesto en el catálogo c_Impuesto, tres dígitos: 001 ISR, 002 IVA, 003 IEPS.
+	Code string
+	// Nombre del impuesto tal como lo publica el SAT.
+	Name string
+	// Verdadero si el SAT permite retener este impuesto (columna «Retención»).
+	AllowsWithholding bool
+	// Verdadero si el SAT permite trasladar este impuesto (columna «Traslado»). El ISR solo se retiene.
+	AllowsTransfer bool
+	// federal o local, según el SAT.
+	Scope string
+	// Fecha de inicio de vigencia en el catálogo del SAT.
+	ValidFrom pgtype.Date
+	// Fecha de fin de vigencia en el catálogo del SAT; nula mientras siga vigente.
+	ValidTo pgtype.Date
+}
+
+// Catálogo c_TipoFactor del SAT (CFDI 4.0): cómo se calcula un impuesto: Tasa (un porcentaje del importe), Cuota (una cantidad por unidad) o Exento (no se cobra).
+type TaxFactorType struct {
+	// Clave del catálogo c_TipoFactor: Tasa, Cuota o Exento (así, con mayúscula inicial, va en el CFDI).
+	Code string
+	// Fecha de inicio de vigencia en el catálogo del SAT.
+	ValidFrom pgtype.Date
+	// Fecha de fin de vigencia en el catálogo del SAT; nula mientras siga vigente.
+	ValidTo pgtype.Date
+}
+
+// Catálogo c_ObjetoImp del SAT (CFDI 4.0): si un concepto de la factura es objeto de impuesto y cómo se desglosa.
+type TaxObject struct {
+	// Clave del catálogo c_ObjetoImp, dos dígitos: 01 no objeto, 02 sí objeto de impuesto…
+	Code string
+	// Descripción tal como la publica el SAT.
+	Name string
+	// Fecha de inicio de vigencia en el catálogo del SAT.
+	ValidFrom pgtype.Date
+	// Fecha de fin de vigencia en el catálogo del SAT; nula mientras siga vigente.
+	ValidTo pgtype.Date
+}
+
+// Perfil de impuesto de los productos de una empresa («IVA 16 %», «Cerveza: IEPS 26.5 % e IVA 16 %»): si es objeto de impuesto y, en tax_profile_lines, qué impuestos se trasladan. RLS por empresa.
+type TaxProfile struct {
+	// Identificador del perfil (UUIDv7).
+	ID uuid.UUID
+	// Empresa dueña del perfil (companies.id).
+	CompanyID uuid.UUID
+	// Nombre para el administrador («IVA 16 %», «Cerveza: IVA e IEPS»); único en la empresa.
+	Name string
+	// Si el concepto es objeto de impuesto: clave del catálogo c_ObjetoImp del SAT (tax_objects.code; 02 = sí objeto de impuesto).
+	TaxObjectCode string
+	// Verdadero si los precios del menú ya incluyen el impuesto (lo normal en México; ADR-0012).
+	IncludedInPrice bool
+	// Cuándo se archivó el perfil; nulo si está activo. Nada se borra.
+	ArchivedAt pgtype.Timestamptz
+	// Cuándo se creó la fila (UTC).
+	CreatedAt pgtype.Timestamptz
+	// Última modificación de la fila (UTC).
+	UpdatedAt pgtype.Timestamptz
+	// Quién creó el perfil (users.id); nulo si lo creó la semilla o el sistema.
+	CreatedBy *uuid.UUID
+}
+
+// Los impuestos que traslada un perfil, uno por renglón (la cerveza: IEPS e IVA). Solo traslados: las retenciones dependen del receptor de la factura y se resuelven al facturar (sesión 3.1). El valor tiene que estar en el catálogo c_TasaOCuota (catalog.ValidateTaxProfile). RLS por empresa.
+type TaxProfileLine struct {
+	// Identificador del renglón (UUIDv7).
+	ID uuid.UUID
+	// Empresa dueña (companies.id).
+	CompanyID uuid.UUID
+	// Perfil al que pertenece (tax_profiles.id, de la misma empresa).
+	ProfileID uuid.UUID
+	// Impuesto que se traslada: clave de c_Impuesto (taxes.code; 002 IVA, 003 IEPS). Uno por perfil.
+	TaxCode string
+	// Cómo se calcula: clave de c_TipoFactor (tax_factor_types.code): Tasa, Cuota o Exento.
+	FactorType string
+	// Renglón de c_TasaOCuota (tax_rates.id) que permite este valor, del mismo impuesto y factor y para traslado; nulo si es Exento.
+	TaxRateID pgtype.Int4
+	// Siempre verdadero: el perfil solo traslada. Sirve para que la llave exija un renglón del catálogo que permita el traslado.
+	IsTransfer bool
+	// Tasa o cuota en millonésimas (0.160000 = 160000), igual al valor fijo del renglón o dentro de su rango; nula si es Exento. Entero, sin decimales (ADR-0012).
+	RateMicros pgtype.Int8
+	// Orden de cálculo: primero el IEPS y después el IVA (la base del IVA incluye el IEPS; se confirma en la sesión 3.1, P-041).
+	Sort int32
+	// Cuándo se quitó el renglón; nulo si está vigente.
+	ArchivedAt pgtype.Timestamptz
+	// Cuándo se creó la fila (UTC).
+	CreatedAt pgtype.Timestamptz
+	// Última modificación de la fila (UTC).
+	UpdatedAt pgtype.Timestamptz
+	// Quién creó el renglón (users.id); nulo si lo creó la semilla o el sistema.
+	CreatedBy *uuid.UUID
+}
+
+// Catálogo c_TasaOCuota del SAT (CFDI 4.0): los valores de tasa o cuota permitidos para cada impuesto y factor, fijos o en un rango, y si sirven para traslado o retención.
+type TaxRate struct {
+	// Número del renglón, puesto por PostgreSQL (el catálogo del SAT no tiene una clave propia).
+	ID int32
+	// Impuesto del renglón (taxes.code). «IVA Crédito aplicado del 50%» es IVA (002).
+	TaxCode string
+	// El impuesto como lo escribe el SAT en este catálogo («IVA», «IEPS», «IVA Crédito aplicado del 50%»).
+	Label string
+	// Tipo de factor del renglón (tax_factor_types.code): Tasa o Cuota.
+	FactorType string
+	// Verdadero si el renglón es un rango (cualquier valor de min_micros a max_micros); falso si es un valor fijo (max_micros).
+	IsRange bool
+	// Valor mínimo del rango en millonésimas (0.000000 = 0); nulo en un valor fijo.
+	MinMicros pgtype.Int8
+	// Valor fijo, o máximo del rango, en millonésimas: 0.160000 (16 %) = 160000; una cuota de 72.1605 = 72160500. Entero, sin decimales (ADR-0012).
+	MaxMicros int64
+	// Verdadero si este valor se puede usar para trasladar el impuesto.
+	AllowsTransfer bool
+	// Verdadero si este valor se puede usar para retener el impuesto (las retenciones se resuelven en la factura, sesión 3.1).
+	AllowsWithholding bool
+	// Fecha de inicio de vigencia en el catálogo del SAT.
+	ValidFrom pgtype.Date
+	// Fecha de fin de vigencia en el catálogo del SAT; nula mientras siga vigente.
+	ValidTo pgtype.Date
+}
+
 // Persona que entra a Umami. Identidad global: puede trabajar en varias empresas. RLS: solo se ven las personas con una asignación (memberships) en la empresa declarada.
 type User struct {
 	// Identificador de la persona (UUIDv7, ADR-0013). Lo genera Go al crearla, porque la fila no se puede leer hasta tener su asignación.
@@ -167,4 +593,28 @@ type User struct {
 	CreatedAt pgtype.Timestamptz
 	// Última modificación de la fila (UTC); la actualiza cada consulta que la cambia.
 	UpdatedAt pgtype.Timestamptz
+}
+
+// Presentación de un producto con nombre propio (½ litro, litro, kilo, pieza, tipo de michelada). Todo producto tiene al menos una. RLS por empresa.
+type Variant struct {
+	// Identificador de la presentación (UUIDv7).
+	ID uuid.UUID
+	// Empresa dueña (companies.id).
+	CompanyID uuid.UUID
+	// Producto al que pertenece (products.id, de la misma empresa).
+	ProductID uuid.UUID
+	// Nombre de la presentación como lo ve el cliente; único en el producto.
+	Name string
+	// Qué clase de presentación es: size (tamaño), piece (pieza) o unit (unidad, la de un producto sin presentaciones).
+	Unit string
+	// Orden en el que se muestran: de menor a mayor.
+	Sort int32
+	// Cuándo se archivó la presentación; nula si existe.
+	ArchivedAt pgtype.Timestamptz
+	// Cuándo se creó la fila (UTC).
+	CreatedAt pgtype.Timestamptz
+	// Última modificación de la fila (UTC).
+	UpdatedAt pgtype.Timestamptz
+	// Quién creó la presentación (users.id); nulo si la creó la semilla o el sistema.
+	CreatedBy *uuid.UUID
 }

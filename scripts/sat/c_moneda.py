@@ -3,11 +3,13 @@
 Cómo se usa (desde la raíz del repositorio):
 
     python3 -m venv /tmp/sat-venv && /tmp/sat-venv/bin/pip install xlrd==2.0.1
-    /tmp/sat-venv/bin/python -I scripts/sat/c_moneda.py ruta/a/catCFDI_V_4_AAAAMMDD.xls > salida.sql
+    /tmp/sat-venv/bin/python -I scripts/sat/c_moneda.py > salida.sql
+    /tmp/sat-venv/bin/python -I scripts/sat/c_moneda.py otra/ruta/catCFDI_V_4_AAAAMMDD.xls > salida.sql
 
-El archivo .xls se descarga de la página del Anexo 20 del SAT
-(http://omawww.sat.gob.mx/tramitesyservicios/Paginas/anexo_20.htm). No se sube al repositorio
-(pesa unos 50 MB): la migración anota su nombre y su suma SHA-256.
+Sin argumento lee el catálogo vigente de docs/SAT/Anexo 20/v4.0/ (DEFAULT_XLS). El archivo se descarga
+de la página del Anexo 20 del SAT (http://omawww.sat.gob.mx/tramitesyservicios/Paginas/anexo_20.htm)
+y se guarda en esa carpeta, que no se sube al repositorio (pesa unos 50 MB; .gitignore): la migración
+anota su nombre y su suma SHA-256. Los demás catálogos los genera c_impuestos.py con el mismo archivo.
 
 Por qué así: el catálogo es público y cambia pocas veces. Cuando cambie, se genera de nuevo y se
 escribe una migración NUEVA con las diferencias; nunca se edita una migración ya aplicada.
@@ -16,6 +18,9 @@ escribe una migración NUEVA con las diferencias; nunca se edita una migración 
 import sys
 
 import xlrd  # Lee archivos .xls (Excel 97-2003), el formato en el que publica el SAT.
+
+# El catálogo vigente, en la carpeta local de archivos del SAT (no está en git).
+DEFAULT_XLS = "docs/SAT/Anexo 20/v4.0/catCFDI_V_4_20261120.xls"
 
 # Las primeras filas de la hoja son el título y la versión del catálogo; los datos empiezan en la 6.
 FIRST_DATA_ROW = 5
@@ -55,6 +60,6 @@ def main(path: str) -> None:
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 2:
-        sys.exit("Uso: c_moneda.py ruta/a/catCFDI_V_4_AAAAMMDD.xls")
-    main(sys.argv[1])
+    if len(sys.argv) > 2:
+        sys.exit("Uso: c_moneda.py [ruta/a/catCFDI_V_4_AAAAMMDD.xls]")
+    main(sys.argv[1] if len(sys.argv) == 2 else DEFAULT_XLS)

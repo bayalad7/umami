@@ -72,5 +72,14 @@ Por eso el ADR cubre también el menú por empresa y la prueba con un segundo ne
   1.1.1 (P-044): quedan para la fase 4.* Ninguno de los dos lo necesita el piloto. Los precios por horario se pueden
   agregar después como un tipo nuevo de condición en `price_rule_conditions` (con su ADR), sin rehacer las tablas.
   Los combos con productos reales dependen del inventario (sprint 2.6), que es el que descuenta cada producto elegido.
+- **Implementación (sesión 1.1.3):** `backend/internal/catalog` (`Quote`, `OfferedOptions`, `Validate`) pasa todos los
+  casos de los dos negocios. Se agregó a la calculadora de referencia `offeredOptions` («solo se ofrece lo que tiene
+  precio» con una selección a medias) y sus casos (`"kind": "offered_options"`), para que la vista previa de las apps dé
+  lo mismo. Las condiciones de una regla no se editan: para cambiarla se desactiva y se crea otra. `availability_blocks`
+  usa `product_id` y `option_id` con llave, en lugar de `target_type` y `target_id`.
+- **Impuestos del producto (sesión 1.1.3, a pedido de Benjamín):** el perfil de impuesto usa los catálogos del SAT
+  (`c_Impuesto`, `c_TipoFactor`, `c_TasaOCuota`, `c_ObjetoImp`) y tiene un renglón por impuesto que traslada, con la tasa
+  o cuota en millonésimas. Las retenciones se resuelven al facturar, según el receptor (P-057). El cálculo de precio no
+  cambia: los precios del menú incluyen los impuestos.
 - **Qué tendríamos que hacer para revertirla:** cambiar `price_rules` y `price_rule_conditions` por otra forma de
   precio; los artículos ya pedidos no se afectan porque guardan su precio y la regla con la que se calcularon.

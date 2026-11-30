@@ -16,6 +16,12 @@
 //
 // Todo importe es un entero en centavos (ADR-0012). Aquí no hay `float`.
 
+/**
+ * Cantidad máxima de un artículo en un pedido. Más que eso es un error de captura o un abuso, y con un tope el total
+ * (precio × cantidad) nunca se sale de los enteros que maneja cada lenguaje. Go usa el mismo tope (`catalog.MaxQuantity`).
+ */
+export const MAX_QUANTITY = 999;
+
 /** Un error de negocio: un código estable (el contrato lo repite) y, si ayuda, el grupo u opción involucrado. */
 function fail(code, extra = {}) {
   return { error: { code, ...extra } };
@@ -63,7 +69,8 @@ export function priceItem(catalog, input) {
   }
 
   const quantity = input.quantity ?? 1;
-  if (!Number.isInteger(quantity) || quantity < 1) return fail('INVALID_QUANTITY');
+  if (!Number.isInteger(quantity) || quantity < 1 || quantity > MAX_QUANTITY)
+    return fail('INVALID_QUANTITY');
 
   // Variante: si el producto tiene una sola, se toma sola; si tiene varias, hay que elegir.
   let variantKey = input.variant;
@@ -137,4 +144,133 @@ export function taxBreakdown(totalCents, rateBps) {
   // Mitad hacia arriba con enteros: (2n + d) / 2d, división entera.
   const base = Math.floor((2 * numerator + denominator) / (2 * denominator));
   return { base_cents: base, tax_cents: totalCents - base };
+}
+
+/**
+ * Qué opciones se ofrecen al cliente, dada una selección a medias («solo se ofrece lo que tiene precio», ADR-0022).
+ *
+ * Sirve para que la pantalla de pedido no muestre combinaciones imposibles: con el ½ litro elegido, la torta de
+ * milanesa (que solo se vende grande) no aparece.
+ *
+ * Regla: una opción se ofrece si, al elegirla, todavía existe al menos UNA forma de completar el pedido que tenga
+ * precio (exactamente una regla coincide). «Al elegirla» depende del grupo:
+ *   - si el grupo admite una sola opción (`max` 1), elegir otra REEMPLAZA a la elegida (como un botón de radio);
+ *   - si admite varias, se AGREGA a las elegidas, si cabe (si el grupo ya está lleno y no la tiene, no se ofrece);
+ *   - una opción ya elegida se ofrece si lo elegido hasta ahora todavía se puede completar con precio.
+ * «Completar» = agregar opciones a cualquier grupo hasta su máximo (o tomar la opción por omisión de un grupo vacío).
+ *
+ * Revisa lo mismo que `priceItem` antes de calcular (producto, sucursal, variante, grupos y opciones conocidos, sin
+ * repetir, que apliquen a la variante y sin pasar del máximo), con los mismos códigos de error. No exige el mínimo:
+ * la selección está a medias.
+ *
+ * @param catalog  El catálogo (formato de `catalog.json`).
+ * @param input    `{ product, branch?, variant?, options? }`; la cantidad no importa aquí.
+ * @returns        `{ offered: { <grupo>: [opciones] }, complete }` o `{ error: { code, ... } }`. `offered` trae solo
+ *                 los grupos que aplican a la variante, con las opciones en el orden del catálogo; `complete` dice si lo
+ *                 elegido hasta ahora (con las opciones por omisión) ya tiene precio.
+ */
+export function offeredOptions(catalog, input) {
+  const product = catalog.products.find((p) => p.key === input.product);
+  if (!product) return fail('UNKNOWN_PRODUCT');
+  if (input.branch !== undefined) {
+    const branch = catalog.branches?.[input.branch] ?? null;
+    if (branch === null) return fail('UNKNOWN_BRANCH');
+    if ((branch.disabled_products ?? []).includes(product.key)) return fail('NOT_OFFERED');
+  }
+  let variantKey = input.variant;
+  if (variantKey === undefined && product.variants.length === 1)
+    variantKey = product.variants[0].key;
+  if (variantKey === undefined) return fail('MISSING_VARIANT');
+  if (!product.variants.some((v) => v.key === variantKey)) return fail('UNKNOWN_VARIANT');
+
+  const given = input.options ?? {};
+  for (const groupKey of Object.keys(given)) {
+    if (!product.option_groups.some((g) => g.key === groupKey))
+      return fail('UNKNOWN_GROUP', { group: groupKey });
+  }
+  const groups = [];
+  for (const group of product.option_groups) {
+    const applies =
+      group.applies_to_variants === null || group.applies_to_variants.includes(variantKey);
+    const asked = given[group.key] ?? [];
+    if (!applies) {
+      if (asked.length > 0) return fail('OPTION_NOT_APPLICABLE', { group: group.key });
+      continue;
+    }
+    for (const option of asked) {
+      if (!group.options.some((o) => o.key === option))
+        return fail('UNKNOWN_OPTION', { group: group.key, option });
+    }
+    if (!group.allow_repeats && new Set(asked).size !== asked.length)
+      return fail('DUPLICATE_OPTION', { group: group.key });
+    if (asked.length > group.max) return fail('TOO_MANY_OPTIONS', { group: group.key });
+    groups.push(group);
+  }
+
+  const rules = product.price_rules.filter((r) => r.variant === null || r.variant === variantKey);
+  /** ¿Exactamente una regla coincide con esta selección completa? */
+  const priced = (selection) =>
+    rules.filter((r) => r.when.every((c) => holds(c, selection))).length === 1;
+
+  /** Las formas de terminar un grupo a partir de lo ya elegido (`chosen`), respetando su mínimo y su máximo. */
+  function finishes(group, chosen) {
+    const out = [];
+    const keys = group.options.map((o) => o.key);
+    // extend(start, current): agrega opciones a `current` sin volver atrás en la lista (así no sale dos veces la
+    // misma combinación). Con `allow_repeats` se puede volver a tomar la misma opción.
+    function extend(start, current) {
+      if (current.length >= group.min) out.push(current);
+      if (current.length === group.max) return;
+      for (let i = start; i < keys.length; i += 1) {
+        if (!group.allow_repeats && current.includes(keys[i])) continue;
+        extend(group.allow_repeats ? i : i + 1, [...current, keys[i]]);
+      }
+    }
+    extend(0, chosen);
+    // Un grupo que se queda vacío toma su opción por omisión (igual que `priceItem`): «vacío» no es otra
+    // posibilidad, es la opción por omisión.
+    if (chosen.length === 0 && group.default) {
+      return [...out.filter((f) => f.length > 0), [group.default]];
+    }
+    return out;
+  }
+
+  /** ¿Se puede completar esta selección (grupo → elegidas) hasta tener precio? Recorre las combinaciones. */
+  function completable(selection) {
+    const choices = groups.map((g) => finishes(g, selection[g.key] ?? []));
+    function walk(i, picked) {
+      if (i === groups.length) return priced(picked);
+      for (const finish of choices[i]) {
+        if (walk(i + 1, { ...picked, [groups[i].key]: finish })) return true;
+      }
+      return false;
+    }
+    return walk(0, {});
+  }
+
+  const offered = {};
+  for (const group of groups) {
+    const chosen = given[group.key] ?? [];
+    offered[group.key] = group.options
+      .map((o) => o.key)
+      .filter((key) => {
+        let next;
+        if (chosen.includes(key) && !group.allow_repeats) next = chosen;
+        else if (group.max === 1) next = [key];
+        else if (chosen.length < group.max) next = [...chosen, key];
+        else return false;
+        return completable({ ...given, [group.key]: next });
+      });
+  }
+
+  // ¿Lo elegido hasta ahora ya tiene precio? Mismas reglas que `priceItem`: mínimo, máximo y opción por omisión.
+  const selection = {};
+  let complete = true;
+  for (const group of groups) {
+    const chosen = chosenOf(group, given);
+    if (chosen.length < group.min) complete = false;
+    selection[group.key] = chosen;
+  }
+  complete = complete && priced(selection);
+  return { offered, complete };
 }

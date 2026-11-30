@@ -24,6 +24,12 @@ docs/book/
 # Datos reales (clientes, pedidos, ventas, datos fiscales): nunca se suben al repo.
 docs/datos/
 
+# Archivos oficiales del SAT (catálogos del Anexo 20, ~50 MB): públicos, pero muy pesados para el repositorio. Los
+# scripts de scripts/sat/ los leen desde aquí y las migraciones guardan solo los datos, con el nombre y la suma SHA-256
+# del archivo.
+docs/SAT/**/*.xls
+docs/SAT/**/*.xlsx
+
 # Entornos y secretos (incluye certificados CSD y llaves del PAC)
 .env
 .env.*

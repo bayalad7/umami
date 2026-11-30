@@ -66,6 +66,23 @@
       }
     },
     {
+      "id": "quantity-too-large",
+      "description": "Más de 999 de un artículo no se acepta: es un error de captura y, sin tope, el total podría salirse de los enteros.",
+      "input": {
+        "product": "ceviche",
+        "variant": "liter",
+        "options": {
+          "seafood": ["pescado"]
+        },
+        "quantity": 1000
+      },
+      "expected": {
+        "error": {
+          "code": "INVALID_QUANTITY"
+        }
+      }
+    },
+    {
       "id": "missing-variant",
       "description": "El ceviche tiene tres tamaños: hay que elegir uno.",
       "input": {
