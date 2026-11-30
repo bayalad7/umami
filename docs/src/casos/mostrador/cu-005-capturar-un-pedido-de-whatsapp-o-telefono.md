@@ -1,6 +1,6 @@
 # CU-005 · Capturar un pedido de WhatsApp o teléfono
 
-- **Rol:** Cajero (quien atiende los pedidos) · **Canal / modalidad:** WhatsApp o teléfono / recoger y domicilio · **Sprint:** 1.5 (ver P-032) · **Estado:** Validado con El Machín
+- **Rol:** Cajero (quien atiende los pedidos) · **Canal / modalidad:** WhatsApp o teléfono / recoger y domicilio · **Sprint:** 1.5 (pantalla de captura en `apps/web`, sesión 1.5.3) · **Estado:** Validado con El Machín
 
 ## Situación
 

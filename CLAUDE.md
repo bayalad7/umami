@@ -89,7 +89,9 @@ autenticación de clientes (1.2.1), impresión (2.5.1), modo sin conexión (3.6)
    Go se explica en términos de Go, sin comparar con otros lenguajes. Lo que se diga de Go tiene que ser cierto:
    si hay duda, se comprueba con un programa o una prueba antes de escribirlo.
 3. **Nada se da por terminado sin documentar:** todo lo exportado lleva comentario de documentación (Go doc y
-   TSDoc), con secciones "Cómo funciona" y "Por qué así" cuando aplique.
+   TSDoc), con secciones "Cómo funciona" y "Por qué así" cuando aplique. En la base de datos, **cada tabla y cada
+   columna lleva su `COMMENT ON` en español** (qué guarda, en qué unidad, a qué apunta y, si viene de un catálogo del
+   SAT, de cuál); las tablas de catálogos del SAT no llevan el prefijo `sat_` (ADR-0023 §12 y §13).
 4. **Cada decisión importante → un ADR** nuevo en `docs/src/adr/` (usar `plantilla.md`), enlazado en `SUMMARY.md`.
 5. **Cada concepto grande → documento en `docs/src/conceptos/`**, con diagrama si ayuda.
 6. **Operación antes que código:** cada flujo (cobrar, dividir cuenta, cancelar un platillo, recibir un pedido de
@@ -285,9 +287,9 @@ Guía completa de las apps de TypeScript (puertos, compilar, mantenimiento y fal
 - **Siguiente paso:** sesión 1.1.1 (migraciones, sqlc y separación por empresa), `opusplan` / `high`; incluye P-014 y
   P-010 y decide P-044. Los prompts del sprint 1.1 se ajustaron al modelo de la 0.3.3 (bitácora «Cierre del sprint 0.3»).
 - **Pendientes:** registro completo en `docs/src/pendientes.md`. Los de Benjamín: P-040 (instalar
-  `mdbook-mermaid` en tu Mac), P-045 (licencia del repositorio, antes de `v0.1.0`), P-031 (días y horas reales),
-  P-035 y P-036 (valores de fábrica y permiso «Atender pedidos»), P-030 (nombre comercial con un especialista antes
-  de la fase 4) y P-015 (comando `code`, opcional). Decisiones: P-032 y P-033 (antes de la 1.4 y la 1.5). Decisión aplazada: P-021
-  (protección de `main`, antes de `v0.1.0`).
-- **Última sesión:** 2026-11-28, cierre del sprint 0.3 y de la fase 0, después de la 0.3.4 (contratos base). Antes:
+  `mdbook-mermaid` en tu Mac), P-031 (qué significa el corte de las 21 h), P-035 (valores de fábrica), P-030 (nombre
+  comercial con un especialista antes de la fase 4) y P-015 (comando `code`, opcional). Decisiones: P-032 (programados
+  y agotado en la fase 1, antes de la 1.5). Decisión aplazada: P-021 (protección de `main`, antes de `v0.1.0`).
+- **Última sesión:** 2026-11-29, fuera del plan: moneda por sucursal (catálogo `c_Moneda`), `LICENSE` propietario y
+  respuestas a P-031, P-032, P-033, P-036 y P-045. Antes: 2026-11-28, cierre del sprint 0.3 y de la fase 0, después de la 0.3.4 (contratos base). Antes:
   0.3.1 a 0.3.3, el sprint 0.2 y el sprint 0.1.

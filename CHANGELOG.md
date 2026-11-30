@@ -7,6 +7,9 @@ Todos los cambios importantes del proyecto se anotan aquí. Formato basado en
 
 ### Agregado
 
+- `desarrollo/entorno/documentacion.md`: cómo ver la documentación con mdBook, escribir páginas y resolver fallas;
+  `instalacion.md` con los comandos para instalar `mdbook-mermaid` en macOS.
+- `LICENSE` propietario («todos los derechos reservados») e `info.license` en `contracts/openapi.yaml` (P-045).
 - Contratos base (sesión 0.3.4): `contracts/openapi.yaml` (OpenAPI 3.1, con `GET /health`) y `contracts/asyncapi.yaml`
   (AsyncAPI 3.1, con los 54 eventos de `estados.md`), `contracts/README.md` con las convenciones, ADR-0024 y el paquete
   `@umami/contracts` con validación, coherencia con la documentación, ejemplos de eventos y los casos de precio.
@@ -15,6 +18,12 @@ Todos los cambios importantes del proyecto se anotan aquí. Formato basado en
 
 ### Cambiado
 
+- La moneda es de la sucursal (`branches.currency`, del catálogo `c_Moneda` del SAT) y no de la empresa (ADR-0023).
+- Las tablas de catálogos del SAT no llevan el prefijo `sat_` (`currencies`, `payment_forms`…) y cada tabla y columna
+  lleva su comentario en español (`COMMENT ON`), comprobado por una prueba (ADR-0023 §12 y §13; regla 3 de `CLAUDE.md`).
+- La tarifa de lluvia la encienden o apagan el cajero o el administrador y se apaga sola (`rain_until`, CU-017).
+- Los pedidos de WhatsApp y teléfono se capturan en `apps/web` y en la fase 1 la cocina recibe la comanda impresa
+  (CU-005, prompt de la 1.5.3).
 - La sucursal va en la ruta de la API (`/v1/branches/{branch_id}/…`) y los cambios de estado son acciones.
 - `arquitectura.md` agrega los canales `branch.{id}.orders` y `tracking.{token}`.
 - `pnpm-workspace.yaml` incluye `contracts` y ignora a propósito el script de `@scarf/scarf` (`allowBuilds`).

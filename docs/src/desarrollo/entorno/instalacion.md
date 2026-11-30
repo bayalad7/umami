@@ -37,10 +37,21 @@ falta `--allow-scripts`.
    ```bash
    brew install git go gh mdbook
    ```
-   Homebrew no tiene `mdbook-mermaid`: descarga `mdbook-mermaid-v0.17.1-aarch64-apple-darwin.tar.gz` (Apple Silicon;
-   `x86_64-apple-darwin` en Intel) de sus [releases](https://github.com/badboy/mdbook-mermaid/releases), descomprime
-   `mdbook-mermaid` en una carpeta del `PATH` (por ejemplo `~/.local/bin`) y comprueba con `mdbook-mermaid --version`.
-   Comprueba la suma con `shasum -a 256 <archivo>` (tabla de abajo).
+   **Homebrew no tiene `mdbook-mermaid`** (`brew install mdbook-mermaid` falla). Instálalo desde su
+   [release](https://github.com/badboy/mdbook-mermaid/releases) y comprueba la suma (tabla de abajo). En Intel cambia
+   `aarch64-apple-darwin` por `x86_64-apple-darwin`:
+   ```bash
+   f=mdbook-mermaid-v0.17.1-aarch64-apple-darwin.tar.gz
+   curl -fsSLO "https://github.com/badboy/mdbook-mermaid/releases/download/v0.17.1/$f"
+   shasum -a 256 "$f"                         # debe coincidir con la tabla de abajo
+   mkdir -p ~/.local/bin && tar -xzf "$f" -C ~/.local/bin && rm "$f"
+   ```
+   Si `~/.local/bin` no está en tu `PATH` (macOS no lo trae), agrégalo una vez y abre una terminal nueva:
+   ```bash
+   echo 'export PATH="$HOME/.local/bin:$PATH"' >> ~/.zprofile
+   ```
+   Comprueba con `mdbook-mermaid --version` (`mdbook-mermaid 0.17.1`). Cómo ver la documentación:
+   [Ver y escribir la documentación](documentacion.md).
    Si Homebrew ya trae una Go más nueva que la fijada, instala la 1.27.4 desde [go.dev/dl](https://go.dev/dl/).
 3. **Node con nvm** (no con Homebrew: nvm lo desaconseja). Instala nvm con el script de su
    [repositorio oficial](https://github.com/nvm-sh/nvm#installing-and-updating) y asegúrate de que `~/.zshrc` tenga:
@@ -145,6 +156,7 @@ empezar igual que la columna «Esperado».
 | `docker compose version` | `Docker Compose version v5.7` |
 | `docker run --rm hello-world` | `Hello from Docker!` (después borra la imagen: `docker image rm hello-world`) |
 | `mdbook --version` | `mdbook v0.5.4` |
+| `mdbook-mermaid --version` | `mdbook-mermaid 0.17.1` |
 | `gh auth status` | `✓ Logged in to github.com account …` |
 | `mdbook build docs` | `HTML book written to …` (luego `rm -rf docs/book`) |
 

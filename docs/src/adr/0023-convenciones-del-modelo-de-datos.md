@@ -34,7 +34,15 @@ ADR-0012 dinero en centavos y ADR-0013 UUIDv7 e idempotencia; faltaba decidir c�
    `user_id` es llave simple.
 10. **Eventos y auditoría de empresa:** `domain_events` y `audit_log` son de empresa con `branch_id` nulo, para cambios
     que no son de una sucursal (el menú, el personal).
-11. **Moneda** (`currency`) en `orders`, `payments` y `cash_movements`; las demás la heredan.
+11. **Moneda** (`currency`): es de la **sucursal** (`branches.currency`, llave foránea al catálogo `c_Moneda` del SAT,
+    `currencies`); `orders`, `payments` y `cash_movements` guardan una copia al crearse y las demás la heredan.
+    *Corrección del 2026-11-29 (decisión de Benjamín): antes la moneda era de la empresa.*
+12. **Comentarios en español en cada tabla y columna** (`COMMENT ON`), en la misma migración que la crea; una prueba
+    del `store` falla si falta alguno. *Agregado el 2026-11-29 (decisión de Benjamín).*
+13. **Catálogos del SAT sin prefijo `sat_`**: la tabla se nombra por lo que guarda (`currencies`, `payment_forms`…) y su
+    comentario dice de qué catálogo sale (`c_Moneda`, `c_FormaPago`…). Las columnas que guardan una clave del SAT
+    tampoco llevan el prefijo (`payment_form_code`, `tax_object_code`). *Agregado el 2026-11-29 (decisión de
+    Benjamín).*
 
 ## Alternativas consideradas
 

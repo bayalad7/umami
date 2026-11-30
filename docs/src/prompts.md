@@ -544,11 +544,15 @@ Sprint 1.1, sesión 1: store y multiempresa (ADR-0003 y 0011).
    golang-migrate, tern, Atlas) y escribe el ADR con /nuevo-adr.
 2. Crea backend/internal/store con migrations/, queries/, sqlcgen/ y
    sqlc.yaml. Conexión con pgxpool desde la configuración.
-3. Primera migración: companies (con moneda) y branches (con zona horaria
+3. Primera migración: companies y branches (con moneda, zona horaria
    y día de operación), según conceptos/modelo-de-datos.md, y la
    función/política de Row Level Security con SET LOCAL app.company_id
    dentro de una transacción. Llaves foráneas compuestas con company_id
-   (ADR-0023): UNIQUE (company_id, id) en cada tabla padre.
+   (ADR-0023): UNIQUE (company_id, id) en cada tabla padre. La moneda
+   de branches apunta a la tabla currencies (catálogo c_Moneda del SAT,
+   sin prefijo sat_; ADR-0023 §13), con su semilla.
+   Cada tabla y columna con COMMENT ON en español (ADR-0023 §12) y una
+   prueba que falle si alguna no lo tiene.
 4. Un helper para ejecutar trabajo «como empresa X» que nunca permita
    olvidarse del SET LOCAL.
 5. Roles según ADR-0011: umami_owner (dueño de las tablas, solo
@@ -919,7 +923,10 @@ Sprint 1.4, sesión 4: envío a domicilio.
 2. Modelo y API de tarifas por sucursal como el tarifario de el-machin:
    tablas normal y lluvia (hasta_km → precio), redondeo a partir de 0.5 km,
    km extra después de la última fila, factor de calles si no hay ruta,
-   radio máximo, «fuera del tarifario» para confirmar a mano.
+   radio máximo, «fuera del tarifario» para confirmar a mano. Tarifa de
+   lluvia: la encienden o apagan el cajero o el administrador y se apaga
+   sola al pasar el tiempo de la sucursal (rain_until; CU-017). Propón el
+   valor de fábrica.
 3. Casos de prueba con la tabla real de el-machin (Tiger Delivery).
 4. En apps/pedidos: elegir ubicación en mapa o con el GPS, domicilios
    recientes del dispositivo, costo del envío antes de confirmar.
@@ -1012,6 +1019,9 @@ que no se apaga hasta aceptarlo, aceptar con tiempo estimado, rechazar con
 motivo, detalle, avanzar estado, imprimir comanda desde el navegador,
 filtros por día. Funciona en tablet. El seguimiento del cliente
 (apps/pedidos) pasa a tiempo real.
+Pantalla de captura de pedidos de WhatsApp y teléfono (CU-005) en el
+mismo panel, para quien tiene «Atender pedidos». En la fase 1 la cocina
+se entera por la comanda impresa desde el navegador (P-032).
 ```
 
 - **Terminada cuando:** un pedido creado en `apps/pedidos` aparece en el panel en menos de 1 s.

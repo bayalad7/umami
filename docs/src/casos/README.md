@@ -48,7 +48,7 @@ definen en [Estados y transiciones](../conceptos/estados.md); si un caso usa otr
 | Caso | Rol | Sprint | Tipo | Estado |
 |---|---|---|---|---|
 | [CU-004 · Recibir y confirmar un pedido en línea](mostrador/cu-004-recibir-y-confirmar-un-pedido-en-linea.md) | Cajero (quien atiende los pedidos) | 1.5 | Flujo feliz | Validado con El Machín |
-| [CU-005 · Capturar un pedido de WhatsApp o teléfono](mostrador/cu-005-capturar-un-pedido-de-whatsapp-o-telefono.md) | Cajero (quien atiende los pedidos) | 1.5 (ver P-032) | Flujo feliz | Validado con El Machín |
+| [CU-005 · Capturar un pedido de WhatsApp o teléfono](mostrador/cu-005-capturar-un-pedido-de-whatsapp-o-telefono.md) | Cajero (quien atiende los pedidos) | 1.5 (pantalla de captura en `apps/web`) | Flujo feliz | Validado con El Machín |
 | [CU-006 · Venta de mostrador](mostrador/cu-006-venta-de-mostrador.md) | Cajero | 2.2 | Flujo feliz | Validado con El Machín |
 | [CU-027 · Pedido sin atender](mostrador/cu-027-pedido-sin-atender.md) | Cajero (quien atiende los pedidos) | 1.5 | Error | Validado con El Machín |
 | [CU-030 · Mucha carga: avisar al cliente que se tarda](mostrador/cu-030-mucha-carga-avisar-al-cliente.md) | Cajero (quien atiende los pedidos) | 1.5 | Error | Validado con El Machín |
@@ -67,7 +67,7 @@ definen en [Estados y transiciones](../conceptos/estados.md); si un caso usa otr
 
 | Caso | Rol | Sprint | Tipo | Estado |
 |---|---|---|---|---|
-| [CU-009 · Preparar y marcar listo en su estación](cocina/cu-009-preparar-y-marcar-listo.md) | Cocinero o bartender | 2.3 (qué entra en la fase 1: P-032) | Flujo feliz | Validado con El Machín |
+| [CU-009 · Preparar y marcar listo en su estación](cocina/cu-009-preparar-y-marcar-listo.md) | Cocinero o bartender | 2.3 (en la fase 1, comanda impresa) | Flujo feliz | Validado con El Machín |
 | [CU-010 · Preparar pedidos programados con anticipación](cocina/cu-010-preparar-pedidos-programados.md) | Cocinero | 2.3 (qué entra en la fase 1: P-032) | Flujo feliz | Validado con El Machín |
 | [CU-011 · Marcar un producto o una opción agotada](cocina/cu-011-marcar-un-producto-agotado.md) | Cocinero | 2.3 (qué entra en la fase 1: P-032) | Flujo feliz | Validado con El Machín |
 | [CU-028 · Se acabó un marisco con pedidos ya confirmados](cocina/cu-028-se-acabo-un-marisco-con-pedidos-confirmados.md) | Cocinero y cajero (quien atiende) | 2.3 | Error | Validado con El Machín |

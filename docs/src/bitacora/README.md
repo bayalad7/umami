@@ -10,6 +10,7 @@ detalle vive en [Pendientes](../pendientes.md)).
 
 | Fecha | Tema | Sesión | Área | Pendientes |
 |---|---|---|---|---|
+| 2026-11-29 | [Moneda por sucursal y respuestas a pendientes](2026-11-29-respuestas-a-pendientes.md) | Fuera del plan | docs, contratos | P-033, P-036 y P-045 (cerrados); P-031 y P-032 (reducidos) |
 | 2026-11-28 | [Cierre del sprint 0.3 y de la fase 0](2026-11-28-cierre-sprint-0-3.md) | Cierre del sprint 0.3 | docs | P-046 (a la 1.3.1) |
 | 2026-11-28 | [Contratos base](2026-11-28-contratos-base.md) | 0.3.4 | contratos, infra, docs | P-045 a P-049; P-043 (cerrado) |
 | 2026-11-28 | [Modelo de datos v1](2026-11-28-modelo-de-datos.md) | 0.3.3 | docs, contratos | P-041, P-042, P-043 y P-044; P-038 (cerrado) |

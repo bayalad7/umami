@@ -28,7 +28,10 @@ info:
     - **Cambios de estado:** son acciones (`POST …/orders/{order_id}/confirm`), no ediciones del campo `status`.
   contact:
     name: Equipo de Umami
-  # Sin `license`: el repositorio todavía no tiene licencia (decisión de Benjamín, P-045).
+  # Código propietario: ver LICENSE en la raíz del repositorio (P-045).
+  license:
+    name: Propietaria — todos los derechos reservados
+    url: https://github.com/bayalad7/umami/blob/develop/LICENSE
 
 servers:
   - url: http://localhost:8090

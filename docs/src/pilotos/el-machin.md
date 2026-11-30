@@ -28,7 +28,8 @@ negocio nuevo tendría que **configurar** a su manera (ver [Alta de un negocio n
 - **A domicilio:** pagan al recibir en efectivo o transfieren antes (pedido + envío).
 - **Cuándo piden:** de todo: programado con días de anticipación, el mismo día con hora y «lo antes posible».
 - **Días y horas de pedidos en línea** (configuración de la app provisional): jueves a sábado, 13:00 a 17:00 cada
-  media hora, hora de corte 21 h. Falta confirmar si es la operación real (P-031).
+  media hora, hora de corte 21 h. Benjamín confirmó los días y horas el 2026-11-29; falta saber qué significa la hora
+  de corte (P-031).
 
 ### Canales
 

@@ -14,7 +14,7 @@ y reglas de precio) y [ADR-0023](../adr/0023-convenciones-del-modelo-de-datos.md
   español, con la equivalencia del [Glosario](glosario.md). Tres palabras son reservadas en SQL y por eso cambian:
   la **orden** es `orders`, la **cuenta** es `checks` y la **mesa** es `dining_tables`.
 - **Alcance:** `[E]` = la fila es de la **empresa** (lleva `company_id`); `[S]` = es de una **sucursal** (lleva además
-  `branch_id`); `[G]` = global: la misma para todas las empresas (catálogos del SAT).
+  `branch_id`); `[G]` = global: la misma para todas las empresas (catálogos del SAT, ver convención 12).
 - **Columnas estándar** (no se repiten en cada tabla): `id uuid` (UUIDv7, llave primaria), `company_id uuid`, `branch_id
   uuid` si es `[S]`, `created_at` y `updated_at` (`timestamptz`) y `created_by` (`user_id`). Las tablas con estado
   llevan además `version int` (§Convenciones).
@@ -29,14 +29,15 @@ y reglas de precio) y [ADR-0023](../adr/0023-convenciones-del-modelo-de-datos.md
    (`folio_counters`), únicos por sucursal.
 2. **Multiempresa (ADR-0011):** toda tabla de negocio lleva `company_id`, y las de sucursal también `branch_id`. Row
    Level Security (forzado) filtra por empresa; la sucursal la filtra cada consulta y su prueba de separación. Las
-   tablas **sin RLS** son cinco, y cada una dice por qué: `sat_*` (catálogos públicos del SAT, iguales para todos),
+   tablas **sin RLS** son cinco, y cada una dice por qué: los catálogos del SAT (públicos e iguales para todos; lista en la convención 12),
    `users` y `user_credentials` (una persona puede pertenecer a varias empresas; lo que ve lo decide `memberships`),
    `idempotency_keys` (se escribe antes de saber la empresa de la petición) y las de River (ADR-0006).
 3. **Llaves compuestas con empresa (ADR-0023):** cada tabla padre tiene `UNIQUE (company_id, id)` y cada hija la
    referencia con `(company_id, parent_id)`. Aunque alguien se equivoque en una consulta, una fila de una empresa no
    puede apuntar a una de otra.
-4. **Dinero (ADR-0012):** `cents` (`bigint`), con IVA incluido en los precios de menú. La moneda (`currency`, MXN por
-   omisión) vive en `orders`, `payments` y `cash_movements`; las demás la heredan. Un total guardado se actualiza en
+4. **Dinero (ADR-0012):** `cents` (`bigint`), con IVA incluido en los precios de menú. La moneda (`currency`, código
+   del catálogo `c_Moneda` del SAT, MXN por omisión) es de la **sucursal** (`branches.currency`); `orders`, `payments`
+   y `cash_movements` guardan una copia al crearse y las demás la heredan de ellas. Un total guardado se actualiza en
    la misma transacción que sus partes y una prueba comprueba que suman (invariantes, abajo).
 5. **Tiempo:** `timestamptz` (UTC). Cada sucursal tiene su `timezone` y su **día de operación** (`business_date`):
    la operación pasa de la medianoche, así que la fecha de una orden no es la del calendario sino la del turno.
@@ -52,6 +53,31 @@ y reglas de precio) y [ADR-0023](../adr/0023-convenciones-del-modelo-de-datos.md
    (ADR-0006) y las acciones delicadas, una fila en `audit_log` (§Auditoría). Son dos cosas distintas.
 10. **Idempotencia (ADR-0013):** `idempotency_keys` guarda la respuesta de cada escritura; `orders` tiene además su
     llave única `(company_id, idempotency_key)` para que un reintento no cree otra orden (CU-034).
+
+11. **Comentarios obligatorios en español:** toda tabla y toda columna lleva `COMMENT ON TABLE` / `COMMENT ON COLUMN`
+    en español de México, escrito en la misma migración que la crea. El comentario dice qué guarda, en qué unidad
+    (centavos, minutos, por mil…) y, si es llave foránea o código de un catálogo, a qué apunta. Es la documentación
+    que se ve desde cualquier cliente de PostgreSQL; una prueba del `store` falla si una tabla o columna no lo tiene.
+12. **Catálogos del SAT:** sus tablas **no llevan el prefijo `sat_`**; se nombran por lo que guardan, y su comentario
+    dice de qué catálogo del SAT salen. Son globales `[G]`, sin RLS, y su llave es la clave del SAT (`code`):
+
+    | Tabla | Catálogo del SAT (CFDI 4.0) | Qué guarda |
+    |---|---|---|
+    | `currencies` | `c_Moneda` | Monedas (`MXN`, `USD`…): `code char(3)`, `name text`, `decimals int`. La usa `branches.currency` desde la 1.1.1 |
+    | `payment_forms` | `c_FormaPago` | Forma de pago (`01` efectivo, `03` transferencia) |
+    | `payment_methods` | `c_MetodoPago` | Método de pago del CFDI: `PUE` (una sola exhibición) o `PPD` (en parcialidades). No es el efectivo o la transferencia de `payments.method`, que corresponde a `payment_forms` |
+    | `tax_regimes` | `c_RegimenFiscal` | Régimen fiscal del emisor y del receptor |
+    | `cfdi_uses` | `c_UsoCFDI` | Uso que el receptor le da a la factura |
+    | `product_service_keys` | `c_ClaveProdServ` | Clave de producto o servicio de cada concepto |
+    | `unit_keys` | `c_ClaveUnidad` | Clave de unidad de medida |
+
+    Ejemplo del comentario:
+
+    ```sql
+    COMMENT ON TABLE currencies IS 'Catálogo c_Moneda del SAT (CFDI 4.0): monedas en las que opera una sucursal.';
+    COMMENT ON COLUMN currencies.code IS 'Clave de la moneda en el catálogo c_Moneda del SAT (ISO 4217), por ejemplo MXN.';
+    COMMENT ON COLUMN branches.currency IS 'Moneda funcional de la sucursal; clave del catálogo c_Moneda del SAT (currencies.code).';
+    ```
 
 ## Vista general
 
@@ -96,12 +122,15 @@ erDiagram
 | `service_hours` | [S] | Días y horas de pedidos en línea |
 | `closed_days` | [S] | Festivos y cierres |
 
-**`companies`:** `name text`, `legal_name text`, `rfc text null`, `currency char(3) = 'MXN'`, `plan text`,
+**`companies`:** `name text`, `legal_name text`, `rfc text null`, `plan text`,
 `archived_at timestamptz`. `UNIQUE (id)`.
 
 **`branches`:** `name text`, `folio_prefix text` (`MACH`), `timezone text = 'America/Mexico_City'`,
-`business_day_starts_at time` (cuándo empieza el día de operación), `address text`, `lat/lng numeric`, `phone text`,
-`archived_at`. `UNIQUE (company_id, folio_prefix)`.
+`business_day_starts_at time` (cuándo empieza el día de operación), `currency char(3) = 'MXN' → currencies`
+(moneda funcional de la sucursal, del catálogo `c_Moneda` del SAT; las órdenes, los pagos y los movimientos de caja
+guardan una copia al crearse), `address text`, `lat/lng numeric`, `phone text`, `archived_at`.
+`UNIQUE (company_id, folio_prefix)`. La moneda es de la sucursal y no de la empresa porque una misma empresa puede
+tener sucursales que operan en monedas distintas (decisión de Benjamín, 2026-11-29).
 
 **`users`** `[G]` (sin `company_id` y sin RLS, porque una persona puede trabajar en más de una empresa: un contador, un
 gerente que lleva dos restaurantes): `name text`, `email text null` (el administrador entra con correo), `phone text
@@ -257,7 +286,7 @@ condiciones; **exactamente una** regla coincide con cada combinación completa (
 
 **`stations`:** `name text`, `kind text CHECK (cold|hot|bar)`, `late_enabled bool = true`, `late_after_minutes int`
 (de fábrica: frío 20, caliente 20, barra 10; D4), `sort int`. **`tax_profiles`:** `name text`, `rate_bps int`
-(1600 = 16 %), `sat_object_code text`, `sat_tax_code text`, `included_in_price bool = true`. Un producto tiene
+(1600 = 16 %), `tax_object_code text` (catálogo `c_ObjetoImp`), `tax_code text` (catálogo `c_Impuesto`), `included_in_price bool = true`. Un producto tiene
 **un** perfil; si hiciera falta más de un impuesto, el perfil lo agrupa (la cerveza y el IEPS se resuelven en la
 sesión 3.1, P-041).
 
@@ -489,7 +518,7 @@ tiene pagos**, el artículo va a una cuenta nueva (C1) con su propio `due_cents`
 | `shift_id` | `uuid null → shifts` | Turno en el que se **confirmó** (D3) |
 | `kind` | `text CHECK (sale\|refund)` | Devolución (P6). **`amount_cents` siempre es positivo y `kind` decide el signo**: en el corte, una `refund` confirmada resta; en el desglose de impuestos nunca entra |
 | `method` | `text CHECK (cash\|transfer\|card\|online)` | Hoy solo `cash` y `transfer` |
-| `sat_form_code` | `text` | Catálogo `c_FormaPago` (`01` efectivo, `03` transferencia) |
+| `payment_form_code` | `text → payment_forms` | Catálogo `c_FormaPago` del SAT (`01` efectivo, `03` transferencia) |
 | `status` | `text CHECK (pending\|confirmed\|cancelled\|voided)` | [Pago](estados.md#pago) |
 | `amount_cents` | `cents` | Lo que se **aplica a la cuenta** (consumo) |
 | `delivery_fee_cents` | `cents = 0` | Parte del pago que es envío «por pagar al repartidor» (CU-018) |
@@ -525,7 +554,9 @@ siempre. La propina y el envío no entran.
 | `courier_settlements` | [S] | Quién le paga qué a quién |
 
 **`delivery_settings`:** `origin_lat/origin_lng numeric`, `street_factor_permille int = 1300` (1.3, sin decimales),
-`rain_active bool` (la activa quien decida P-033). **`delivery_rate_tables`:**
+`rain_until timestamptz null` (tarifa de lluvia encendida mientras `now() < rain_until`; nula = apagada),
+`rain_default_minutes int` (cuánto dura encendida si nadie la apaga). La encienden o apagan el cajero o el
+administrador (CU-017); se apaga sola al llegar `rain_until` o a mano. **`delivery_rate_tables`:**
 `kind text CHECK (normal|rain)`, `extra_km_cents cents` (después de la última banda). `UNIQUE (branch_id, kind)`.
 **`delivery_rate_bands`:** `table_id`, `up_to_km int`, `price_cents cents`. `UNIQUE (table_id, up_to_km)`. Los kilómetros
 cobrados son enteros: a partir de medio kilómetro se cobra el siguiente (5.4 → 5, 5.5 → 6). Los valores de El Machín
@@ -586,8 +617,8 @@ Se completa en la sesión 3.1.1, después de elegir PAC (ADR de la 3.1).
 (draft|stamped|cancelled|failed)`, `cfdi_uuid`, `series`, `folio`, `subtotal_cents`, `tax_cents`, `total_cents`,
 `issued_at`, `xml_ref`, `pdf_ref`), `invoice_lines` [S] (una por perfil de impuesto, de `check_tax_lines`),
 `global_invoices` [S] (`period_from`, `period_to`, `status`) y `global_invoice_checks` [S]. Una cuenta se factura una
-sola vez: `UNIQUE (check_id)` en `invoices` donde no está cancelada. Catálogos del SAT **[G]**: `sat_payment_forms`,
-`sat_payment_methods`, `sat_tax_regimes`, `sat_cfdi_uses`, `sat_product_service_keys`, `sat_unit_keys`.
+sola vez: `UNIQUE (check_id)` en `invoices` donde no está cancelada. Catálogos del SAT **[G]** (convención 12): `currencies`, `payment_forms`, `payment_methods`, `tax_regimes`,
+`cfdi_uses`, `product_service_keys` y `unit_keys`.
 
 ## Eventos, auditoría e idempotencia
 

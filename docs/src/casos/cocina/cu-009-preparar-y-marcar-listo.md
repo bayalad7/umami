@@ -1,6 +1,6 @@
 # CU-009 · Preparar y marcar listo en su estación
 
-- **Rol:** Cocinero o bartender · **Canal / modalidad:** todos · **Sprint:** 2.3 (qué entra en la fase 1: P-032) · **Estado:** Validado con El Machín
+- **Rol:** Cocinero o bartender · **Canal / modalidad:** todos · **Sprint:** 2.3 (en la fase 1 la cocina recibe la comanda impresa desde el navegador, sesión 1.5.3) · **Estado:** Validado con El Machín
 
 ## Situación
 

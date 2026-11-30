@@ -40,8 +40,9 @@ cobra con su tarifario: una tabla normal y una de lluvia, que aplica cuando el p
 - La tabla normal empieza en 5 km (hasta 5 km cuesta $40.00); la de lluvia tiene un renglón de 2 km.
 - Distancia = línea recta × factor de calles (1.3). A partir de medio km se cobra el siguiente: 5.4 km → 5 km,
   5.5 km → 6 km. Sin distancia máxima.
-- La **tarifa de lluvia** se activa cuando el proveedor la pide; aplica a los pedidos nuevos desde ese momento (quién
-  la activa: P-033).
+- La **tarifa de lluvia** la encienden el cajero o el administrador cuando el proveedor la pide; aplica a los pedidos
+  nuevos desde ese momento. Se apaga a mano o sola, al pasar el tiempo configurado en la sucursal (el valor de fábrica
+  se propone en la 1.4.4).
 - El repartidor del proveedor no usa Umami: solo recibe el mensaje (después se puede mandar un enlace).
 
 ## Qué puede salir mal
@@ -50,6 +51,9 @@ cobra con su tarifario: una tabla normal y una de lluvia, que aplica cuando el p
   cambio (CU-033).
 
 ## Resultado esperado (lo que la prueba comprueba)
+
+- La tarifa de lluvia que nadie apagó deja de aplicar a los pedidos nuevos al pasar su tiempo; un mesero o un cocinero
+  no la pueden encender.
 
 - La tarifa calculada coincide con la tabla en los bordes: 2.0, 5.4, 5.5, 16.4 y 18 km (18 km normal = $155.00 +
   2 × $10.00 = $175.00).
