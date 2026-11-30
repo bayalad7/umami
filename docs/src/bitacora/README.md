@@ -10,6 +10,7 @@ detalle vive en [Pendientes](../pendientes.md)).
 
 | Fecha | Tema | Sesión | Área | Pendientes |
 |---|---|---|---|---|
+| 2026-11-30 | [Usuarios, roles y dispositivos](2026-11-30-usuarios-roles-y-dispositivos.md) | 1.1.2 | bd, dominio, docs | P-056; P-051 y P-055 (cerrados) |
 | 2026-11-29 | [Migraciones, sqlc y separación por empresa](2026-11-29-migraciones-y-multiempresa.md) | 1.1.1 | bd, api, infra, docs | P-050 a P-055; P-010, P-014 y P-044 (cerrados) |
 | 2026-11-29 | [Moneda por sucursal y respuestas a pendientes](2026-11-29-respuestas-a-pendientes.md) | Fuera del plan | docs, contratos | P-033, P-036 y P-045 (cerrados); P-031 y P-032 (reducidos) |
 | 2026-11-28 | [Cierre del sprint 0.3 y de la fase 0](2026-11-28-cierre-sprint-0-3.md) | Cierre del sprint 0.3 | docs | P-046 (a la 1.3.1) |

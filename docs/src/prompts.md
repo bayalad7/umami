@@ -626,6 +626,8 @@ con:
 Pruebas de tabla con nombres que describan la regla
 (TestMixedSeafoodUsesMixtoPrice). Explica interfaces y pruebas de tabla en
 la guía de Go.
+Incluye device_stations (device_id → devices, station_id → stations),
+que la 1.1.2 dejó para cuando existiera stations.
 ```
 
 - **Terminada cuando:** todos los casos de precio pasan y la validación del menú tiene pruebas.

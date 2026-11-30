@@ -13,10 +13,10 @@ import (
 )
 
 const createBranch = `-- name: CreateBranch :one
-INSERT INTO branches (company_id, name, folio_prefix, timezone, business_day_starts_at, currency)
-VALUES ($1, $2, $3, $4, $5, $6)
+INSERT INTO branches (company_id, name, folio_prefix, timezone, business_day_starts_at, currency, created_by)
+VALUES ($1, $2, $3, $4, $5, $6, $7)
 RETURNING id, company_id, name, folio_prefix, timezone, business_day_starts_at, currency,
-  address, lat, lng, phone, archived_at, created_at, updated_at
+  address, lat, lng, phone, archived_at, created_at, updated_at, created_by
 `
 
 type CreateBranchParams struct {
@@ -26,6 +26,7 @@ type CreateBranchParams struct {
 	Timezone            string
 	BusinessDayStartsAt pgtype.Time
 	Currency            string
+	CreatedBy           *uuid.UUID
 }
 
 // Todas las consultas de sucursales filtran por company_id además de RLS (ADR-0011: doble candado).
@@ -37,6 +38,7 @@ func (q *Queries) CreateBranch(ctx context.Context, arg CreateBranchParams) (Bra
 		arg.Timezone,
 		arg.BusinessDayStartsAt,
 		arg.Currency,
+		arg.CreatedBy,
 	)
 	var i Branch
 	err := row.Scan(
@@ -54,13 +56,14 @@ func (q *Queries) CreateBranch(ctx context.Context, arg CreateBranchParams) (Bra
 		&i.ArchivedAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.CreatedBy,
 	)
 	return i, err
 }
 
 const getBranch = `-- name: GetBranch :one
 SELECT id, company_id, name, folio_prefix, timezone, business_day_starts_at, currency,
-  address, lat, lng, phone, archived_at, created_at, updated_at
+  address, lat, lng, phone, archived_at, created_at, updated_at, created_by
 FROM branches
 WHERE company_id = $1 AND id = $2
 `
@@ -89,13 +92,14 @@ func (q *Queries) GetBranch(ctx context.Context, arg GetBranchParams) (Branch, e
 		&i.ArchivedAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.CreatedBy,
 	)
 	return i, err
 }
 
 const listBranches = `-- name: ListBranches :many
 SELECT id, company_id, name, folio_prefix, timezone, business_day_starts_at, currency,
-  address, lat, lng, phone, archived_at, created_at, updated_at
+  address, lat, lng, phone, archived_at, created_at, updated_at, created_by
 FROM branches
 WHERE company_id = $1 AND archived_at IS NULL
 ORDER BY name
@@ -126,6 +130,7 @@ func (q *Queries) ListBranches(ctx context.Context, companyID uuid.UUID) ([]Bran
 			&i.ArchivedAt,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.CreatedBy,
 		); err != nil {
 			return nil, err
 		}

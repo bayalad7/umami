@@ -4,8 +4,9 @@ PostgreSQL 19 corre en el contenedor `umami-db-1` ([Levantar y detener servicios
 te conectas como si estuviera instalado localmente, en el puerto **5434**. Esta página explica cómo verlo con
 **pgAdmin** (interfaz gráfica) o con **psql** (terminal), y qué cambia según el **rol** con el que entres.
 
-> **Qué hay hoy (sesión 1.1.1):** el catálogo de monedas del SAT (`currencies`, 183 filas), `companies` y `branches`
-> (vacías hasta que se cargue la semilla en la 1.1.4) y `goose_db_version` (las migraciones aplicadas). Las tablas se
+> **Qué hay hoy (sesión 1.1.2):** el catálogo de monedas del SAT (`currencies`, 183 filas); `companies` y `branches`;
+> el personal (`users`, `memberships`, `membership_roles`) y los dispositivos (`devices`), todas vacías hasta que se
+> cargue la semilla en la 1.1.4; y `goose_db_version` (las migraciones aplicadas). Las tablas se
 > crean con las migraciones de `backend/internal/store/migrations/` (ADR-0025); cómo se instala todo, en la sección
 > siguiente.
 
@@ -19,7 +20,7 @@ por paso. Nada se crea a mano: lo que no esté en estos archivos no existe en ot
 | **Roles** `umami_owner` y `umami_app`, y su permiso para conectarse y usar el esquema `public` | `backend/internal/store/bootstrap/roles.sql` | `go run ./backend/cmd/migrate bootstrap` | Administrador (`ADMIN_DATABASE_URL`) |
 | **Tablas**, columnas, restricciones (`CHECK`, llaves, únicos) y sus comentarios en español | `backend/internal/store/migrations/NNNNN_*.sql` | `go run ./backend/cmd/migrate up` | Dueño (`MIGRATIONS_DATABASE_URL`) |
 | **Funciones** (hoy solo `current_company_id()`, que usan las políticas de RLS) | Las mismas migraciones | `migrate up` | Dueño |
-| **Políticas de Row Level Security** (`company_isolation` en `companies` y `branches`) | Las mismas migraciones | `migrate up` | Dueño |
+| **Políticas de Row Level Security** (`company_isolation` en cada tabla de empresa; en `users`, tres políticas que revisan si la persona tiene una asignación en la empresa declarada) | Las mismas migraciones | `migrate up` | Dueño |
 | **Permisos** de la API (`GRANT SELECT, INSERT, UPDATE …`; nunca `DELETE`) | Las mismas migraciones | `migrate up` | Dueño |
 | **Catálogos del SAT** con sus datos (hoy `currencies`, 183 monedas) | Las mismas migraciones (generadas con `scripts/sat/`) | `migrate up` | Dueño |
 | **Registro de migraciones aplicadas** (`goose_db_version`) | Lo crea goose solo | La primera vez que corre `migrate up` | Dueño |
@@ -80,10 +81,11 @@ SELECT version_id FROM goose_db_version ORDER BY 1;
 \dt
 -- La función de RLS.
 \df current_company_id
--- Una política company_isolation por tabla de negocio.
-SELECT tablename, policyname FROM pg_policies;
--- RLS activado y forzado (t, t) en companies y branches.
-SELECT relname, relrowsecurity, relforcerowsecurity FROM pg_class WHERE relname IN ('companies', 'branches');
+-- Una política company_isolation por tabla de empresa, y tres en users (leer, modificar y crear).
+SELECT tablename, policyname FROM pg_policies ORDER BY 1, 2;
+-- RLS activado y forzado (t, t) en todas las tablas menos currencies y goose_db_version.
+SELECT relname, relrowsecurity, relforcerowsecurity FROM pg_class
+WHERE relkind = 'r' AND relnamespace = 'public'::regnamespace ORDER BY 1;
 -- El catálogo de monedas: 183.
 SELECT count(*) FROM currencies;
 ```
@@ -212,6 +214,11 @@ COMMIT;                                                           -- al terminar
 
 El id de la empresa lo sacas conectado como `umami` (`SELECT id, name FROM companies;`). Si `umami_app` intenta
 borrar, apagar RLS o cambiar el esquema, PostgreSQL responde `permission denied` (`42501`): así debe ser.
+
+Lo mismo con el personal: dentro de la transacción, `SELECT name FROM users;` solo muestra a las personas que tienen una
+asignación en esa empresa, y `UPDATE users SET email = …` da `permission denied`: la API solo puede cambiar `name` y
+`phone`, y solo de quien tiene una asignación activa ahí. Una persona que trabaja en dos empresas aparece en las dos; una que solo está en otra, no
+aparece (ADR-0023 §9).
 
 ## Reglas al usar pgAdmin
 

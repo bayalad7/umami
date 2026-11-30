@@ -141,7 +141,7 @@ tiempo real. La app el-machin se apaga.
 
 - [x] `internal/store` con migraciones (herramienta elegida en un ADR), sqlc y pgx.
 - [x] Empresas, sucursales y Row Level Security con pruebas de separación.
-- [ ] Usuarios, roles por sucursal, dispositivos.
+- [x] Usuarios, roles por sucursal, dispositivos.
 - [ ] Catálogo: categorías, productos, variantes, grupos de opciones, reglas de precio, estaciones, disponibilidad.
 - [ ] Cálculo de precio en Go que pasa todos los casos de `contracts/examples/pricing/`.
 - [ ] Importación del menú de El Machín como semilla.

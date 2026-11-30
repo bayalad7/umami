@@ -11,22 +11,55 @@ import (
 )
 
 type Querier interface {
+	// Da de baja a una persona en una sucursal: pierde la entrada, pero lo que hizo se conserva (CU-023).
+	// Devuelve 0 si no existe, ya estaba archivada o es de otra empresa.
+	ArchiveMembership(ctx context.Context, arg ArchiveMembershipParams) (int64, error)
 	// Todas las consultas de sucursales filtran por company_id además de RLS (ADR-0011: doble candado).
 	CreateBranch(ctx context.Context, arg CreateBranchParams) (Branch, error)
 	// Crea la empresa declarada en la transacción: RLS exige que id sea esa misma empresa.
 	CreateCompany(ctx context.Context, arg CreateCompanyParams) (Company, error)
+	// Registra un dispositivo en una sucursal, todavía sin token (se empareja en la sesión 1.2).
+	CreateDevice(ctx context.Context, arg CreateDeviceParams) (Device, error)
+	// Asigna a una persona a una sucursal de la empresa, con o sin el permiso «Atender pedidos».
+	CreateMembership(ctx context.Context, arg CreateMembershipParams) (Membership, error)
+	// Crea a una persona. Va dentro de InCompany y justo después se crea su asignación (CreateMembership):
+	// sin asignación, RLS no deja leer la fila, por eso no hay RETURNING y el id lo genera Go.
+	CreateUser(ctx context.Context, arg CreateUserParams) error
 	// Una sucursal de la empresa; pgx.ErrNoRows si no existe o es de otra empresa.
 	GetBranch(ctx context.Context, arg GetBranchParams) (Branch, error)
 	// La empresa por su id; pgx.ErrNoRows si no existe o no es la declarada en la transacción.
 	GetCompany(ctx context.Context, id uuid.UUID) (Company, error)
 	// Una moneda por su clave del SAT (MXN, USD…).
 	GetCurrency(ctx context.Context, code string) (Currency, error)
+	// Una persona por su id; pgx.ErrNoRows si no existe o no tiene asignación en la empresa declarada.
+	GetUser(ctx context.Context, id uuid.UUID) (User, error)
+	// Da un rol a una asignación. Si ya lo tuvo y se le quitó, lo reactiva (no crea otra fila).
+	GrantRole(ctx context.Context, arg GrantRoleParams) error
+	// El personal activo de una sucursal con sus roles activos, por nombre. roles es un arreglo de claves
+	// (ADM, CAJ…); vacío si la persona no tiene ninguno. El FILTER descarta también la fila vacía que deja
+	// el LEFT JOIN cuando no hay roles (si no, saldría {NULL} en lugar de {}).
+	ListBranchStaff(ctx context.Context, arg ListBranchStaffParams) ([]ListBranchStaffRow, error)
 	// Sucursales activas de la empresa, por nombre.
 	ListBranches(ctx context.Context, companyID uuid.UUID) ([]Branch, error)
+	// Los dispositivos activos de una sucursal, por nombre.
+	ListDevices(ctx context.Context, arg ListDevicesParams) ([]Device, error)
+	// Todas las asignaciones de una persona en la empresa declarada (activas y archivadas), con sus roles
+	// activos. Es lo que necesita identity.NewAccess para decidir qué puede hacer y dónde. archived es
+	// verdadero si se dio de baja la asignación O si se archivó a la persona en todo Umami: en los dos
+	// casos no debe poder nada.
+	ListUserMemberships(ctx context.Context, arg ListUserMembershipsParams) ([]ListUserMembershipsRow, error)
+	// Vuelve a dar de alta a quien se fue y regresa: reactiva su misma asignación (UNIQUE (user_id,
+	// branch_id) no deja crear otra). Los roles quedan como estaban; se revisan con GrantRole y RevokeRole.
+	// Devuelve 0 si no existe, ya estaba activa o es de otra empresa.
+	ReactivateMembership(ctx context.Context, arg ReactivateMembershipParams) (int64, error)
 	// Cambia el nombre de la sucursal. Devuelve cuántas filas cambió: 0 si no existe o es de otra empresa.
 	RenameBranch(ctx context.Context, arg RenameBranchParams) (int64, error)
 	// Cambia el nombre comercial. Devuelve cuántas filas cambió: 0 si la empresa no existe o no es la declarada.
 	RenameCompany(ctx context.Context, arg RenameCompanyParams) (int64, error)
+	// Cambia el nombre de una persona. Devuelve 0 si no existe o no tiene asignación en la empresa declarada.
+	RenameUser(ctx context.Context, arg RenameUserParams) (int64, error)
+	// Quita un rol (lo archiva). Devuelve 0 si la asignación no lo tenía o es de otra empresa.
+	RevokeRole(ctx context.Context, arg RevokeRoleParams) (int64, error)
 }
 
 var _ Querier = (*Queries)(nil)

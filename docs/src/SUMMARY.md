@@ -21,6 +21,7 @@
 
 - [Aprender Go con Umami](aprendizaje/go/README.md)
   - [01 · PostgreSQL desde Go: pgx, transacciones y context](aprendizaje/go/01-pgx-transacciones-context.md)
+  - [02 · Tipos propios, mapas y métodos: el paquete identity](aprendizaje/go/02-tipos-mapas-y-metodos.md)
 
 # Conceptos
 
@@ -125,6 +126,7 @@
 
 - [Bitácora](bitacora/README.md)
   - [Noviembre 2026]()
+    - [30 · Usuarios, roles y dispositivos](bitacora/2026-11-30-usuarios-roles-y-dispositivos.md)
     - [29 · Migraciones, sqlc y separación por empresa](bitacora/2026-11-29-migraciones-y-multiempresa.md)
     - [29 · Moneda por sucursal y respuestas a pendientes](bitacora/2026-11-29-respuestas-a-pendientes.md)
     - [28 · Cierre del sprint 0.3 y de la fase 0](bitacora/2026-11-28-cierre-sprint-0-3.md)

@@ -39,6 +39,8 @@ type Branch struct {
 	CreatedAt pgtype.Timestamptz
 	// Última modificación de la fila (UTC); la actualiza cada consulta que la cambia.
 	UpdatedAt pgtype.Timestamptz
+	// Quién creó la sucursal (users.id); nulo si la creó la semilla o el sistema.
+	CreatedBy *uuid.UUID
 }
 
 // Empresa (cliente de Umami): la raíz de la separación de datos. Cada fila de negocio pertenece a una empresa. RLS: solo se ve la empresa declarada en la transacción.
@@ -59,6 +61,8 @@ type Company struct {
 	CreatedAt pgtype.Timestamptz
 	// Última modificación de la fila (UTC); la actualiza cada consulta que la cambia.
 	UpdatedAt pgtype.Timestamptz
+	// Quién creó la empresa (users.id); nulo si la creó la semilla o el sistema.
+	CreatedBy *uuid.UUID
 }
 
 // Catálogo c_Moneda del SAT (CFDI 4.0): monedas en las que puede operar una sucursal. Global, sin RLS; se actualiza con una migración nueva cuando el SAT publica otra versión.
@@ -75,4 +79,92 @@ type Currency struct {
 	ValidFrom pgtype.Date
 	// Fecha de fin de vigencia en el catálogo del SAT; nula mientras siga vigente.
 	ValidTo pgtype.Date
+}
+
+// Dispositivo registrado en una sucursal (tablet, pantalla de cocina, caja, celular). El personal entra en él con su PIN (CU-023). RLS por empresa.
+type Device struct {
+	// Identificador del dispositivo (UUIDv7).
+	ID uuid.UUID
+	// Empresa del dispositivo (companies.id).
+	CompanyID uuid.UUID
+	// Sucursal en la que está el dispositivo (branches.id, de la misma empresa).
+	BranchID uuid.UUID
+	// Nombre para reconocerlo («Tablet de sala», «Pantalla caliente»).
+	Name string
+	// Tipo: tablet (mesero), kitchen_screen (cocina o barra), register (caja), phone (celular).
+	Kind string
+	// Huella (hash) del token con el que el dispositivo se identifica; nunca el token en claro. Nula hasta que se registre (sesión 1.2).
+	TokenHash pgtype.Text
+	// Última vez que el dispositivo se conectó (UTC); nulo si nunca.
+	LastSeenAt pgtype.Timestamptz
+	// Cuándo se dio de baja el dispositivo; nulo si está activo.
+	ArchivedAt pgtype.Timestamptz
+	// Cuándo se registró la fila (UTC).
+	CreatedAt pgtype.Timestamptz
+	// Última modificación de la fila (UTC); la actualiza cada consulta que la cambia.
+	UpdatedAt pgtype.Timestamptz
+	// Quién registró el dispositivo (users.id); nulo si lo hizo la semilla o el sistema.
+	CreatedBy *uuid.UUID
+}
+
+// Asignación: una persona en una sucursal, con sus roles (membership_roles) y el permiso «Atender pedidos». Sin una asignación activa, la persona no ve nada de esa empresa. RLS por empresa.
+type Membership struct {
+	// Identificador de la asignación (UUIDv7).
+	ID uuid.UUID
+	// Empresa de la sucursal (companies.id).
+	CompanyID uuid.UUID
+	// Sucursal en la que trabaja la persona (branches.id, de la misma empresa).
+	BranchID uuid.UUID
+	// La persona (users.id).
+	UserID uuid.UUID
+	// Permiso «Atender pedidos»: capturar y confirmar pedidos de WhatsApp, teléfono y web, sea cual sea su rol (CU-004, CU-005, CU-023; P-036).
+	CanTakeOrders bool
+	// Cuándo se dio de baja a la persona en esta sucursal; nulo si está activa. Dar de baja le quita la entrada pero no borra lo que hizo (CU-023).
+	ArchivedAt pgtype.Timestamptz
+	// Cuándo se creó la fila (UTC).
+	CreatedAt pgtype.Timestamptz
+	// Última modificación de la fila (UTC); la actualiza cada consulta que la cambia.
+	UpdatedAt pgtype.Timestamptz
+	// Quién dio de alta la asignación (users.id); nulo si la creó la semilla o el sistema.
+	CreatedBy *uuid.UUID
+}
+
+// Los roles de una asignación. Una persona puede tener varios en la misma sucursal (CU-023) y roles distintos en sucursales distintas. RLS por empresa.
+type MembershipRole struct {
+	// Empresa de la asignación (companies.id).
+	CompanyID uuid.UUID
+	// Sucursal de la asignación (branches.id).
+	BranchID uuid.UUID
+	// La asignación a la que pertenece el rol (memberships.id).
+	MembershipID uuid.UUID
+	// Clave del rol: ADM administrador, CAJ cajero, MES mesero, COC cocinero, BAR bartender, REP repartidor (glosario). SUP no va aquí: es users.is_platform_admin.
+	Role string
+	// Cuándo se le quitó el rol; nulo si lo tiene. Volver a darlo lo reactiva (no se borra la fila).
+	ArchivedAt pgtype.Timestamptz
+	// Cuándo se dio el rol por primera vez (UTC).
+	CreatedAt pgtype.Timestamptz
+	// Última vez que se dio o se quitó el rol (UTC).
+	UpdatedAt pgtype.Timestamptz
+	// Quién dio el rol (users.id); nulo si lo dio la semilla o el sistema.
+	CreatedBy *uuid.UUID
+}
+
+// Persona que entra a Umami. Identidad global: puede trabajar en varias empresas. RLS: solo se ven las personas con una asignación (memberships) en la empresa declarada.
+type User struct {
+	// Identificador de la persona (UUIDv7, ADR-0013). Lo genera Go al crearla, porque la fila no se puede leer hasta tener su asignación.
+	ID uuid.UUID
+	// Nombre de la persona como lo ve el personal (en tickets, comandas y la auditoría).
+	Name string
+	// Correo para entrar con contraseña (el administrador). Nulo para quien solo entra con PIN. Único sin importar mayúsculas.
+	Email pgtype.Text
+	// Teléfono de contacto de la persona; nulo si no se capturó.
+	Phone pgtype.Text
+	// Verdadero para el superadministrador de Umami (SUP, fase 4): administra empresas y no tiene asignaciones.
+	IsPlatformAdmin bool
+	// Cuándo se archivó a la persona en todo Umami; nulo si está activa. Nada se borra.
+	ArchivedAt pgtype.Timestamptz
+	// Cuándo se creó la fila (UTC).
+	CreatedAt pgtype.Timestamptz
+	// Última modificación de la fila (UTC); la actualiza cada consulta que la cambia.
+	UpdatedAt pgtype.Timestamptz
 }

@@ -7,6 +7,11 @@ Todos los cambios importantes del proyecto se anotan aquí. Formato basado en
 
 ### Agregado
 
+- Sesión 1.1.2: migración `00003_identity` (`users` con RLS por asignación, `memberships`, `membership_roles`, `devices`,
+  `created_by` en `companies` y `branches`), consultas de sqlc de identidad, paquete `backend/internal/identity` (roles,
+  asignaciones y `Access`) y sus pruebas de separación y de reglas.
+- Capítulo `aprendizaje/go/02-tipos-mapas-y-metodos.md`.
+- Pendiente P-056 (inicio de sesión, invitaciones y cambio de correo con `users` con RLS).
 - Sesión 1.1.1: `backend/internal/store` (pool de pgx, `InCompany` con la empresa declarada por transacción, `Global`,
   migraciones con goose y roles), comando `backend/cmd/migrate` (`bootstrap`, `up`, `down`, `status`), migraciones
   `00001_currencies` (183 monedas del catálogo `c_Moneda` del SAT) y `00002_companies_and_branches` (Row Level Security
@@ -28,6 +33,9 @@ Todos los cambios importantes del proyecto se anotan aquí. Formato basado en
 
 ### Cambiado
 
+- ADR-0023 §9: `users` sí lleva RLS (solo se ve a quien tiene una asignación en la empresa declarada), y la API solo puede
+  cambiar su `name` y `phone`. Glosario: una asignación tiene varios roles.
+- P-051 y P-055 cerrados.
 - `levantar.sh` y `levantar.ps1` crean los roles y aplican las migraciones antes de arrancar la API; `.env.example` tiene
   `DATABASE_URL` (con `umami_app`), `MIGRATIONS_DATABASE_URL`, `ADMIN_DATABASE_URL` y `UMAMI_TEST_DATABASE_URL`.
 - Reglas de Docker de `CLAUDE.md`: el contenedor `umami-db-1` es el oficial para desarrollo y pruebas y no se borra.

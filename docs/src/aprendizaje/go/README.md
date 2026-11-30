@@ -10,3 +10,4 @@ Uno nuevo toma el número siguiente y se agrega a esta tabla y a `SUMMARY.md` en
 | # | Capítulo | Conceptos | Dónde aparecen |
 |---|---|---|---|
 | 01 | [PostgreSQL desde Go: pgx, transacciones y context](01-pgx-transacciones-context.md) | `context.Context`, pgx y `pgxpool`, transacciones, funciones como argumento, `defer` con resultado con nombre, errores centinela y `errors.As`, `embed`, pruebas con `t.Helper`, `t.Cleanup`, `t.Skip` | `backend/internal/store/` (sesión 1.1.1) |
+| 02 | [Tipos propios, mapas y métodos: el paquete `identity`](02-tipos-mapas-y-metodos.md) | Tipos basados en `string` y constantes con tipo, slices de paquete, mapas (`make`, lectura con `ok`, orden de recorrido), métodos con receptor de valor, campos sin exportar, expresiones de método | `backend/internal/identity/` (sesión 1.1.2) |

@@ -291,7 +291,7 @@ Guía completa de las apps de TypeScript (puertos, compilar, mantenimiento y fal
 ## Estado
 
 - **Fase actual:** 1 — pedidos en línea. **La fase 0 terminó el 2026-11-28** (sprints 0.1, 0.2 y 0.3 cerrados; criterio de
-  terminado cumplido). **Sprint 1.1** (base de datos, multiempresa y catálogo) en curso: la sesión 1.1.1 está hecha.
+  terminado cumplido). **Sprint 1.1** (base de datos, multiempresa y catálogo) en curso: las sesiones 1.1.1 y 1.1.2 están hechas.
 - **Hecho:** documentación base, los **24 ADR aceptados**, entorno instalado, esqueleto del monorepo (backend en Go con
   `GET /health` en el puerto 8090, PostgreSQL 19 en Docker en el 5434, workspace de TypeScript con Turbo y Prettier,
   imagen Docker de la API) y **CI en verde** en GitHub. Repositorio `bayalad7/umami` (público) con `main` y `develop`,
@@ -301,18 +301,20 @@ Guía completa de las apps de TypeScript (puertos, compilar, mantenimiento y fal
   modelo de datos v1, casos de precio en dos negocios y los contratos base (`contracts/`, validados en el CI). Sesión
   1.1.1: `internal/store` con goose y sqlc, roles `umami_owner` y `umami_app`, tablas `currencies` (monedas del SAT),
   `companies` y `branches` con RLS forzado y comentarios en español, y pruebas de separación por empresa contra
-  PostgreSQL real. La API todavía no se conecta a la base (P-050); aún no hay lógica de negocio ni apps reales.
+  PostgreSQL real. Sesión 1.1.2: `users` (con RLS por asignación), `memberships`, `membership_roles` y `devices`, y el
+  paquete `internal/identity` (roles y permisos por sucursal). La API todavía no se conecta a la base (P-050); aún no hay lógica de negocio ni apps reales.
 - **Nivel de comentarios Go:** máximo (casi cada línea). Benjamín se siente cómodo; se mantiene por los conceptos que
   vienen (pgx, transacciones, RLS).
 - **Nivel de comentarios TypeScript:** máximo desde el primer paquete (0.2.4), igual que Go: explicar los conceptos de
   TypeScript y React la primera vez que aparecen.
-- **Siguiente paso:** sesión 1.1.2 (usuarios, roles y dispositivos), `opus` / `high`; incluye P-055 (`created_by` en
-  `companies` y `branches`). Antes, Benjamín acepta el ADR-0025 (P-053) y pone las variables nuevas en su `.env` (P-052).
+- **Siguiente paso:** sesión 1.1.3 (catálogo y cálculo de precio), `opus` / `high`; incluye `device_stations`. Antes,
+  Benjamín acepta el ADR-0025 (P-053) y pone las variables nuevas en su `.env` (P-052). P-056 (inicio de sesión con
+  `users` con RLS) va en la 1.2.1.
 - **Pendientes:** registro completo en `docs/src/pendientes.md`. Los de Benjamín: P-053 (aceptar el ADR-0025, que sigue
   «Propuesto»; por eso los ADR aceptados siguen siendo 24), P-052 (variables nuevas de tu `.env` e instalar sqlc), P-054
   (caché de build de Docker), P-040 (instalar `mdbook-mermaid` en tu Mac), P-031 (qué significa el corte de las 21 h), P-035 (valores de fábrica), P-030 (nombre
   comercial con un especialista antes de la fase 4) y P-015 (comando `code`, opcional). Decisiones: P-032 (programados
   y agotado en la fase 1, antes de la 1.5). Decisión aplazada: P-021 (protección de `main`, antes de `v0.1.0`).
-- **Última sesión:** 2026-11-29, sesión 1.1.1 (migraciones, sqlc y separación por empresa); el mismo día, antes, fuera del
-  plan: moneda por sucursal, `LICENSE` propietario y respuestas a P-031, P-032, P-033, P-036 y P-045. Antes: 2026-11-28, cierre del sprint 0.3 y de la fase 0, después de la 0.3.4 (contratos base). Antes:
+- **Última sesión:** 2026-11-30, sesión 1.1.2 (usuarios, roles y dispositivos). Antes, 2026-11-29: sesión 1.1.1
+  (migraciones, sqlc y separación por empresa) y, fuera del plan, moneda por sucursal, `LICENSE` propietario y respuestas a P-031, P-032, P-033, P-036 y P-045. Antes: 2026-11-28, cierre del sprint 0.3 y de la fase 0, después de la 0.3.4 (contratos base). Antes:
   0.3.1 a 0.3.3, el sprint 0.2 y el sprint 0.1.

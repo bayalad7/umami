@@ -33,10 +33,10 @@ y reglas de precio) y [ADR-0023](../adr/0023-convenciones-del-modelo-de-datos.md
 2. **Multiempresa (ADR-0011):** toda tabla de negocio lleva `company_id`, y las de sucursal también `branch_id`. Row
    Level Security (forzado) filtra por empresa; la sucursal la filtra cada consulta y su prueba de separación. Las
    tablas **sin RLS** son estas, y cada una dice por qué: los catálogos del SAT (públicos e iguales para todos; lista en la convención 12),
-   `users` y `user_credentials` (una persona puede pertenecer a varias empresas; lo que ve lo decide `memberships`),
    `idempotency_keys` (se escribe antes de saber la empresa de la petición), las de River (ADR-0006) y
    `goose_db_version` (las migraciones aplicadas, ADR-0025). La prueba `TestEveryBusinessTableHasForcedRowLevelSecurity`
-   tiene la lista: una tabla nueva sin RLS que no esté en ella hace fallar la prueba.
+   tiene la lista: una tabla nueva sin RLS que no esté en ella hace fallar la prueba. `users` es global (sin
+   `company_id`) pero **sí** lleva RLS: solo se ve a quien tiene una asignación en la empresa declarada (ADR-0023 §9).
 3. **Llaves compuestas con empresa (ADR-0023):** cada tabla padre tiene `UNIQUE (company_id, id)` y cada hija la
    referencia con `(company_id, parent_id)`. Aunque alguien se equivoque en una consulta, una fila de una empresa no
    puede apuntar a una de otra.
@@ -118,7 +118,7 @@ erDiagram
 |---|---|---|
 | `companies` | [E] | El negocio que contrata Umami |
 | `branches` | [S] | Un local con su menú, horario y personal |
-| `users` | [G] | Persona que entra al sistema: **identidad global**, puede trabajar en varias empresas |
+| `users` | [G] | Persona que entra al sistema: **identidad global**, puede trabajar en varias empresas; con RLS por asignación |
 | `user_credentials` | [G] | Contraseña y PIN (se detalla en la sesión 1.2.1) |
 | `memberships` | [S] | Un usuario en una sucursal, con el permiso «Atender pedidos» |
 | `membership_roles` | [S] | Los roles de un usuario en esa sucursal |
@@ -137,21 +137,36 @@ guardan una copia al crearse), `address text`, `lat/lng numeric`, `phone text`, 
 `UNIQUE (company_id, folio_prefix)`. La moneda es de la sucursal y no de la empresa porque una misma empresa puede
 tener sucursales que operan en monedas distintas (decisión de Benjamín, 2026-11-29).
 
-**`users`** `[G]` (sin `company_id` y sin RLS, porque una persona puede trabajar en más de una empresa: un contador, un
-gerente que lleva dos restaurantes): `name text`, `email text null` (el administrador entra con correo), `phone text
-null`, `is_platform_admin bool = false` (el superadministrador `SUP`, que no tiene pertenencias), `archived_at`.
-`UNIQUE (email)` donde no es nulo. Lo que esa persona **puede ver y hacer** lo decide `memberships`, que sí es de
-empresa y de sucursal: sin una fila ahí no ve nada de esa empresa. `user_id` en las demás tablas es una llave simple
-(no compuesta con `company_id`).
+**`users`** `[G]` (sin `company_id`, porque una persona puede trabajar en más de una empresa: un contador, un gerente
+que lleva dos restaurantes): `name text`, `email text null` (el administrador entra con correo; el personal que entra con
+PIN no lo necesita), `phone text null`, `is_platform_admin bool = false` (el superadministrador `SUP`, que no tiene
+asignaciones), `archived_at`. Correo único **sin importar mayúsculas** (`UNIQUE (lower(email))` donde no es nulo).
+**Con RLS** (sesión 1.1.2, ADR-0023 §9): una persona solo se ve y se modifica si tiene una asignación en la empresa
+declarada (activa o archivada: el nombre se sigue mostrando en lo que hizo); crearla exige haber declarado una empresa,
+y su asignación se crea en la misma transacción (por eso el id lo genera Go y `CreateUser` no lee la fila). **Modificar**
+exige una asignación **activa** y la API solo puede cambiar `name` y `phone` (permisos por columna): la fila es una sola
+para todas las empresas, así que ninguna puede cambiar el correo ni archivar a la persona en todo Umami (eso se hace por
+un camino controlado en la 1.2.1, P-056). Una persona archivada en todo Umami pierde sus permisos aunque sus asignaciones
+sigan activas. `user_id` en las demás tablas es una llave simple (no compuesta con
+`company_id`).
 
-**`memberships`** (asignación): `user_id → users`, `can_take_orders bool = false` (el permiso «Atender pedidos»,
-P-036: **uno por usuario y sucursal**, no por rol), `archived_at`. `UNIQUE (user_id, branch_id)`.
-**`membership_roles`:** `membership_id → memberships`, `role text CHECK (ADM|CAJ|MES|COC|BAR|REP)`, `PK (membership_id,
-role)`. Una persona puede tener varios roles en la misma sucursal (CU-023).
+**`memberships`** (asignación) `[S]`: `user_id → users`, `(company_id, branch_id) → branches`, `can_take_orders bool =
+false` (el permiso «Atender pedidos», P-036: **uno por usuario y sucursal**, no por rol), `archived_at` (dar de baja
+quita la entrada sin borrar nada, CU-023), `created_by`. `UNIQUE (user_id, branch_id)`: si alguien se va y vuelve, se
+reactiva la misma fila (`ReactivateMembership`). `UNIQUE (company_id, branch_id, id)` para las hijas.
+**`membership_roles`** `[S]`: `(company_id, branch_id, membership_id) → memberships`, `role text CHECK
+(ADM|CAJ|MES|COC|BAR|REP)`, `archived_at` (quitar un rol lo archiva; volver a darlo lo reactiva), `created_by`. `PK
+(membership_id, role)`. Una persona puede tener varios roles en la misma sucursal (CU-023) y roles distintos en
+sucursales distintas. Las claves son las mismas que `identity.AllRoles` (una prueba lo vigila).
 
-**`devices`:** `name text`, `kind text CHECK (tablet|kitchen_screen|register|phone)`, `token_hash text`,
-`last_seen_at`, `archived_at`. **`device_stations`:** `device_id → devices`, `station_id → stations`, `PK
-(device_id, station_id)` (una pantalla puede mostrar varias estaciones, CU-009).
+**`devices`** `[S]`: `(company_id, branch_id) → branches`, `name text`, `kind text CHECK
+(tablet|kitchen_screen|register|phone)`, `token_hash text null` (huella del token; nula hasta emparejar el dispositivo
+en la 1.2; única donde no es nula), `last_seen_at`, `archived_at`, `created_by`. `UNIQUE (company_id, branch_id, id)`.
+**`device_stations`** (sesión 1.1.3, con `stations`): `device_id → devices`, `station_id → stations`, `PK (device_id,
+station_id)` (una pantalla puede mostrar varias estaciones, CU-009).
+
+`companies` y `branches` también llevan `created_by → users` (nulo si lo creó la semilla o el sistema), desde la
+migración `00003`.
 
 **`branch_settings`** (una fila por sucursal): `online_orders_paused bool`, `prep_minutes_scheduled int = 30`
 (CU-010), `unattended_level1_minutes int = 5`, `unattended_level2_minutes int = 10` (CU-027),

@@ -9,7 +9,7 @@ código (ADR-0016). Si un término nuevo aparece en una sesión, se agrega aquí
 | Sucursal | `branch` | Un local físico de la empresa, con su menú, horarios y personal |
 | Usuario | `user` | Persona que entra al sistema |
 | Rol | `role` | `SUP`, `ADM`, `CAJ`, `MES`, `COC`, `BAR`, `REP` |
-| Asignación | `membership` | Un usuario con un rol en una sucursal |
+| Asignación | `membership` | Un usuario en una sucursal, con sus roles y el permiso «Atender pedidos» |
 | Dispositivo | `device` | Tablet, pantalla o caja registrada en la sucursal |
 | Zona | `area` | Parte del local (terraza, salón) |
 | Mesa | `table` | Mesa física con número |

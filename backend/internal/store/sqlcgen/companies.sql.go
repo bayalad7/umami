@@ -13,9 +13,9 @@ import (
 )
 
 const createCompany = `-- name: CreateCompany :one
-INSERT INTO companies (id, name, legal_name, rfc)
-VALUES ($1, $2, $3, $4)
-RETURNING id, name, legal_name, rfc, plan, archived_at, created_at, updated_at
+INSERT INTO companies (id, name, legal_name, rfc, created_by)
+VALUES ($1, $2, $3, $4, $5)
+RETURNING id, name, legal_name, rfc, plan, archived_at, created_at, updated_at, created_by
 `
 
 type CreateCompanyParams struct {
@@ -23,6 +23,7 @@ type CreateCompanyParams struct {
 	Name      string
 	LegalName pgtype.Text
 	Rfc       pgtype.Text
+	CreatedBy *uuid.UUID
 }
 
 // Crea la empresa declarada en la transacción: RLS exige que id sea esa misma empresa.
@@ -32,6 +33,7 @@ func (q *Queries) CreateCompany(ctx context.Context, arg CreateCompanyParams) (C
 		arg.Name,
 		arg.LegalName,
 		arg.Rfc,
+		arg.CreatedBy,
 	)
 	var i Company
 	err := row.Scan(
@@ -43,12 +45,13 @@ func (q *Queries) CreateCompany(ctx context.Context, arg CreateCompanyParams) (C
 		&i.ArchivedAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.CreatedBy,
 	)
 	return i, err
 }
 
 const getCompany = `-- name: GetCompany :one
-SELECT id, name, legal_name, rfc, plan, archived_at, created_at, updated_at
+SELECT id, name, legal_name, rfc, plan, archived_at, created_at, updated_at, created_by
 FROM companies
 WHERE id = $1
 `
@@ -66,6 +69,7 @@ func (q *Queries) GetCompany(ctx context.Context, id uuid.UUID) (Company, error)
 		&i.ArchivedAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.CreatedBy,
 	)
 	return i, err
 }

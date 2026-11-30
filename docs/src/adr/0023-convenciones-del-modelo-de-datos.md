@@ -29,9 +29,16 @@ ADR-0012 dinero en centavos y ADR-0013 UUIDv7 e idempotencia; faltaba decidir c�
    «Guardar» deja una versión consultable y restaurable. Es más simple que versionar cada fila y alcanza para un menú de decenas de productos.
 8. **Nombres:** tablas en inglés, plural, `snake_case`; `orders`, `checks` y `dining_tables` porque `order`, `check` y
    `table` son palabras reservadas.
-9. **Usuarios globales:** `users` y `user_credentials` no llevan `company_id` ni RLS, porque una persona puede trabajar
-   en varias empresas con un solo correo. Lo que puede ver lo decide `memberships` (de empresa y sucursal, con RLS). El
-   `user_id` es llave simple.
+9. **Usuarios globales:** `users` y `user_credentials` no llevan `company_id`, porque una persona puede trabajar en
+   varias empresas con un solo correo. Lo que puede ver y hacer lo decide `memberships` (de empresa y sucursal, con RLS).
+   El `user_id` es llave simple.
+   *Corrección del 2026-11-29 (decisión de Benjamín en la sesión 1.1.2):* `users` **sí lleva RLS**, porque guarda nombre,
+   correo y teléfono (datos personales, LFPDPPP). Una persona solo se ve si tiene una asignación en la empresa declarada
+   (la política consulta `memberships`); crearla exige haber declarado una empresa, y su asignación se crea en la misma
+   transacción. Modificarla exige una asignación activa, y la API solo puede cambiar `name` y `phone` (permisos por
+   columna): si cualquier empresa pudiera cambiar el correo de una persona que trabaja en varias, podría quedarse con su
+   cuenta en las otras (revisión de la 1.1.2). Lo que haya que buscar sin empresa (el inicio de sesión por correo) y sumar a una persona que ya existe en
+   otra empresa se resuelven en la sesión 1.2.1 (P-056). `user_credentials` se decide en esa misma sesión.
 10. **Eventos y auditoría de empresa:** `domain_events` y `audit_log` son de empresa con `branch_id` nulo, para cambios
     que no son de una sucursal (el menú, el personal).
 11. **Moneda** (`currency`): es de la **sucursal** (`branches.currency`, llave foránea al catálogo `c_Moneda` del SAT,
