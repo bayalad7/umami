@@ -40,6 +40,8 @@ Para agregar un negocio de ejemplo: una carpeta con su `catalog.json` y sus caso
 }
 ```
 
+- Cada presentación de `catalog.json` trae `unit`: `size` (un tamaño), `piece` (una pieza) o `unit` (se vende de uno
+  en uno, como un extra o una michelada). Es la columna `variants.unit` del modelo de datos; la semilla la necesita.
 - `input.product`, `variant` y las llaves de `options` son las llaves de `catalog.json`. `variant` se puede omitir si el
   producto tiene una sola; `options` y `quantity` (1 por omisión) también. `branch` (opcional) elige una sucursal del
   catálogo (`branches` en `catalog.json`): puede cambiar el precio de una regla (`price_overrides`) o quitar un producto

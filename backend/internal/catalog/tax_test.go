@@ -86,3 +86,13 @@ func TestFindTaxRatePrefersAFixedValue(t *testing.T) {
 		t.Errorf("formatMicros(265000) = %q, se esperaba 0.265000", got)
 	}
 }
+
+// TestFormatPercentWritesExactRates: el nombre de un perfil lleva la tasa exacta, sin redondear ni ceros de más.
+func TestFormatPercentWritesExactRates(t *testing.T) {
+	cases := map[int64]string{160000: "16 %", 0: "0 %", 155000: "15.5 %", 265000: "26.5 %", 1600000: "160 %", 304000: "30.4 %", 125: "0.0125 %"}
+	for micros, want := range cases {
+		if got := FormatPercent(micros); got != want {
+			t.Errorf("FormatPercent(%d) = %q, se esperaba %q", micros, got, want)
+		}
+	}
+}

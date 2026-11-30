@@ -61,7 +61,11 @@ const byOrder = (a, b) => (a.orden ?? 0) - (b.orden ?? 0);
 
 // ---------- Tamaños y estaciones ----------
 
-/** Los tamaños del menú (columna de la matriz de precios) como variantes con llave neutral. */
+/**
+ * Los tamaños del menú (columna de la matriz de precios) como variantes con llave neutral. Cada variante lleva su
+ * `unit` (la clase de presentación del modelo de datos): un tamaño es `size`, una pieza `piece` y lo que se vende de uno
+ * en uno (un extra, una michelada) `unit`.
+ */
 const SIZE_VARIANTS = [
   { column: 'medio', key: 'half_liter', name: '½ litro' },
   { column: 'lt', key: 'liter', name: 'Litro' },
@@ -127,9 +131,9 @@ function buildMatrixProduct(menu, product) {
   const rows = menu.precios.filter((r) => r.producto === product.nombre);
   const byPiece = product.cobro === 'pieza';
   const variants = byPiece
-    ? [{ key: 'piece', name: 'Pieza' }]
+    ? [{ key: 'piece', name: 'Pieza', unit: 'piece' }]
     : SIZE_VARIANTS.filter((v) => rows.some((r) => r[v.column] !== '' && r[v.column] != null)).map(
-        ({ key: k, name }) => ({ key: k, name }),
+        ({ key: k, name }) => ({ key: k, name, unit: 'size' }),
       );
   const columnOf = (variantKey) =>
     byPiece ? 'pieza' : SIZE_VARIANTS.find((v) => v.key === variantKey).column;
@@ -265,7 +269,9 @@ function buildMatrixProduct(menu, product) {
 function buildMichelada(menu, product) {
   const rows = menu.micheladas.filter(isActive);
   const types = rows.filter((r) => r.opcion === 'tipo');
-  const variants = types.map((t) => ({ key: slug(t.clave), name: t.clave }));
+  // `unit` es la clase de presentación que exige el modelo (`variants.unit`: size, piece o unit). Cada tipo de michelada
+  // es una bebida que se vende de una en una, así que es `unit`, no un tamaño.
+  const variants = types.map((t) => ({ key: slug(t.clave), name: t.clave, unit: 'unit' }));
   const needShrimp = types.filter((t) => isYes(t.requiere_camaron)).map((t) => slug(t.clave));
   const optionsOf = (kind) =>
     rows
@@ -327,7 +333,7 @@ function buildExtra(extra) {
     name: extra.nombre,
     category: extra.seccion,
     station: stationOf(key),
-    variants: [{ key: 'unit', name: 'Unidad' }],
+    variants: [{ key: 'unit', name: 'Unidad', unit: 'unit' }],
     option_groups: [],
     price_rules: [
       {

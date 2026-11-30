@@ -108,6 +108,13 @@ for (const [name, cat] of Object.entries(catalogs)) {
         `${name}: precio no entero o no positivo: ${rule.key}`,
       );
     }
+    // Cada presentación dice su clase (`variants.unit` del modelo de datos): tamaño, pieza o unidad.
+    for (const variant of product.variants) {
+      check(
+        ['size', 'piece', 'unit'].includes(variant.unit),
+        `${name}: la presentación ${product.key}/${variant.key} no tiene unit (size, piece o unit)`,
+      );
+    }
   }
   // Los ajustes por sucursal apuntan a reglas y productos que existen y con importes enteros.
   for (const [branchKey, branch] of Object.entries(cat.branches ?? {})) {

@@ -23,6 +23,7 @@
   - [01 · PostgreSQL desde Go: pgx, transacciones y context](aprendizaje/go/01-pgx-transacciones-context.md)
   - [02 · Tipos propios, mapas y métodos: el paquete identity](aprendizaje/go/02-tipos-mapas-y-metodos.md)
   - [03 · Interfaces y pruebas de tabla: el paquete catalog](aprendizaje/go/03-interfaces-y-pruebas-de-tabla.md)
+  - [04 · Comandos, argumentos y ciclos de importación: la semilla](aprendizaje/go/04-comandos-y-paquetes.md)
 
 # Conceptos
 
@@ -127,6 +128,7 @@
 
 - [Bitácora](bitacora/README.md)
   - [Noviembre 2026]()
+    - [30 · Semilla: el menú de El Machín](bitacora/2026-11-30-semilla-el-machin.md)
     - [30 · Catálogo, cálculo de precio e impuestos del SAT](bitacora/2026-11-30-catalogo-precio-e-impuestos.md)
     - [30 · Usuarios, roles y dispositivos](bitacora/2026-11-30-usuarios-roles-y-dispositivos.md)
     - [29 · Migraciones, sqlc y separación por empresa](bitacora/2026-11-29-migraciones-y-multiempresa.md)

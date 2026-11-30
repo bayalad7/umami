@@ -22,7 +22,8 @@
       "variants": [
         {
           "key": "unit",
-          "name": "Unidad"
+          "name": "Unidad",
+          "unit": "unit"
         }
       ],
       "option_groups": [
@@ -144,11 +145,13 @@
       "variants": [
         {
           "key": "small",
-          "name": "Chica"
+          "name": "Chica",
+          "unit": "size"
         },
         {
           "key": "large",
-          "name": "Grande"
+          "name": "Grande",
+          "unit": "size"
         }
       ],
       "option_groups": [
@@ -245,11 +248,13 @@
       "variants": [
         {
           "key": "small",
-          "name": "Chica"
+          "name": "Chica",
+          "unit": "size"
         },
         {
           "key": "large",
-          "name": "Grande"
+          "name": "Grande",
+          "unit": "size"
         }
       ],
       "option_groups": [
@@ -303,7 +308,8 @@
       "variants": [
         {
           "key": "unit",
-          "name": "Combo"
+          "name": "Combo",
+          "unit": "unit"
         }
       ],
       "option_groups": [
@@ -372,7 +378,8 @@
       "variants": [
         {
           "key": "unit",
-          "name": "Unidad"
+          "name": "Unidad",
+          "unit": "unit"
         }
       ],
       "option_groups": [],

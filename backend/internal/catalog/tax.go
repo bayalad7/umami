@@ -1,7 +1,8 @@
 package catalog
 
 import (
-	"fmt" // fmt.Sprintf para los mensajes.
+	"fmt"     // fmt.Sprintf para los mensajes.
+	"strings" // strings.TrimRight para quitar los ceros de más de un porcentaje.
 )
 
 // FactorType es el tipo de factor de un impuesto: clave del catálogo c_TipoFactor del SAT.
@@ -158,6 +159,17 @@ func canTransfer(rates []TaxRate, taxCode string) bool {
 		}
 	}
 	return false
+}
+
+// FormatPercent escribe una tasa en millonésimas como porcentaje, sin ceros de más: 160000 → «16 %», 155000 →
+// «15.5 %», 265000 → «26.5 %». Para nombres y mensajes; el CFDI usa el formato de seis decimales del SAT.
+func FormatPercent(micros int64) string {
+	// Una millonésima es 0.0001 %: el porcentaje con cuatro decimales es micros / 10 000.
+	whole, frac := micros/10_000, micros%10_000
+	if frac == 0 {
+		return fmt.Sprintf("%d %%", whole)
+	}
+	return strings.TrimRight(fmt.Sprintf("%d.%04d", whole, frac), "0") + " %"
 }
 
 // formatMicros escribe un valor en millonésimas como lo escribe el SAT, con seis decimales: 160000 → «0.160000».

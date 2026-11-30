@@ -127,6 +127,11 @@ INSERT INTO menu_snapshots (company_id, version, data, label, published_by)
 VALUES ($1, (SELECT coalesce(max(version), 0) + 1 FROM menu_snapshots WHERE company_id = $1), $2, $3, $4)
 RETURNING id, version;
 
+-- name: CountProducts :one
+-- Cuántos productos tiene la empresa, archivados incluidos. La importación se niega si hay alguno: un menú archivado
+-- también chocaría con los nombres únicos.
+SELECT count(*) FROM products WHERE company_id = $1;
+
 -- name: ListMenuProducts :many
 -- Los productos vigentes del menú de la empresa, en el orden del menú. Un producto de una sección archivada tampoco
 -- está vigente: archivar «Micheladas» quita todas las micheladas.

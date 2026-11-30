@@ -98,6 +98,33 @@ Las pruebas comprueban lo mismo de forma automática en cada corrida (`scripts/s
 de negocio tenga RLS forzado, que toda tabla y columna tenga comentario, que las llaves incluyan la empresa y que
 `umami_app` no pueda borrar.
 
+### Cargar un menú (la semilla)
+
+Lo más sencillo es el script, que lee tu `.env`, levanta PostgreSQL, prepara roles y migraciones y corre la semilla:
+
+```bash
+scripts/servicios/semilla.sh          # el menú de El Machín (en Windows: semilla.ps1)
+scripts/servicios/semilla.sh --catalog contracts/examples/pricing/taqueria/catalog.json --company "Taquería de prueba"
+```
+
+Se detiene si tu `.env` es de antes de la sesión 1.1.1 o si `DATABASE_URL` no usa `umami_app`.
+
+A mano, `go run` **no lee `.env`**: hay que exportar las variables primero (`set -a; source .env; set +a` en macOS y
+Linux). Si no, sale «la URL de PostgreSQL está vacía (revisa DATABASE_URL)». `backend/cmd/seed` crea una empresa con
+sus sucursales, cada una con tres estaciones, y carga un catálogo de `contracts/examples/pricing/`:
+
+```bash
+# El menú de El Machín (pilotos/el-machin.md §Semilla):
+go run ./backend/cmd/seed --catalog contracts/examples/pricing/el-machin/catalog.json \
+  --company "Mariscos El Machín" --branch Matriz --folio MACH
+# La taquería ficticia, en una empresa de prueba (crea sus sucursales centro y norte):
+go run ./backend/cmd/seed --catalog contracts/examples/pricing/taqueria/catalog.json --company "Taquería de prueba"
+```
+
+Se conecta como `umami_app`, así que pasa por Row Level Security igual que la API. Todo se carga en una transacción: si
+algo no se puede cargar, se reporta y no queda nada a medias. **Cada corrida crea una empresa nueva**: si la corres dos
+veces, quedan dos empresas con el mismo menú. Para empezar de cero, ver «Desde cero» arriba.
+
 ### Agregar algo nuevo (una tabla, una columna, una función)
 
 Siempre con una **migración nueva**, nunca editando una ya aplicada:

@@ -27,6 +27,9 @@ type Querier interface {
 	// Marca un producto o una opción como agotados en una sucursal desde un día de entrega (to_date nulo = hasta que se
 	// reactive). Exactamente uno de product_id y option_id.
 	BlockAvailability(ctx context.Context, arg BlockAvailabilityParams) (uuid.UUID, error)
+	// Cuántos productos tiene la empresa, archivados incluidos. La importación se niega si hay alguno: un menú archivado
+	// también chocaría con los nombres únicos.
+	CountProducts(ctx context.Context, companyID uuid.UUID) (int64, error)
 	// Todas las consultas de sucursales filtran por company_id además de RLS (ADR-0011: doble candado).
 	CreateBranch(ctx context.Context, arg CreateBranchParams) (Branch, error)
 	// Crea una sección del menú de la empresa.

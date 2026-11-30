@@ -1,36 +1,19 @@
 // Pruebas con nombre de las reglas de precio: cada una dice qué regla de negocio demuestra (ADR-0022). Usan los
 // catálogos de ejemplo y, donde hace falta un menú mal armado, uno chico escrito aquí.
-package catalog
+package catalog_test
 
 import (
-	"encoding/json" // json.Number para QuantityFromJSON.
+	"encoding/json" // json.Number para catalog.QuantityFromJSON.
 	"errors"        // errors.As.
 	"testing"       // Pruebas de Go.
 	"uuid"          // Ids.
+
+	"github.com/bayalad7/umami/backend/internal/catalog"
 )
 
-// quote es un atajo de las pruebas: cotiza con las llaves del JSON en lugar de ids.
-func (e *example) quote(t *testing.T, product, branch, variant string, options map[string][]string, quantity int) (Quote, error) {
-	t.Helper()
-	c := jsonCase{}
-	c.Input.Product, c.Input.Options = product, options
-	if branch != "" {
-		c.Input.Branch = &branch
-	}
-	if variant != "" {
-		c.Input.Variant = &variant
-	}
-	req, err := e.request(c)
-	if err != nil {
-		t.Fatal(err)
-	}
-	req.Quantity = quantity
-	return e.menu.Quote(req)
-}
-
 // codeOf devuelve el código de un *Error, o "" si el error es de otro tipo o es nil.
-func codeOf(err error) ErrorCode {
-	var perr *Error
+func codeOf(err error) catalog.ErrorCode {
+	var perr *catalog.Error
 	if errors.As(err, &perr) {
 		return perr.Code
 	}
@@ -93,8 +76,8 @@ func TestRepeatedOptionsAllowedOnlyWhenGroupSaysSo(t *testing.T) {
 	}
 	machin := loadExample(t, examplesDir+"/el-machin")
 	_, err = machin.quote(t, "ceviche", "", "liter", map[string][]string{"seafood": {"pescado", "pescado"}}, 1)
-	if codeOf(err) != ErrDuplicateOption {
-		t.Fatalf("pescado dos veces en el ceviche: err = %v, se esperaba %s", err, ErrDuplicateOption)
+	if codeOf(err) != catalog.ErrDuplicateOption {
+		t.Fatalf("pescado dos veces en el ceviche: err = %v, se esperaba %s", err, catalog.ErrDuplicateOption)
 	}
 }
 
@@ -104,8 +87,8 @@ func TestUnpricedCombinationIsNotOffered(t *testing.T) {
 	e := loadExample(t, examplesDir+"/el-machin")
 	options := map[string][]string{"flavor": {"rojo"}, "heat": {"1"}}
 	options["seafood"] = []string{"pulpo"}
-	if _, err := e.quote(t, "aguachile_mariposa", "", "liter", options, 1); codeOf(err) != ErrNotOffered {
-		t.Fatalf("pulpo solo: err = %v, se esperaba %s", err, ErrNotOffered)
+	if _, err := e.quote(t, "aguachile_mariposa", "", "liter", options, 1); codeOf(err) != catalog.ErrNotOffered {
+		t.Fatalf("pulpo solo: err = %v, se esperaba %s", err, catalog.ErrNotOffered)
 	}
 	options["seafood"] = []string{"pulpo", "pescado"}
 	if got, err := e.quote(t, "aguachile_mariposa", "", "liter", options, 1); err != nil || got.UnitPriceCents != 32000 {
@@ -124,12 +107,12 @@ func TestErrorsFollowReferenceOrder(t *testing.T) {
 		branch   string
 		variant  string
 		quantity int
-		want     ErrorCode
+		want     catalog.ErrorCode
 	}{
-		{"sucursal desconocida antes que cantidad inválida", "taco", "sur", "", 0, ErrUnknownBranch},
-		{"producto que la sucursal no vende antes que cantidad inválida", "combo_taquero", "norte", "", 0, ErrNotOffered},
-		{"cantidad inválida antes que presentación faltante", "agua_fresca", "", "", 0, ErrInvalidQuantity},
-		{"presentación faltante antes que la opción obligatoria", "agua_fresca", "", "", 1, ErrMissingVariant},
+		{"sucursal desconocida antes que cantidad inválida", "taco", "sur", "", 0, catalog.ErrUnknownBranch},
+		{"producto que la sucursal no vende antes que cantidad inválida", "combo_taquero", "norte", "", 0, catalog.ErrNotOffered},
+		{"cantidad inválida antes que presentación faltante", "agua_fresca", "", "", 0, catalog.ErrInvalidQuantity},
+		{"presentación faltante antes que la opción obligatoria", "agua_fresca", "", "", 1, catalog.ErrMissingVariant},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -147,12 +130,12 @@ func TestAmbiguousRulesAreReported(t *testing.T) {
 	menu, ids := smallMenu()
 	// Una segunda regla que también coincide con «pescado» en el litro.
 	p := &menu.Products[0]
-	p.Rules = append(p.Rules, PriceRule{ID: uuid.NewV7(), VariantID: ids["liter"], PriceCents: 99900})
-	_, err := menu.Quote(QuoteRequest{ProductID: p.ID, VariantID: ids["liter"], Quantity: 1,
+	p.Rules = append(p.Rules, catalog.PriceRule{ID: uuid.NewV7(), VariantID: ids["liter"], PriceCents: 99900})
+	_, err := menu.Quote(catalog.QuoteRequest{ProductID: p.ID, VariantID: ids["liter"], Quantity: 1,
 		Selections: map[uuid.UUID][]uuid.UUID{ids["seafood"]: {ids["pescado"]}}})
-	var perr *Error
-	if !errors.As(err, &perr) || perr.Code != ErrAmbiguousRules || len(perr.RuleIDs) != 2 {
-		t.Fatalf("err = %v, se esperaba %s con dos reglas", err, ErrAmbiguousRules)
+	var perr *catalog.Error
+	if !errors.As(err, &perr) || perr.Code != catalog.ErrAmbiguousRules || len(perr.RuleIDs) != 2 {
+		t.Fatalf("err = %v, se esperaba %s con dos reglas", err, catalog.ErrAmbiguousRules)
 	}
 }
 
@@ -160,10 +143,10 @@ func TestAmbiguousRulesAreReported(t *testing.T) {
 func TestInactiveProductIsNotOffered(t *testing.T) {
 	menu, ids := smallMenu()
 	menu.Products[0].Active = false
-	_, err := menu.Quote(QuoteRequest{ProductID: menu.Products[0].ID, VariantID: ids["liter"], Quantity: 1,
+	_, err := menu.Quote(catalog.QuoteRequest{ProductID: menu.Products[0].ID, VariantID: ids["liter"], Quantity: 1,
 		Selections: map[uuid.UUID][]uuid.UUID{ids["seafood"]: {ids["pescado"]}}})
-	if codeOf(err) != ErrNotOffered {
-		t.Fatalf("err = %v, se esperaba %s", err, ErrNotOffered)
+	if codeOf(err) != catalog.ErrNotOffered {
+		t.Fatalf("err = %v, se esperaba %s", err, catalog.ErrNotOffered)
 	}
 }
 
@@ -180,12 +163,12 @@ func TestQuantityFromJSONAcceptsOnlyPositiveIntegers(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.in, func(t *testing.T) {
-			got, err := QuantityFromJSON(json.Number(tc.in))
+			got, err := catalog.QuantityFromJSON(json.Number(tc.in))
 			if tc.ok != (err == nil) || got != tc.want {
 				t.Fatalf("QuantityFromJSON(%q) = %d, %v", tc.in, got, err)
 			}
-			if !tc.ok && codeOf(err) != ErrInvalidQuantity {
-				t.Fatalf("err = %v, se esperaba %s", err, ErrInvalidQuantity)
+			if !tc.ok && codeOf(err) != catalog.ErrInvalidQuantity {
+				t.Fatalf("err = %v, se esperaba %s", err, catalog.ErrInvalidQuantity)
 			}
 		})
 	}
@@ -194,27 +177,27 @@ func TestQuantityFromJSONAcceptsOnlyPositiveIntegers(t *testing.T) {
 // smallMenu arma un menú chico de un ceviche con litro y kilo, un grupo de mariscos (pescado o pulpo, 1 a 2) y tres
 // reglas: litro con pescado, litro con pulpo y litro con dos mariscos. El kilo no tiene precio. Devuelve los ids por
 // nombre para usarlos en las pruebas.
-func smallMenu() (Menu, map[string]uuid.UUID) {
+func smallMenu() (catalog.Menu, map[string]uuid.UUID) {
 	ids := map[string]uuid.UUID{}
 	for _, k := range []string{"product", "liter", "kilo", "seafood", "pescado", "pulpo"} {
 		ids[k] = uuid.NewV7()
 	}
-	group := OptionGroup{ID: ids["seafood"], Name: "Marisco", Min: 1, Max: 2, Options: []Option{
+	group := catalog.OptionGroup{ID: ids["seafood"], Name: "Marisco", Min: 1, Max: 2, Options: []catalog.Option{
 		{ID: ids["pescado"], Name: "Pescado"}, {ID: ids["pulpo"], Name: "Pulpo"},
 	}}
-	product := Product{ID: ids["product"], Name: "Ceviche", Active: true,
-		Variants: []Variant{{ID: ids["liter"], Name: "Litro"}, {ID: ids["kilo"], Name: "Kilo"}},
-		Groups:   []OptionGroup{group},
-		Rules: []PriceRule{
-			{ID: uuid.NewV7(), VariantID: ids["liter"], PriceCents: 23000, Conditions: []Condition{
-				{Kind: Includes, GroupID: ids["seafood"], OptionID: ids["pescado"]}, {Kind: Count, GroupID: ids["seafood"], N: 1}}},
-			{ID: uuid.NewV7(), VariantID: ids["liter"], PriceCents: 30000, Conditions: []Condition{
-				{Kind: Includes, GroupID: ids["seafood"], OptionID: ids["pulpo"]}, {Kind: Count, GroupID: ids["seafood"], N: 1}}},
-			{ID: uuid.NewV7(), VariantID: ids["liter"], PriceCents: 32000, Conditions: []Condition{
-				{Kind: CountAtLeast, GroupID: ids["seafood"], N: 2}}},
+	product := catalog.Product{ID: ids["product"], Name: "Ceviche", Active: true,
+		Variants: []catalog.Variant{{ID: ids["liter"], Name: "Litro"}, {ID: ids["kilo"], Name: "Kilo"}},
+		Groups:   []catalog.OptionGroup{group},
+		Rules: []catalog.PriceRule{
+			{ID: uuid.NewV7(), VariantID: ids["liter"], PriceCents: 23000, Conditions: []catalog.Condition{
+				{Kind: catalog.Includes, GroupID: ids["seafood"], OptionID: ids["pescado"]}, {Kind: catalog.Count, GroupID: ids["seafood"], N: 1}}},
+			{ID: uuid.NewV7(), VariantID: ids["liter"], PriceCents: 30000, Conditions: []catalog.Condition{
+				{Kind: catalog.Includes, GroupID: ids["seafood"], OptionID: ids["pulpo"]}, {Kind: catalog.Count, GroupID: ids["seafood"], N: 1}}},
+			{ID: uuid.NewV7(), VariantID: ids["liter"], PriceCents: 32000, Conditions: []catalog.Condition{
+				{Kind: catalog.CountAtLeast, GroupID: ids["seafood"], N: 2}}},
 		},
 	}
-	return Menu{Products: []Product{product}, Branches: map[uuid.UUID]BranchAdjustments{}}, ids
+	return catalog.Menu{Products: []catalog.Product{product}, Branches: map[uuid.UUID]catalog.BranchAdjustments{}}, ids
 }
 
 // TestOfferedOptionsStopsOnTooManyCombinations: con un grupo enorme, OfferedOptions no deja al servidor calculando:
@@ -224,10 +207,10 @@ func TestOfferedOptionsStopsOnTooManyCombinations(t *testing.T) {
 	g := &menu.Products[0].Groups[0]
 	g.AllowRepeats, g.Max = true, 10
 	for range 18 {
-		g.Options = append(g.Options, Option{ID: uuid.NewV7(), Name: "Extra"})
+		g.Options = append(g.Options, catalog.Option{ID: uuid.NewV7(), Name: "Extra"})
 	}
-	_, err := menu.OfferedOptions(QuoteRequest{ProductID: ids["product"], VariantID: ids["kilo"]})
-	if !errors.Is(err, ErrTooManyCombinations) {
+	_, err := menu.OfferedOptions(catalog.QuoteRequest{ProductID: ids["product"], VariantID: ids["kilo"]})
+	if !errors.Is(err, catalog.ErrTooManyCombinations) {
 		t.Fatalf("err = %v, se esperaba ErrTooManyCombinations", err)
 	}
 }

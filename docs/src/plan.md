@@ -144,7 +144,7 @@ tiempo real. La app el-machin se apaga.
 - [x] Usuarios, roles por sucursal, dispositivos.
 - [x] Catálogo: categorías, productos, variantes, grupos de opciones, reglas de precio, estaciones, disponibilidad.
 - [x] Cálculo de precio en Go que pasa todos los casos de `contracts/examples/pricing/`.
-- [ ] Importación del menú de El Machín como semilla.
+- [x] Importación del menú de El Machín como semilla.
 
 ### Sprint 1.2 — Autenticación y permisos
 

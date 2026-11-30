@@ -166,6 +166,19 @@ func (q *Queries) BlockAvailability(ctx context.Context, arg BlockAvailabilityPa
 	return id, err
 }
 
+const countProducts = `-- name: CountProducts :one
+SELECT count(*) FROM products WHERE company_id = $1
+`
+
+// Cuántos productos tiene la empresa, archivados incluidos. La importación se niega si hay alguno: un menú archivado
+// también chocaría con los nombres únicos.
+func (q *Queries) CountProducts(ctx context.Context, companyID uuid.UUID) (int64, error) {
+	row := q.db.QueryRow(ctx, countProducts, companyID)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const createCategory = `-- name: CreateCategory :one
 INSERT INTO categories (company_id, name, sort, created_by)
 VALUES ($1, $2, $3, $4)

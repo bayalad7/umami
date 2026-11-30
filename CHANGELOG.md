@@ -7,6 +7,12 @@ Todos los cambios importantes del proyecto se anotan aquí. Formato basado en
 
 ### Agregado
 
+- Sesión 1.1.4: comando `backend/cmd/seed` y `store.ImportCatalog`, que cargan un catálogo de `contracts/examples/pricing/`
+  (el menú de El Machín o la taquería de prueba) en una empresa con sus sucursales y sus tres estaciones; el paquete
+  `internal/catalog/catalogfile`; y `catalog.FormatPercent`. Las pruebas comprueban que el menú cargado en la base
+  reproduce todos los casos de precio de su negocio.
+- `scripts/servicios/semilla.sh` y `semilla.ps1`: cargan el menú en la base de desarrollo leyendo `.env`.
+- Capítulo `aprendizaje/go/04-comandos-y-paquetes.md`. Pendiente P-061.
 - Sesión 1.1.3: catálogo del menú (migraciones `00005_catalog` y `00006_branch_catalog`), catálogos de impuestos del SAT
   (`00004_tax_catalogs`: `c_Impuesto`, `c_TipoFactor`, `c_TasaOCuota`, `c_ObjetoImp`), paquete `internal/catalog`
   (`Quote`, `OfferedOptions`, `Validate`, `ValidateTaxProfile`), `internal/money` (`TaxBreakdown`) y `store.LoadMenu`; las
@@ -40,6 +46,8 @@ Todos los cambios importantes del proyecto se anotan aquí. Formato basado en
 
 ### Cambiado
 
+- Cada presentación de los catálogos de ejemplo lleva `unit` (`size`, `piece` o `unit`), y `verify.mjs` lo revisa.
+- Las pruebas de `catalog` son externas (`package catalog_test`) y leen los casos con `catalogfile`.
 - El perfil de impuesto usa los catálogos del SAT y tiene un renglón por impuesto trasladado, en millonésimas
   (`tax_profile_lines`); las retenciones se resuelven al facturar (P-057). `availability_blocks` usa `product_id` y
   `option_id` con llave.

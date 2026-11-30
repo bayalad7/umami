@@ -108,6 +108,34 @@ negocio nuevo tendría que **configurar** a su manera (ver [Alta de un negocio n
 | Retrasos sin aviso | CU-030, CU-003 |
 | Mal cálculo del envío | CU-033, CU-017 |
 
+## Semilla: el menú en Umami (sesión 1.1.4)
+
+El menú de El Machín se carga con la semilla, a partir de `contracts/examples/pricing/el-machin/catalog.json`. Ese
+archivo sale del menú público de la app provisional (`menu-default.json` del repositorio `el-machin`) con
+`build-catalog.mjs`, y `verify.mjs --menu` comprueba que reproduce las 150 combinaciones del menú original.
+`menu-default.json` **no se copia** al repositorio, porque trae nombres y un teléfono del personal.
+
+```bash
+scripts/servicios/semilla.sh    # lee .env, prepara la base y corre lo de abajo
+# o a mano, con las variables de .env exportadas:
+go run ./backend/cmd/seed --catalog contracts/examples/pricing/el-machin/catalog.json \
+  --company "Mariscos El Machín" --branch Matriz --folio MACH
+```
+
+Lo que carga:
+- 16 productos en 9 secciones, 26 presentaciones, 19 grupos, 65 opciones, 77 reglas de precio y 116 condiciones;
+- un perfil «IVA 16 %», objeto de impuesto 02, con su renglón de `c_TasaOCuota`;
+- una sucursal con tres estaciones: barra fría (20 min), cocina caliente (20 min) y barra de bebidas (10 min);
+- la versión 1 del menú.
+
+Avisa de 3 productos con combinaciones sin precio, que son a propósito (por ejemplo, no hay aguachile mariposa de
+pulpo solo). La prueba `TestImportedCatalogsReproduceSharedCases` comprueba que el menú cargado en la base da exactamente
+lo que dicen todos los casos de `el-machin/`.
+
+**Valores supuestos, por confirmar con la operación real:** el día de operación empieza a las **05:00**
+(`--day-start`; P-061) y los minutos para marcar una comanda como retrasada son los de fábrica (P-035). El nombre y el
+prefijo de folio de la sucursal (`Matriz`, `MACH`) también se pueden cambiar después.
+
 ## Por verificar
 
 - **¿Cómo se factura el envío?** Ya se decidió (sesión 0.3.2) que el envío **no entra a la cuenta** del restaurante: el
