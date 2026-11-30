@@ -128,6 +128,7 @@
 
 - [Bitácora](bitacora/README.md)
   - [Noviembre 2026]()
+    - [30 · Cierre del sprint 1.1](bitacora/2026-11-30-cierre-sprint-1-1.md)
     - [30 · Semilla: el menú de El Machín](bitacora/2026-11-30-semilla-el-machin.md)
     - [30 · Catálogo, cálculo de precio e impuestos del SAT](bitacora/2026-11-30-catalogo-precio-e-impuestos.md)
     - [30 · Usuarios, roles y dispositivos](bitacora/2026-11-30-usuarios-roles-y-dispositivos.md)

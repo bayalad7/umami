@@ -1,6 +1,6 @@
 # ADR-0025: Migraciones con goose
 
-- **Estado:** Propuesto
+- **Estado:** Aceptado — cierre del sprint 1.1 (2026-11-30)
 - **Fecha:** 2026-11-29
 
 ## Contexto

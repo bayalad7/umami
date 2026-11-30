@@ -694,6 +694,16 @@ Compara al menos dos alternativas por punto (sesiones en base contra
 tokens firmados; librería contra código propio) y revisa las
 recomendaciones vigentes de OWASP. Actualiza el contrato con
 /cambiar-contrato cuando apruebe.
+Resuelve también, con lo que dejó el sprint 1.1:
+- P-056: users tiene RLS por asignación, así que el inicio de sesión
+  busca a la persona por correo ANTES de saber su empresa (función
+  controlada o rol aparte); invitar a alguien que ya existe en otra
+  empresa; que el correo único no revele que alguien existe en otra
+  empresa; si user_credentials lleva RLS; cómo se cambia el correo y
+  quién archiva a una persona en todo Umami.
+- P-047: el endpoint de autorización del administrador
+  (X-Approval-Token, CU-024) y el boleto de conexión del WebSocket.
+- Emparejar un dispositivo: devices.token_hash ya existe (00003).
 ```
 
 - **Terminada cuando:** el ADR está aceptado y el contrato tiene las rutas de autenticación.
@@ -709,9 +719,14 @@ recomendaciones vigentes de OWASP. Actualiza el contrato con
 Sprint 1.2, sesión 2: implementa según el ADR de autenticación:
 contraseñas con argon2id, inicio y cierre de sesión, sesiones en base,
 middleware que pone usuario, empresa, sucursal y rol en el context y abre
-la transacción con SET LOCAL app.company_id. Pruebas: credenciales malas,
-usuario sin asignación, sesión expirada, sesión de otra empresa, límite de
-intentos. Explica middleware y context en la guía de Go.
+la transacción con SET LOCAL app.company_id (usa store.InCompany, que ya
+existe). Antes, conecta la API a PostgreSQL (P-050: cmd/api abre el pool
+con DATABASE_URL y /health dice si la base responde) y alinea los errores
+de internal/httpapi con contracts/README.md (P-046: problem+json,
+X-Request-Id, Idempotency-Key; decide cómo comprueba Go el contrato).
+Pruebas: credenciales malas, usuario sin asignación, sesión expirada,
+sesión de otra empresa, límite de intentos. Explica el middleware en el
+capítulo 05 de la guía de Go (context ya está en el 01).
 ```
 
 - **Terminada cuando:** las pruebas pasan y `/revisar seguridad` no deja hallazgos bloqueantes.
@@ -727,7 +742,9 @@ intentos. Explica middleware y context en la guía de Go.
 Sprint 1.2, sesión 3: permisos por rol y PIN.
 
 - Tabla de permisos por rol en un solo lugar (Go) y documentada en
-  conceptos/permisos.md; cada ruta declara el permiso que pide.
+  conceptos/permisos.md; cada ruta declara el permiso que pide. Parte de
+  identity.Access (1.1.2), que ya resuelve los roles por sucursal y el
+  permiso «Atender pedidos»: la tabla de permisos se construye encima.
 - Registro de dispositivo por un administrador y entrada con PIN.
 - Prueba que recorra todas las rutas del contrato y falle si alguna no
   declara permiso.

@@ -10,6 +10,7 @@ detalle vive en [Pendientes](../pendientes.md)).
 
 | Fecha | Tema | Sesión | Área | Pendientes |
 |---|---|---|---|---|
+| 2026-11-30 | [Cierre del sprint 1.1](2026-11-30-cierre-sprint-1-1.md) | Cierre del sprint 1.1 | docs | P-053 (cerrado); P-046, P-047, P-050 y P-056 (agendados) |
 | 2026-11-30 | [Semilla: el menú de El Machín](2026-11-30-semilla-el-machin.md) | 1.1.4 | bd, dominio, contratos, docs | P-061 |
 | 2026-11-30 | [Catálogo, cálculo de precio e impuestos del SAT](2026-11-30-catalogo-precio-e-impuestos.md) | 1.1.3 | bd, dominio, contratos, docs | P-057 a P-060 |
 | 2026-11-30 | [Usuarios, roles y dispositivos](2026-11-30-usuarios-roles-y-dispositivos.md) | 1.1.2 | bd, dominio, docs | P-056; P-051 y P-055 (cerrados) |
