@@ -15,11 +15,17 @@ Desktop abierto.
 
 Qué hace, en orden:
 
-1. Revisa que Docker esté corriendo; si no, te lo dice y se detiene.
-2. Si no existe `.env`, lo crea copiando `.env.example`.
+1. Si no existe `.env`, lo crea copiando `.env.example`, y lee sus variables (línea por línea, sin ejecutarlo: un
+   valor con `&`, `$` o espacios se toma tal cual).
+2. Revisa que Docker esté corriendo; si no, te lo dice y se detiene.
 3. Levanta PostgreSQL 19 (`docker compose up -d --wait db`) y espera a que acepte conexiones.
-4. Lee las variables de `.env` (línea por línea, sin ejecutarlo: un valor con `&`, `$` o espacios se toma tal
-   cual) y arranca la API con `go run ./backend/cmd/api`.
+4. Prepara la base: crea los roles si faltan y aplica las migraciones pendientes (§Base de datos, abajo). Si ya
+   está al día, no hace nada.
+5. Arranca la API con `go run ./backend/cmd/api`.
+
+> **Si tu `.env` es de antes de la sesión 1.1.1**, el script se detiene con «Faltan variables en tu .env» y te dice
+> cuáles. Copia de `.env.example` las líneas `DATABASE_URL` (ahora con `umami_app`), `MIGRATIONS_DATABASE_URL`,
+> `ADMIN_DATABASE_URL` y `UMAMI_TEST_DATABASE_URL`, o borra `.env` para que se cree de nuevo.
 
 Listo cuando ves la línea `"msg":"servidor escuchando"`. Compruébalo:
 
@@ -47,10 +53,65 @@ Apaga PostgreSQL (y la API si la levantaste dentro de Docker). **Los datos se co
 | Servicio | Dirección | Por qué ese puerto |
 |---|---|---|
 | API | `http://localhost:8090` (con `go run` escucha solo en `127.0.0.1`: `HOST` en `.env`) | 8080 lo usa cargo-3d; así pueden correr los dos a la vez |
-| PostgreSQL | `127.0.0.1:5434`, base `umami`, usuario `umami`, sin contraseña | 5432 suele ser el PostgreSQL del sistema y 5433 es cargo-3d |
+| PostgreSQL | `127.0.0.1:5434`, base `umami`; usuarios `umami`, `umami_owner` y `umami_app`, sin contraseña | 5432 suele ser el PostgreSQL del sistema y 5433 es cargo-3d |
 
 PostgreSQL solo escucha en tu computadora (`127.0.0.1`), por eso en desarrollo no pide contraseña (ADR-0015).
-Conéctate con cualquier cliente (`psql -h 127.0.0.1 -p 5434 -U umami umami`, DBeaver, pgAdmin).
+Conéctate con cualquier cliente (`psql -h 127.0.0.1 -p 5434 -U umami umami`, DBeaver, pgAdmin): ver
+[Base de datos](base-de-datos.md).
+
+## Base de datos: roles y migraciones
+
+Umami se conecta a PostgreSQL con **tres roles**, cada uno con lo mínimo que necesita (ADR-0011):
+
+| Rol | Variable de `.env` | Para qué | Qué puede hacer |
+|---|---|---|---|
+| `umami` (administrador de Docker) | `ADMIN_DATABASE_URL` | Crear los otros dos roles | Todo; se salta Row Level Security |
+| `umami_owner` | `MIGRATIONS_DATABASE_URL` | Aplicar las migraciones | Es dueño de las tablas; RLS forzado también le aplica |
+| `umami_app` | `DATABASE_URL` | La API | Leer, crear y modificar filas de **su empresa**; no borra, no cambia el esquema, no apaga RLS |
+
+Los comandos (los corre `levantar.sh`; a mano, con las variables de `.env` cargadas):
+
+```bash
+go run ./backend/cmd/migrate bootstrap   # crea umami_owner y umami_app si faltan
+go run ./backend/cmd/migrate up          # aplica las migraciones pendientes
+go run ./backend/cmd/migrate status      # lista cuáles están aplicadas
+go run ./backend/cmd/migrate down        # revierte la última (se niega con UMAMI_ENV=production)
+```
+
+Las migraciones viven en `backend/internal/store/migrations/` (formato de goose, ADR-0025) y van dentro del binario.
+**Una migración ya aplicada no se edita:** el cambio va en una migración nueva. Cada tabla y columna nueva lleva su
+`COMMENT ON` en español; una prueba falla si falta (ADR-0023 §12).
+
+Para mirar la base con pgAdmin o `psql`, con qué rol entrar y cómo ver lo que ve la API: [Base de datos: conectarse a
+PostgreSQL de Docker](base-de-datos.md).
+
+## Pruebas con base de datos
+
+Las pruebas de `internal/store` (separación por empresa, esquema, migraciones) necesitan PostgreSQL:
+
+| Desde | Cómo |
+|---|---|
+| Terminal macOS/Linux | `scripts/servicios/probar-go.sh` (acepta argumentos de `go test`: `-run TestCompany -v`) |
+| Windows | `powershell -ExecutionPolicy Bypass -File scripts\servicios\probar-go.ps1` |
+
+Usan el **mismo PostgreSQL de desarrollo**, sin crear contenedores ni volúmenes: cada prueba crea su propia base
+desechable (`umami_test_…`), la migra, la usa y la borra al terminar. La base `umami` no se toca. La URL viene de
+`UMAMI_TEST_DATABASE_URL`.
+
+`go test ./backend/...` sin esa variable **se salta** esas pruebas en tu computadora (dice «ok» igual); en el CI
+fallan si falta. Por eso, antes de dar algo por terminado, usa `probar-go.sh`.
+
+## Consultas y código generado
+
+Las consultas SQL viven en `backend/internal/store/queries/*.sql` y **sqlc** las convierte en funciones de Go en
+`backend/internal/store/sqlcgen/` (no se edita a mano). Al cambiar una consulta o una migración:
+
+```bash
+cd backend/internal/store && sqlc generate   # sqlc 1.31.1, ver Instalación
+```
+
+y se sube el código generado. El CI corre `sqlc diff` y falla si está desactualizado. Los comentarios de las
+consultas y los `COMMENT ON` de las columnas pasan a la documentación del código generado.
 
 ## La API dentro de Docker (opcional)
 
@@ -71,4 +132,8 @@ No corras a la vez la API con `go run` y la de Docker: las dos usan el puerto 80
 | `bind: address already in use` en 8090 | Otra API (o la de Docker) ya usa el puerto | `lsof -i :8090` para ver quién; detenla |
 | `port is already allocated` en 5434 | Otro contenedor usa el puerto | `docker ps` y detén el que sobra |
 | La base no arranca y `docker compose logs db` dice que falta la contraseña | No hay `.env` (o le falta `POSTGRES_HOST_AUTH_METHOD=trust`) | Copia `.env.example` a `.env` |
+| `Faltan variables en tu .env` | Tu `.env` es de antes de la sesión 1.1.1 | Copia las líneas nuevas de `.env.example` (ver arriba) |
+| `migrate` dice `relation "…" already exists` | La tabla se creó a mano, fuera de goose | En desarrollo: `docker compose down -v` (**pierdes los datos locales**) y vuelve a levantar |
+| `role "umami_app" does not exist` | Todavía no se crearon los roles | `go run ./backend/cmd/migrate bootstrap` (lo hace `levantar.sh`) |
+| Las pruebas de `store` dicen «ok» pero no se probó la base | Corriste `go test` sin `UMAMI_TEST_DATABASE_URL` | Usa `scripts/servicios/probar-go.sh` |
 | Cambié `POSTGRES_*` en `.env` y no se aplica | Esas variables solo aplican al **crear** el volumen | Borra el volumen de desarrollo (**pierdes los datos locales**): `docker compose down -v` y vuelve a levantar |

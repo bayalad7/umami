@@ -1,0 +1,31 @@
+# Configuración de sqlc (ADR-0003): convierte las consultas de queries/ en código Go tipado en sqlcgen/.
+# Se corre desde esta carpeta con `sqlc generate` (versión fijada en docs/src/desarrollo/entorno/instalacion.md).
+# El código generado SÍ se sube al repositorio; el CI comprueba con `sqlc diff` que esté al día.
+version: '2'
+sql:
+  - engine: postgresql
+    # El esquema son las mismas migraciones de goose: sqlc ignora las partes «-- +goose Down».
+    schema: migrations
+    queries: queries
+    gen:
+      go:
+        package: sqlcgen
+        out: sqlcgen
+        # pgx/v5 directo (sin database/sql): menos conversiones y acceso a todo lo de PostgreSQL.
+        sql_package: pgx/v5
+        # Nombres de Go como en el resto del proyecto (ID, URL…).
+        emit_json_tags: false
+        emit_interface: true
+        emit_empty_slices: true
+        overrides:
+          # Los uuid de PostgreSQL se leen como uuid.UUID de la librería estándar (ADR-0013).
+          - db_type: uuid
+            go_type:
+              import: uuid
+              type: UUID
+          - db_type: uuid
+            nullable: true
+            go_type:
+              import: uuid
+              type: UUID
+              pointer: true

@@ -25,6 +25,18 @@ Para que RLS sí aplique:
 - Si la petición no declaró empresa, la política no devuelve filas (falla cerrada, nunca abierta).
 - Las tablas de River y de idempotencia no son de negocio: se documenta por qué no llevan RLS.
 
+### Cómo quedó en la sesión 1.1.1 (2026-11-29, P-014)
+
+- Los roles los crea `backend/internal/store/bootstrap/roles.sql` (`migrate bootstrap`), no una migración: los roles
+  son del servidor completo y el dueño de las tablas no puede crearlos. Sin contraseñas en el repositorio.
+- La empresa se declara con `set_config('app.company_id', $1, true)` dentro de `store.InCompany`, la única forma de
+  llegar a las consultas de negocio. La política compara con `current_company_id()`, que es nula si no se declaró.
+- **No hay una segunda política por sucursal.** Un administrador ve varias sucursales y los reportes las cruzan, así
+  que la sucursal la filtran las consultas (cada una lleva `branch_id`) y sus pruebas. Si en la fase 4 hiciera falta
+  separar sucursales dentro de una empresa, se agrega `app.branch_id` y una política por sucursal con su ADR.
+- Pruebas: separación entre empresas, falla cerrada, el rol de la API no puede apagar ni saltarse RLS, y pruebas del
+  esquema que revisan RLS forzado, llaves compuestas y comentarios en todas las tablas presentes y futuras.
+
 ## Alternativas consideradas
 
 | Opción | A favor | En contra |

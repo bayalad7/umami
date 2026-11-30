@@ -1,7 +1,9 @@
 # Modelo de datos v1
 
 El modelo **lógico** de Umami: qué se guarda, con qué campos, cómo se relaciona y qué pertenece a cada empresa y
-sucursal. **No es SQL**: las migraciones se escriben en la sesión 1.1.1 a partir de este documento. Sale de los casos de
+sucursal. **No es SQL**: las migraciones se escriben a partir de este documento, desde la sesión 1.1.1, en
+`backend/internal/store/migrations/` (hoy: monedas, empresas y sucursales). Si una migración y este documento no
+coinciden, se corrige el que esté mal en el mismo cambio. Sale de los casos de
 uso ([Casos de uso](../casos/README.md)), de los estados ([Estados y transiciones](estados.md)), de los ADR 0011, 0012
 y 0013 y del menú real de El Machín.
 
@@ -25,13 +27,16 @@ y reglas de precio) y [ADR-0023](../adr/0023-convenciones-del-modelo-de-datos.md
 
 ## Convenciones
 
-1. **Ids:** UUIDv7 en todas las tablas (ADR-0013). Los folios legibles son aparte: un contador por sucursal y día
+1. **Ids:** UUIDv7 en todas las tablas de negocio (ADR-0013); los catálogos globales del SAT usan su clave oficial
+   (`code`) como llave primaria (convención 12). Los folios legibles son aparte: un contador por sucursal y día
    (`folio_counters`), únicos por sucursal.
 2. **Multiempresa (ADR-0011):** toda tabla de negocio lleva `company_id`, y las de sucursal también `branch_id`. Row
    Level Security (forzado) filtra por empresa; la sucursal la filtra cada consulta y su prueba de separación. Las
-   tablas **sin RLS** son cinco, y cada una dice por qué: los catálogos del SAT (públicos e iguales para todos; lista en la convención 12),
+   tablas **sin RLS** son estas, y cada una dice por qué: los catálogos del SAT (públicos e iguales para todos; lista en la convención 12),
    `users` y `user_credentials` (una persona puede pertenecer a varias empresas; lo que ve lo decide `memberships`),
-   `idempotency_keys` (se escribe antes de saber la empresa de la petición) y las de River (ADR-0006).
+   `idempotency_keys` (se escribe antes de saber la empresa de la petición), las de River (ADR-0006) y
+   `goose_db_version` (las migraciones aplicadas, ADR-0025). La prueba `TestEveryBusinessTableHasForcedRowLevelSecurity`
+   tiene la lista: una tabla nueva sin RLS que no esté en ella hace fallar la prueba.
 3. **Llaves compuestas con empresa (ADR-0023):** cada tabla padre tiene `UNIQUE (company_id, id)` y cada hija la
    referencia con `(company_id, parent_id)`. Aunque alguien se equivoque en una consulta, una fila de una empresa no
    puede apuntar a una de otra.
@@ -63,7 +68,7 @@ y reglas de precio) y [ADR-0023](../adr/0023-convenciones-del-modelo-de-datos.md
 
     | Tabla | Catálogo del SAT (CFDI 4.0) | Qué guarda |
     |---|---|---|
-    | `currencies` | `c_Moneda` | Monedas (`MXN`, `USD`…): `code char(3)`, `name text`, `decimals int`. La usa `branches.currency` desde la 1.1.1 |
+    | `currencies` | `c_Moneda` | Monedas (`MXN`, `USD`…): `code char(3)`, `name text`, `decimals smallint`, `variation_percent smallint null`, `valid_from date`, `valid_to date null`. Las 183 del catálogo `catCFDI_V_4_20261120` (migración `00001`); la usa `branches.currency` |
     | `payment_forms` | `c_FormaPago` | Forma de pago (`01` efectivo, `03` transferencia) |
     | `payment_methods` | `c_MetodoPago` | Método de pago del CFDI: `PUE` (una sola exhibición) o `PPD` (en parcialidades). No es el efectivo o la transferencia de `payments.method`, que corresponde a `payment_forms` |
     | `tax_regimes` | `c_RegimenFiscal` | Régimen fiscal del emisor y del receptor |

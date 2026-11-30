@@ -41,12 +41,21 @@ func TestLoadAppliesDefaultsAndOverrides(t *testing.T) {
 		{
 			name: "cada variable reemplaza su valor por omisión",
 			env: map[string]string{
-				"UMAMI_ENV":    "production",
-				"HOST":         "0.0.0.0",
-				"PORT":         "9000",
-				"DATABASE_URL": "postgres://umami@db:5432/umami",
+				"UMAMI_ENV":               "production",
+				"HOST":                    "0.0.0.0",
+				"PORT":                    "9000",
+				"DATABASE_URL":            "postgres://umami_app@db:5432/umami",
+				"MIGRATIONS_DATABASE_URL": "postgres://umami_owner@db:5432/umami",
+				"ADMIN_DATABASE_URL":      "postgres://umami@db:5432/umami",
 			},
-			want: Config{Environment: Production, Host: "0.0.0.0", Port: 9000, DatabaseURL: "postgres://umami@db:5432/umami"},
+			want: Config{
+				Environment:           Production,
+				Host:                  "0.0.0.0",
+				Port:                  9000,
+				DatabaseURL:           "postgres://umami_app@db:5432/umami",
+				MigrationsDatabaseURL: "postgres://umami_owner@db:5432/umami",
+				AdminDatabaseURL:      "postgres://umami@db:5432/umami",
+			},
 		},
 		{
 			name: "los puertos en el límite del rango son válidos",
@@ -150,14 +159,24 @@ func TestLogValueHidesDatabasePassword(t *testing.T) {
 			// Registramos la Config en un búfer, como lo haría el servidor, y revisamos el texto.
 			var buf strings.Builder
 			logger := slog.New(slog.NewTextHandler(&buf, nil))
-			logger.Info("config", "cfg", Config{Environment: Production, Host: "0.0.0.0", Port: 8090, DatabaseURL: tc.url})
+			// Las tres URLs llevan el mismo valor: ninguna debe dejar ver la contraseña.
+			logger.Info("config", "cfg", Config{
+				Environment:           Production,
+				Host:                  "0.0.0.0",
+				Port:                  8090,
+				DatabaseURL:           tc.url,
+				MigrationsDatabaseURL: tc.url,
+				AdminDatabaseURL:      tc.url,
+			})
 
 			out := buf.String()
 			if strings.Contains(out, "s3cr3t") {
 				t.Fatalf("el log contiene la contraseña: %s", out)
 			}
-			if !strings.Contains(out, "cfg.database_url="+quoteIfNeeded(tc.want)) {
-				t.Errorf("se esperaba database_url=%q en el log: %s", tc.want, out)
+			for _, field := range []string{"database_url", "migrations_database_url", "admin_database_url"} {
+				if !strings.Contains(out, "cfg."+field+"="+quoteIfNeeded(tc.want)) {
+					t.Errorf("se esperaba %s=%q en el log: %s", field, tc.want, out)
+				}
 			}
 		})
 	}

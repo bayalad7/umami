@@ -68,6 +68,9 @@ Por eso el ADR cubre también el menú por empresa y la prueba con un segundo ne
 - **Negativas / costos:** el administrador edita reglas, no una tabla; el editor de la 1.3 tiene que mostrar «qué
   combinaciones no tienen precio» y avisar de reglas que se traslapan. Más condiciones en una regla cuestan más de
   calcular (irrelevante a este tamaño).
-- **Lo que no cubre todavía:** precios por horario y combos que escogen productos reales (P-044).
+- **Lo que no cubre todavía:** precios por horario y combos que escogen productos reales. *Decidido en la sesión
+  1.1.1 (P-044): quedan para la fase 4.* Ninguno de los dos lo necesita el piloto. Los precios por horario se pueden
+  agregar después como un tipo nuevo de condición en `price_rule_conditions` (con su ADR), sin rehacer las tablas.
+  Los combos con productos reales dependen del inventario (sprint 2.6), que es el que descuenta cada producto elegido.
 - **Qué tendríamos que hacer para revertirla:** cambiar `price_rules` y `price_rule_conditions` por otra forma de
   precio; los artículos ya pedidos no se afectan porque guardan su precio y la regla con la que se calcularon.

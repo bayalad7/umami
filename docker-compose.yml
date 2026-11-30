@@ -53,8 +53,9 @@ services:
     environment:
       UMAMI_ENV: ${UMAMI_ENV:-development}
       PORT: '8090'
-      # Dentro de la red de Compose la base se llama "db" y escucha en 5432.
-      DATABASE_URL: postgres://${POSTGRES_USER:-umami}@db:5432/${POSTGRES_DB:-umami}?sslmode=disable
+      # Dentro de la red de Compose la base se llama "db" y escucha en 5432. La API usa el rol limitado
+      # umami_app (ADR-0011); los roles y las migraciones los prepara levantar.sh antes (cmd/migrate).
+      DATABASE_URL: postgres://umami_app@db:5432/${POSTGRES_DB:-umami}?sslmode=disable
     ports:
       - '127.0.0.1:${API_PORT:-8090}:8090'
     depends_on:

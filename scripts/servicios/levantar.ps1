@@ -1,4 +1,5 @@
-# Levanta el entorno de desarrollo de Umami en Windows: PostgreSQL en Docker y la API con `go run`.
+# Levanta el entorno de desarrollo de Umami en Windows: PostgreSQL en Docker, roles y migraciones, y
+# la API con `go run`. Equivale a levantar.sh (sin probar en Windows todavía: P-017).
 # Uso: powershell -ExecutionPolicy Bypass -File scripts\servicios\levantar.ps1   (o Ctrl+Shift+B en VS Code)
 # Ctrl+C detiene la API; PostgreSQL sigue corriendo hasta que corras detener.ps1.
 # Ver docs/src/desarrollo/entorno/servicios.md
@@ -38,7 +39,20 @@ Get-Content '.env' | ForEach-Object {
   }
 }
 
-# 5. La API.
+# 5. Roles y migraciones (ADR-0011 y ADR-0025): crea lo que falte y aplica lo pendiente.
+foreach ($var in 'ADMIN_DATABASE_URL', 'MIGRATIONS_DATABASE_URL') {
+  if (-not [Environment]::GetEnvironmentVariable($var, 'Process')) {
+    Write-Error "Falta $var en tu .env. Cópiala de .env.example (o borra .env para que se cree de nuevo)."
+    exit 1
+  }
+}
+Write-Host 'Preparando roles y migraciones...'
+go run ./backend/cmd/migrate bootstrap
+if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+go run ./backend/cmd/migrate up
+if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+# 6. La API.
 $port = if ($env:PORT) { $env:PORT } else { '8090' }
 Write-Host "Levantando la API en http://localhost:$port/health (Ctrl+C para detenerla)..."
 go run ./backend/cmd/api

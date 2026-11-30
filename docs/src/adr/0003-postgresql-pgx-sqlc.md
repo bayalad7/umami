@@ -31,6 +31,16 @@ exacta se decide en la sesión 1.1.1).
 - sqlc analiza el SQL con su propio parser; no se confirmó que reconozca sintaxis exclusiva de PostgreSQL 19. Si una
   consulta usa algo nuevo de la 19 y sqlc no lo entiende, se anota en pendientes y se escribe esa consulta a mano con pgx.
 
+## Notas de la sesión 1.1.1 (2026-11-29)
+
+- **sqlc con PostgreSQL 19 (P-010):** sqlc 1.31.1 entiende las dos primeras migraciones sin cambios, incluido
+  `DEFAULT uuidv7()`, y genera el código de las consultas. También pasa los `COMMENT ON` de tablas y columnas a la
+  documentación de los tipos de Go. Si una consulta futura usa sintaxis que no entienda, se anota y se escribe a mano
+  con pgx, como dice la nota de arriba.
+- **Versiones fijadas:** pgx v5.13.0 y sqlc 1.31.1 (ADR-0017). Las migraciones usan goose (ADR-0025).
+- **uuid:** el tipo `uuid.UUID` de la librería estándar (Go 1.27) se lee y se escribe con pgx sin adaptadores, también
+  como puntero nulo; sqlc lo usa con un `override` en `sqlc.yaml`.
+
 ## Consecuencias
 
 - **Positivas:** una sola base para datos, cola y eventos; el SQL se lee y se revisa.

@@ -1,0 +1,12 @@
+# Aprender Go con Umami
+
+Capítulos cortos que explican los conceptos de Go la primera vez que aparecen en el código de Umami, con ejemplos
+tomados del propio repositorio. Complementan los comentarios del código (nivel máximo, ver «Estado» en `CLAUDE.md`):
+el comentario dice qué hace una línea; el capítulo explica la idea completa.
+
+Los capítulos van **numerados en el orden en que conviene leerlos** (`01-`, `02-`…): cada uno supone los anteriores.
+Uno nuevo toma el número siguiente y se agrega a esta tabla y a `SUMMARY.md` en el mismo orden.
+
+| # | Capítulo | Conceptos | Dónde aparecen |
+|---|---|---|---|
+| 01 | [PostgreSQL desde Go: pgx, transacciones y context](01-pgx-transacciones-context.md) | `context.Context`, pgx y `pgxpool`, transacciones, funciones como argumento, `defer` con resultado con nombre, errores centinela y `errors.As`, `embed`, pruebas con `t.Helper`, `t.Cleanup`, `t.Skip` | `backend/internal/store/` (sesión 1.1.1) |

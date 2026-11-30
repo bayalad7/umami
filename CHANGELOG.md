@@ -7,6 +7,16 @@ Todos los cambios importantes del proyecto se anotan aquí. Formato basado en
 
 ### Agregado
 
+- Sesión 1.1.1: `backend/internal/store` (pool de pgx, `InCompany` con la empresa declarada por transacción, `Global`,
+  migraciones con goose y roles), comando `backend/cmd/migrate` (`bootstrap`, `up`, `down`, `status`), migraciones
+  `00001_currencies` (183 monedas del catálogo `c_Moneda` del SAT) y `00002_companies_and_branches` (Row Level Security
+  forzado, llaves compuestas y comentarios en español), consultas de sqlc y `storetest` (una base desechable por prueba).
+- Pruebas de separación por empresa, de esquema (comentarios, RLS, llaves y privilegios), de migraciones y de `cmd/migrate`;
+  el CI levanta PostgreSQL 19 y corre `sqlc diff`.
+- ADR-0025 (migraciones con goose, propuesto); notas de la 1.1.1 en los ADR-0003, 0011, 0017, 0022 y 0023.
+- Guías: `desarrollo/entorno/base-de-datos.md` (conectarse con pgAdmin o psql, roles e instalación completa de la base) y
+  `aprendizaje/go/01-pgx-transacciones-context.md`; `scripts/servicios/probar-go.sh` y `.ps1`, y `scripts/sat/c_moneda.py`.
+- Pendientes P-050 a P-055.
 - `desarrollo/entorno/documentacion.md`: cómo ver la documentación con mdBook, escribir páginas y resolver fallas;
   `instalacion.md` con los comandos para instalar `mdbook-mermaid` en macOS.
 - `LICENSE` propietario («todos los derechos reservados») e `info.license` en `contracts/openapi.yaml` (P-045).
@@ -18,6 +28,11 @@ Todos los cambios importantes del proyecto se anotan aquí. Formato basado en
 
 ### Cambiado
 
+- `levantar.sh` y `levantar.ps1` crean los roles y aplican las migraciones antes de arrancar la API; `.env.example` tiene
+  `DATABASE_URL` (con `umami_app`), `MIGRATIONS_DATABASE_URL`, `ADMIN_DATABASE_URL` y `UMAMI_TEST_DATABASE_URL`.
+- Reglas de Docker de `CLAUDE.md`: el contenedor `umami-db-1` es el oficial para desarrollo y pruebas y no se borra.
+- Convención 1 del modelo de datos: UUIDv7 en las tablas de negocio; los catálogos del SAT usan su clave oficial como llave.
+- P-010, P-014 y P-044 cerrados: precios por horario y combos con productos reales quedan para la fase 4.
 - La moneda es de la sucursal (`branches.currency`, del catálogo `c_Moneda` del SAT) y no de la empresa (ADR-0023).
 - Las tablas de catálogos del SAT no llevan el prefijo `sat_` (`currencies`, `payment_forms`…) y cada tabla y columna
   lleva su comentario en español (`COMMENT ON`), comprobado por una prueba (ADR-0023 §12 y §13; regla 3 de `CLAUDE.md`).

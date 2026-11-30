@@ -43,6 +43,11 @@ ADR-0012 dinero en centavos y ADR-0013 UUIDv7 e idempotencia; faltaba decidir c�
     comentario dice de qué catálogo sale (`c_Moneda`, `c_FormaPago`…). Las columnas que guardan una clave del SAT
     tampoco llevan el prefijo (`payment_form_code`, `tax_object_code`). *Agregado el 2026-11-29 (decisión de
     Benjamín).*
+    Su llave primaria es la **clave oficial del SAT** (`code`), no un UUID ni un entero: es lo que va en el CFDI y lo
+    que guardan las demás tablas (`branches.currency = 'MXN'`), así que una fila se entiende sin unir con el catálogo;
+    la clave no cambia (si el SAT retira una, le pone fecha de fin: `valid_to`), y las filas no las crea Umami, así que
+    no aplican las razones del UUIDv7 (generarlo en el cliente, que no se adivine). La diferencia de velocidad frente a
+    un entero no se nota en tablas de este tamaño. *Agregado el 2026-11-29 (pregunta de Benjamín en la 1.1.1).*
 
 ## Alternativas consideradas
 

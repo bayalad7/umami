@@ -60,9 +60,16 @@ type Config struct {
 	Host string
 	// Port viene de PORT. Por omisión: 8090. Debe estar entre 1 y 65535.
 	Port int
-	// DatabaseURL viene de DATABASE_URL. Por omisión: vacía. Todavía no se usa; la conexión a
-	// PostgreSQL llega en la sesión 1.1.1, y ahí será obligatoria.
+	// DatabaseURL viene de DATABASE_URL: la conexión de la API, con el rol limitado umami_app
+	// (ADR-0011). Por omisión: vacía. La usan store.Open y, desde la sesión 1.3.1, la API.
 	DatabaseURL string
+	// MigrationsDatabaseURL viene de MIGRATIONS_DATABASE_URL: la conexión de `migrate up/down/status`,
+	// con el rol dueño de las tablas umami_owner. Por omisión: vacía. La API nunca la usa.
+	MigrationsDatabaseURL string
+	// AdminDatabaseURL viene de ADMIN_DATABASE_URL: la conexión de `migrate bootstrap`, con un rol
+	// que puede crear roles (en desarrollo, el usuario de Docker). Por omisión: vacía. Solo se usa
+	// para crear umami_owner y umami_app la primera vez.
+	AdminDatabaseURL string
 }
 
 // LookupFunc busca una variable de entorno: devuelve su valor y si existe.
@@ -123,9 +130,16 @@ func Load(lookup LookupFunc) (Config, error) {
 		}
 	}
 
-	// DATABASE_URL se guarda tal cual; se valida cuando exista la conexión (sesión 1.1.1).
+	// Las tres URLs de PostgreSQL se guardan tal cual: las valida pgx al conectarse (store.Open),
+	// que da un mensaje más preciso que cualquier revisión que hiciéramos aquí.
 	if v, ok := lookup("DATABASE_URL"); ok {
 		cfg.DatabaseURL = v
+	}
+	if v, ok := lookup("MIGRATIONS_DATABASE_URL"); ok {
+		cfg.MigrationsDatabaseURL = v
+	}
+	if v, ok := lookup("ADMIN_DATABASE_URL"); ok {
+		cfg.AdminDatabaseURL = v
 	}
 
 	// errors.Join devuelve nil si la lista está vacía, así que solo hay error si hubo problemas.
@@ -147,7 +161,7 @@ func (c Config) Addr() string {
 }
 
 // LogValue define cómo se ve Config en el log: igual que siempre, pero con la contraseña de
-// DATABASE_URL oculta.
+// las URLs de PostgreSQL oculta.
 //
 // Cómo funciona: slog revisa si un valor cumple la interfaz slog.LogValuer (tener un método
 // LogValue() slog.Value). Config la cumple sin declararlo en ningún lado: en Go un tipo cumple
@@ -161,6 +175,8 @@ func (c Config) LogValue() slog.Value {
 		slog.String("environment", string(c.Environment)),
 		slog.String("addr", c.Addr()),
 		slog.String("database_url", redactURL(c.DatabaseURL)),
+		slog.String("migrations_database_url", redactURL(c.MigrationsDatabaseURL)),
+		slog.String("admin_database_url", redactURL(c.AdminDatabaseURL)),
 	)
 }
 

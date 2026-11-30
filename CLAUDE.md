@@ -45,7 +45,7 @@ El detalle vive en `docs/src/conceptos/operacion.md`.
 |---|---|---|
 | Organización | Monorepo: Go workspace + pnpm + Turborepo | 0001 |
 | Backend | Go, monolito modular (`backend/`): API, tiempo real y trabajos en un mismo binario | 0002 |
-| Base de datos | PostgreSQL 19 con pgx y sqlc; migraciones versionadas | 0003 |
+| Base de datos | PostgreSQL 19 con pgx y sqlc; migraciones versionadas con goose | 0003, 0025 |
 | Lógica de negocio | En Go, con pruebas; la base de datos guarda e impone integridad, no tiene la lógica | 0004 |
 | Contratos | API-first: OpenAPI 3.1 (`contracts/openapi.yaml`) y AsyncAPI 3 para eventos (`contracts/asyncapi.yaml`) | 0005 |
 | Tiempo real y colas | WebSocket (`coder/websocket`) + `LISTEN/NOTIFY` de PostgreSQL; trabajos con River, versión fijada (sin Redis) | 0006 |
@@ -123,7 +123,8 @@ autenticación de clientes (1.2.1), impresión (2.5.1), modo sin conexión (3.6)
   las apps muestran una vista previa que se comprueba con los mismos casos de `contracts/examples/pricing/`.
 - Los errores siempre se revisan; nunca se ignoran con `_` sin comentario. Nada de `panic` en la lógica.
 - Configuración solo por variables de entorno.
-- Antes de dar algo por terminado: `gofmt -l backend` vacío, `go vet ./backend/...` y `go test ./backend/...` sin errores.
+- Antes de dar algo por terminado: `gofmt -l backend` vacío, `go vet ./backend/...` y `scripts/servicios/probar-go.sh`
+  sin errores (`go test` solo, sin `UMAMI_TEST_DATABASE_URL`, se salta las pruebas de base de datos).
 
 ## Reglas de TypeScript para este proyecto
 
@@ -135,19 +136,29 @@ autenticación de clientes (1.2.1), impresión (2.5.1), modo sin conexión (3.6)
 
 ## Reglas de Docker (OBLIGATORIAS — el disco duro puede llenarse rápido)
 
-Todo lo que se cree en Docker para probar (contenedores, imágenes, volúmenes, redes y caché de build)
-**se elimina al terminar la prueba**, pase o falle.
+**El contenedor oficial se queda.** `umami-db-1` (proyecto `umami`, volumen `umami_db-data`, imagen
+`postgres:19.0`) es el PostgreSQL de desarrollo **y el de todas las pruebas**: no se apaga con `down -v`, no se
+borra su volumen ni su imagen (decisión de Benjamín, 2026-11-29: crear y borrar contenedores en cada prueba gasta
+disco y descargas). Las pruebas de Go no crean nada en Docker: cada prueba crea su propia base `umami_test_…` dentro
+de ese contenedor y la borra al terminar (`storetest`, `scripts/servicios/probar-go.sh`); la base `umami` no se toca.
+
+Lo que **sí** se crea aparte para probar (otro contenedor, una imagen construida, un volumen o una red) **se elimina al
+terminar la prueba**, pase o falle:
 
 1. Antes de probar: `docker system df` y `docker image ls`, para no borrar recursos ajenos.
-2. Probar en un proyecto de Compose aparte (`-p umami-test`), para no tocar el volumen de desarrollo.
-3. Al terminar: `docker compose -p umami-test --profile api down -v --rmi all --remove-orphans` y
-   `docker system df` para confirmar. Si una imagen descargada en la prueba sigue ahí (por ejemplo, porque un
-   `down` anterior ya quitó el contenedor), se borra con `docker image rm <imagen>`, **solo si no existía antes**.
-   Los scripts de `scripts/servicios/` se prueban con `COMPOSE_PROJECT_NAME=umami-test`.
+2. Solo se usa un proyecto aparte (`-p umami-test`) cuando la prueba cambiaría el contenedor oficial: probar
+   `docker-compose.yml`, el `Dockerfile` o los scripts de `scripts/servicios/` que crean o borran contenedores. Para
+   todo lo demás, el contenedor oficial.
+3. Al terminar una prueba aparte: `docker compose -p umami-test --profile api down -v --remove-orphans` y las
+   imágenes construidas para la prueba con `docker image rm <imagen>`. **No** se usa `--rmi all` si la imagen es
+   `postgres:19.0`, porque la usa el contenedor oficial. Confirmar con `docker system df`; que no quede ninguna base
+   `umami_test_…` en el contenedor oficial (si una prueba se interrumpió, se borran por nombre, ver
+   `desarrollo/entorno/base-de-datos.md`).
    **Caché de build:** `docker builder prune -f` borra la caché de **todos** los proyectos. Solo se corre si antes
    de la prueba no había caché de otros proyectos; si la había, se reporta cuánto creció y se pregunta.
 4. Reportar qué se creó, qué se eliminó y cuánto espacio se liberó.
 5. Nunca usar `docker system prune -a --volumes` ni borrar recursos que no se crearon en la sesión sin preguntar.
+   Eso incluye el contenedor oficial `umami-db-1` y su volumen: borrarlos pierde los datos de desarrollo.
 
 ## Reglas de diseño (ver ADR-0010 y `docs/src/ux/sistema-diseno.md`) — OBLIGATORIO
 
@@ -206,7 +217,7 @@ paso. Antes de empezar un sprint, léelo y confirma con Benjamín en qué sprint
 
 ## Estructura
 
-Lo que ya existe (sesión 0.1.3). Lo marcado con «(sprint X)» se crea en ese sprint.
+Lo que ya existe (sesión 1.1.1). Lo marcado con «(sprint X)» se crea en ese sprint.
 
 ```
 go.work                  workspace de Go (une ./backend)
@@ -222,7 +233,12 @@ backend/                 Go — módulo github.com/bayalad7/umami/backend
   internal/platform/config/  configuración desde variables de entorno
   internal/httpapi/      rutas y respuestas HTTP (traduce; no tiene lógica de negocio); hoy GET /health
   internal/realtime/     WebSocket y difusión de eventos (sprint 1.5)
-  internal/store/        único paquete que habla con PostgreSQL: migrations/, queries/, sqlcgen/ (sprint 1.1)
+  cmd/migrate/           roles (bootstrap) y migraciones (up, down, status) con goose
+  internal/store/        único paquete que habla con PostgreSQL (InCompany declara la empresa; Global, catálogos)
+    migrations/          migraciones SQL de goose, dentro del binario (00001 monedas del SAT, 00002 empresas y sucursales)
+    queries/ sqlcgen/    consultas SQL y el código Go que genera sqlc (sqlc.yaml; no se edita a mano)
+    bootstrap/roles.sql  roles umami_owner y umami_app (ADR-0011)
+    storetest/           una base de PostgreSQL desechable por prueba
   internal/<dominio>/    identity, catalog, ordering, kitchen, billing, delivery, channels, invoicing, inventory (por sprint)
   Dockerfile             imagen de producción: compila con golang:1.27.4, corre en distroless nonroot
 contracts/               openapi.yaml, asyncapi.yaml y examples/ (sprint 0.3)
@@ -233,7 +249,8 @@ apps/web                 personal: operación por rol + administración (sprint 
 apps/pedidos             clientes: menú y pedidos en línea (sprint 1.4)
 apps/desktop             Wails v3: envuelve apps/web (sprint 2.5)
 apps/mobile              Expo (sprint 3.5)
-scripts/servicios/       levantar y detener el entorno (.sh y .command en macOS/Linux, .ps1 en Windows)
+scripts/servicios/       levantar (con roles y migraciones), detener y probar-go (.sh/.command en macOS/Linux, .ps1 en Windows)
+scripts/sat/             generadores de catálogos del SAT (c_moneda.py)
 .vscode/                 extensions.json (recomendadas) y tasks.json (Levantar / Detener servicios)
 docs/                    mdBook: plan, prompts, ADRs, conceptos, casos, análisis, UX, bitácora, pendientes
 .claude/skills/          comandos de Claude Code del proyecto
@@ -249,7 +266,10 @@ docker compose up -d --wait db        # solo PostgreSQL en 127.0.0.1:5434
 docker compose --profile api up -d --build   # también la API dentro de Docker
 docker compose --profile api down     # apagar todo (el volumen se conserva)
 go run ./backend/cmd/api              # API en http://localhost:8090/health
-go test ./backend/...                 # pruebas de Go
+scripts/servicios/probar-go.sh        # TODAS las pruebas de Go, con PostgreSQL (bases desechables umami_test_…)
+go test ./backend/...                 # pruebas de Go (sin UMAMI_TEST_DATABASE_URL se saltan las de base de datos)
+go run ./backend/cmd/migrate up       # aplica migraciones (bootstrap | up | down | status)
+(cd backend/internal/store && sqlc generate)   # regenera sqlcgen/ tras cambiar queries/ o migrations/ (sqlc 1.31.1)
 go vet ./backend/...                  # revisión estática
 gofmt -l backend                      # archivos sin formato (debe salir vacío)
 pnpm install                          # dependencias de TypeScript
@@ -271,25 +291,28 @@ Guía completa de las apps de TypeScript (puertos, compilar, mantenimiento y fal
 ## Estado
 
 - **Fase actual:** 1 — pedidos en línea. **La fase 0 terminó el 2026-11-28** (sprints 0.1, 0.2 y 0.3 cerrados; criterio de
-  terminado cumplido). Sigue el **sprint 1.1** (base de datos, multiempresa y catálogo).
+  terminado cumplido). **Sprint 1.1** (base de datos, multiempresa y catálogo) en curso: la sesión 1.1.1 está hecha.
 - **Hecho:** documentación base, los **24 ADR aceptados**, entorno instalado, esqueleto del monorepo (backend en Go con
   `GET /health` en el puerto 8090, PostgreSQL 19 en Docker en el 5434, workspace de TypeScript con Turbo y Prettier,
   imagen Docker de la API) y **CI en verde** en GitHub. Repositorio `bayalad7/umami` (público) con `main` y `develop`,
   *secret scanning* y alertas de Dependabot activos. Sprint 0.2: marca (isotipo y logotipo «Los cinco sabores» en
   tinta y pitaya), tokens con tres temas, `@umami/ui` con seis componentes, bocetos de 11 pantallas (`apps/bocetos`),
   guía de voz y el Design System «Umami UI» en claude.ai. Sprint 0.3: 39 casos de uso validados, 7 máquinas de estado,
-  modelo de datos v1, casos de precio en dos negocios y los contratos base (`contracts/`, validados en el CI). Aún no
-  hay lógica de negocio, base de datos conectada ni apps reales.
+  modelo de datos v1, casos de precio en dos negocios y los contratos base (`contracts/`, validados en el CI). Sesión
+  1.1.1: `internal/store` con goose y sqlc, roles `umami_owner` y `umami_app`, tablas `currencies` (monedas del SAT),
+  `companies` y `branches` con RLS forzado y comentarios en español, y pruebas de separación por empresa contra
+  PostgreSQL real. La API todavía no se conecta a la base (P-050); aún no hay lógica de negocio ni apps reales.
 - **Nivel de comentarios Go:** máximo (casi cada línea). Benjamín se siente cómodo; se mantiene por los conceptos que
   vienen (pgx, transacciones, RLS).
 - **Nivel de comentarios TypeScript:** máximo desde el primer paquete (0.2.4), igual que Go: explicar los conceptos de
   TypeScript y React la primera vez que aparecen.
-- **Siguiente paso:** sesión 1.1.1 (migraciones, sqlc y separación por empresa), `opusplan` / `high`; incluye P-014 y
-  P-010 y decide P-044. Los prompts del sprint 1.1 se ajustaron al modelo de la 0.3.3 (bitácora «Cierre del sprint 0.3»).
-- **Pendientes:** registro completo en `docs/src/pendientes.md`. Los de Benjamín: P-040 (instalar
-  `mdbook-mermaid` en tu Mac), P-031 (qué significa el corte de las 21 h), P-035 (valores de fábrica), P-030 (nombre
+- **Siguiente paso:** sesión 1.1.2 (usuarios, roles y dispositivos), `opus` / `high`; incluye P-055 (`created_by` en
+  `companies` y `branches`). Antes, Benjamín acepta el ADR-0025 (P-053) y pone las variables nuevas en su `.env` (P-052).
+- **Pendientes:** registro completo en `docs/src/pendientes.md`. Los de Benjamín: P-053 (aceptar el ADR-0025, que sigue
+  «Propuesto»; por eso los ADR aceptados siguen siendo 24), P-052 (variables nuevas de tu `.env` e instalar sqlc), P-054
+  (caché de build de Docker), P-040 (instalar `mdbook-mermaid` en tu Mac), P-031 (qué significa el corte de las 21 h), P-035 (valores de fábrica), P-030 (nombre
   comercial con un especialista antes de la fase 4) y P-015 (comando `code`, opcional). Decisiones: P-032 (programados
   y agotado en la fase 1, antes de la 1.5). Decisión aplazada: P-021 (protección de `main`, antes de `v0.1.0`).
-- **Última sesión:** 2026-11-29, fuera del plan: moneda por sucursal (catálogo `c_Moneda`), `LICENSE` propietario y
-  respuestas a P-031, P-032, P-033, P-036 y P-045. Antes: 2026-11-28, cierre del sprint 0.3 y de la fase 0, después de la 0.3.4 (contratos base). Antes:
+- **Última sesión:** 2026-11-29, sesión 1.1.1 (migraciones, sqlc y separación por empresa); el mismo día, antes, fuera del
+  plan: moneda por sucursal, `LICENSE` propietario y respuestas a P-031, P-032, P-033, P-036 y P-045. Antes: 2026-11-28, cierre del sprint 0.3 y de la fase 0, después de la 0.3.4 (contratos base). Antes:
   0.3.1 a 0.3.3, el sprint 0.2 y el sprint 0.1.

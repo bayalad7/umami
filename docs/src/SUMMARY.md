@@ -10,11 +10,17 @@
 - [Desarrollo](desarrollo/README.md)
   - [Instalación del entorno](desarrollo/entorno/instalacion.md)
   - [Levantar y detener servicios](desarrollo/entorno/servicios.md)
+  - [Base de datos: conectarse a PostgreSQL de Docker](desarrollo/entorno/base-de-datos.md)
   - [Levantar las apps de TypeScript](desarrollo/entorno/apps.md)
   - [Ver y escribir la documentación](desarrollo/entorno/documentacion.md)
   - [Flujo con Claude Code](desarrollo/flujo/claude-code.md)
   - [Ramas, commits y versiones](desarrollo/flujo/ramas-y-commits.md)
   - [Convenciones](desarrollo/convenciones.md)
+
+# Aprendizaje
+
+- [Aprender Go con Umami](aprendizaje/go/README.md)
+  - [01 · PostgreSQL desde Go: pgx, transacciones y context](aprendizaje/go/01-pgx-transacciones-context.md)
 
 # Conceptos
 
@@ -113,11 +119,13 @@
 - [ADR-0022 · Catálogo, opciones y reglas de precio](adr/0022-catalogo-opciones-y-reglas-de-precio.md)
 - [ADR-0023 · Convenciones del modelo de datos](adr/0023-convenciones-del-modelo-de-datos.md)
 - [ADR-0024 · Herramientas y convenciones de los contratos](adr/0024-herramientas-y-convenciones-de-contratos.md)
+- [ADR-0025 · Migraciones con goose](adr/0025-migraciones-con-goose.md)
 
 # Bitácora
 
 - [Bitácora](bitacora/README.md)
   - [Noviembre 2026]()
+    - [29 · Migraciones, sqlc y separación por empresa](bitacora/2026-11-29-migraciones-y-multiempresa.md)
     - [29 · Moneda por sucursal y respuestas a pendientes](bitacora/2026-11-29-respuestas-a-pendientes.md)
     - [28 · Cierre del sprint 0.3 y de la fase 0](bitacora/2026-11-28-cierre-sprint-0-3.md)
     - [28 · Contratos base](bitacora/2026-11-28-contratos-base.md)

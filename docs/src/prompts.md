@@ -587,7 +587,10 @@ con los tipos y reglas: un usuario puede tener roles distintos en
 sucursales distintas y trabajar en más de una empresa; un usuario sin
 asignación activa no ve nada de esa empresa. Contraseñas todavía no
 (sesión 1.2). Pruebas de tabla y de separación por empresa (memberships sí
-tiene RLS).
+tiene RLS). Agrega created_by → users a companies y branches (la 1.1.1 lo
+dejó fuera porque users no existía). Las pruebas de esquema de la 1.1.1
+(comentarios, RLS forzado, llaves compuestas) tienen que seguir pasando;
+users va en la lista de tablas globales con su motivo.
 Sigue modelo-de-datos.md; si algo no cuadra, corrige el documento.
 ```
 
@@ -1086,7 +1089,9 @@ empresa.
 Sprint 1.6, sesión 1: producción (ADR-0015). docker-compose.prod.yml con
 API, PostgreSQL y Caddy (HTTPS automático, apps/web y apps/pedidos como
 estáticos, cabeceras de seguridad, compresión). Variables y secretos
-fuera del repo. Migraciones al arrancar con bloqueo. Guía paso a paso en
+fuera del repo. Migraciones al arrancar con bloqueo (cmd/migrate ya usa
+el candado de goose). Contraseñas de umami_owner y umami_app con ALTER
+ROLE desde el gestor de secretos (roles.sql no las pone; ADR-0011). Guía paso a paso en
 docs/src/desarrollo/despliegue.md con verificación. Revisa el VPS:
 recursos, firewall, actualizaciones automáticas de seguridad, acceso SSH
 solo con llave. No ejecutes nada en el servidor: dame los comandos.

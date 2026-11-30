@@ -111,6 +111,29 @@ jobs:
     needs: cambios
     if: needs.cambios.outputs.go == 'true'
     runs-on: ubuntu-latest
+    # PostgreSQL para las pruebas de internal/store (separación por empresa, esquema y migraciones).
+    # Es un contenedor que GitHub levanta junto al job y borra al terminar. Misma imagen exacta que
+    # docker-compose.yml. Sin contraseña (trust): solo existe dentro de esta máquina del CI.
+    services:
+      postgres:
+        image: postgres:19.0
+        env:
+          POSTGRES_USER: umami
+          POSTGRES_DB: umami
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 5432:5432
+        # Espera a que acepte conexiones antes de correr los pasos.
+        options: >-
+          --health-cmd "pg_isready -U umami -d umami"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    env:
+      # storetest crea una base desechable por prueba en este PostgreSQL. En el CI (CI=true), si
+      # faltara esta variable, las pruebas de base de datos fallan en lugar de saltarse.
+      UMAMI_TEST_DATABASE_URL: postgres://umami@localhost:5432/postgres?sslmode=disable
+      SQLC_VERSION: 1.31.1
     steps:
       - uses: actions/checkout@v7
 
@@ -135,9 +158,22 @@ jobs:
       - name: go vet
         run: go vet ./backend/...
 
+      # sqlc genera internal/store/sqlcgen a partir de queries/ y migrations/. «sqlc diff» falla si el
+      # código subido no es el que saldría hoy: alguien cambió una consulta o una migración y no
+      # corrió «sqlc generate». La suma SHA-256 es la que publica GitHub para ese archivo.
+      - name: sqlc diff
+        run: |
+          file="sqlc_${SQLC_VERSION}_linux_amd64.tar.gz"
+          curl -fsSL -o "$RUNNER_TEMP/$file" "https://github.com/sqlc-dev/sqlc/releases/download/v${SQLC_VERSION}/$file"
+          echo "497ae4fcdfa64c5b0c311ffe4c2bd991e43991e82e5367792ed78bc2dca27354  $RUNNER_TEMP/$file" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/$file" -C "$RUNNER_TEMP" sqlc
+          cd backend/internal/store
+          "$RUNNER_TEMP/sqlc" diff
+
       # -race detecta accesos simultáneos a memoria entre goroutines (importante desde el sprint 1.5).
+      # -count=1: sin resultados guardados, porque dependen de la base de datos.
       - name: go test
-        run: go test -race ./backend/...
+        run: go test -race -count=1 ./backend/...
 
   # 2. Imagen Docker del backend: solo se construye para comprobar que el Dockerfile funciona.
   docker:

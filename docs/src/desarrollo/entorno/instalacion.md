@@ -15,6 +15,7 @@ se actualizan a propósito una vez por fase.
 | Docker Desktop / Engine | 29.9.x, Compose v5.7.x | PostgreSQL en desarrollo, imágenes | Etiqueta exacta de imagen en `docker-compose.yml` |
 | mdBook | 0.5.4 | Documentación | — |
 | mdbook-mermaid | **0.17.1** | Diagramas en la documentación (ADR-0021) | `docs/book.toml`; sumas SHA-256 abajo |
+| sqlc | **1.31.1** | Genera el código Go de las consultas SQL (ADR-0003) | El CI la fija (`SQLC_VERSION` en `ci.yml`); sumas SHA-256 abajo |
 | GitHub CLI (`gh`) | 2.105.x | Repositorio, CI | — |
 | VS Code | La más reciente | Editor | `.vscode/extensions.json` |
 
@@ -115,6 +116,31 @@ sudo apt update && sudo apt install -y git curl
 - **mdBook:** binario de sus [releases](https://github.com/rust-lang/mdBook/releases) en una carpeta del `PATH`.
 - **mdbook-mermaid:** `mdbook-mermaid-v0.17.1-x86_64-unknown-linux-gnu.tar.gz` de sus
   [releases](https://github.com/badboy/mdbook-mermaid/releases), en la misma carpeta que `mdbook`.
+
+### sqlc 1.31.1
+
+Solo hace falta para cambiar consultas o migraciones (después se corre `sqlc generate`; ver
+[Levantar y detener servicios](servicios.md#consultas-y-código-generado)). No se instala con `go install`: se usa el binario
+oficial, igual que en el CI. En macOS (Apple Silicon; en Intel cambia `darwin_arm64` por `darwin_amd64`):
+
+```bash
+f=sqlc_1.31.1_darwin_arm64.tar.gz
+curl -fsSLO "https://github.com/sqlc-dev/sqlc/releases/download/v1.31.1/$f"
+shasum -a 256 "$f"                         # debe coincidir con la tabla de abajo
+mkdir -p ~/.local/bin && tar -xzf "$f" -C ~/.local/bin sqlc && rm "$f"
+sqlc version                               # v1.31.1
+```
+
+En Windows y Linux, el archivo de la misma página (`windows_amd64.zip`, `linux_amd64.tar.gz`) en una carpeta del `PATH`.
+
+| Archivo | SHA-256 |
+|---|---|
+| `sqlc_1.31.1_darwin_arm64.tar.gz` | `21602158c99eb1f2bae197a66abfb1941d1e9e50b23125bb193349c6b1acc71e` |
+| `sqlc_1.31.1_darwin_amd64.tar.gz` | `c5af76772e3785d21663a62697056b383f07629979b1bd25b93872e73dbd519b` |
+| `sqlc_1.31.1_linux_amd64.tar.gz` | `497ae4fcdfa64c5b0c311ffe4c2bd991e43991e82e5367792ed78bc2dca27354` (la usa el CI) |
+| `sqlc_1.31.1_windows_amd64.zip` | `352711fa7dcb05dcdfefca0ad71b2c9a74fd090f8d7fc609419de4cbc725429f` |
+
+Las de macOS ARM y Linux coinciden con el resumen (*digest*) que publica GitHub para cada archivo.
 
 ### Sumas SHA-256 de `mdbook-mermaid` 0.17.1
 
