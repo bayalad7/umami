@@ -38,7 +38,7 @@ function sameSet(name, expected, actual) {
 
 // ---------- 1. Eventos ----------
 
-const aggregates = ['order', 'item', 'ticket', 'check', 'payment', 'delivery', 'shift'];
+const aggregates = ['order', 'item', 'ticket', 'check', 'payment', 'delivery', 'shift', 'approval'];
 // Cada evento aparece en estados.md entre comillas invertidas: `order.confirmed`. El `.` y el guion bajo son parte del nombre.
 const eventPattern = new RegExp(`\`((?:${aggregates.join('|')})\\.[a-z_]+)\``, 'g');
 const documented = [...new Set([...estados.matchAll(eventPattern)].map((m) => m[1]))].sort();
@@ -74,6 +74,7 @@ const statusMap = {
   Pago: 'PaymentStatus',
   Entrega: 'DeliveryStatus',
   Turno: 'ShiftStatus',
+  Autorización: 'ApprovalStatus',
 };
 for (const [label, schema] of Object.entries(statusMap)) {
   if (!table[label]) {

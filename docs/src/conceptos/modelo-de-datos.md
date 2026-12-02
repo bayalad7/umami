@@ -126,7 +126,15 @@ erDiagram
 | `companies` | [E] | El negocio que contrata Umami |
 | `branches` | [S] | Un local con su menú, horario y personal |
 | `users` | [G] | Persona que entra al sistema: **identidad global**, puede trabajar en varias empresas; con RLS por asignación |
-| `user_credentials` | [G] | Contraseña y PIN (se detalla en la sesión 1.2.1) |
+| `user_credentials` | [G] | Contraseña de la persona (argon2id); sin acceso para la API, solo por el esquema `auth` (ADR-0026) |
+| `staff_pins` | [E] | PIN de la persona en la empresa (argon2id), si es temporal y su bloqueo |
+| `sessions` | [G] | Sesiones `password` y `pin`: huella del token, empresa elegida, dispositivo, caducidades |
+| `device_pairing_codes` | [S] | Códigos de emparejamiento de un solo uso (10 min) |
+| `login_attempts` | [G] | Intentos fallidos por correo normalizado, exista o no la cuenta |
+| `invitations` | [S] | Invitaciones por correo, con roles; la asignación se crea al aceptar |
+| `approvals` | [S] | Autorizaciones del administrador (CU-024): solicitud, decisión y uso |
+| `realtime_tickets` | [G] | Boletos del WebSocket (30 s, un solo uso) |
+| `auth_events` | [E] | Registro de accesos; 12 meses |
 | `memberships` | [S] | Un usuario en una sucursal, con el permiso «Atender pedidos» |
 | `membership_roles` | [S] | Los roles de un usuario en esa sucursal |
 | `devices` | [S] | Tablet, pantalla de cocina o caja registrada |
@@ -170,6 +178,40 @@ sucursales distintas. Las claves son las mismas que `identity.AllRoles` (una pru
 (tablet|kitchen_screen|register|phone)`, `token_hash text null` (huella del token; nula hasta emparejar el dispositivo
 en la 1.2; única donde no es nula), `last_seen_at`, `archived_at`, `created_by`. `UNIQUE (company_id, branch_id, id)`.
 Qué estaciones muestra cada pantalla está en `device_stations` (ver §Catálogo).
+
+### Autenticación (diseño de la 1.2.1; migraciones en la 1.2.2 y la 1.2.3)
+
+Decisión completa en el [ADR-0026](../adr/0026-autenticacion-sesiones-y-autorizaciones.md) y explicación en
+[Autenticación](autenticacion.md). Lo común a todas estas tablas:
+
+- **Ningún secreto en claro.** Los tokens se guardan como huella SHA-256 (`token_hash`); contraseñas y PIN, con
+  argon2id en formato PHC (`$argon2id$v=19$m=19456,t=2,p=1$…`).
+- **Las globales (`[G]`) y las que se leen antes de saber la empresa** (`user_credentials`, `sessions`,
+  `login_attempts`, `realtime_tickets`, y los códigos, invitaciones y dispositivos cuando se buscan por su token) se
+  tocan solo por funciones `SECURITY DEFINER` del esquema `auth`. Llevan RLS forzado con una única política para
+  `umami_owner`, y `umami_app` no tiene permisos sobre ellas. La prueba de esquema lo vigila.
+
+**`user_credentials`** `[G]`: `user_id → users` (PK), `password_hash text`, `password_changed_at`.
+**`staff_pins`** `[E]`: `(company_id, user_id)` PK, `pin_hash text`, `is_temporary bool` (lo puso el administrador; hay
+que cambiarlo al entrar), `failed_count int`, `locked_until timestamptz null`, `disabled_at timestamptz null` (tras 10
+fallidos), `changed_at`. Un PIN sirve en todas las sucursales de la empresa donde la persona tenga asignación.
+**`sessions`** `[G]`: `token_hash text UNIQUE`, `kind text CHECK (password|pin|customer)`, `user_id → users`,
+`company_id null` (la elegida), `device_id null` (en las `pin`), `created_at`, `last_used_at`, `idle_timeout interval
+null`, `expires_at`, `revoked_at null`, `revoked_reason text null`, `ip inet`, `user_agent text`.
+**`device_pairing_codes`** `[S]`: `device_id → devices`, `code_hash text`, `expires_at`, `used_at null`.
+**`login_attempts`** `[G]`: `email_hash text` PK (huella del correo normalizado), `failed_count int`, `locked_until`.
+**`invitations`** `[S]`: `email text`, `name text`, `roles text[]`, `can_take_orders bool`, `token_hash`, `invited_by
+→ users`, `expires_at`, `accepted_at null`, `accepted_by null → users`.
+**`approvals`** `[S]`: `action text`, `subject_type text null`, `subject_id uuid null`, `amount_cents bigint null`,
+`mode text CHECK (local|remote)`, `status text CHECK (pending|granted|denied|expired|used)`, `requested_by → users`,
+`requested_session_id → sessions`, `decided_by null → users`, `reason text null`, `token_hash null`, `token_claimed_at
+null`, `expires_at`, `decided_at null`, `used_at null`. Transiciones en [Estados](estados.md#autorización).
+**`realtime_tickets`** `[G]`: `token_hash`, `session_id null → sessions` o `tracking_order_id null` (el del cliente),
+`expires_at`, `used_at null`.
+**`auth_events`** `[E]` (con `company_id` nulo cuando todavía no se sabe la empresa): `kind text`, `user_id null`,
+`device_id null`, `ip inet`, `user_agent text`, `created_at`. Se borra a los 12 meses.
+
+Los nombres de columnas son el diseño; la migración de cada sesión puede ajustarlos y lo anota aquí.
 
 `companies` y `branches` también llevan `created_by → users` (nulo si lo creó la semilla o el sistema), desde la
 migración `00003`.
@@ -711,6 +753,7 @@ El rol de la API (`umami_app`) tiene **solo `INSERT` y `SELECT`** sobre `audit_l
 | Pago | `payments.status` | `pending`, `confirmed`, `cancelled`, `voided` |
 | Entrega | `deliveries.status` | `pending`, `requested`, `out`, `delivered`, `failed`, `cancelled` |
 | Turno | `shifts.status` | `open`, `closed` |
+| Autorización | `approvals.status` | `pending`, `granted`, `denied`, `expired`, `used` |
 
 Las **condiciones** (retrasada, sin atender, por cobrar, pagada a medias…) **no son columnas**: se calculan (con una
 excepción: `tickets.late_notified_at`, para publicar el evento una sola vez).

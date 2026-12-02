@@ -3,6 +3,7 @@
 Todo lo necesario para trabajar en Umami día a día.
 
 - [Instalación del entorno](entorno/instalacion.md): herramientas por sistema operativo y verificación.
+- [Stack: lenguajes, herramientas y versiones](entorno/stack.md): qué está instalado y con qué versión, qué tipo de app es cada pieza y la matriz de qué tecnología usa cada app.
 - [Levantar y detener servicios](entorno/servicios.md): PostgreSQL y la API en el día a día.
 - [Base de datos: conectarse a PostgreSQL de Docker](entorno/base-de-datos.md): pgAdmin o psql, con qué rol entrar y cómo ver la separación por empresa.
 - [Levantar las apps de TypeScript](entorno/apps.md): ver en el navegador, compilar y revisar `@umami/ui` y los bocetos.

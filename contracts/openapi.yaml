@@ -3,13 +3,13 @@ openapi: 3.1.0
 # Contrato REST de Umami (ADR-0005, ADR-0024). El contrato va primero: cualquier cambio de la API empieza aquí
 # (regla 9 de CLAUDE.md) y después se cambia el código. Las convenciones completas están en contracts/README.md.
 #
-# Este es el contrato BASE de la sesión 0.3.4: trae las convenciones que van a repetir todos los endpoints
-# (componentes reutilizables) y el único endpoint que ya existe en el backend, GET /health. Los demás endpoints
-# se agregan en sus sesiones (catálogo en la 1.3, pedidos en la 1.4 y 1.5…).
+# Nació como el contrato BASE de la sesión 0.3.4 (convenciones y GET /health). La 1.2.1 agregó la autenticación, los
+# dispositivos, las autorizaciones del administrador y los boletos del WebSocket (ADR-0026). Los demás endpoints se
+# agregan en sus sesiones (catálogo en la 1.3, pedidos en la 1.4 y 1.5…).
 
 info:
   title: API de Umami
-  version: 0.1.0
+  version: 0.2.0
   summary: Sistema de operación para restaurantes (punto de venta, pedidos en línea, cocina, caja y reparto).
   description: |
     API REST de Umami. Todo viaja en JSON (`application/json`) y los errores en *Problem Details*
@@ -26,6 +26,9 @@ info:
     - **Escrituras:** llevan `Idempotency-Key`; repetirla devuelve la misma respuesta.
     - **Listas:** paginación por cursor (`limit` y `cursor`).
     - **Cambios de estado:** son acciones (`POST …/orders/{order_id}/confirm`), no ediciones del campo `status`.
+    - **Autenticación (ADR-0026):** sesión en la cookie `__Host-umami_session` (web y escritorio) o en
+      `Authorization: Bearer` (Expo). El dispositivo emparejado se identifica aparte, con su propio token.
+      Las rutas que emiten un secreto (sesiones, códigos, autorizaciones, boletos) no llevan `Idempotency-Key`.
   contact:
     name: Equipo de Umami
   # Código propietario: ver LICENSE en la raíz del repositorio (P-045).
@@ -40,8 +43,20 @@ servers:
 tags:
   - name: Operación
     description: Rutas de salud y operación del servicio, fuera de `/v1`.
+  - name: Autenticación
+    description: Iniciar y cerrar sesión, elegir la empresa y cambiar la contraseña (ADR-0026 §1 a §3).
+  - name: Invitaciones
+    description: Agregar a una persona con correo sin revelar si ya tiene cuenta en otra empresa (ADR-0026 §4).
+  - name: Dispositivos
+    description: Emparejar tablets, pantallas y cajas de la sucursal, y entrar en ellas con PIN (ADR-0026 §5, CU-023).
+  - name: Autorizaciones
+    description: La autorización del administrador para una acción delicada (`X-Approval-Token`, ADR-0026 §11, CU-024).
+  - name: Tiempo real
+    description: Boletos para abrir el WebSocket de `asyncapi.yaml` (ADR-0026 §12).
 
+# Toda ruta pide una sesión, en la cookie o en el encabezado; las públicas lo anulan con `security: []`.
 security:
+  - cookieAuth: []
   - bearerAuth: []
 
 paths:
@@ -73,15 +88,1018 @@ paths:
         '405':
           $ref: '#/components/responses/MethodNotAllowed'
 
+  # ---------------------------------------------------------------------------------------------------------------
+  # Autenticación (ADR-0026 §1 a §3). Ninguna lleva Idempotency-Key: emiten un secreto o repetirlas no cambia nada.
+  # ---------------------------------------------------------------------------------------------------------------
+  /v1/auth/login:
+    post:
+      tags: [Autenticación]
+      operationId: login
+      summary: Iniciar sesión con correo y contraseña
+      description: |
+        Para quien entra desde un equipo que **no** está emparejado (en uno emparejado se entra con PIN). Si la persona
+        tiene asignaciones en una sola empresa, la sesión sale con ella; si tiene en varias, sale sin empresa y con la
+        lista en `companies` para elegir con `PUT /v1/auth/session/company`.
+
+        **No revela si el correo existe:** un correo desconocido y una contraseña incorrecta dan el mismo
+        `401 INVALID_CREDENTIALS` y tardan lo mismo. Tras 5 fallidos seguidos del mismo correo (exista o no), responde
+        `429 RATE_LIMITED` con `Retry-After`, que se duplica hasta 15 minutos.
+
+        Con `delivery = cookie` (web y escritorio), el token llega solo en `Set-Cookie` y **no** en el cuerpo. Con
+        `delivery = bearer` (Expo), llega en `token` y no hay cookie.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+            examples:
+              administrador:
+                summary: El administrador entra desde su computadora
+                value:
+                  email: admin@ejemplo.mx
+                  password: mariscos de la costa 2026
+      responses:
+        '200':
+          description: Sesión iniciada.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Set-Cookie:
+              $ref: '#/components/headers/SetSessionCookie'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Session'
+              examples:
+                una-empresa:
+                  summary: Tiene asignación en una sola empresa
+                  value:
+                    kind: password
+                    user:
+                      id: 019350a4-7a00-7000-8000-0000000000a1
+                      name: Administrador de ejemplo
+                      email: admin@ejemplo.mx
+                    company:
+                      id: 019350a4-6000-7000-8000-000000000010
+                      name: Mariscos de ejemplo
+                    companies:
+                      - id: 019350a4-6000-7000-8000-000000000010
+                        name: Mariscos de ejemplo
+                    branches:
+                      - id: 019350a4-6c1e-7b3a-9d2f-4e8a1c5b7f60
+                        name: Matriz
+                        roles: [ADM]
+                        can_take_orders: true
+                    device_id: null
+                    must_change_pin: false
+                    idle_expires_at: '2026-12-02T20:40:00Z'
+                    expires_at: '2026-12-03T07:40:00Z'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /v1/auth/logout:
+    post:
+      tags: [Autenticación]
+      operationId: logout
+      summary: Cerrar esta sesión
+      description: |
+        Cierra la sesión con la que se hace la petición y vence su cookie. En una sesión `pin` es «Cambiar de usuario»:
+        solo vence la cookie de sesión, el dispositivo sigue emparejado y vuelve a la lista del personal. En una sesión
+        `password` la respuesta lleva además `Clear-Site-Data: "cookies"`.
+      responses:
+        '204':
+          description: Sesión cerrada.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Set-Cookie:
+              $ref: '#/components/headers/ClearSessionCookie'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /v1/auth/logout-all:
+    post:
+      tags: [Autenticación]
+      operationId: logoutAll
+      summary: Cerrar sesión en todos lados
+      description: |
+        Cierra **todas** las sesiones de la persona, en cualquier equipo, incluida esta. Las conexiones de WebSocket de
+        esas sesiones reciben `session_ended` y se cierran.
+      responses:
+        '204':
+          description: Todas las sesiones de la persona quedaron cerradas.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Set-Cookie:
+              $ref: '#/components/headers/ClearSessionCookie'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /v1/auth/session:
+    get:
+      tags: [Autenticación]
+      operationId: getSession
+      summary: La sesión actual
+      description: |
+        Quién está dentro, de qué empresa, en qué sucursales y con qué roles, y cuándo vence la sesión. Sirve para
+        cualquier tipo de sesión (`password` o `pin`). Nunca devuelve el token. Los roles se leen frescos en cada
+        petición: si el administrador quita uno, aquí ya no aparece.
+      responses:
+        '200':
+          description: La sesión.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Session'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /v1/auth/session/company:
+    put:
+      tags: [Autenticación]
+      operationId: selectCompany
+      summary: Elegir o cambiar la empresa de la sesión
+      description: |
+        Para quien tiene asignaciones en varias empresas. Emite un **token nuevo** (ADR-0026 §1: renovar al cambiar de
+        privilegios) y cierra el anterior. Una empresa en la que la persona no tiene asignación activa responde
+        `404 NOT_FOUND`, igual que una que no existe.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CompanySelection'
+      responses:
+        '200':
+          description: La sesión nueva, ya con la empresa.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Set-Cookie:
+              $ref: '#/components/headers/SetSessionCookie'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Session'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /v1/auth/password:
+    put:
+      tags: [Autenticación]
+      operationId: changePassword
+      summary: Cambiar la contraseña
+      description: |
+        Pide la contraseña actual (OWASP: volver a autenticarse antes de cambiar una credencial). La nueva tiene de 15 a
+        128 caracteres, sin reglas de composición, y no puede ser una de la lista de contraseñas comunes. Cierra las
+        **demás** sesiones de la persona y emite un token nuevo para esta (con `delivery = bearer`, en `token`; con
+        cookie, en `Set-Cookie`). Solo para sesiones `password`.
+
+        Errores: contraseña actual incorrecta, `401 INVALID_CREDENTIALS`; nueva inválida, `400 VALIDATION_FAILED` con
+        `PASSWORD_TOO_SHORT`, `PASSWORD_TOO_LONG` o `PASSWORD_TOO_COMMON` en `errors`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PasswordChange'
+      responses:
+        '200':
+          description: Contraseña cambiada; las demás sesiones quedaron cerradas y esta tiene un token nuevo.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Set-Cookie:
+              $ref: '#/components/headers/SetSessionCookie'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Session'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  # ---------------------------------------------------------------------------------------------------------------
+  # Invitaciones (ADR-0026 §4)
+  # ---------------------------------------------------------------------------------------------------------------
+  /v1/branches/{branch_id}/invitations:
+    parameters:
+      - $ref: '#/components/parameters/BranchId'
+    post:
+      tags: [Invitaciones]
+      operationId: createInvitation
+      summary: Invitar a una persona con correo
+      description: |
+        Rol: `ADM` de la sucursal. Esta respuesta es **igual** exista o no una cuenta con ese correo. La asignación se
+        crea solo cuando la persona acepta. El enlace (`invite_url`) es de un solo uso y dura 7 días; mientras no haya
+        envío de correo (P-063), el administrador lo comparte a mano (por WhatsApp) y solo aparece en esta respuesta.
+
+        **Límite conocido (ADR-0026 §4):** mientras el administrador tenga el enlace, podría abrirlo él mismo e intentar
+        crear la cuenta; la respuesta le diría si el correo ya existe. Cuando haya envío de correo, el enlace irá solo
+        al correo de la persona y `invite_url` dejará de aparecer aquí.
+
+        Para el personal que solo entra con PIN (sin correo) no hay invitación: lo da de alta el administrador (CU-023,
+        sesión 1.2.3).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/InvitationRequest'
+      responses:
+        '201':
+          description: Invitación creada.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InvitationCreated'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /v1/invitations/{invitation_token}:
+    parameters:
+      - $ref: '#/components/parameters/InvitationToken'
+    get:
+      tags: [Invitaciones]
+      operationId: getInvitation
+      summary: Ver una invitación
+      description: |
+        Lo que ve quien abre el enlace: qué empresa y sucursal lo invitan y quién. **No** dice si el correo ya tiene
+        cuenta; la pantalla ofrece las dos opciones («Ya tengo cuenta» y «Crear mi contraseña»). Un enlace que no existe,
+        ya se usó o venció es `404 NOT_FOUND`.
+      security: []
+      responses:
+        '200':
+          description: La invitación.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InvitationPreview'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /v1/invitations/{invitation_token}/accept:
+    parameters:
+      - $ref: '#/components/parameters/InvitationToken'
+    post:
+      tags: [Invitaciones]
+      operationId: acceptInvitation
+      summary: Aceptar una invitación
+      description: |
+        Dos formas:
+
+        - **Ya tiene cuenta:** con su sesión (inició sesión antes con el correo de la invitación). El cuerpo va vacío
+          (`{}`). Si el correo de la sesión no es el de la invitación, `403 FORBIDDEN`.
+        - **No tiene cuenta:** sin sesión, con `name` y `password` (15 a 128 caracteres). Si resulta que el correo ya
+          tiene cuenta, responde `401 INVALID_CREDENTIALS`, igual que un inicio de sesión fallido: hay que entrar con
+          la contraseña de siempre.
+
+        Al aceptar se crea la asignación con los roles de la invitación y responde una sesión ya en esa empresa.
+      security:
+        - {}
+        - cookieAuth: []
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/InvitationAccept'
+      responses:
+        '200':
+          description: Invitación aceptada; sesión en la empresa que invitó.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Set-Cookie:
+              $ref: '#/components/headers/SetSessionCookie'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Session'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  # ---------------------------------------------------------------------------------------------------------------
+  # Dispositivos y PIN (ADR-0026 §5, CU-023)
+  # ---------------------------------------------------------------------------------------------------------------
+  /v1/branches/{branch_id}/devices:
+    parameters:
+      - $ref: '#/components/parameters/BranchId'
+    post:
+      tags: [Dispositivos]
+      operationId: createDevice
+      summary: Registrar un dispositivo
+      description: |
+        Rol: `ADM` de la sucursal. Registra la tablet, pantalla, caja o celular y devuelve su **código de
+        emparejamiento**: 8 caracteres (Crockford base32, sin letras que se confundan), de un solo uso, válido 10
+        minutos. La pantalla lo muestra también como QR. Solo aparece en esta respuesta.
+
+        No lleva `Idempotency-Key` (la respuesta tiene un secreto): un doble toque registra dos dispositivos. Es
+        inofensivo, porque el que no se empareje se da de baja con `…/revoke`, y la pantalla desactiva el botón
+        mientras espera.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DeviceRequest'
+      responses:
+        '201':
+          description: Dispositivo registrado, todavía sin emparejar.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DevicePairing'
+              examples:
+                tablet:
+                  summary: La tablet de sala
+                  value:
+                    device:
+                      id: 019350a4-7d00-7000-8000-0000000000d1
+                      branch_id: 019350a4-6c1e-7b3a-9d2f-4e8a1c5b7f60
+                      name: Tablet de sala
+                      kind: tablet
+                      paired: false
+                      last_seen_at: null
+                      archived_at: null
+                      created_at: '2026-12-02T18:00:00Z'
+                    pairing_code: K7QX-3M9P
+                    expires_at: '2026-12-02T18:10:00Z'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /v1/branches/{branch_id}/devices/{device_id}/pairing-code:
+    parameters:
+      - $ref: '#/components/parameters/BranchId'
+      - $ref: '#/components/parameters/DeviceId'
+    post:
+      tags: [Dispositivos]
+      operationId: createPairingCode
+      summary: Volver a emparejar un dispositivo
+      description: |
+        Rol: `ADM`. Emite un código nuevo (anula el anterior que no se haya usado). Cuando el código se canjea, el token
+        anterior del dispositivo deja de servir y se cierran sus sesiones: sirve para un equipo que se reinstaló o se
+        cambió. Un dispositivo dado de baja responde `409 INVALID_STATE_TRANSITION`.
+      responses:
+        '201':
+          description: Código nuevo.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DevicePairing'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /v1/branches/{branch_id}/devices/{device_id}/revoke:
+    parameters:
+      - $ref: '#/components/parameters/BranchId'
+      - $ref: '#/components/parameters/DeviceId'
+    post:
+      tags: [Dispositivos]
+      operationId: revokeDevice
+      summary: Dar de baja un dispositivo
+      description: |
+        Rol: `ADM`. El token del dispositivo deja de servir, se cierran sus sesiones de PIN y sus conexiones de
+        WebSocket reciben `session_ended`. No se borra nada: lo que se hizo en él sigue con su nombre. Repetirla no
+        cambia nada.
+      responses:
+        '200':
+          description: Dispositivo dado de baja.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Device'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /v1/devices/pair:
+    post:
+      tags: [Dispositivos]
+      operationId: pairDevice
+      summary: Emparejar este dispositivo con un código
+      description: |
+        Se llama desde el equipo nuevo, sin sesión. Canjea el código y entrega el **token del dispositivo**: con
+        `delivery = cookie`, en la cookie `__Host-umami_device` (dura 400 días, el máximo de los navegadores, y se
+        renueva al usarse); con `delivery = bearer`, en `device_token`, para mandarlo después en `X-Device-Token`.
+
+        Un código incorrecto, usado o vencido da el mismo `401 INVALID_PAIRING_CODE`. Los intentos se limitan por IP
+        (`429 RATE_LIMITED`).
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PairRequest'
+            examples:
+              codigo:
+                summary: El código que mostró el administrador
+                value:
+                  pairing_code: K7QX-3M9P
+      responses:
+        '200':
+          description: Dispositivo emparejado.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Set-Cookie:
+              $ref: '#/components/headers/SetDeviceCookie'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PairedDevice'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /v1/device:
+    get:
+      tags: [Dispositivos]
+      operationId: getCurrentDevice
+      summary: Este dispositivo
+      description: Qué dispositivo es, de qué sucursal y de qué empresa. Sin `device_token`.
+      security:
+        - deviceCookie: []
+        - deviceHeader: []
+      responses:
+        '200':
+          description: El dispositivo.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PairedDevice'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /v1/device/staff:
+    get:
+      tags: [Dispositivos]
+      operationId: listDeviceStaff
+      summary: El personal que puede entrar en este dispositivo
+      description: |
+        Las personas con asignación activa en la sucursal del dispositivo y con PIN, para la pantalla «¿Quién eres?».
+        La persona toca su nombre y escribe su PIN (`POST /v1/device/sessions`). Muestra si un PIN está bloqueado y
+        hasta cuándo, para que la pantalla lo diga en vez de dejar intentar.
+      security:
+        - deviceCookie: []
+        - deviceHeader: []
+      parameters:
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: El personal, ordenado por nombre.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, page]
+                additionalProperties: false
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/DeviceStaffMember'
+                  page:
+                    $ref: '#/components/schemas/Page'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /v1/device/sessions:
+    post:
+      tags: [Dispositivos]
+      operationId: pinLogin
+      summary: Entrar con PIN en este dispositivo
+      description: |
+        Con el token del dispositivo, la persona elegida y su PIN. Crea una sesión `pin` atada a este dispositivo y
+        **reemplaza** la que hubiera (cambio rápido de usuario).
+
+        - PIN incorrecto: `401 INVALID_PIN`.
+        - 5 fallidos seguidos de la persona: `429 PIN_LOCKED` con `Retry-After` (5 minutos, y se duplica).
+        - 10 fallidos seguidos: `403 PIN_DISABLED`; el administrador tiene que poner uno nuevo.
+        - 20 fallidos en 15 minutos en el dispositivo, sumando a todos: `429 RATE_LIMITED` (5 minutos).
+        - PIN temporal (lo puso el administrador): la sesión sale con `must_change_pin = true` y toda otra ruta responde
+          `403 PIN_CHANGE_REQUIRED` hasta cambiarlo con `PUT /v1/device/session/pin`.
+      security:
+        - deviceCookie: []
+        - deviceHeader: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PinLoginRequest'
+            examples:
+              mesero:
+                summary: Un mesero entra en la tablet de sala
+                value:
+                  user_id: 019350a4-7a00-7000-8000-0000000000b2
+                  pin: '4826'
+      responses:
+        '200':
+          description: Sesión de PIN iniciada.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Set-Cookie:
+              $ref: '#/components/headers/SetSessionCookie'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Session'
+              examples:
+                mesero:
+                  summary: Un mesero con el permiso «Atender pedidos»
+                  value:
+                    kind: pin
+                    user:
+                      id: 019350a4-7a00-7000-8000-0000000000b2
+                      name: Mesero de ejemplo
+                      email: null
+                    company:
+                      id: 019350a4-6000-7000-8000-000000000010
+                      name: Mariscos de ejemplo
+                    companies:
+                      - id: 019350a4-6000-7000-8000-000000000010
+                        name: Mariscos de ejemplo
+                    branches:
+                      - id: 019350a4-6c1e-7b3a-9d2f-4e8a1c5b7f60
+                        name: Matriz
+                        roles: [MES]
+                        can_take_orders: true
+                    device_id: 019350a4-7d00-7000-8000-0000000000d1
+                    must_change_pin: false
+                    idle_expires_at: '2026-12-02T20:15:00Z'
+                    expires_at: '2026-12-03T08:00:00Z'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /v1/device/session/pin:
+    put:
+      tags: [Dispositivos]
+      operationId: changePin
+      summary: Cambiar mi PIN
+      description: |
+        Con la sesión `pin`, el PIN actual y el nuevo (4 a 6 dígitos; no se aceptan los triviales como `0000` o
+        `1234`). Es obligatorio la primera vez, cuando el PIN lo puso el administrador, para que nadie más lo conozca.
+
+        Errores: PIN actual incorrecto, `401 INVALID_PIN` (cuenta para el bloqueo); nuevo inválido,
+        `400 VALIDATION_FAILED` con `PIN_INVALID_FORMAT` o `PIN_TOO_SIMPLE` en `errors`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PinChange'
+      responses:
+        '204':
+          description: PIN cambiado.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  # ---------------------------------------------------------------------------------------------------------------
+  # Autorizaciones del administrador (ADR-0026 §11, CU-024)
+  # ---------------------------------------------------------------------------------------------------------------
+  /v1/branches/{branch_id}/approvals:
+    parameters:
+      - $ref: '#/components/parameters/BranchId'
+    post:
+      tags: [Autorizaciones]
+      operationId: requestApproval
+      summary: Pedir la autorización del administrador
+      description: |
+        Cualquier sesión de la sucursal. Se llama después de que una acción delicada respondió
+        `403 AUTHORIZATION_REQUIRED`.
+
+        - **`mode = local`:** el administrador está ahí. Elige su nombre (`approver_id`) y escribe su PIN. Si tiene `ADM`
+          en la sucursal y el PIN es correcto, responde `201` con el `approval_token`: de un solo uso, dura 2 minutos y
+          solo sirve para esta acción, este `subject`, este importe, esta sucursal y esta sesión. Se repite la petición
+          original con `X-Approval-Token`. Los PIN fallidos cuentan para el bloqueo del administrador (`INVALID_PIN`,
+          `PIN_LOCKED`, `PIN_DISABLED`). Si `approver_id` no tiene `ADM` en la sucursal, `403 FORBIDDEN`.
+        - **`mode = remote`:** el administrador está en otro lado. Responde `202` con la solicitud `pending` y le llega
+          `approval.requested` (canal `branch.{branch_id}.approvals`). Vence a los 5 minutos. Cuando la aprueban, a quien
+          la pidió le llega `approval.granted` (canal `user.{user_id}`) y recoge el token con `…/claim`. Se programa
+          con CU-024 en el sprint 2.2.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ApprovalRequest'
+            examples:
+              cancelar-platillo:
+                summary: Cancelar un platillo ya preparado, con el administrador presente
+                value:
+                  action: cancel_prepared_item
+                  subject:
+                    type: order_item
+                    id: 019350a4-9100-7000-8000-000000000002
+                  mode: local
+                  approver_id: 019350a4-7a00-7000-8000-0000000000a1
+                  pin: '7391'
+      responses:
+        '201':
+          description: Autorización concedida (`mode = local`).
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApprovalGranted'
+        '202':
+          description: Solicitud creada; espera al administrador (`mode = remote`).
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Approval'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    get:
+      tags: [Autorizaciones]
+      operationId: listApprovals
+      summary: Solicitudes de autorización de la sucursal
+      description: Rol `ADM`. Para la pantalla del administrador, de la más antigua a la más nueva.
+      parameters:
+        - name: status
+          in: query
+          required: false
+          description: Filtrar por estado. Si se omite, `pending`.
+          schema:
+            $ref: '#/components/schemas/ApprovalStatus'
+            default: pending
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: Las solicitudes.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, page]
+                additionalProperties: false
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Approval'
+                  page:
+                    $ref: '#/components/schemas/Page'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /v1/branches/{branch_id}/approvals/{approval_id}/grant:
+    parameters:
+      - $ref: '#/components/parameters/BranchId'
+      - $ref: '#/components/parameters/ApprovalId'
+    post:
+      tags: [Autorizaciones]
+      operationId: grantApproval
+      summary: Aprobar una solicitud desde otro dispositivo
+      description: |
+        Rol `ADM` de la sucursal, con su propia sesión, confirmando con su PIN (sesión `pin`) o su contraseña (sesión
+        `password`). Una solicitud que ya no está `pending` (aprobada, negada o vencida) responde
+        `409 INVALID_STATE_TRANSITION`. Publica `approval.granted`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ApprovalConfirmation'
+      responses:
+        '200':
+          description: Solicitud aprobada.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Approval'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /v1/branches/{branch_id}/approvals/{approval_id}/deny:
+    parameters:
+      - $ref: '#/components/parameters/BranchId'
+      - $ref: '#/components/parameters/ApprovalId'
+    post:
+      tags: [Autorizaciones]
+      operationId: denyApproval
+      summary: Negar una solicitud
+      description: |
+        Rol `ADM` de la sucursal. No pide PIN: negar no cambia nada. Una solicitud que ya no está `pending` responde
+        `409 INVALID_STATE_TRANSITION`. Publica `approval.denied`.
+      responses:
+        '200':
+          description: Solicitud negada.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Approval'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /v1/branches/{branch_id}/approvals/{approval_id}/claim:
+    parameters:
+      - $ref: '#/components/parameters/BranchId'
+      - $ref: '#/components/parameters/ApprovalId'
+    post:
+      tags: [Autorizaciones]
+      operationId: claimApproval
+      summary: Recoger el token de una solicitud aprobada
+      description: |
+        Solo la sesión que pidió la autorización, una sola vez y antes de que venza. El token tiene las mismas reglas
+        que en `mode = local` (2 minutos, un solo uso). Si la solicitud no está `granted` o el token ya se recogió,
+        `409 INVALID_STATE_TRANSITION`; desde otra sesión, `404 NOT_FOUND`.
+      responses:
+        '200':
+          description: El token de autorización.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApprovalGranted'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  # ---------------------------------------------------------------------------------------------------------------
+  # Boletos del WebSocket (ADR-0026 §12; los canales están en asyncapi.yaml)
+  # ---------------------------------------------------------------------------------------------------------------
+  /v1/realtime/tickets:
+    post:
+      tags: [Tiempo real]
+      operationId: createRealtimeTicket
+      summary: Boleto para abrir el WebSocket
+      description: |
+        Con la sesión del personal. El boleto es de un solo uso, dura 30 segundos y queda atado a la sesión: se manda en
+        `?ticket=` al abrir `/v1/realtime` (los navegadores no permiten `Authorization` en un WebSocket). Si la sesión se
+        cierra, el servidor manda `session_ended` y cierra la conexión. Los canales permitidos salen del rol.
+      responses:
+        '201':
+          description: El boleto.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RealtimeTicket'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /v1/tracking/{tracking_token}/realtime-tickets:
+    parameters:
+      - $ref: '#/components/parameters/TrackingToken'
+    post:
+      tags: [Tiempo real]
+      operationId: createTrackingRealtimeTicket
+      summary: Boleto del cliente para seguir su pedido
+      description: |
+        Sin sesión: el cliente solo tiene el enlace de su pedido. El boleto abre **solo** el canal
+        `tracking.{tracking_token}`. Un enlace que no existe o ya venció (7 días después de entregado) es
+        `404 NOT_FOUND`.
+      security: []
+      responses:
+        '201':
+          description: El boleto.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RealtimeTicket'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
 components:
+  # Los tokens son opacos (ADR-0026 §1): 32 bytes al azar en base64url con un prefijo que dice qué son (ver
+  # `OpaqueToken`). El servidor solo guarda su huella SHA-256.
   securitySchemes:
+    cookieAuth:
+      type: apiKey
+      in: cookie
+      name: __Host-umami_session
+      description: |
+        Sesión de `apps/web` y del escritorio. La pone el servidor (`Set-Cookie`) con `Secure`, `HttpOnly`,
+        `SameSite=Strict`, `Path=/` y sin `Domain`; JavaScript no la puede leer. Para que funcione, la app y la API se
+        sirven desde el mismo origen. **Toda** petición que cambia algo, con cookie o sin ella (también `login`,
+        `pairDevice` y `acceptInvitation`), pasa por la protección contra CSRF (`Sec-Fetch-Site` u `Origin`) y solo
+        acepta `application/json` (ADR-0026 §8).
     bearerAuth:
       type: http
       scheme: bearer
       description: |
-        Token de sesión del personal o del dispositivo en `Authorization: Bearer <token>`. El formato del token, el
-        inicio de sesión y el PIN se definen en el ADR de autenticación (sesión 1.2.1). La empresa sale del token;
-        los permisos salen del rol del usuario en la sucursal (`memberships`).
+        Sesión de Expo (y del escritorio si guarda el token en el llavero del sistema) en
+        `Authorization: Bearer ums_…`. Se pide con `delivery = bearer`. La empresa sale de la sesión; los permisos
+        salen del rol de la persona en la sucursal (`memberships`), leídos en cada petición. Una petición que trae la
+        cookie **y** el encabezado a la vez se rechaza con `400 MULTIPLE_CREDENTIALS` (ADR-0026 §7).
+    deviceCookie:
+      type: apiKey
+      in: cookie
+      name: __Host-umami_device
+      description: |
+        Token del dispositivo emparejado (`umd_…`), en web y escritorio. Mismos atributos que la cookie de sesión. No es
+        una persona: solo permite ver el personal del dispositivo y entrar con PIN.
+    deviceHeader:
+      type: apiKey
+      in: header
+      name: X-Device-Token
+      description: El mismo token del dispositivo, para las apps que no usan cookies (Expo o el escritorio con llavero).
 
   # ---------------------------------------------------------------------------------------------------------------
   # Parámetros y encabezados reutilizables
@@ -115,6 +1133,34 @@ components:
         type: string
         minLength: 1
         maxLength: 512
+    DeviceId:
+      name: device_id
+      in: path
+      required: true
+      description: Dispositivo de la sucursal.
+      schema:
+        $ref: '#/components/schemas/Uuid'
+    ApprovalId:
+      name: approval_id
+      in: path
+      required: true
+      description: Solicitud de autorización.
+      schema:
+        $ref: '#/components/schemas/Uuid'
+    InvitationToken:
+      name: invitation_token
+      in: path
+      required: true
+      description: El token del enlace de la invitación. No se puede adivinar; el servidor solo guarda su huella.
+      schema:
+        $ref: '#/components/schemas/OpaqueToken'
+    TrackingToken:
+      name: tracking_token
+      in: path
+      required: true
+      description: El token del enlace de seguimiento del pedido (no es el folio). El servidor solo guarda su huella.
+      schema:
+        $ref: '#/components/schemas/OpaqueToken'
     IdempotencyKey:
       name: Idempotency-Key
       in: header
@@ -133,11 +1179,13 @@ components:
       in: header
       required: false
       description: |
-        Autorización de un solo uso del administrador para una acción delicada (CU-024). Se obtiene al escribir su PIN
-        y solo sirve para esa acción. Si la acción lo exige y falta, la respuesta es `403` con
-        `code = AUTHORIZATION_REQUIRED` y `required_role`. El endpoint que lo emite se define en la sesión 1.2.
+        Autorización de un solo uso del administrador para una acción delicada (CU-024), `uma_…`. Se obtiene con
+        `POST /v1/branches/{branch_id}/approvals` (o `…/claim` si se aprobó desde otro dispositivo), dura 2 minutos y
+        solo sirve para esa acción, lo que toca, su importe, su sucursal y la sesión que la pidió. Si la acción lo exige
+        y falta, la respuesta es `403 AUTHORIZATION_REQUIRED` con `required_role`; si no sirve (otra acción, usada o
+        vencida), `403 APPROVAL_INVALID`.
       schema:
-        type: string
+        $ref: '#/components/schemas/OpaqueToken'
         minLength: 16
         maxLength: 256
 
@@ -152,6 +1200,24 @@ components:
       description: '`true` si la respuesta es la guardada de un intento anterior con la misma `Idempotency-Key`.'
       schema:
         type: boolean
+    SetSessionCookie:
+      description: |
+        Solo con `delivery = cookie`: `__Host-umami_session=ums_…; Path=/; Secure; HttpOnly; SameSite=Strict`, con
+        `Max-Age` igual a la caducidad absoluta de la sesión.
+      schema:
+        type: string
+    ClearSessionCookie:
+      description: |
+        Vence la cookie de sesión (`Max-Age=0`). En sesiones `password` la respuesta lleva también
+        `Clear-Site-Data: "cookies"`; en las `pin` no, porque borraría también la cookie del dispositivo.
+      schema:
+        type: string
+    SetDeviceCookie:
+      description: |
+        Solo con `delivery = cookie`: `__Host-umami_device=umd_…; Path=/; Secure; HttpOnly; SameSite=Strict;
+        Max-Age=34560000` (400 días; se renueva al usarse).
+      schema:
+        type: string
     RetryAfter:
       description: Segundos que hay que esperar antes de reintentar.
       schema:
@@ -163,7 +1229,9 @@ components:
   # ---------------------------------------------------------------------------------------------------------------
   responses:
     BadRequest:
-      description: La petición está mal formada o un dato no es válido (`VALIDATION_FAILED`, `INVALID_CURSOR`…).
+      description: |
+        La petición está mal formada o un dato no es válido (`VALIDATION_FAILED`, `INVALID_CURSOR`…), o trae dos
+        credenciales de sesión a la vez (`MULTIPLE_CREDENTIALS`).
       headers:
         X-Request-Id:
           $ref: '#/components/headers/RequestId'
@@ -172,7 +1240,9 @@ components:
           schema:
             $ref: '#/components/schemas/Problem'
     Unauthorized:
-      description: Falta el token o no es válido (`UNAUTHENTICATED`).
+      description: |
+        Falta la sesión o no es válida, venció o se cerró (`UNAUTHENTICATED`), o la credencial que se mandó no es
+        correcta (`INVALID_CREDENTIALS`, `INVALID_PIN`, `INVALID_PAIRING_CODE`).
       headers:
         X-Request-Id:
           $ref: '#/components/headers/RequestId'
@@ -182,8 +1252,10 @@ components:
             $ref: '#/components/schemas/Problem'
     Forbidden:
       description: |
-        El rol del usuario no permite esta acción (`FORBIDDEN`), o hace falta la autorización del administrador
-        (`AUTHORIZATION_REQUIRED`, con `required_role`).
+        El rol del usuario no permite esta acción (`FORBIDDEN`), hace falta la autorización del administrador
+        (`AUTHORIZATION_REQUIRED`, con `required_role`) o la que se mandó no sirve para esta acción (`APPROVAL_INVALID`),
+        falta elegir la empresa (`COMPANY_NOT_SELECTED`), o el PIN está deshabilitado (`PIN_DISABLED`) o es temporal y
+        hay que cambiarlo (`PIN_CHANGE_REQUIRED`).
       headers:
         X-Request-Id:
           $ref: '#/components/headers/RequestId'
@@ -239,7 +1311,9 @@ components:
           schema:
             $ref: '#/components/schemas/Problem'
     TooManyRequests:
-      description: Demasiadas peticiones (`RATE_LIMITED`). Reintentar después de `Retry-After` segundos.
+      description: |
+        Demasiados intentos (`RATE_LIMITED`) o PIN bloqueado por intentos fallidos (`PIN_LOCKED`). Reintentar después
+        de `Retry-After` segundos.
       headers:
         X-Request-Id:
           $ref: '#/components/headers/RequestId'
@@ -326,6 +1400,10 @@ components:
       type: string
       enum: [open, closed]
       description: Estado de un turno de caja.
+    ApprovalStatus:
+      type: string
+      enum: [pending, granted, denied, expired, used]
+      description: Estado de una solicitud de autorización del administrador (CU-024).
     TrackingStatus:
       type: string
       enum:
@@ -349,7 +1427,13 @@ components:
     Role:
       type: string
       enum: [SUP, ADM, CAJ, MES, COC, BAR, REP]
-      description: Rol de una persona en una sucursal (`memberships`).
+      description: |
+        Todos los roles de Umami, incluido el superadministrador (`SUP`, que no es de una sucursal). Para los roles de
+        una asignación se usa `BranchRole`.
+    BranchRole:
+      type: string
+      enum: [ADM, CAJ, MES, COC, BAR, REP]
+      description: Rol de una persona en una sucursal (`membership_roles.role`, mismo `CHECK`). Sin `SUP`.
     Channel:
       type: string
       enum: [floor, counter, web, whatsapp, phone, rappi, uber_eats, didi_food]
@@ -375,6 +1459,604 @@ components:
         version:
           type: string
           description: Versión del binario, inyectada al compilar (`dev` en desarrollo).
+
+    # --------------------------------------------------------------------------------------------------------------
+    # Autenticación (ADR-0026)
+    # --------------------------------------------------------------------------------------------------------------
+    OpaqueToken:
+      type: string
+      description: |
+        Token opaco: un prefijo y 32 bytes al azar en base64url (43 caracteres). El prefijo dice qué es: `ums_` sesión,
+        `umd_` dispositivo, `uma_` autorización, `umt_` boleto del WebSocket, `umi_` invitación y `umr_` enlace de
+        seguimiento. Las apps no lo interpretan; solo lo guardan y lo devuelven.
+      pattern: '^um[sdatir]_[A-Za-z0-9_-]{43}$'
+      examples: ['ums_q3J9x0bVQe1m4kZpW8rT2yN6aH5cL7dF0gS1uE3iO9w']
+    TokenDelivery:
+      type: string
+      enum: [cookie, bearer]
+      default: cookie
+      description: |
+        Cómo entregar el token: `cookie` (web y escritorio; el token no viene en el cuerpo) o `bearer` (Expo, o el
+        escritorio con llavero; viene en el cuerpo y no hay cookie).
+    SessionKind:
+      type: string
+      enum: [password, pin]
+      description: |
+        Cómo se inició la sesión: `password` (correo y contraseña, en un equipo no emparejado) o `pin` (en un
+        dispositivo emparejado). La del cliente (`customer`) llega con el código por WhatsApp o SMS.
+    Email:
+      type: string
+      format: email
+      maxLength: 254
+      description: Correo electrónico. Se compara sin importar mayúsculas.
+      examples: ['admin@ejemplo.mx']
+    Pin:
+      type: string
+      pattern: '^[0-9]{4,6}$'
+      description: PIN de 4 a 6 dígitos (CU-023). Siempre como texto, para no perder los ceros a la izquierda.
+      examples: ['4826']
+    PersonRef:
+      type: object
+      description: Una persona, con lo mínimo para mostrarla.
+      required: [id, name]
+      additionalProperties: false
+      properties:
+        id:
+          $ref: '#/components/schemas/Uuid'
+        name:
+          type: string
+    CompanyRef:
+      type: object
+      description: Una empresa, con lo mínimo para mostrarla.
+      required: [id, name]
+      additionalProperties: false
+      properties:
+        id:
+          $ref: '#/components/schemas/Uuid'
+        name:
+          type: string
+    SessionUser:
+      type: object
+      description: La persona de la sesión.
+      required: [id, name, email]
+      additionalProperties: false
+      properties:
+        id:
+          $ref: '#/components/schemas/Uuid'
+        name:
+          type: string
+        email:
+          description: Su correo; nulo para quien solo entra con PIN.
+          oneOf:
+            - $ref: '#/components/schemas/Email'
+            - type: 'null'
+    SessionBranch:
+      type: object
+      description: Una sucursal de la empresa de la sesión donde la persona tiene asignación activa, con sus roles.
+      required: [id, name, roles, can_take_orders]
+      additionalProperties: false
+      properties:
+        id:
+          $ref: '#/components/schemas/Uuid'
+        name:
+          type: string
+        roles:
+          type: array
+          items:
+            $ref: '#/components/schemas/BranchRole'
+        can_take_orders:
+          type: boolean
+          description: Permiso «Atender pedidos» (CU-023).
+    Session:
+      type: object
+      description: |
+        Una sesión iniciada. Los roles se leen frescos en cada petición. En una sesión `pin`, `branches` tiene solo la
+        sucursal del dispositivo.
+      required:
+        [
+          kind,
+          user,
+          company,
+          companies,
+          branches,
+          device_id,
+          must_change_pin,
+          idle_expires_at,
+          expires_at,
+        ]
+      additionalProperties: false
+      properties:
+        kind:
+          $ref: '#/components/schemas/SessionKind'
+        user:
+          $ref: '#/components/schemas/SessionUser'
+        company:
+          description: La empresa elegida; nula si la persona tiene asignaciones en varias y todavía no elige.
+          oneOf:
+            - $ref: '#/components/schemas/CompanyRef'
+            - type: 'null'
+        companies:
+          type: array
+          description: |
+            Todas las empresas donde la persona tiene asignación activa, incluida la elegida, para elegir o cambiar de
+            empresa. En una sesión `pin`, solo la del dispositivo.
+          items:
+            $ref: '#/components/schemas/CompanyRef'
+        branches:
+          type: array
+          description: Las sucursales de la empresa elegida donde tiene asignación activa. Vacía si no hay empresa.
+          items:
+            $ref: '#/components/schemas/SessionBranch'
+        device_id:
+          description: En una sesión `pin`, el dispositivo al que está atada; si no, nulo.
+          oneOf:
+            - $ref: '#/components/schemas/Uuid'
+            - type: 'null'
+        must_change_pin:
+          type: boolean
+          description: Verdadero si el PIN lo puso el administrador y hay que cambiarlo antes de cualquier otra cosa.
+        idle_expires_at:
+          description: |
+            Cuándo vence por inactividad si no se usa; se recorre con cada petición. Nulo donde no hay límite de
+            inactividad (pantalla de cocina o barra, ADR-0026 §1).
+          oneOf:
+            - $ref: '#/components/schemas/Timestamp'
+            - type: 'null'
+        expires_at:
+          $ref: '#/components/schemas/Timestamp'
+          description: Caducidad absoluta; no se recorre.
+        token:
+          $ref: '#/components/schemas/OpaqueToken'
+          description: Solo con `delivery = bearer` y solo al emitir una sesión nueva. Nunca en `GET /v1/auth/session`.
+    LoginRequest:
+      type: object
+      required: [email, password]
+      additionalProperties: false
+      properties:
+        email:
+          $ref: '#/components/schemas/Email'
+        password:
+          type: string
+          minLength: 1
+          maxLength: 128
+          description: La contraseña tal cual; el servidor la normaliza a NFC antes de compararla.
+        delivery:
+          $ref: '#/components/schemas/TokenDelivery'
+    CompanySelection:
+      type: object
+      required: [company_id]
+      additionalProperties: false
+      properties:
+        company_id:
+          $ref: '#/components/schemas/Uuid'
+        delivery:
+          $ref: '#/components/schemas/TokenDelivery'
+    NewPassword:
+      type: string
+      minLength: 15
+      maxLength: 128
+      description: |
+        Contraseña nueva: 15 a 128 caracteres, cualquier carácter (también espacios y acentos), sin reglas de
+        composición. Una frase sirve: «mariscos de la costa 2026». Se rechazan las de la lista de contraseñas comunes.
+    PasswordChange:
+      type: object
+      required: [current_password, new_password]
+      additionalProperties: false
+      properties:
+        current_password:
+          type: string
+          minLength: 1
+          maxLength: 128
+        new_password:
+          $ref: '#/components/schemas/NewPassword'
+        delivery:
+          $ref: '#/components/schemas/TokenDelivery'
+    InvitationRequest:
+      type: object
+      required: [email, name, roles]
+      additionalProperties: false
+      properties:
+        email:
+          $ref: '#/components/schemas/Email'
+        name:
+          type: string
+          minLength: 1
+          maxLength: 120
+          description: Cómo se llamará en esta empresa mientras acepta. Si ya tiene cuenta, se queda el nombre que ella puso.
+        roles:
+          type: array
+          minItems: 1
+          uniqueItems: true
+          description: Roles en la sucursal.
+          items:
+            $ref: '#/components/schemas/BranchRole'
+        can_take_orders:
+          type: boolean
+          default: false
+          description: Permiso «Atender pedidos».
+    InvitationCreated:
+      type: object
+      required: [invitation_id, invite_url, expires_at]
+      additionalProperties: false
+      properties:
+        invitation_id:
+          $ref: '#/components/schemas/Uuid'
+        invite_url:
+          type: string
+          format: uri
+          description: El enlace de un solo uso para compartir. Solo aparece aquí.
+        expires_at:
+          $ref: '#/components/schemas/Timestamp'
+    InvitationPreview:
+      type: object
+      description: Lo que ve quien abre el enlace. No dice si el correo ya tiene cuenta.
+      required: [email, company, branch_name, invited_by, roles, expires_at]
+      additionalProperties: false
+      properties:
+        email:
+          $ref: '#/components/schemas/Email'
+        company:
+          $ref: '#/components/schemas/CompanyRef'
+        branch_name:
+          type: string
+        invited_by:
+          $ref: '#/components/schemas/PersonRef'
+        roles:
+          type: array
+          items:
+            $ref: '#/components/schemas/BranchRole'
+        expires_at:
+          $ref: '#/components/schemas/Timestamp'
+    InvitationAccept:
+      type: object
+      description: |
+        Vacío (`{}`) si se acepta con una sesión de la cuenta que ya existe. Sin sesión, `name` y `password` crean la
+        cuenta.
+      additionalProperties: false
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 120
+        password:
+          $ref: '#/components/schemas/NewPassword'
+        delivery:
+          $ref: '#/components/schemas/TokenDelivery'
+      # Crear la cuenta pide las dos cosas; no se puede mandar solo una.
+      dependentRequired:
+        name: [password]
+        password: [name]
+    DeviceKind:
+      type: string
+      enum: [tablet, kitchen_screen, register, phone]
+      description: Tablet (mesero), pantalla de cocina o barra, caja, celular. Es el `CHECK` de `devices.kind`.
+    Device:
+      type: object
+      description: Un dispositivo de la sucursal.
+      required: [id, branch_id, name, kind, paired, last_seen_at, archived_at, created_at]
+      additionalProperties: false
+      properties:
+        id:
+          $ref: '#/components/schemas/Uuid'
+        branch_id:
+          $ref: '#/components/schemas/Uuid'
+        name:
+          type: string
+          description: Para reconocerlo («Tablet de sala», «Pantalla caliente»).
+        kind:
+          $ref: '#/components/schemas/DeviceKind'
+        paired:
+          type: boolean
+          description: Si ya se canjeó un código y tiene token.
+        last_seen_at:
+          oneOf:
+            - $ref: '#/components/schemas/Timestamp'
+            - type: 'null'
+        archived_at:
+          description: Cuándo se dio de baja; nulo si está activo.
+          oneOf:
+            - $ref: '#/components/schemas/Timestamp'
+            - type: 'null'
+        created_at:
+          $ref: '#/components/schemas/Timestamp'
+    DeviceRequest:
+      type: object
+      required: [name, kind]
+      additionalProperties: false
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 60
+        kind:
+          $ref: '#/components/schemas/DeviceKind'
+    PairingCode:
+      type: string
+      pattern: '^[0-9A-HJKMNP-TV-Z]{4}-?[0-9A-HJKMNP-TV-Z]{4}$'
+      description: |
+        Código de emparejamiento: 8 caracteres de Crockford base32 (sin I, L, O ni U). El guion es opcional al
+        escribirlo; el servidor también acepta minúsculas y confunde a propósito O con 0 e I/L con 1.
+      examples: ['K7QX-3M9P']
+    DevicePairing:
+      type: object
+      required: [device, pairing_code, expires_at]
+      additionalProperties: false
+      properties:
+        device:
+          $ref: '#/components/schemas/Device'
+        pairing_code:
+          $ref: '#/components/schemas/PairingCode'
+        expires_at:
+          $ref: '#/components/schemas/Timestamp'
+          description: El código vence 10 minutos después de emitirse.
+    PairRequest:
+      type: object
+      required: [pairing_code]
+      additionalProperties: false
+      properties:
+        pairing_code:
+          type: string
+          minLength: 8
+          maxLength: 9
+          description: El código tal como lo escribió la persona (ver `PairingCode`); el servidor lo normaliza.
+        delivery:
+          $ref: '#/components/schemas/TokenDelivery'
+    PairedDevice:
+      type: object
+      description: El dispositivo emparejado, su sucursal y su empresa.
+      required: [device, branch, company]
+      additionalProperties: false
+      properties:
+        device:
+          $ref: '#/components/schemas/Device'
+        branch:
+          type: object
+          required: [id, name]
+          additionalProperties: false
+          properties:
+            id:
+              $ref: '#/components/schemas/Uuid'
+            name:
+              type: string
+        company:
+          $ref: '#/components/schemas/CompanyRef'
+        device_token:
+          $ref: '#/components/schemas/OpaqueToken'
+          description: Solo al emparejar con `delivery = bearer`.
+    DeviceStaffMember:
+      type: object
+      description: Una persona que puede entrar con PIN en el dispositivo.
+      required: [user_id, name, roles, locked_until, pin_disabled]
+      additionalProperties: false
+      properties:
+        user_id:
+          $ref: '#/components/schemas/Uuid'
+        name:
+          type: string
+        roles:
+          type: array
+          items:
+            $ref: '#/components/schemas/BranchRole'
+        locked_until:
+          description: Si su PIN está bloqueado por intentos, hasta cuándo; si no, nulo.
+          oneOf:
+            - $ref: '#/components/schemas/Timestamp'
+            - type: 'null'
+        pin_disabled:
+          type: boolean
+          description: Verdadero tras 10 fallidos seguidos; el administrador tiene que poner un PIN nuevo.
+    PinLoginRequest:
+      type: object
+      required: [user_id, pin]
+      additionalProperties: false
+      properties:
+        user_id:
+          $ref: '#/components/schemas/Uuid'
+        pin:
+          $ref: '#/components/schemas/Pin'
+        delivery:
+          $ref: '#/components/schemas/TokenDelivery'
+    PinChange:
+      type: object
+      required: [current_pin, new_pin]
+      additionalProperties: false
+      properties:
+        current_pin:
+          $ref: '#/components/schemas/Pin'
+        new_pin:
+          type: string
+          minLength: 1
+          maxLength: 12
+          description: |
+            El PIN nuevo: 4 a 6 dígitos y no trivial. Se valida en el servidor para responder `PIN_INVALID_FORMAT` o
+            `PIN_TOO_SIMPLE` con un mensaje claro, por eso aquí no lleva patrón.
+    ApprovalAction:
+      type: string
+      description: Las acciones delicadas que necesitan la autorización del administrador (CU-024).
+      enum:
+        - cancel_prepared_item # cancelar un platillo ya preparado sin cobrarlo (CU-029)
+        - apply_discount # descuento (CU-024)
+        - reopen_paid_check # reabrir una cuenta cobrada (CU-024)
+        - cash_out # salida de caja, salvo el envío al repartidor (CU-015)
+        - close_shift_with_difference # cerrar un corte con diferencia (CU-032)
+        - reopen_shift # reabrir un turno cerrado por error (estados.md S4)
+        - prepare_before_transfer_confirmed # preparar antes de confirmar una transferencia (CU-031)
+        - void_failed_delivery # anular una entrega que no se pudo hacer (CU-039)
+        - move_sent_item # mover a otra mesa un artículo ya enviado a cocina (CU-008)
+        - refund # devolver dinero al cliente (CU-028, CU-030, CU-031)
+    ApprovalSubject:
+      type: object
+      description: Lo que la acción va a tocar. La autorización solo sirve para eso.
+      required: [type, id]
+      additionalProperties: false
+      properties:
+        type:
+          type: string
+          enum: [order, order_item, check, payment, delivery, shift]
+        id:
+          $ref: '#/components/schemas/Uuid'
+    ApprovalRequest:
+      description: |
+        Una de dos formas, según `mode`: `local` (el administrador escribe su PIN aquí, con `approver_id` y `pin`) o
+        `remote` (se le pide desde otro dispositivo; sin `approver_id` ni `pin`).
+      oneOf:
+        - $ref: '#/components/schemas/LocalApprovalRequest'
+        - $ref: '#/components/schemas/RemoteApprovalRequest'
+      discriminator:
+        propertyName: mode
+        mapping:
+          local: '#/components/schemas/LocalApprovalRequest'
+          remote: '#/components/schemas/RemoteApprovalRequest'
+    LocalApprovalRequest:
+      type: object
+      description: El administrador está ahí y escribe su PIN en este dispositivo.
+      required: [action, mode, approver_id, pin]
+      additionalProperties: false
+      properties:
+        action:
+          $ref: '#/components/schemas/ApprovalAction'
+        subject:
+          $ref: '#/components/schemas/ApprovalSubject'
+          description: Lo que se va a tocar; se omite cuando la acción crea algo nuevo (una salida de caja).
+        amount_cents:
+          $ref: '#/components/schemas/Cents'
+          description: Para acciones con importe (descuento, salida, devolución); la acción no puede usar uno mayor.
+        reason:
+          type: string
+          maxLength: 200
+          description: Por qué se pide; queda en el registro.
+        mode:
+          type: string
+          const: local
+        approver_id:
+          $ref: '#/components/schemas/Uuid'
+          description: El administrador que autoriza.
+        pin:
+          $ref: '#/components/schemas/Pin'
+          description: El PIN del administrador.
+    RemoteApprovalRequest:
+      type: object
+      description: El administrador está en otro lado; se le pide desde su dispositivo.
+      required: [action, mode]
+      additionalProperties: false
+      properties:
+        action:
+          $ref: '#/components/schemas/ApprovalAction'
+        subject:
+          $ref: '#/components/schemas/ApprovalSubject'
+          description: Lo que se va a tocar; se omite cuando la acción crea algo nuevo (una salida de caja).
+        amount_cents:
+          $ref: '#/components/schemas/Cents'
+          description: Para acciones con importe (descuento, salida, devolución); la acción no puede usar uno mayor.
+        reason:
+          type: string
+          maxLength: 200
+          description: Por qué se pide; lo ve el administrador en su dispositivo.
+        mode:
+          type: string
+          const: remote
+    Approval:
+      type: object
+      description: Una solicitud de autorización; también es el registro de quién pidió y quién autorizó (CU-024).
+      required:
+        [
+          id,
+          branch_id,
+          action,
+          subject,
+          amount_cents,
+          status,
+          requested_by,
+          decided_by,
+          reason,
+          created_at,
+          expires_at,
+          decided_at,
+          used_at,
+        ]
+      additionalProperties: false
+      properties:
+        id:
+          $ref: '#/components/schemas/Uuid'
+        branch_id:
+          $ref: '#/components/schemas/Uuid'
+        action:
+          $ref: '#/components/schemas/ApprovalAction'
+        subject:
+          oneOf:
+            - $ref: '#/components/schemas/ApprovalSubject'
+            - type: 'null'
+        amount_cents:
+          oneOf:
+            - $ref: '#/components/schemas/Cents'
+            - type: 'null'
+        status:
+          $ref: '#/components/schemas/ApprovalStatus'
+        requested_by:
+          $ref: '#/components/schemas/PersonRef'
+        decided_by:
+          description: El administrador que aprobó o negó; nulo mientras está pendiente o si venció.
+          oneOf:
+            - $ref: '#/components/schemas/PersonRef'
+            - type: 'null'
+        reason:
+          oneOf:
+            - type: string
+            - type: 'null'
+        created_at:
+          $ref: '#/components/schemas/Timestamp'
+        expires_at:
+          description: |
+            Cuándo vence la solicitud si nadie responde (5 minutos después de pedirla con `remote`). Nulo en `local`, que
+            nace aprobada. La caducidad del token es otra: `token_expires_at` de `ApprovalGranted`.
+          oneOf:
+            - $ref: '#/components/schemas/Timestamp'
+            - type: 'null'
+        decided_at:
+          oneOf:
+            - $ref: '#/components/schemas/Timestamp'
+            - type: 'null'
+        used_at:
+          description: Cuándo se hizo la acción con su token; nulo si todavía no.
+          oneOf:
+            - $ref: '#/components/schemas/Timestamp'
+            - type: 'null'
+    ApprovalGranted:
+      type: object
+      required: [approval, approval_token, token_expires_at]
+      additionalProperties: false
+      properties:
+        approval:
+          $ref: '#/components/schemas/Approval'
+        approval_token:
+          $ref: '#/components/schemas/OpaqueToken'
+          description: Va en `X-Approval-Token` al repetir la petición original. Un solo uso.
+        token_expires_at:
+          $ref: '#/components/schemas/Timestamp'
+    ApprovalConfirmation:
+      type: object
+      description: El administrador confirma que es él con su PIN (sesión `pin`) o su contraseña (sesión `password`).
+      additionalProperties: false
+      minProperties: 1
+      maxProperties: 1
+      properties:
+        pin:
+          $ref: '#/components/schemas/Pin'
+        password:
+          type: string
+          minLength: 1
+          maxLength: 128
+    RealtimeTicket:
+      type: object
+      required: [ticket, expires_at]
+      additionalProperties: false
+      properties:
+        ticket:
+          $ref: '#/components/schemas/OpaqueToken'
+          description: Va en `?ticket=` al abrir el WebSocket. Un solo uso.
+        expires_at:
+          $ref: '#/components/schemas/Timestamp'
+          description: 30 segundos después de emitirse.
 
     # --------------------------------------------------------------------------------------------------------------
     # Paginación y errores
@@ -414,6 +2096,22 @@ components:
         - IDEMPOTENCY_IN_PROGRESS
         - RATE_LIMITED
         - INTERNAL_ERROR
+        # Autenticación (ADR-0026)
+        - INVALID_CREDENTIALS
+        - MULTIPLE_CREDENTIALS
+        - COMPANY_NOT_SELECTED
+        - INVALID_PAIRING_CODE
+        - INVALID_PIN
+        - PIN_LOCKED
+        - PIN_DISABLED
+        - PIN_CHANGE_REQUIRED
+        - APPROVAL_INVALID
+        # Datos inválidos de autenticación (van en `errors` de VALIDATION_FAILED)
+        - PASSWORD_TOO_SHORT
+        - PASSWORD_TOO_LONG
+        - PASSWORD_TOO_COMMON
+        - PIN_INVALID_FORMAT
+        - PIN_TOO_SIMPLE
         # Reglas de precio (contracts/examples/pricing/README.md)
         - UNKNOWN_PRODUCT
         - UNKNOWN_BRANCH

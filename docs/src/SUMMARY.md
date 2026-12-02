@@ -9,6 +9,7 @@
 
 - [Desarrollo](desarrollo/README.md)
   - [Instalación del entorno](desarrollo/entorno/instalacion.md)
+  - [Stack: lenguajes, herramientas y versiones](desarrollo/entorno/stack.md)
   - [Levantar y detener servicios](desarrollo/entorno/servicios.md)
   - [Base de datos: conectarse a PostgreSQL de Docker](desarrollo/entorno/base-de-datos.md)
   - [Levantar las apps de TypeScript](desarrollo/entorno/apps.md)
@@ -31,6 +32,7 @@
 - [Arquitectura](conceptos/arquitectura.md)
 - [Operación: roles, modalidades y canales](conceptos/operacion.md)
 - [Estados y transiciones](conceptos/estados.md)
+- [Autenticación: quién entra, cómo y con qué](conceptos/autenticacion.md)
 - [Modelo de datos v1](conceptos/modelo-de-datos.md)
 - [Alta de un negocio nuevo](conceptos/alta-de-un-negocio.md)
 - [Glosario](conceptos/glosario.md)
@@ -123,10 +125,13 @@
 - [ADR-0023 · Convenciones del modelo de datos](adr/0023-convenciones-del-modelo-de-datos.md)
 - [ADR-0024 · Herramientas y convenciones de los contratos](adr/0024-herramientas-y-convenciones-de-contratos.md)
 - [ADR-0025 · Migraciones con goose](adr/0025-migraciones-con-goose.md)
+- [ADR-0026 · Autenticación, sesiones y autorizaciones](adr/0026-autenticacion-sesiones-y-autorizaciones.md)
 
 # Bitácora
 
 - [Bitácora](bitacora/README.md)
+  - [Diciembre 2026]()
+    - [2 · Diseño de la autenticación](bitacora/2026-12-02-diseno-de-autenticacion.md)
   - [Noviembre 2026]()
     - [30 · Cierre del sprint 1.1](bitacora/2026-11-30-cierre-sprint-1-1.md)
     - [30 · Semilla: el menú de El Machín](bitacora/2026-11-30-semilla-el-machin.md)

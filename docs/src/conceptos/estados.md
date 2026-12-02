@@ -357,6 +357,50 @@ pagos, para no contarlos dos veces) − salidas − devoluciones en efectivo.
 Ejemplo: fondo $500.00 y una entrega en efectivo de $660.00 (el repartidor paga el pedido al recogerlo). Esperado:
 $500.00 + $660.00 = **$1 160.00**, no $1 820.00.
 
+## Autorización
+
+La autorización del administrador para una acción delicada (CU-024, ADR-0026 §11). Es a la vez la solicitud y el
+registro de quién pidió y quién autorizó. La tabla es `approvals`.
+
+```mermaid
+stateDiagram-v2
+    state "Pendiente" as pending
+    state "Aprobada" as granted
+    state "Negada" as denied
+    state "Vencida" as expired
+    state "Usada" as used
+
+    [*] --> pending : AU1 pedir desde otro dispositivo
+    [*] --> granted : AU2 PIN ADM aquí mismo
+    pending --> granted : AU3 aprobar
+    pending --> denied : AU4 negar
+    pending --> expired : AU5 5 min sin respuesta
+    granted --> used : AU6 hacer la acción
+    granted --> expired : AU7 2 min sin usarla
+    denied --> [*]
+    expired --> [*]
+    used --> [*]
+```
+
+| Id | De → A | Qué pasa | Quién | Autoriza | Evento | Casos |
+|---|---|---|---|---|---|---|
+| AU1 | — → `pending` | Una acción delicada respondió `AUTHORIZATION_REQUIRED` y se pide al administrador que está en otro lado (`mode = remote`). Vence a los 5 minutos | Quien intenta la acción | — | `approval.requested` | CU-024 |
+| AU2 | — → `granted` | El administrador está ahí: elige su nombre y escribe su PIN en ese dispositivo (`mode = local`). Sale el token de un solo uso | Quien intenta la acción | PIN ADM | `approval.granted` | CU-024 |
+| AU3 | `pending` → `granted` | El administrador la aprueba desde su dispositivo, confirmando con su PIN o su contraseña. Quien la pidió recoge el token (`claim`) | `ADM` | PIN o contraseña ADM | `approval.granted` | CU-024 |
+| AU4 | `pending` → `denied` | El administrador la niega | `ADM` | — | `approval.denied` | CU-024 |
+| AU5 | `pending` → `expired` | Nadie respondió en 5 minutos | Sistema | — | `approval.expired` | CU-024 |
+| AU6 | `granted` → `used` | La acción delicada se hace con el token, en la misma transacción. Sin evento propio: el evento es el de la acción (por ejemplo, `item.cancelled`) | Quien intenta la acción | — | — | CU-024 |
+| AU7 | `granted` → `expired` | El token no se usó en 2 minutos. Sin evento: a nadie le sirve el aviso, y el vencimiento se revisa al intentar usarlo | Sistema | — | — | CU-024 |
+
+Los ids llevan `AU` para no confundirse con los de «Artículo» (`A1` a `A9`).
+
+**Quién vence las solicitudes:** AU5 necesita algo que revise cada minuto y publique `approval.expired`. River llega en la
+2.6.2, después de la 2.2.3 que programa el modo `remote`, así que ahí se usa un reloj sencillo dentro del servidor
+(P-066). AU7 no publica nada: el estado vencido se calcula comparando con la caducidad al usar el token.
+
+El token solo sirve para la acción, lo que toca (`subject`), el importe, la sucursal y la sesión de la solicitud. Los PIN
+fallidos del administrador cuentan para su bloqueo (ADR-0026 §5).
+
 ## Condiciones (lo que no es un estado)
 
 | Condición | Se calcula | Dónde se ve | Evento al empezar | Casos |

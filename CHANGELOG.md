@@ -7,6 +7,13 @@ Todos los cambios importantes del proyecto se anotan aquí. Formato basado en
 
 ### Agregado
 
+- Sesión 1.2.1: ADR-0026 (autenticación, sesiones y autorizaciones, aceptado) y `conceptos/autenticacion.md`. Contrato
+  0.2.0: 22 rutas de autenticación, invitaciones, dispositivos con PIN, autorizaciones del administrador y boletos del
+  WebSocket; cuatro esquemas de seguridad, 14 códigos de error, el canal `branch.{branch_id}.approvals`, los eventos
+  `approval.*` y `session_ended`. Máquina de estados «Autorización» (`AU1` a `AU7`) y tablas planeadas de autenticación en
+  `modelo-de-datos.md`.
+- `docs/src/desarrollo/entorno/stack.md`: versiones exactas de todo lo instalado, tipo de cada app y matriz de qué
+  tecnología usa cada una. Pendientes P-062 a P-066.
 - Sesión 1.1.4: comando `backend/cmd/seed` y `store.ImportCatalog`, que cargan un catálogo de `contracts/examples/pricing/`
   (el menú de El Machín o la taquería de prueba) en una empresa con sus sucursales y sus tres estaciones; el paquete
   `internal/catalog/catalogfile`; y `catalog.FormatPercent`. Las pruebas comprueban que el menú cargado en la base
@@ -46,6 +53,9 @@ Todos los cambios importantes del proyecto se anotan aquí. Formato basado en
 
 ### Cambiado
 
+- CU-023: el PIN que pone el administrador es temporal y la persona lo cambia al entrar. `contracts/README.md`:
+  autenticación del ADR-0026 y excepción de idempotencia para las rutas que emiten un secreto. El ADR-0011 anota el
+  esquema `auth` como única puerta antes de saber la empresa. Prompts de la 1.2.2, 1.2.3, 1.5.1, 1.6.1 y 2.2.3.
 - Cada presentación de los catálogos de ejemplo lleva `unit` (`size`, `piece` o `unit`), y `verify.mjs` lo revisa.
 - Las pruebas de `catalog` son externas (`package catalog_test`) y leen los casos con `catalogfile`.
 - El perfil de impuesto usa los catálogos del SAT y tiene un renglón por impuesto trasladado, en millonésimas

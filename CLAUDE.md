@@ -60,9 +60,13 @@ El detalle vive en `docs/src/conceptos/operacion.md`.
 | Contenedores y despliegue | Docker Compose: PostgreSQL sin contraseña en `127.0.0.1:5434` en desarrollo; API + Caddy (HTTPS) en un VPS | 0015 |
 | Idioma y documentación | Código en inglés, documentación en español, mdBook en `docs/` | 0016 |
 | Versiones | Última estable, fijada (Go 1.27, PostgreSQL 19, Node 26 LTS, React 19.3, Vite 8, Expo SDK 58…) | 0017 |
+| Autenticación | Sesiones en PostgreSQL con token opaco; argon2id (`x/crypto`); cookie `__Host-` en web, Bearer en Expo; PIN en dispositivos emparejados | 0026 |
 | Formato y revisión de TypeScript | Prettier (formato) + ESLint (revisión, desde el primer paquete) | 0018 |
 
 Principio rector: **Go para todo el backend, TypeScript para todas las pantallas, un solo contrato entre los dos.**
+
+Las versiones exactas de todo lo instalado (lenguajes, librerías, imágenes, herramientas y CI) están en
+`docs/src/desarrollo/entorno/stack.md`.
 
 Decisiones que se toman más adelante, con su propio ADR y con investigación (`/buscador`): PAC para CFDI (3.1),
 pasarela y terminales de pago (3.2), integración con plataformas de reparto (3.3), mapas y distancias (1.4.4),
@@ -292,9 +296,9 @@ Guía completa de las apps de TypeScript (puertos, compilar, mantenimiento y fal
 ## Estado
 
 - **Fase actual:** 1 — pedidos en línea. **La fase 0 terminó el 2026-11-28** (sprints 0.1, 0.2 y 0.3 cerrados; criterio de
-  terminado cumplido). **El sprint 1.1** (base de datos, multiempresa y catálogo) **se cerró el 2026-11-30**. Sigue el **sprint 1.2**
-  (autenticación y permisos).
-- **Hecho:** documentación base, los **25 ADR aceptados**, entorno instalado, esqueleto del monorepo (backend en Go con
+  terminado cumplido). **El sprint 1.1** (base de datos, multiempresa y catálogo) **se cerró el 2026-11-30**. Va el **sprint 1.2**
+  (autenticación y permisos): la **1.2.1** (diseño, sin código) se terminó el 2026-12-02; sigue la 1.2.2.
+- **Hecho:** documentación base, los **26 ADR aceptados**, entorno instalado, esqueleto del monorepo (backend en Go con
   `GET /health` en el puerto 8090, PostgreSQL 19 en Docker en el 5434, workspace de TypeScript con Turbo y Prettier,
   imagen Docker de la API) y **CI en verde** en GitHub. Repositorio `bayalad7/umami` (público) con `main` y `develop`,
   *secret scanning* y alertas de Dependabot activos. Sprint 0.2: marca (isotipo y logotipo «Los cinco sabores» en
@@ -307,19 +311,22 @@ Guía completa de las apps de TypeScript (puertos, compilar, mantenimiento y fal
   paquete `internal/identity` (roles y permisos por sucursal). Sesión 1.1.3: el catálogo del menú y sus ajustes por
   sucursal, los catálogos de impuestos del SAT con perfiles de varios impuestos, `internal/catalog` (precio, opciones
   ofrecidas y validación del menú, que pasan los 81 casos compartidos) y `store.LoadMenu`. Sesión 1.1.4: la semilla
-  (`cmd/seed`, `store.ImportCatalog`) carga el menú de El Machín en la base y reproduce todos sus casos de precio. La API todavía no se conecta a la base (P-050); aún no hay lógica de negocio ni apps reales.
+  (`cmd/seed`, `store.ImportCatalog`) carga el menú de El Machín en la base y reproduce todos sus casos de precio. Sesión 1.2.1: ADR-0026 (autenticación: sesiones con token opaco, argon2id, PIN en dispositivos emparejados,
+  autorización del administrador y boleto del WebSocket), contrato 0.2.0 con las rutas de autenticación y
+  `docs/src/desarrollo/entorno/stack.md` (versiones y matriz de qué usa cada app). La API todavía no se conecta a la base (P-050); aún no hay lógica de negocio ni apps reales.
 - **Nivel de comentarios Go:** máximo (casi cada línea). Benjamín se siente cómodo (cierre del sprint 1.1); se mantiene
   por los conceptos que vienen en la 1.2 (sesiones, middleware, criptografía de contraseñas).
 - **Nivel de comentarios TypeScript:** máximo desde el primer paquete (0.2.4), igual que Go: explicar los conceptos de
   TypeScript y React la primera vez que aparecen.
-- **Siguiente paso:** sesión 1.2.1 (diseño de la autenticación, sin código), `opus` / `high`. Incluye P-056 (inicio de
-  sesión con `users` con RLS), P-047 (autorización del administrador y boleto del WebSocket) y el emparejamiento de
-  dispositivos. Los prompts del sprint 1.2 se ajustaron en el cierre del 1.1 (bitácora «Cierre del sprint 1.1»).
+- **Siguiente paso:** sesión 1.2.2 (inicio de sesión y sesiones: contraseña con argon2id, middleware, `/v1/auth/*`),
+  `opusplan` / `high`. Antes conecta la API a PostgreSQL (P-050) y alinea los errores con el contrato (P-046). Necesita
+  sqlc instalado (P-052). Los prompts de la 1.2.2 y la 1.2.3 se ajustaron al ADR-0026 (bitácora «Diseño de la
+  autenticación»).
 - **Pendientes:** registro completo en `docs/src/pendientes.md`. Los de Benjamín: P-052 (instalar sqlc; tu `.env` ya está al día), P-054
-  (caché de build de Docker), P-061 (a qué hora empieza el día de operación), P-040 (instalar `mdbook-mermaid` en tu Mac), P-031 (qué significa el corte de las 21 h), P-035 (valores de fábrica), P-030 (nombre
+  (caché de build de Docker), P-061 (a qué hora empieza el día de operación), P-040 (`mdbook-mermaid` ya está en tu Mac: se puede cerrar), P-031 (qué significa el corte de las 21 h), P-035 (valores de fábrica), P-030 (nombre
   comercial con un especialista antes de la fase 4) y P-015 (comando `code`, opcional). Decisiones: P-032 (programados
   y agotado en la fase 1, antes de la 1.5). Decisión aplazada: P-021 (protección de `main`, antes de `v0.1.0`).
-- **Última sesión:** 2026-11-30, cierre del sprint 1.1; antes, la sesión 1.1.4 (semilla del menú de El Machín); antes, el mismo día, la 1.1.3 (catálogo,
+- **Última sesión:** 2026-12-02, sesión 1.2.1 (diseño de la autenticación, ADR-0026 y contrato 0.2.0); antes, 2026-11-30, cierre del sprint 1.1; antes, la sesión 1.1.4 (semilla del menú de El Machín); antes, el mismo día, la 1.1.3 (catálogo,
   cálculo de precio e impuestos del SAT) y la 1.1.2 (usuarios, roles y dispositivos). Antes, 2026-11-29: sesión 1.1.1
   (migraciones, sqlc y separación por empresa) y, fuera del plan, moneda por sucursal, `LICENSE` propietario y respuestas a P-031, P-032, P-033, P-036 y P-045. Antes: 2026-11-28, cierre del sprint 0.3 y de la fase 0, después de la 0.3.4 (contratos base). Antes:
   0.3.1 a 0.3.3, el sprint 0.2 y el sprint 0.1.

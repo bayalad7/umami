@@ -7,7 +7,7 @@ asyncapi: 3.1.0
 
 info:
   title: Eventos en tiempo real de Umami
-  version: 0.1.0
+  version: 0.2.0
   description: |
     Cada sucursal tiene canales por rol. El backend publica un evento cuando cambia algo (un artículo enviado a cocina,
     un pedido en línea nuevo, un pago confirmado) y las apps se suscriben a los canales que su rol permite.
@@ -56,6 +56,8 @@ channels:
         $ref: '#/components/messages/Resume'
       resyncRequired:
         $ref: '#/components/messages/ResyncRequired'
+      sessionEnded:
+        $ref: '#/components/messages/SessionEnded'
 
   kitchen:
     address: 'branch.{branch_id}.kitchen.{station_id}'
@@ -130,6 +132,21 @@ channels:
     messages:
       orderEvent:
         $ref: '#/components/messages/OrderEvent'
+      approvalEvent:
+        $ref: '#/components/messages/ApprovalEvent'
+
+  approvals:
+    address: 'branch.{branch_id}.approvals'
+    description: |
+      Solicitudes de autorización de la sucursal (CU-024, ADR-0026 §11), para quien tiene `ADM` en ella: la que se pide
+      desde otro dispositivo llega aquí (`approval.requested`) y aquí se ve cuando otro administrador la aprueba, la niega
+      o vence. A la persona que la pidió le llega lo mismo por su canal `user.{user_id}`.
+    parameters:
+      branch_id:
+        $ref: '#/components/parameters/branch_id'
+    messages:
+      approvalEvent:
+        $ref: '#/components/messages/ApprovalEvent'
 
   tracking:
     address: 'tracking.{tracking_token}'
@@ -179,6 +196,13 @@ operations:
     summary: Se perdieron demasiados eventos; la app debe volver a pedir el estado por REST.
     messages:
       - $ref: '#/channels/session/messages/resyncRequired'
+  sendSessionEnded:
+    action: send
+    channel:
+      $ref: '#/channels/session'
+    summary: La sesión se cerró o venció; el servidor lo avisa y cierra la conexión.
+    messages:
+      - $ref: '#/channels/session/messages/sessionEnded'
 
   sendKitchenEvents:
     action: send
@@ -229,6 +253,15 @@ operations:
     x-subscribers: ['la propia persona']
     messages:
       - $ref: '#/channels/user/messages/orderEvent'
+      - $ref: '#/channels/user/messages/approvalEvent'
+  sendApprovalEvents:
+    action: send
+    channel:
+      $ref: '#/channels/approvals'
+    summary: Solicitudes de autorización de la sucursal.
+    x-subscribers: [ADM]
+    messages:
+      - $ref: '#/channels/approvals/messages/approvalEvent'
   sendTrackingEvents:
     action: send
     channel:
@@ -245,13 +278,14 @@ components:
       name: ticket
       in: query
       description: |
-        Boleto de un solo uso y de vida corta que la app pide por REST con su token de sesión y manda al abrir el
-        WebSocket (los navegadores no pueden poner encabezados `Authorization` en un WebSocket). El endpoint que lo emite
-        se define en la sesión 1.5. Los permisos de cada canal salen del rol del usuario en la sucursal.
+        Boleto `umt_…` de un solo uso que dura 30 segundos (ADR-0026 §12). La app lo pide con su sesión en
+        `POST /v1/realtime/tickets` (`openapi.yaml`) y lo manda al abrir el WebSocket (los navegadores no pueden poner
+        encabezados `Authorization` en un WebSocket). Queda atado a la sesión: si se cierra o vence, el servidor manda
+        `session_ended` y cierra la conexión. Los permisos de cada canal salen del rol del usuario en la sucursal.
 
         **Seguimiento del cliente:** el cliente de la web de pedidos no tiene sesión; solo el enlace de su pedido. Para
-        el canal `tracking.{tracking_token}`, el boleto se pide con **el token del enlace** (no con un token de sesión) y
-        solo sirve para ese canal (P-047).
+        el canal `tracking.{tracking_token}`, el boleto se pide con **el token del enlace** en
+        `POST /v1/tracking/{tracking_token}/realtime-tickets` y solo sirve para ese canal.
 
   parameters:
     branch_id:
@@ -308,6 +342,17 @@ components:
       summary: Se perdieron demasiados eventos para reenviarlos.
       payload:
         $ref: '#/components/schemas/ResyncRequiredPayload'
+
+    SessionEnded:
+      name: session_ended
+      title: Sesión terminada
+      summary: La sesión de la conexión se cerró o venció. El servidor cierra la conexión después de mandarlo.
+      payload:
+        $ref: '#/components/schemas/SessionEndedPayload'
+      examples:
+        - name: cambio-de-usuario
+          summary: Alguien tocó «Cambiar de usuario» en la tablet
+          payload: { 'type': 'session_ended', 'reason': 'logged_out' }
 
     # ------------------------------------------------------------------------------------------------------------
     # Eventos de operación: un mensaje por entidad; `type` dice cuál transición fue
@@ -476,6 +521,37 @@ components:
       summary: Cambió un turno de caja (abierto, corte parcial, cerrado, reabierto).
       payload:
         $ref: '#/components/schemas/ShiftEvent'
+    ApprovalEvent:
+      name: approval_event
+      title: Evento de autorización
+      summary: Cambió una solicitud de autorización del administrador (pedida, aprobada, negada, vencida).
+      payload:
+        $ref: '#/components/schemas/ApprovalEvent'
+      examples:
+        - name: autorizacion-pedida
+          summary: Un mesero pide desde la tablet cancelar un platillo ya preparado
+          payload:
+            {
+              'id': '019350a4-8f00-7c11-a2b3-5d6e7f809a1d',
+              'type': 'approval.requested',
+              'seq': 47,
+              'branch_id': '019350a4-6c1e-7b3a-9d2f-4e8a1c5b7f60',
+              'occurred_at': '2026-11-28T19:41:00Z',
+              'actor_id': '019350a4-7a00-7000-8000-0000000000b2',
+              'aggregate_type': 'approval',
+              'aggregate_id': '019350a4-9700-7000-8000-000000000008',
+              'version': 1,
+              'data':
+                {
+                  'approval_id': '019350a4-9700-7000-8000-000000000008',
+                  'status': 'pending',
+                  'action': 'cancel_prepared_item',
+                  'subject': { 'type': 'order_item', 'id': '019350a4-9100-7000-8000-000000000002' },
+                  'requested_by': '019350a4-7a00-7000-8000-0000000000b2',
+                  'reason': 'El cliente dice que no lo pidió',
+                  'expires_at': '2026-11-28T19:46:00Z',
+                },
+            }
     TrackingEvent:
       name: tracking_event
       title: Seguimiento del pedido
@@ -592,6 +668,20 @@ components:
           format: int64
           minimum: 0
           description: Desde este `seq` hay que volver a escuchar, después de pedir el estado por REST.
+    SessionEndedPayload:
+      type: object
+      required: [type, reason]
+      additionalProperties: false
+      properties:
+        type:
+          const: session_ended
+        reason:
+          type: string
+          enum: [logged_out, logged_out_everywhere, expired, device_revoked, access_removed]
+          description: |
+            `logged_out` cerró sesión o cambió de usuario; `logged_out_everywhere` cerró en todos lados o cambió su
+            contraseña; `expired` venció; `device_revoked` dieron de baja el dispositivo; `access_removed` le quitaron
+            la asignación o la archivaron.
 
     # ------------------------------------------------------------------------------------------------------------
     # Sobre común de los eventos de operación
@@ -639,7 +729,7 @@ components:
             - type: 'null'
         aggregate_type:
           type: string
-          enum: [order, item, ticket, check, payment, delivery, shift]
+          enum: [order, item, ticket, check, payment, delivery, shift, approval]
         aggregate_id:
           $ref: 'openapi.yaml#/components/schemas/Uuid'
         version:
@@ -822,6 +912,30 @@ components:
         authorized_by:
           $ref: 'openapi.yaml#/components/schemas/Uuid'
 
+    ApprovalEventData:
+      type: object
+      required: [approval_id, status, action, requested_by]
+      additionalProperties: false
+      properties:
+        approval_id:
+          $ref: 'openapi.yaml#/components/schemas/Uuid'
+        status:
+          $ref: 'openapi.yaml#/components/schemas/ApprovalStatus'
+        action:
+          $ref: 'openapi.yaml#/components/schemas/ApprovalAction'
+        subject:
+          $ref: 'openapi.yaml#/components/schemas/ApprovalSubject'
+        amount_cents:
+          $ref: 'openapi.yaml#/components/schemas/Cents'
+        requested_by:
+          $ref: 'openapi.yaml#/components/schemas/Uuid'
+        decided_by:
+          $ref: 'openapi.yaml#/components/schemas/Uuid'
+        reason:
+          type: string
+        expires_at:
+          $ref: 'openapi.yaml#/components/schemas/Timestamp'
+
     # ------------------------------------------------------------------------------------------------------------
     # Un esquema por entidad: el sobre + qué `type` y qué `data` le tocan
     # ------------------------------------------------------------------------------------------------------------
@@ -963,6 +1077,22 @@ components:
               const: shift
             data:
               $ref: '#/components/schemas/ShiftEventData'
+    ApprovalEvent:
+      unevaluatedProperties: false
+      allOf:
+        - $ref: '#/components/schemas/EventEnvelope'
+        - type: object
+          properties:
+            type:
+              enum:
+                - approval.requested
+                - approval.granted
+                - approval.denied
+                - approval.expired
+            aggregate_type:
+              const: approval
+            data:
+              $ref: '#/components/schemas/ApprovalEventData'
 
     # ------------------------------------------------------------------------------------------------------------
     # Seguimiento del cliente: sin ids internos ni datos de otras personas

@@ -1,0 +1,172 @@
+# Autenticación: quién entra, cómo y con qué
+
+Este documento explica, con diagramas, cómo entra cada persona a Umami y cómo se autorizan las acciones delicadas. La
+decisión y sus alternativas están en el [ADR-0026](../adr/0026-autenticacion-sesiones-y-autorizaciones.md); las rutas
+exactas, en `contracts/openapi.yaml` (etiquetas Autenticación, Invitaciones, Dispositivos, Autorizaciones y Tiempo
+real).
+
+## Las cuatro formas de entrar
+
+| Quién | Dónde | Cómo | Sesión que obtiene |
+|---|---|---|---|
+| Administrador (y cajero con correo) | Un equipo **no** emparejado: su computadora, su celular | Correo y contraseña | `password`: 1 h sin uso, 12 h en total |
+| Todo el personal, incluido el administrador | Un dispositivo **emparejado** de la sucursal | Toca su nombre y escribe su PIN | `pin`: atada al dispositivo; 15 min sin uso (sin límite en cocina y barra), 12 h en total |
+| El dispositivo mismo | Tablet, pantalla de cocina, caja | Un código de emparejamiento que da el administrador, una sola vez | Token del dispositivo: dura hasta que se dé de baja (o 30 días sin conectarse) |
+| Cliente | Su celular | Sin cuenta: el enlace de seguimiento de su pedido. Después, un código por WhatsApp o SMS para su historial | Ninguna para pedir; `customer` cuando llegue el código |
+
+Las duraciones son las de fábrica y se confirman con la operación real (P-035).
+
+## Qué es un token y dónde vive
+
+Todo token es un texto al azar de 256 bits con un prefijo que dice qué es: `ums_` sesión, `umd_` dispositivo, `uma_`
+autorización, `umt_` boleto del WebSocket, `umi_` invitación y `umr_` seguimiento. **El servidor nunca guarda el token**,
+solo su huella SHA-256: con una copia robada de la base no se puede entrar.
+
+| App | Dónde guarda la sesión | Por qué |
+|---|---|---|
+| `apps/web` y escritorio | Cookie `__Host-umami_session` (`HttpOnly`, `Secure`, `SameSite=Strict`) | JavaScript no la puede leer: un error de XSS no se lleva la sesión |
+| Dispositivo emparejado (web) | Además, la cookie `__Host-umami_device` | Se queda aunque la persona cambie |
+| Expo | `expo-secure-store` (llavero del sistema) y `Authorization: Bearer` | Las apps nativas no usan cookies del navegador |
+
+Ningún token se guarda en `localStorage`.
+
+## Iniciar sesión con correo
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor A as Administrador
+    participant W as apps/web
+    participant API as API (Go)
+    participant DB as PostgreSQL
+
+    A->>W: correo y contraseña
+    W->>API: POST /v1/auth/login
+    API->>DB: auth.find_login(correo)
+    Note over API,DB: Función controlada: devuelve solo el id y el hash.<br/>Si el correo no existe, la API compara contra un<br/>hash de relleno para tardar lo mismo.
+    DB-->>API: id y hash (o nada)
+    API->>API: argon2id(contraseña) = hash?
+    alt correcta
+        API->>DB: crear sesión (solo la huella del token)
+        API-->>W: 200 Session + Set-Cookie __Host-umami_session
+    else incorrecta o no existe
+        API->>DB: contar el intento por correo
+        API-->>W: 401 INVALID_CREDENTIALS (igual en los dos casos)
+    end
+```
+
+Si la persona trabaja en varias empresas, la sesión sale sin empresa y con la lista para elegir
+(`PUT /v1/auth/session/company`, que emite un token nuevo).
+
+### Por qué una función y no una consulta normal
+
+`users` tiene RLS por asignación: la API solo ve a las personas de la empresa declarada. Al iniciar sesión todavía no
+hay empresa, así que una consulta normal no encontraría a nadie. La salida es una **función `SECURITY DEFINER`** del
+esquema `auth`: corre con los permisos de `umami_owner`, hace una sola cosa y devuelve lo mínimo. Las tablas de
+credenciales y sesiones tienen RLS forzado con una política solo para `umami_owner`, y `umami_app` no tiene permisos
+sobre ellas: aunque alguien le diera un `GRANT` por error, no vería nada (se comprobó el 2026-12-02).
+
+## Emparejar un dispositivo y entrar con PIN
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor ADM as Administrador
+    actor P as Mesero
+    participant T as Tablet nueva
+    participant API as API (Go)
+
+    ADM->>API: POST /v1/branches/{id}/devices («Tablet de sala»)
+    API-->>ADM: código K7QX-3M9P (10 min, un solo uso)
+    ADM->>T: dicta el código o muestra el QR
+    T->>API: POST /v1/devices/pair { pairing_code }
+    API-->>T: Set-Cookie __Host-umami_device
+    Note over T: Desde aquí la tablet es de la sucursal.
+
+    T->>API: GET /v1/device/staff
+    API-->>T: personal con PIN (nombre, roles, bloqueado hasta)
+    P->>T: toca su nombre y escribe su PIN
+    T->>API: POST /v1/device/sessions { user_id, pin }
+    alt PIN correcto
+        API-->>T: Session pin + Set-Cookie __Host-umami_session
+    else PIN incorrecto
+        API-->>T: 401 INVALID_PIN (a los 5 seguidos, 429 PIN_LOCKED)
+    end
+    P->>T: «Cambiar de usuario»
+    T->>API: POST /v1/auth/logout
+    Note over T: La sesión de PIN se cierra; el dispositivo sigue emparejado.
+```
+
+Reglas del PIN:
+
+- Tiene de 4 a 6 dígitos y no puede ser trivial (`0000`, `1234`…).
+- **No identifica a nadie solo** (primero se elige el nombre), así que dos personas pueden tener el mismo.
+- El administrador pone uno **temporal** al dar de alta; la persona lo cambia la primera vez que entra, para que nadie
+  más lo conozca y cada acción quede de verdad con su nombre (CU-023).
+- **Bloqueos:** 5 fallidos seguidos de una persona bloquean su PIN 5 minutos (y se duplica); 10 lo deshabilitan hasta
+  que el administrador ponga uno nuevo; 20 fallidos en 15 minutos en un dispositivo, sumando a todos, pausan el
+  dispositivo 5 minutos.
+
+## Autorizar una acción delicada (CU-024)
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor M as Mesero
+    actor ADM as Administrador
+    participant T as Tablet
+    participant API as API (Go)
+
+    M->>T: «Cancelar platillo» (ya preparado)
+    T->>API: POST …/items/{id}/cancel
+    API-->>T: 403 AUTHORIZATION_REQUIRED (required_role ADM)
+    T->>ADM: «Esta acción necesita autorización del administrador»
+    ADM->>T: elige su nombre y escribe su PIN
+    T->>API: POST /v1/branches/{id}/approvals { action, subject, mode: local, approver_id, pin }
+    API-->>T: 201 approval_token uma_… (2 min, un solo uso)
+    T->>API: POST …/items/{id}/cancel + X-Approval-Token
+    API-->>T: 200 (la autorización queda usada y en el registro)
+```
+
+El token solo sirve para **esa** acción, sobre **ese** platillo, con **ese** importe, en esa sucursal y desde esa
+sesión. Si el administrador no está, la tablet pide la autorización en modo `remote`: a él le llega
+`approval.requested`, la aprueba desde su dispositivo con su PIN o su contraseña, a la tablet le llega
+`approval.granted` y recoge el token con `…/claim`. Esa variante se programa en el sprint 2.2.
+
+## Abrir el WebSocket
+
+Los navegadores no dejan poner `Authorization` en un WebSocket, y un token en la URL podría quedar en el registro de
+un proxy. Por eso la app pide primero un **boleto** con su sesión (`POST /v1/realtime/tickets`): dura 30 segundos, sirve
+una sola vez y va en `?ticket=`. Si la sesión se cierra (cambio de usuario, cierre en todos lados, dispositivo dado de
+baja), el servidor manda `session_ended` y cierra la conexión. El cliente del seguimiento pide su boleto con el token
+de su enlace y solo puede abrir el canal de su pedido.
+
+## Lo que protege a todas las rutas
+
+- **CSRF:** toda petición que cambia algo, también las públicas como `login`, tiene que venir del mismo origen
+  (`http.CrossOriginProtection` de Go revisa `Sec-Fetch-Site` y, si falta, `Origin`) y ser JSON. La cookie además es
+  `SameSite=Strict`. Una petición con la cookie **y** `Authorization` a la vez se rechaza.
+- **Límites de intentos:** por correo (en la base, exista o no la cuenta), por persona y dispositivo (PIN) y por IP (en
+  memoria). Responden `429` con `Retry-After`.
+- **Registro de accesos** (`auth_events`): cada inicio, cierre, fallo, bloqueo, emparejamiento y autorización, con
+  persona, empresa, dispositivo, IP y fecha. Nunca contraseñas, PIN ni tokens. Se guarda 12 meses.
+- **Permisos frescos:** los roles se leen de `memberships` en cada petición. Quitar un rol o dar de baja a alguien
+  surte efecto en la siguiente petición; dar de baja una asignación cierra además sus sesiones.
+
+## Personas con cuenta en varias empresas
+
+- El **personal de PIN** (sin correo) es «de la empresa»: el administrador lo da de alta y cambia su nombre y su PIN.
+- Una **persona con correo** se agrega por **invitación**. La respuesta es igual exista o no su cuenta. Ella acepta con
+  su cuenta o crea su contraseña. Mientras el enlace lo comparta el administrador a mano, él podría averiguar si el
+  correo ya existe abriéndolo; eso se cierra cuando haya envío de correo (P-063).
+- Si la persona trabaja en varias empresas, su sesión trae la lista (`companies`) para elegir o cambiar.
+- Su nombre y su correo los cambia **ella**, no una empresa. Archivarla en todo Umami lo hace solo el superadministrador.
+
+## Lo que todavía no existe
+
+- **Envío de correo:** mientras no haya, el enlace de invitación se comparte a mano y la contraseña olvidada la
+  restablece el superadministrador desde el servidor.
+- **Código del cliente por WhatsApp o SMS:** diseñado, sin proveedor elegido.
+- **Segundo factor** para el administrador: antes de vender Umami a otros negocios (fase 4).
+
+Están en `pendientes.md`.

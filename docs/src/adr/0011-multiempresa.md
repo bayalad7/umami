@@ -37,6 +37,14 @@ Para que RLS sí aplique:
 - Pruebas: separación entre empresas, falla cerrada, el rol de la API no puede apagar ni saltarse RLS, y pruebas del
   esquema que revisan RLS forzado, llaves compuestas y comentarios en todas las tablas presentes y futuras.
 
+### La puerta antes de saber la empresa (ADR-0026, sesión 1.2.1)
+
+Iniciar sesión, reconocer un token o canjear un código pasa **antes** de saber la empresa. Para eso no se apaga RLS ni se
+usa un rol con `BYPASSRLS`: se usan funciones `SECURITY DEFINER` del esquema `auth`, de `umami_owner`, con
+`search_path` fijo, que hacen una sola cosa y devuelven lo mínimo. Las tablas de autenticación llevan RLS forzado con
+una política solo para `umami_owner` y `umami_app` no tiene permisos sobre ellas. Es la **única** excepción, y cada
+función nueva lleva su prueba.
+
 ## Alternativas consideradas
 
 | Opción | A favor | En contra |

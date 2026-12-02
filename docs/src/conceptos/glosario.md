@@ -11,6 +11,15 @@ código (ADR-0016). Si un término nuevo aparece en una sesión, se agrega aquí
 | Rol | `role` | `SUP`, `ADM`, `CAJ`, `MES`, `COC`, `BAR`, `REP` |
 | Asignación | `membership` | Un usuario en una sucursal, con sus roles y el permiso «Atender pedidos» |
 | Dispositivo | `device` | Tablet, pantalla o caja registrada en la sucursal |
+| Emparejar (un dispositivo) | `pair` | Darle a un equipo su token de dispositivo con el código que da el administrador |
+| Código de emparejamiento | `pairing_code` | 8 caracteres (`K7QX-3M9P`) de un solo uso, válido 10 minutos |
+| Sesión | `session` | Lo que queda después de entrar: con contraseña (`password`) o con PIN en un dispositivo (`pin`) |
+| PIN | `pin` | 4 a 6 dígitos para entrar en un dispositivo de la sucursal; el primero lo pone el administrador y es temporal |
+| Cambiar de usuario | `logout` (sesión `pin`) | Cerrar la sesión de PIN sin desemparejar el dispositivo |
+| Invitación | `invitation` | Enlace de un solo uso para agregar a una persona con correo a una sucursal |
+| Autorización (del administrador) | `approval` | Permiso de un solo uso para una acción delicada (CU-024); va en `X-Approval-Token` |
+| Boleto | `ticket` (WebSocket) | Pase de 30 segundos para abrir el WebSocket. No confundir con la comanda (`ticket` de cocina) |
+| Enlace de seguimiento | `tracking_token` | El enlace con el que el cliente sigue su pedido, sin cuenta |
 | Zona | `area` | Parte del local (terraza, salón) |
 | Mesa | `table` | Mesa física con número |
 | Categoría | `category` | Sección del menú (Ceviches, Aguachiles, Bebidas) |

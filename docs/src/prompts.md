@@ -716,17 +716,39 @@ Resuelve también, con lo que dejó el sprint 1.1:
 **Prompt:**
 
 ```
-Sprint 1.2, sesión 2: implementa según el ADR de autenticación:
-contraseñas con argon2id, inicio y cierre de sesión, sesiones en base,
-middleware que pone usuario, empresa, sucursal y rol en el context y abre
-la transacción con SET LOCAL app.company_id (usa store.InCompany, que ya
-existe). Antes, conecta la API a PostgreSQL (P-050: cmd/api abre el pool
-con DATABASE_URL y /health dice si la base responde) y alinea los errores
-de internal/httpapi con contracts/README.md (P-046: problem+json,
-X-Request-Id, Idempotency-Key; decide cómo comprueba Go el contrato).
-Pruebas: credenciales malas, usuario sin asignación, sesión expirada,
-sesión de otra empresa, límite de intentos. Explica el middleware en el
-capítulo 05 de la guía de Go (context ya está en el 01).
+Sprint 1.2, sesión 2: implementa la parte de contraseña del ADR-0026
+(§1 a §3, §7 a §10) y las rutas /v1/auth/* del contrato 0.2.0.
+
+Antes, conecta la API a PostgreSQL (P-050: cmd/api abre el pool con
+DATABASE_URL y /health dice si la base responde) y alinea los errores de
+internal/httpapi con contracts/README.md (P-046: problem+json,
+X-Request-Id, Idempotency-Key con la excepción de las rutas de
+autenticación; decide cómo comprueba Go el contrato).
+
+- golang.org/x/crypto v0.59.0 (argon2) en go.mod; ADR-0017 y stack.md.
+- Migración: esquema auth con sus funciones SECURITY DEFINER,
+  user_credentials, sessions, login_attempts y auth_events, con RLS
+  forzado y política solo para umami_owner (modelo-de-datos.md
+  §Autenticación). La prueba de esquema vigila que umami_app no tenga
+  permisos sobre ellas.
+- argon2id en formato PHC con semáforo; mide cuánto tarda en tu Mac y
+  anótalo (en el VPS se mide en la 1.6.1).
+- Middleware: sesión por cookie o Bearer, empresa elegida, roles leídos
+  en cada petición, http.CrossOriginProtection, límite por IP; pone
+  usuario, empresa y sesión en el context y abre la transacción con
+  store.InCompany.
+- login, logout, logout-all, session, session/company y password.
+- cmd/admin para que el superadministrador restablezca una contraseña.
+
+Pruebas: mismo error y tiempo parecido para correo desconocido y
+contraseña mala, usuario sin asignación, varias empresas, sesión vencida
+por inactividad y absoluta, sesión cerrada, sesión de otra empresa,
+límite por correo y por IP, atributos de la cookie, CSRF en toda ruta
+que cambia algo, también login (cross-site rechazado, mismo origen y sin
+encabezados aceptados), cookie y Bearer juntos rechazados
+(MULTIPLE_CREDENTIALS) y token nuevo al cambiar de empresa o de
+contraseña (también con delivery = bearer). Explica el middleware en el capítulo
+05 de la guía de Go (context ya está en el 01).
 ```
 
 - **Terminada cuando:** las pruebas pasan y `/revisar seguridad` no deja hallazgos bloqueantes.
@@ -739,13 +761,23 @@ capítulo 05 de la guía de Go (context ya está en el 01).
 **Prompt:**
 
 ```
-Sprint 1.2, sesión 3: permisos por rol y PIN.
+Sprint 1.2, sesión 3: permisos por rol, dispositivos con PIN y
+autorizaciones (ADR-0026 §4, §5 y §11; contrato 0.2.0).
 
 - Tabla de permisos por rol en un solo lugar (Go) y documentada en
   conceptos/permisos.md; cada ruta declara el permiso que pide. Parte de
   identity.Access (1.1.2), que ya resuelve los roles por sucursal y el
   permiso «Atender pedidos»: la tabla de permisos se construye encima.
-- Registro de dispositivo por un administrador y entrada con PIN.
+- Dispositivos: registrar, código de emparejamiento, emparejar
+  (devices.token_hash), volver a emparejar y dar de baja; /v1/device y
+  /v1/device/staff.
+- PIN: staff_pins, PIN temporal que se cambia al entrar, PIN triviales,
+  bloqueo por persona (5 / 10) y por dispositivo (20 en 15 min).
+- Autorizaciones en modo local (approvals, X-Approval-Token de un solo
+  uso atado a acción, subject, importe, sucursal y sesión). El modo
+  remote (grant, deny, claim y sus eventos) se programa con CU-024 en el
+  sprint 2.2.
+- Invitaciones por correo (misma respuesta exista o no la cuenta).
 - Prueba que recorra todas las rutas del contrato y falle si alguna no
   declara permiso.
 ```
@@ -998,7 +1030,9 @@ confirmar, se guarda y se reintenta con la misma llave de idempotencia.
 ```
 Sprint 1.5, sesión 1: internal/realtime (ADR-0006).
 
-Servidor WebSocket autenticado; suscripción solo a los canales que el rol
+Servidor WebSocket autenticado con los boletos del ADR-0026 §12
+(POST /v1/realtime/tickets y el del seguimiento; session_ended al
+cerrarse la sesión); suscripción solo a los canales que el rol
 permite; sobre de evento de contracts/asyncapi.yaml con secuencia por
 canal; reparto entre instancias con LISTEN/NOTIFY (se manda el id, no el
 objeto); reconexión pidiendo eventos desde la última secuencia; latidos y
@@ -1110,7 +1144,9 @@ API, PostgreSQL y Caddy (HTTPS automático, apps/web y apps/pedidos como
 estáticos, cabeceras de seguridad, compresión). Variables y secretos
 fuera del repo. Migraciones al arrancar con bloqueo (cmd/migrate ya usa
 el candado de goose). Contraseñas de umami_owner y umami_app con ALTER
-ROLE desde el gestor de secretos (roles.sql no las pone; ADR-0011). Guía paso a paso en
+ROLE desde el gestor de secretos (roles.sql no las pone; ADR-0011). Mide
+argon2id en el VPS (ADR-0026 §2: muy por debajo de un segundo) y que la
+API y apps/web salgan del mismo origen (cookie __Host-). Guía paso a paso en
 docs/src/desarrollo/despliegue.md con verificación. Revisa el VPS:
 recursos, firewall, actualizaciones automáticas de seguridad, acceso SSH
 solo con llave. No ejecutes nada en el servidor: dame los comandos.
@@ -1286,7 +1322,12 @@ idempotencia y estado visible de «sin enviar»).
 Sprint 2.2, sesión 3: pantalla de mostrador para cajero (orden sin mesa,
 nombre o número de turno, cobro antes o después) y cancelación de
 artículos ya enviados con motivo y autorización por PIN de un
-administrador, con evento a cocina.
+administrador, con evento a cocina. Incluye la autorización desde otro
+dispositivo (ADR-0026 §11: approvals en modo remote, grant, deny, claim,
+canal branch.{branch_id}.approvals y sus eventos; ya están en el
+contrato 0.2.0). Las solicitudes pendientes vencen con un reloj sencillo
+dentro del servidor que publica approval.expired (AU5 de estados.md;
+River llega hasta la 2.6.2).
 ```
 
 - **Terminada cuando:** los casos de mostrador y cancelación pasan.

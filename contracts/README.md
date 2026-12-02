@@ -12,9 +12,10 @@ cambia el código; la skill `/cambiar-contrato` guía el cambio.
 | `redocly.yaml` | Reglas de estilo de `openapi.yaml` |
 | `scripts/` | Validación de AsyncAPI, de la coherencia con la documentación y de los ejemplos |
 
-Hoy es el **contrato base**: trae las convenciones y `GET /health`. Los endpoints se agregan en sus sesiones (catálogo
-en la 1.3, pedidos en la 1.4 y 1.5…). La versión del contrato es `0.x`; mientras sea `0.x`, un cambio que rompe
-compatibilidad sube la versión menor.
+Trae las convenciones, `GET /health` y, desde la 1.2.1 (versión `0.2.0`), la autenticación, los dispositivos, las
+autorizaciones del administrador y los boletos del WebSocket (ADR-0026). Los demás endpoints se agregan en sus sesiones
+(catálogo en la 1.3, pedidos en la 1.4 y 1.5…). La versión del contrato es `0.x`; mientras sea `0.x`, un cambio que
+rompe compatibilidad sube la versión menor, y uno que solo agrega, también.
 
 ## Cómo se valida
 
@@ -42,15 +43,38 @@ Los dos corren en el job «Contratos» del CI, que también corre cuando cambian
   INVALID_STATE_TRANSITION` si el estado de origen ya cambió (dos personas confirmando a la vez, CU-004).
 - JSON en `snake_case`; los nombres de campos salen del [Glosario](../docs/src/conceptos/glosario.md).
 
-**Autenticación y permisos.** `Authorization: Bearer <token>` (el formato lo decide el ADR de la 1.2.1). Los permisos
-salen del rol del usuario en la sucursal; una acción que no le toca responde `403 FORBIDDEN`. Una acción delicada
-(CU-024) responde `403 AUTHORIZATION_REQUIRED` con `required_role: ADM`; el administrador escribe su PIN, se obtiene una
-autorización de un solo uso y la misma petición se repite con el encabezado `X-Approval-Token`.
+**Autenticación y permisos (ADR-0026).**
+
+- **Sesión:** un token opaco (`ums_…`). En web y escritorio viaja en la cookie `__Host-umami_session` (`HttpOnly`,
+  `Secure`, `SameSite=Strict`), que pone el servidor; en Expo, en `Authorization: Bearer`. Cada ruta acepta una de
+  las dos (`cookieAuth` o `bearerAuth`), nunca las dos juntas (`400 MULTIPLE_CREDENTIALS`); las públicas lo dicen con
+  `security: []`. Las apps eligen con `delivery` (`cookie` o `bearer`) al iniciar sesión.
+- **Dispositivo emparejado:** su propio token (`umd_…`) en la cookie `__Host-umami_device` o en `X-Device-Token`. Solo
+  sirve para ver el personal del dispositivo y entrar con PIN (`/v1/device/…`).
+- **La empresa** sale de la sesión. Quien tiene asignaciones en varias empresas elige una con
+  `PUT /v1/auth/session/company`; mientras no elija, las rutas de negocio responden `403 COMPANY_NOT_SELECTED`.
+- **Permisos:** salen del rol de la persona en la sucursal, leído en cada petición; una acción que no le toca responde
+  `403 FORBIDDEN`.
+- **Acción delicada (CU-024):** responde `403 AUTHORIZATION_REQUIRED` con `required_role: ADM`. El administrador
+  escribe su PIN (`POST /v1/branches/{branch_id}/approvals`), se obtiene una autorización de un solo uso (`uma_…`, 2
+  minutos) y la misma petición se repite con el encabezado `X-Approval-Token`. Si no sirve para esa acción, ya se usó o
+  venció: `403 APPROVAL_INVALID`.
+- **Credenciales incorrectas:** el error no revela si la cuenta existe (`401 INVALID_CREDENTIALS`, igual para un correo
+  desconocido que para una contraseña equivocada). Demasiados intentos: `429 RATE_LIMITED` o `PIN_LOCKED`, con
+  `Retry-After`.
+- **CSRF:** toda petición que cambia algo, con cookie o sin ella (también `login` y el emparejamiento), tiene que venir
+  del mismo origen (`Sec-Fetch-Site` u `Origin`) y traer `Content-Type: application/json`. Las apps nativas no mandan
+  esos encabezados y pasan.
 
 **Idempotencia (ADR-0013).** Toda escritura (`POST`, `PUT`, `PATCH`, `DELETE`) lleva `Idempotency-Key` (un UUIDv7 que el
 cliente genera por cada intento). Repetirla con el mismo cuerpo devuelve **la misma respuesta**, con
 `Idempotency-Replayed: true`. La misma llave con otro cuerpo es `422 IDEMPOTENCY_KEY_REUSED`; si la primera petición
 sigue en curso, `409 IDEMPOTENCY_IN_PROGRESS` con `Retry-After`. Las llaves caducan a las 24 horas.
+
+**Excepción:** las rutas de autenticación del ADR-0026 (`/v1/auth/…`, invitaciones, dispositivos, `/v1/device/…`,
+autorizaciones y boletos) **no** llevan `Idempotency-Key`. O emiten un secreto (la respuesta guardada para repetirla
+tendría el token en claro), o repetirlas no cambia nada (cerrar sesión, dar de baja, aprobar algo ya aprobado responde
+`409`). Repetir una que emite un secreto emite otro.
 
 **Errores (RFC 9457).** Toda respuesta de error es `application/problem+json`:
 
@@ -110,7 +134,8 @@ respuestas de error de `components/responses`, su `Idempotency-Key` si escribe y
 | `branch.{branch_id}.cashier` | Órdenes, cuentas, pagos, entregas y turnos | `CAJ`, `ADM` |
 | `branch.{branch_id}.floor` | Mesas, platillos listos, retrasos y cuentas | `MES`, `CAJ`, `ADM` |
 | `branch.{branch_id}.orders` | El panel de pedidos: nuevos, sin atender, retrasados, entregas | Quien tiene el permiso «Atender pedidos», y `ADM` |
-| `user.{user_id}` | Avisos para una persona (por ejemplo, un pedido sin atender para el administrador) | La propia persona |
+| `branch.{branch_id}.approvals` | Solicitudes de autorización de la sucursal (CU-024) | `ADM` |
+| `user.{user_id}` | Avisos para una persona (por ejemplo, un pedido sin atender para el administrador, o la respuesta a su solicitud de autorización) | La propia persona |
 | `tracking.{tracking_token}` | El seguimiento del pedido de un cliente, sin ids internos | Quien tenga el enlace |
 
 **Sobre común.** Todo evento de operación trae `id`, `type` (`<entidad>.<transición>`, por ejemplo `order.confirmed`),
@@ -134,16 +159,19 @@ respuestas de error de `components/responses`, su `Idempotency-Key` si escribe y
 
 - **`data` lleva ids y lo que cambió**, no el objeto completo; para el detalle, la app consulta la API REST.
 - **Un mensaje por entidad.** Cada evento de `estados.md` es un valor de `type` de su entidad (`order`, `item`,
-  `ticket`, `check`, `payment`, `delivery`, `shift`). Una transición nueva se agrega **primero** a `estados.md` y a su
+  `ticket`, `check`, `payment`, `delivery`, `shift`, `approval`). Una transición nueva se agrega **primero** a `estados.md` y a su
   `enum`, y `pnpm test` falla si una de las dos cosas falta.
 - **Reconexión sin pérdidas.** `seq` es creciente por empresa y **puede tener huecos**; la garantía es que el servidor
   publica un evento solo cuando ya publicó todos los de `seq` menor. La app que vuelve manda `subscribe` y **después**
   `resume { since_seq }`, y recibe los posteriores de los canales aceptados, con `replayed: true`. Si faltan demasiados,
   el servidor manda `resync_required` y la app pide el estado por REST.
-- **Conexión.** En producción siempre `wss`. Se abre con un boleto de un solo uso y de vida corta (`?ticket=`) que la app
-  pide por REST con su token (endpoint en la 1.5): los navegadores no pueden poner `Authorization` en un WebSocket, y el
-  token no debe quedar en un registro de URLs. El cliente del seguimiento no tiene sesión: su boleto se pide con el token
-  del enlace y solo sirve para su canal.
+- **Conexión.** En producción siempre `wss`. Se abre con un boleto de un solo uso que dura 30 segundos (`?ticket=umt_…`)
+  que la app pide con su sesión en `POST /v1/realtime/tickets`: los navegadores no pueden poner `Authorization` en un
+  WebSocket, y el token no debe quedar en un registro de URLs. El cliente del seguimiento no tiene sesión: su boleto se
+  pide con el token del enlace (`POST /v1/tracking/{tracking_token}/realtime-tickets`) y solo sirve para su canal.
+- **Fin de la sesión.** Si la sesión se cierra o vence (cambiar de usuario, cerrar en todos lados, dar de baja el
+  dispositivo), el servidor manda `session_ended` con el motivo y cierra la conexión; la app vuelve a la pantalla de
+  entrada.
 
 ## Lo que el backend de hoy todavía no cumple
 
