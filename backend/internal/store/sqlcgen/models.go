@@ -5,9 +5,31 @@
 package sqlcgen
 
 import (
+	"net/netip"
+
 	"github.com/jackc/pgx/v5/pgtype"
 	"uuid"
 )
+
+// Registro de accesos (ADR-0026 §10): inicios, fallos, bloqueos, cierres y cambios de contraseña. Nunca contraseñas ni tokens. Se guarda 12 meses. RLS forzado solo para umami_owner; leerlo desde la API llega con la pantalla de accesos.
+type AuthEvent struct {
+	// Identificador del evento (UUIDv7: ordena por tiempo).
+	ID uuid.UUID
+	// Qué pasó: login_succeeded, login_failed, login_locked, logged_out, logged_out_everywhere, company_selected, password_changed o password_reset_by_admin.
+	Kind string
+	// La persona (users.id), si se sabe; nula en un inicio fallido con un correo desconocido.
+	UserID *uuid.UUID
+	// La empresa (companies.id), si ya se sabía; nula antes de elegirla.
+	CompanyID *uuid.UUID
+	// Huella del correo normalizado en los intentos de inicio de sesión; nunca el correo en claro.
+	EmailHash pgtype.Text
+	// IP de la petición (dato personal, P-007).
+	Ip *netip.Addr
+	// Navegador o app de la petición (hasta 512 caracteres).
+	UserAgent pgtype.Text
+	// Cuándo pasó (UTC).
+	CreatedAt pgtype.Timestamptz
+}
 
 // Un producto o una opción agotados en una sucursal, por día de entrega: «agotado por hoy» no bloquea un pedido programado para otro día (H6). Lo que no tiene precio no se bloquea aquí: no se ofrece por la regla de precio. RLS por empresa.
 type AvailabilityBlock struct {
@@ -215,6 +237,20 @@ type DeviceStation struct {
 	UpdatedAt pgtype.Timestamptz
 	// Quién la asignó (users.id); nulo si lo hizo la semilla o el sistema.
 	CreatedBy *uuid.UUID
+}
+
+// Intentos fallidos seguidos de inicio de sesión por correo (ADR-0026 §9). Un acierto los pone en cero. RLS forzado solo para umami_owner; la API la toca por las funciones de auth.
+type LoginAttempt struct {
+	// Huella SHA-256 (hexadecimal) del correo normalizado; existe la cuenta o no.
+	EmailHash string
+	// Intentos fallidos seguidos desde el último acierto.
+	FailedCount int32
+	// Hasta cuándo se rechazan los intentos de ese correo (UTC); nulo si no está bloqueado. Lo decide Go: 1 minuto a los 5 fallidos, el doble cada vez, hasta 15.
+	LockedUntil pgtype.Timestamptz
+	// Último intento fallido (UTC).
+	LastFailedAt pgtype.Timestamptz
+	// Última modificación de la fila (UTC).
+	UpdatedAt pgtype.Timestamptz
 }
 
 // Asignación: una persona en una sucursal, con sus roles (membership_roles) y el permiso «Atender pedidos». Sin una asignación activa, la persona no ve nada de esa empresa. RLS por empresa.
@@ -429,6 +465,36 @@ type Product struct {
 	CreatedBy *uuid.UUID
 }
 
+// Sesión iniciada (ADR-0026 §1): se busca por la huella del token en cada petición. Se cierra marcando revoked_at; nunca se borra. RLS forzado solo para umami_owner; la API la toca por las funciones de auth.
+type Session struct {
+	// Identificador de la sesión (UUIDv7). No es el token.
+	ID uuid.UUID
+	// Huella SHA-256 del token, en hexadecimal (64 caracteres). Con una copia de la base no se puede entrar.
+	TokenHash string
+	// Cómo se inició: password (correo y contraseña), pin (dispositivo emparejado, 1.2.3) o customer (código del cliente, P-062).
+	Kind string
+	// La persona de la sesión (users.id).
+	UserID uuid.UUID
+	// La empresa elegida (companies.id); nula mientras la persona, con asignaciones en varias, no elige.
+	CompanyID *uuid.UUID
+	// Cuándo se inició la sesión (UTC).
+	CreatedAt pgtype.Timestamptz
+	// Último uso registrado (UTC); se actualiza como mucho una vez por minuto. Con idle_timeout dice cuándo vence por inactividad.
+	LastUsedAt pgtype.Timestamptz
+	// Tiempo sin uso tras el cual la sesión vence (1 hora con contraseña); nulo si no vence por inactividad.
+	IdleTimeout pgtype.Interval
+	// Caducidad absoluta (UTC; 12 horas con contraseña). No se recorre con el uso.
+	ExpiresAt pgtype.Timestamptz
+	// Cuándo se cerró la sesión (UTC); nula si sigue abierta.
+	RevokedAt pgtype.Timestamptz
+	// Por qué se cerró: logged_out, logged_out_everywhere, password_changed, company_changed (se emitió otra) o access_removed.
+	RevokedReason pgtype.Text
+	// IP desde la que se inició (dato personal: se informa en el aviso de privacidad, P-007).
+	Ip *netip.Addr
+	// Navegador o app que la inició (hasta 512 caracteres), para que la persona reconozca sus sesiones.
+	UserAgent pgtype.Text
+}
+
 // Lugar de una sucursal donde se prepara algo (barra fría, cocina caliente, barra de bebidas): recibe las comandas de su tipo. RLS por empresa.
 type Station struct {
 	// Identificador de la estación (UUIDv7).
@@ -592,6 +658,20 @@ type User struct {
 	// Cuándo se creó la fila (UTC).
 	CreatedAt pgtype.Timestamptz
 	// Última modificación de la fila (UTC); la actualiza cada consulta que la cambia.
+	UpdatedAt pgtype.Timestamptz
+}
+
+// Contraseña de una persona (argon2id). Es de la persona, no de una empresa: no lleva company_id. RLS forzado solo para umami_owner; la API no tiene permisos y la toca por las funciones de auth (ADR-0026 §2 y §3).
+type UserCredential struct {
+	// La persona (users.id). Una fila por persona con contraseña; el personal que solo entra con PIN no tiene.
+	UserID uuid.UUID
+	// Hash argon2id en formato PHC ($argon2id$v=19$m=…,t=…,p=…$sal$hash). Nunca la contraseña en claro.
+	PasswordHash string
+	// Cuándo se puso la contraseña actual (UTC).
+	PasswordChangedAt pgtype.Timestamptz
+	// Cuándo se creó la fila (UTC).
+	CreatedAt pgtype.Timestamptz
+	// Última modificación de la fila (UTC).
 	UpdatedAt pgtype.Timestamptz
 }
 

@@ -48,6 +48,9 @@ BEGIN
   -- Conectarse a ESTA base de datos (la que esté en la URL). format(%I) pone el nombre entre comillas
   -- si hace falta, para que un nombre raro no se interprete como SQL.
   EXECUTE format('GRANT CONNECT ON DATABASE %I TO umami_owner, umami_app', current_database());
+  -- CREATE sobre la base deja a umami_owner crear ESQUEMAS (no bases ni roles): la migración 00007 crea el
+  -- esquema auth con las funciones de la autenticación (ADR-0026). umami_app no lo recibe.
+  EXECUTE format('GRANT CREATE ON DATABASE %I TO umami_owner', current_database());
 END
 $$;
 

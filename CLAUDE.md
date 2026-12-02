@@ -145,6 +145,8 @@ autenticación de clientes (1.2.1), impresión (2.5.1), modo sin conexión (3.6)
 borra su volumen ni su imagen (decisión de Benjamín, 2026-11-29: crear y borrar contenedores en cada prueba gasta
 disco y descargas). Las pruebas de Go no crean nada en Docker: cada prueba crea su propia base `umami_test_…` dentro
 de ese contenedor y la borra al terminar (`storetest`, `scripts/servicios/probar-go.sh`); la base `umami` no se toca.
+Para **ver** qué guarda Umami, los datos ficticios se cargan a propósito en `umami` con
+`scripts/servicios/datos-ficticios.sh` (decisión de Benjamín, 2026-12-02): empresas y personal inventados, nunca reales.
 
 Lo que **sí** se crea aparte para probar (otro contenedor, una imagen construida, un volumen o una red) **se elimina al
 terminar la prueba**, pase o falle:
@@ -187,6 +189,16 @@ El sistema se construye en el sprint 0.2; hasta entonces estas reglas son la met
 - Nunca copiar un archivo de `docs/datos/` fuera de esa carpeta tal cual.
 - Secretos (llaves del PAC, certificados CSD, tokens de plataformas y pasarelas) solo en `.env` o en el gestor
   de secretos del servidor. Nunca en el repo, nunca en un log.
+
+## Datos ficticios (OBLIGATORIO)
+
+- Para **ver** qué guarda Umami, los datos ficticios se cargan en la base de desarrollo `umami` con
+  `scripts/servicios/datos-ficticios.sh` (`backend/cmd/sampledata`). Guía: `docs/src/desarrollo/entorno/datos-ficticios.md`.
+- **Cada sesión que agrega un flujo agrega su escena** a `cmd/sampledata`: por la API (nunca con inserts directos),
+  sobre el mismo mundo ficticio, con el código esperado de cada paso, su resumen de tablas, su prueba en
+  `cmd/sampledata/main_test.go` y su fila en la guía. `/cerrar-sesion` lo revisa.
+- Todo inventado y reconocible: correos `.example`, `(ficticia …)` en el nombre de la empresa, RFC genérico o de
+  prueba del SAT; nunca datos de `docs/datos/`. Nunca en producción.
 
 ## Ramas (ver ADR-0014) — OBLIGATORIO
 
@@ -235,17 +247,20 @@ docker-compose.yml       proyecto "umami": db (PostgreSQL 19.0, 127.0.0.1:5434) 
 backend/                 Go — módulo github.com/bayalad7/umami/backend
   cmd/api/               servidor: API REST (después también WebSocket y trabajos), un binario
   internal/platform/config/  configuración desde variables de entorno
-  internal/httpapi/      rutas y respuestas HTTP (traduce; no tiene lógica de negocio); hoy GET /health
+  internal/httpapi/      rutas y respuestas HTTP (traduce; no tiene lógica de negocio): /health, /ready y /v1/auth; problem+json, X-Request-Id, CSRF
+  internal/auth/         contraseñas (argon2id), tokens, sesiones y límites de intentos (ADR-0026); authtest/ para las pruebas
+  cmd/admin/             tareas del superadministrador en el servidor (reset-password)
+  cmd/sampledata/        datos ficticios en la base de desarrollo + los flujos reales por HTTPS (datos-ficticios.sh)
   internal/realtime/     WebSocket y difusión de eventos (sprint 1.5)
   cmd/migrate/           roles (bootstrap) y migraciones (up, down, status) con goose
   internal/store/        único paquete que habla con PostgreSQL (InCompany declara la empresa; Global, catálogos)
-    migrations/          migraciones SQL de goose, dentro del binario (00001 monedas del SAT, 00002 empresas y sucursales)
+    migrations/          migraciones SQL de goose, dentro del binario (00001 monedas del SAT … 00007 autenticación y esquema auth)
     queries/ sqlcgen/    consultas SQL y el código Go que genera sqlc (sqlc.yaml; no se edita a mano)
     bootstrap/roles.sql  roles umami_owner y umami_app (ADR-0011)
     storetest/           una base de PostgreSQL desechable por prueba
   internal/<dominio>/    identity, catalog, ordering, kitchen, billing, delivery, channels, invoicing, inventory (por sprint)
   Dockerfile             imagen de producción: compila con golang:1.27.4, corre en distroless nonroot
-contracts/               openapi.yaml, asyncapi.yaml y examples/ (sprint 0.3)
+contracts/               openapi.yaml, asyncapi.yaml, examples/ y fixtures/responses/ (respuestas reales del backend que valida el test)
 packages/ui              TS — sistema de diseño Umami UI (sprint 0.2)
 packages/api-client      TS — cliente y tipos generados desde OpenAPI (sprint 1.3)
 packages/domain          TS — lógica sin pantalla: dinero, vista previa de precio, estados (sprint 1.3)
@@ -253,7 +268,7 @@ apps/web                 personal: operación por rol + administración (sprint 
 apps/pedidos             clientes: menú y pedidos en línea (sprint 1.4)
 apps/desktop             Wails v3: envuelve apps/web (sprint 2.5)
 apps/mobile              Expo (sprint 3.5)
-scripts/servicios/       levantar (con roles y migraciones), detener y probar-go (.sh/.command en macOS/Linux, .ps1 en Windows)
+scripts/servicios/       levantar (con roles y migraciones), detener, probar-go, semilla y datos-ficticios (.sh/.command en macOS/Linux, .ps1 en Windows)
 scripts/sat/             generadores de catálogos del SAT (c_moneda.py)
 .vscode/                 extensions.json (recomendadas) y tasks.json (Levantar / Detener servicios)
 docs/                    mdBook: plan, prompts, ADRs, conceptos, casos, análisis, UX, bitácora, pendientes
@@ -274,6 +289,9 @@ scripts/servicios/probar-go.sh        # TODAS las pruebas de Go, con PostgreSQL 
 go test ./backend/...                 # pruebas de Go (sin UMAMI_TEST_DATABASE_URL se saltan las de base de datos)
 go run ./backend/cmd/migrate up       # aplica migraciones (bootstrap | up | down | status)
 scripts/servicios/semilla.sh          # carga el menú de El Machín en la base de desarrollo (lee .env; crea empresa nueva)
+scripts/servicios/datos-ficticios.sh  # datos ficticios en umami y los flujos de la API; imprime qué quedó en cada tabla
+go run ./backend/cmd/admin reset-password --email <correo>   # contraseña nueva por la entrada estándar (servicios.md)
+go test ./backend/internal/httpapi -update   # regenera contracts/fixtures/responses tras cambiar una respuesta a propósito
 (cd backend/internal/store && sqlc generate)   # regenera sqlcgen/ tras cambiar queries/ o migrations/ (sqlc 1.31.1)
 go vet ./backend/...                  # revisión estática
 gofmt -l backend                      # archivos sin formato (debe salir vacío)
@@ -297,7 +315,7 @@ Guía completa de las apps de TypeScript (puertos, compilar, mantenimiento y fal
 
 - **Fase actual:** 1 — pedidos en línea. **La fase 0 terminó el 2026-11-28** (sprints 0.1, 0.2 y 0.3 cerrados; criterio de
   terminado cumplido). **El sprint 1.1** (base de datos, multiempresa y catálogo) **se cerró el 2026-11-30**. Va el **sprint 1.2**
-  (autenticación y permisos): la **1.2.1** (diseño, sin código) se terminó el 2026-12-02; sigue la 1.2.2.
+  (autenticación y permisos): la **1.2.1** (diseño) y la **1.2.2** (inicio de sesión y sesiones) se terminaron el 2026-12-02; sigue la 1.2.3.
 - **Hecho:** documentación base, los **26 ADR aceptados**, entorno instalado, esqueleto del monorepo (backend en Go con
   `GET /health` en el puerto 8090, PostgreSQL 19 en Docker en el 5434, workspace de TypeScript con Turbo y Prettier,
   imagen Docker de la API) y **CI en verde** en GitHub. Repositorio `bayalad7/umami` (público) con `main` y `develop`,
@@ -313,20 +331,21 @@ Guía completa de las apps de TypeScript (puertos, compilar, mantenimiento y fal
   ofrecidas y validación del menú, que pasan los 81 casos compartidos) y `store.LoadMenu`. Sesión 1.1.4: la semilla
   (`cmd/seed`, `store.ImportCatalog`) carga el menú de El Machín en la base y reproduce todos sus casos de precio. Sesión 1.2.1: ADR-0026 (autenticación: sesiones con token opaco, argon2id, PIN en dispositivos emparejados,
   autorización del administrador y boleto del WebSocket), contrato 0.2.0 con las rutas de autenticación y
-  `docs/src/desarrollo/entorno/stack.md` (versiones y matriz de qué usa cada app). La API todavía no se conecta a la base (P-050); aún no hay lógica de negocio ni apps reales.
+  `docs/src/desarrollo/entorno/stack.md` (versiones y matriz de qué usa cada app). Sesión 1.2.2: la API se conecta a la base
+  (`GET /ready`), inicia y cierra sesiones con contraseña (`internal/auth`, `/v1/auth`, migración `00007` con el esquema
+  `auth`), responde errores `problem+json` y trae los datos ficticios (`cmd/sampledata`). Aún no hay apps reales.
 - **Nivel de comentarios Go:** máximo (casi cada línea). Benjamín se siente cómodo (cierre del sprint 1.1); se mantiene
   por los conceptos que vienen en la 1.2 (sesiones, middleware, criptografía de contraseñas).
 - **Nivel de comentarios TypeScript:** máximo desde el primer paquete (0.2.4), igual que Go: explicar los conceptos de
   TypeScript y React la primera vez que aparecen.
-- **Siguiente paso:** sesión 1.2.2 (inicio de sesión y sesiones: contraseña con argon2id, middleware, `/v1/auth/*`),
-  `opusplan` / `high`. Antes conecta la API a PostgreSQL (P-050) y alinea los errores con el contrato (P-046). Necesita
-  sqlc instalado (P-052). Los prompts de la 1.2.2 y la 1.2.3 se ajustaron al ADR-0026 (bitácora «Diseño de la
-  autenticación»).
-- **Pendientes:** registro completo en `docs/src/pendientes.md`. Los de Benjamín: P-052 (instalar sqlc; tu `.env` ya está al día), P-054
+- **Siguiente paso:** sesión 1.2.3 (permisos por rol, dispositivos con PIN, autorizaciones locales e invitaciones),
+  `opus` / `high`. Incluye P-070 (reorganizar `cmd/sampledata` en escenarios y agregar su escena). Antes de probar la API
+  en tu base, corre `scripts/servicios/levantar.sh` (aplica la migración `00007`).
+- **Pendientes:** registro completo en `docs/src/pendientes.md`. Los de Benjamín: P-054
   (caché de build de Docker), P-061 (a qué hora empieza el día de operación), P-040 (`mdbook-mermaid` ya está en tu Mac: se puede cerrar), P-031 (qué significa el corte de las 21 h), P-035 (valores de fábrica), P-030 (nombre
   comercial con un especialista antes de la fase 4) y P-015 (comando `code`, opcional). Decisiones: P-032 (programados
   y agotado en la fase 1, antes de la 1.5). Decisión aplazada: P-021 (protección de `main`, antes de `v0.1.0`).
-- **Última sesión:** 2026-12-02, sesión 1.2.1 (diseño de la autenticación, ADR-0026 y contrato 0.2.0); antes, 2026-11-30, cierre del sprint 1.1; antes, la sesión 1.1.4 (semilla del menú de El Machín); antes, el mismo día, la 1.1.3 (catálogo,
+- **Última sesión:** 2026-12-02, sesión 1.2.2 (inicio de sesión y sesiones, datos ficticios); antes, la 1.2.1 (diseño de la autenticación, ADR-0026 y contrato 0.2.0); antes, 2026-11-30, cierre del sprint 1.1; antes, la sesión 1.1.4 (semilla del menú de El Machín); antes, el mismo día, la 1.1.3 (catálogo,
   cálculo de precio e impuestos del SAT) y la 1.1.2 (usuarios, roles y dispositivos). Antes, 2026-11-29: sesión 1.1.1
   (migraciones, sqlc y separación por empresa) y, fuera del plan, moneda por sucursal, `LICENSE` propietario y respuestas a P-031, P-032, P-033, P-036 y P-045. Antes: 2026-11-28, cierre del sprint 0.3 y de la fase 0, después de la 0.3.4 (contratos base). Antes:
   0.3.1 a 0.3.3, el sprint 0.2 y el sprint 0.1.

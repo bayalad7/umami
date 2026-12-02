@@ -1,0 +1,15 @@
+{
+  "method": "POST",
+  "path": "/health",
+  "status": 405,
+  "content_type": "application/problem+json",
+  "body": {
+    "type": "/problems/method-not-allowed",
+    "title": "Método no permitido",
+    "status": 405,
+    "detail": "Esta ruta no acepta POST. Los métodos permitidos están en el encabezado Allow.",
+    "instance": "/health",
+    "code": "METHOD_NOT_ALLOWED",
+    "request_id": "req_test"
+  }
+}

@@ -288,6 +288,40 @@ pantalla a llevarlo sin agregar protección real a una API JSON con `SameSite=St
   que solo abre el canal `tracking.{tracking_token}`.
 - Los boletos se guardan como huella en la base (no en memoria) para que funcionen igual si un día hay dos instancias.
 
+### Cómo quedó en la sesión 1.2.2
+
+- **Medida de argon2id** con los parámetros de fábrica en la Mac de desarrollo (Apple M4): unos **18 ms** y 19 MB por
+  hash. En el VPS se mide en la 1.6.1.
+- **Dependencias:** `golang.org/x/crypto` v0.59.0 (`argon2`) y `golang.org/x/text` v0.44.0 (`unicode/norm`, para la
+  normalización NFC de §2; ya estaba en `go.mod` como indirecta y pasó a directa).
+- **Las funciones del esquema `auth` se llaman con pgx a mano** (`store/auth.go`), no con sqlc: sqlc 1.31.1 no tipa
+  las columnas de una función `RETURNS TABLE` (las da como `interface{}`). Las demás consultas siguen con sqlc.
+- **Dos permisos nuevos para `umami_owner`**, que no amplían nada a la API:
+  - `CREATE` sobre la base (en `bootstrap/roles.sql`), para que la migración cree el esquema `auth`;
+  - políticas de **solo lectura** en `users`, `memberships` y `companies`: el RLS forzado también aplica al dueño, y
+    sin ellas las funciones no verían a nadie.
+- **Quien tiene contraseña pero ninguna asignación activa** sí entra, con una sesión sin empresa y sin empresas que
+  elegir; las rutas de negocio le responden `COMPANY_NOT_SELECTED`. Así entrará el superadministrador (fase 4).
+- **Si a alguien le quitan la asignación** de la empresa de su sesión, la sesión sigue, pero `GET /v1/auth/session` ya
+  no trae esa empresa ni sus sucursales (los permisos se leen en cada petición).
+- **`Service` recibe el hasher como interfaz** (`PasswordHasher`): las pruebas cuentan que un correo desconocido
+  también calcula el hash de relleno, sin medir tiempos.
+- **La IP es la de `RemoteAddr`.** Detrás de Caddy será la del proxy; leer `X-Forwarded-For` solo de un proxy de
+  confianza queda para la 1.6.1 (P-067).
+- **Toda ruta con sesión declara `400`** en el contrato (`MULTIPLE_CREDENTIALS`); lo encontró la comprobación de las
+  respuestas reales.
+- **Correcciones de la revisión de seguridad** (la de la propia sesión):
+  - el límite por IP va solo en las rutas que comprueban una contraseña (`login` y `password`): en un restaurante todos
+    los equipos comparten la IP pública, y leer la sesión no debe gastar la cuota de entrar;
+  - el intento se cuenta y, si se llega al límite, el bloqueo se escribe **antes** de revisar la contraseña: 20
+    intentos simultáneos revisan como mucho 5 contraseñas;
+  - si falla el registro de accesos, la persona entra igual pero queda un error en el registro del servidor;
+  - las funciones fijan `search_path = pg_catalog, public, pg_temp` (`pg_temp` al final, como recomienda PostgreSQL);
+  - volver a iniciar sesión cierra la sesión que traía el navegador, y una sesión que no se pudo entregar se cierra;
+  - `auth.user_id_by_email` solo la usa `cmd/admin`, pero la puede ejecutar `umami_app` porque `cmd/admin` corre con
+    ese rol. Es aceptable: no la expone ninguna ruta. Si un día la usara una, permitiría saber qué correos existen,
+    así que antes habría que darle un rol propio a `cmd/admin`.
+
 ## Alternativas consideradas
 
 **Sesiones**

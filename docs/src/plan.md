@@ -149,7 +149,7 @@ tiempo real. La app el-machin se apaga.
 ### Sprint 1.2 — Autenticación y permisos
 
 - [x] ADR de autenticación (personal, dispositivos y clientes). ADR-0026, sesión 1.2.1.
-- [ ] Inicio de sesión del administrador, sesiones seguras, cierre de sesión, cambio de contraseña.
+- [x] Inicio de sesión del administrador, sesiones seguras, cierre de sesión, cambio de contraseña. Sesión 1.2.2.
 - [ ] Permisos por rol en cada ruta, con pruebas.
 - [ ] Registro de dispositivos y entrada rápida con PIN para el personal.
 

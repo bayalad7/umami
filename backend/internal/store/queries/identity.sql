@@ -90,3 +90,18 @@ SELECT id, company_id, branch_id, name, kind, token_hash, last_seen_at, archived
 FROM devices
 WHERE company_id = $1 AND branch_id = $2 AND archived_at IS NULL
 ORDER BY name;
+
+-- name: ListSessionBranches :many
+-- Las sucursales activas donde la persona tiene una asignación activa en la empresa declarada, con su nombre, sus
+-- roles activos y el permiso «Atender pedidos». Es lo que responde la sesión (SessionBranch del contrato,
+-- ADR-0026). Una persona archivada en todo Umami no tiene ninguna.
+SELECT b.id, b.name, m.can_take_orders,
+  coalesce(array_agg(mr.role ORDER BY mr.role) FILTER (WHERE mr.role IS NOT NULL AND mr.archived_at IS NULL), '{}')::text[] AS roles
+FROM memberships m
+JOIN branches b ON b.id = m.branch_id AND b.company_id = m.company_id
+JOIN users u ON u.id = m.user_id
+LEFT JOIN membership_roles mr ON mr.membership_id = m.id AND mr.company_id = m.company_id
+WHERE m.company_id = $1 AND m.user_id = $2
+  AND m.archived_at IS NULL AND u.archived_at IS NULL AND b.archived_at IS NULL
+GROUP BY b.id, b.name, m.can_take_orders
+ORDER BY b.name, b.id;

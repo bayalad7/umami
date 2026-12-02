@@ -1,13 +1,10 @@
-// Package httpapi traduce peticiones HTTP a llamadas del sistema y respuestas JSON.
-//
-// No tiene lógica de negocio (CLAUDE.md, «Reglas de Go»): recibe la petición, llama al dominio
-// que corresponda y escribe la respuesta. Por ahora solo tiene la ruta de salud.
 package httpapi
 
 import (
-	"encoding/json" // Convierte valores de Go a JSON.
-	"log/slog"      // Registro estructurado de la librería estándar.
-	"net/http"      // Servidor y tipos HTTP de la librería estándar.
+	"context"  // context.WithTimeout: un tiempo máximo para el ping a la base.
+	"log/slog" // Registro estructurado de la librería estándar.
+	"net/http" // Servidor y tipos HTTP de la librería estándar.
+	"time"     // Duración del tiempo máximo.
 )
 
 // HealthResponse es el cuerpo de GET /health.
@@ -21,42 +18,61 @@ type HealthResponse struct {
 	Version string `json:"version"`
 }
 
-// NewRouter arma todas las rutas de la API y devuelve un http.Handler listo para el servidor.
-//
-// http.Handler es una interfaz: cualquier tipo con el método ServeHTTP la cumple. Devolver la
-// interfaz (y no el tipo concreto *http.ServeMux) permite agregar después middleware
-// (autenticación, registro de peticiones) sin cambiar a quien llama.
-func NewRouter(version string, logger *slog.Logger) http.Handler {
-	// ServeMux es el enrutador de la librería estándar: relaciona patrones con handlers.
-	mux := http.NewServeMux()
-
-	// Desde Go 1.22 el patrón puede incluir el método: "GET /health" solo acepta GET (y HEAD).
-	// Cualquier otro método recibe 405 Method Not Allowed sin que escribamos nada más.
-	mux.HandleFunc("GET /health", healthHandler(version, logger))
-
-	return mux
+// ReadyResponse es el cuerpo de GET /ready cuando todo responde (Readiness del contrato).
+type ReadyResponse struct {
+	// Status siempre es "ready" en una respuesta 200.
+	Status string `json:"status"`
+	// Database es "ok": PostgreSQL contestó el ping.
+	Database string `json:"database"`
 }
 
-// healthHandler devuelve el handler de GET /health.
+// Pinger es lo que /ready necesita de la base: poder preguntarle si contesta.
+//
+// Es una interfaz de un solo método. *pgxpool.Pool ya tiene Ping(ctx) error, así que la cumple sin
+// declararlo; en las pruebas se usa uno falso que contesta lo que la prueba quiera. Así httpapi no
+// depende de pgx ni del store (CLAUDE.md: solo internal/store habla con PostgreSQL).
+type Pinger interface {
+	Ping(ctx context.Context) error
+}
+
+// readyTimeout es cuánto espera /ready a que la base conteste. Si tarda más, para un balanceador
+// la API no está lista.
+const readyTimeout = 2 * time.Second
+
+// healthHandler devuelve el handler de GET /health: el proceso está vivo. Nunca toca la base.
 //
 // Es una función que devuelve otra función (un closure): la función interna «recuerda»
 // version y logger sin variables globales. Empieza con minúscula, así que no se exporta.
 func healthHandler(version string, logger *slog.Logger) http.HandlerFunc {
 	// http.HandlerFunc es un tipo función que cumple la interfaz http.Handler.
 	return func(w http.ResponseWriter, r *http.Request) {
-		// Los encabezados se escriben antes del cuerpo; después ya no se pueden cambiar.
-		w.Header().Set("Content-Type", "application/json; charset=utf-8")
-		// Sin caché: un proxy o el navegador no deben guardar la respuesta de salud.
-		w.Header().Set("Cache-Control", "no-store")
+		writeJSON(w, logger, http.StatusOK, HealthResponse{Status: "ok", Version: version})
+	}
+}
 
-		body := HealthResponse{Status: "ok", Version: version}
-
-		// json.NewEncoder escribe el JSON directo en la respuesta, sin un texto intermedio.
-		// El código 200 se envía solo al escribir el cuerpo.
-		if err := json.NewEncoder(w).Encode(body); err != nil {
-			// Si falla aquí, el cliente ya se fue o la conexión se cortó: no hay a quién
-			// responder, así que solo lo registramos.
-			logger.Error("no se pudo escribir la respuesta de salud", "error", err)
+// readyHandler devuelve el handler de GET /ready: si la API puede atender, hoy, si PostgreSQL
+// contesta.
+//
+// Por qué separado de /health: Docker usa /health para decidir si reinicia el contenedor, y
+// reiniciar la API no arregla una base caída; /ready es para el balanceador y los monitores
+// (contrato 0.3.0, P-050).
+func readyHandler(db Pinger, logger *slog.Logger) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		// WithTimeout crea un contexto que se cancela solo a los 2 segundos; cancel lo libera antes
+		// si el ping termina primero. Partimos del contexto de la petición: si el cliente se va,
+		// también se cancela.
+		ctx, cancel := context.WithTimeout(r.Context(), readyTimeout)
+		defer cancel()
+		if err := db.Ping(ctx); err != nil {
+			logger.Warn("la base de datos no responde", "error", err, "request_id", requestIDFrom(r.Context()))
+			writeProblem(w, r, logger, Problem{
+				Status: http.StatusServiceUnavailable,
+				Code:   CodeServiceUnavailable,
+				Title:  "Servicio no disponible",
+				Detail: "La base de datos no responde.",
+			})
+			return
 		}
+		writeJSON(w, logger, http.StatusOK, ReadyResponse{Status: "ready", Database: "ok"})
 	}
 }

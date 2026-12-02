@@ -12,7 +12,7 @@ cambia el código; la skill `/cambiar-contrato` guía el cambio.
 | `redocly.yaml` | Reglas de estilo de `openapi.yaml` |
 | `scripts/` | Validación de AsyncAPI, de la coherencia con la documentación y de los ejemplos |
 
-Trae las convenciones, `GET /health` y, desde la 1.2.1 (versión `0.2.0`), la autenticación, los dispositivos, las
+Trae las convenciones, `GET /health` y `GET /ready` (versión `0.3.0`, sesión 1.2.2) y, desde la 1.2.1, la autenticación, los dispositivos, las
 autorizaciones del administrador y los boletos del WebSocket (ADR-0026). Los demás endpoints se agregan en sus sesiones
 (catálogo en la 1.3, pedidos en la 1.4 y 1.5…). La versión del contrato es `0.x`; mientras sea `0.x`, un cambio que
 rompe compatibilidad sube la versión menor, y uno que solo agrega, también.
@@ -47,8 +47,8 @@ Los dos corren en el job «Contratos» del CI, que también corre cuando cambian
 
 - **Sesión:** un token opaco (`ums_…`). En web y escritorio viaja en la cookie `__Host-umami_session` (`HttpOnly`,
   `Secure`, `SameSite=Strict`), que pone el servidor; en Expo, en `Authorization: Bearer`. Cada ruta acepta una de
-  las dos (`cookieAuth` o `bearerAuth`), nunca las dos juntas (`400 MULTIPLE_CREDENTIALS`); las públicas lo dicen con
-  `security: []`. Las apps eligen con `delivery` (`cookie` o `bearer`) al iniciar sesión.
+  las dos (`cookieAuth` o `bearerAuth`), nunca las dos juntas: por eso **toda ruta con sesión declara `400`**
+  (`MULTIPLE_CREDENTIALS`); las públicas lo dicen con `security: []`. Las apps eligen con `delivery` (`cookie` o `bearer`) al iniciar sesión.
 - **Dispositivo emparejado:** su propio token (`umd_…`) en la cookie `__Host-umami_device` o en `X-Device-Token`. Solo
   sirve para ver el personal del dispositivo y entrar con PIN (`/v1/device/…`).
 - **La empresa** sale de la sesión. Quien tiene asignaciones en varias empresas elige una con
@@ -175,7 +175,10 @@ respuestas de error de `components/responses`, su `Idempotency-Key` si escribe y
 
 ## Lo que el backend de hoy todavía no cumple
 
-El contrato va por delante del código. `GET /health` ya responde lo que dice el contrato; **no** cumple aún las
-convenciones de error: un método no permitido (`POST /health`) responde `405` en texto plano en vez de
-`application/problem+json`, y ninguna respuesta lleva `X-Request-Id`. Se alinea al implementar `internal/httpapi`
-(P-046).
+El contrato va por delante del código. Desde la 1.2.2 el backend cumple `GET /health`, `GET /ready` y las seis rutas de
+`/v1/auth`, con errores en `application/problem+json`, `X-Request-Id` en toda respuesta y CSRF (P-046). Las respuestas
+reales se comprueban contra este contrato: las pruebas de Go las guardan en `fixtures/responses/` y
+`scripts/check-responses.mjs` las valida con Ajv (ADR-0024).
+
+Todavía no: `Idempotency-Key` (ninguna ruta de hoy la pide; llega con la primera ruta que escribe, en la 1.3.2) y las
+demás rutas del contrato (invitaciones, dispositivos, autorizaciones y boletos, en la 1.2.3 y la 1.5.1).

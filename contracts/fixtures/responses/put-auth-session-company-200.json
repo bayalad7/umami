@@ -1,0 +1,33 @@
+{
+  "method": "PUT",
+  "path": "/v1/auth/session/company",
+  "status": 200,
+  "content_type": "application/json; charset=utf-8",
+  "body": {
+    "kind": "password",
+    "user": {
+      "id": "019350a4-7a00-7000-8000-0000000000b2",
+      "name": "Gerente de ejemplo",
+      "email": "gerente@ejemplo.mx"
+    },
+    "company": {
+      "id": "019350a4-6000-7000-8000-000000000020",
+      "name": "Tacos de ejemplo"
+    },
+    "companies": [
+      {
+        "id": "019350a4-6000-7000-8000-000000000010",
+        "name": "Mariscos de ejemplo"
+      },
+      {
+        "id": "019350a4-6000-7000-8000-000000000020",
+        "name": "Tacos de ejemplo"
+      }
+    ],
+    "branches": [],
+    "device_id": null,
+    "must_change_pin": false,
+    "idle_expires_at": "2026-12-02T20:40:00Z",
+    "expires_at": "2026-12-03T07:40:00Z"
+  }
+}

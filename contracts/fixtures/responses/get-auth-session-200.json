@@ -1,0 +1,38 @@
+{
+  "method": "GET",
+  "path": "/v1/auth/session",
+  "status": 200,
+  "content_type": "application/json; charset=utf-8",
+  "body": {
+    "kind": "password",
+    "user": {
+      "id": "019350a4-7a00-7000-8000-0000000000a1",
+      "name": "Administrador de ejemplo",
+      "email": "admin@ejemplo.mx"
+    },
+    "company": {
+      "id": "019350a4-6000-7000-8000-000000000010",
+      "name": "Mariscos de ejemplo"
+    },
+    "companies": [
+      {
+        "id": "019350a4-6000-7000-8000-000000000010",
+        "name": "Mariscos de ejemplo"
+      }
+    ],
+    "branches": [
+      {
+        "id": "019350a4-6c1e-7b3a-9d2f-4e8a1c5b7f60",
+        "name": "Matriz",
+        "roles": [
+          "ADM"
+        ],
+        "can_take_orders": true
+      }
+    ],
+    "device_id": null,
+    "must_change_pin": false,
+    "idle_expires_at": "2026-12-02T20:42:00Z",
+    "expires_at": "2026-12-03T07:40:00Z"
+  }
+}

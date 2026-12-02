@@ -10,6 +10,7 @@
 - [Desarrollo](desarrollo/README.md)
   - [Instalación del entorno](desarrollo/entorno/instalacion.md)
   - [Stack: lenguajes, herramientas y versiones](desarrollo/entorno/stack.md)
+  - [Datos ficticios: cargarlos, generarlos y verlos](desarrollo/entorno/datos-ficticios.md)
   - [Levantar y detener servicios](desarrollo/entorno/servicios.md)
   - [Base de datos: conectarse a PostgreSQL de Docker](desarrollo/entorno/base-de-datos.md)
   - [Levantar las apps de TypeScript](desarrollo/entorno/apps.md)
@@ -25,6 +26,7 @@
   - [02 · Tipos propios, mapas y métodos: el paquete identity](aprendizaje/go/02-tipos-mapas-y-metodos.md)
   - [03 · Interfaces y pruebas de tabla: el paquete catalog](aprendizaje/go/03-interfaces-y-pruebas-de-tabla.md)
   - [04 · Comandos, argumentos y ciclos de importación: la semilla](aprendizaje/go/04-comandos-y-paquetes.md)
+  - [05 · HTTP, middleware y seguridad: la autenticación](aprendizaje/go/05-http-middleware-y-seguridad.md)
 
 # Conceptos
 
@@ -131,6 +133,7 @@
 
 - [Bitácora](bitacora/README.md)
   - [Diciembre 2026]()
+    - [2 · Inicio de sesión y sesiones](bitacora/2026-12-02-inicio-de-sesion-y-sesiones.md)
     - [2 · Diseño de la autenticación](bitacora/2026-12-02-diseno-de-autenticacion.md)
   - [Noviembre 2026]()
     - [30 · Cierre del sprint 1.1](bitacora/2026-11-30-cierre-sprint-1-1.md)

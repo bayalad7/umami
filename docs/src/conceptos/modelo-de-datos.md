@@ -179,7 +179,7 @@ sucursales distintas. Las claves son las mismas que `identity.AllRoles` (una pru
 en la 1.2; única donde no es nula), `last_seen_at`, `archived_at`, `created_by`. `UNIQUE (company_id, branch_id, id)`.
 Qué estaciones muestra cada pantalla está en `device_stations` (ver §Catálogo).
 
-### Autenticación (diseño de la 1.2.1; migraciones en la 1.2.2 y la 1.2.3)
+### Autenticación (diseño de la 1.2.1; `user_credentials`, `sessions`, `login_attempts` y `auth_events` existen desde la migración `00007` de la 1.2.2; las demás llegan en la 1.2.3)
 
 Decisión completa en el [ADR-0026](../adr/0026-autenticacion-sesiones-y-autorizaciones.md) y explicación en
 [Autenticación](autenticacion.md). Lo común a todas estas tablas:
@@ -191,15 +191,19 @@ Decisión completa en el [ADR-0026](../adr/0026-autenticacion-sesiones-y-autoriz
   tocan solo por funciones `SECURITY DEFINER` del esquema `auth`. Llevan RLS forzado con una única política para
   `umami_owner`, y `umami_app` no tiene permisos sobre ellas. La prueba de esquema lo vigila.
 
-**`user_credentials`** `[G]`: `user_id → users` (PK), `password_hash text`, `password_changed_at`.
+**`user_credentials`** `[G]`: `user_id → users` (PK), `password_hash text CHECK (LIKE '$argon2id$%')`,
+`password_changed_at`, `created_at`, `updated_at`. **Creada en la `00007`.**
 **`staff_pins`** `[E]`: `(company_id, user_id)` PK, `pin_hash text`, `is_temporary bool` (lo puso el administrador; hay
 que cambiarlo al entrar), `failed_count int`, `locked_until timestamptz null`, `disabled_at timestamptz null` (tras 10
 fallidos), `changed_at`. Un PIN sirve en todas las sucursales de la empresa donde la persona tenga asignación.
-**`sessions`** `[G]`: `token_hash text UNIQUE`, `kind text CHECK (password|pin|customer)`, `user_id → users`,
-`company_id null` (la elegida), `device_id null` (en las `pin`), `created_at`, `last_used_at`, `idle_timeout interval
-null`, `expires_at`, `revoked_at null`, `revoked_reason text null`, `ip inet`, `user_agent text`.
+**`sessions`** `[G]`: `token_hash text UNIQUE` (64 hexadecimales), `kind text CHECK (password|pin|customer)`,
+`user_id → users`, `company_id null → companies` (la elegida), `created_at`, `last_used_at`, `idle_timeout interval
+null`, `expires_at`, `revoked_at null`, `revoked_reason text null CHECK (logged_out|logged_out_everywhere|
+password_changed|company_changed|access_removed)`, `ip inet`, `user_agent text` (≤ 512). **Creada en la `00007`**;
+`device_id` (en las `pin`) llega en la 1.2.3, con su llave compuesta.
 **`device_pairing_codes`** `[S]`: `device_id → devices`, `code_hash text`, `expires_at`, `used_at null`.
-**`login_attempts`** `[G]`: `email_hash text` PK (huella del correo normalizado), `failed_count int`, `locked_until`.
+**`login_attempts`** `[G]`: `email_hash text` PK (huella del correo normalizado), `failed_count int`, `locked_until`,
+`last_failed_at`, `updated_at`. **Creada en la `00007`.**
 **`invitations`** `[S]`: `email text`, `name text`, `roles text[]`, `can_take_orders bool`, `token_hash`, `invited_by
 → users`, `expires_at`, `accepted_at null`, `accepted_by null → users`.
 **`approvals`** `[S]`: `action text`, `subject_type text null`, `subject_id uuid null`, `amount_cents bigint null`,
@@ -208,10 +212,14 @@ null`, `expires_at`, `revoked_at null`, `revoked_reason text null`, `ip inet`, `
 null`, `expires_at`, `decided_at null`, `used_at null`. Transiciones en [Estados](estados.md#autorización).
 **`realtime_tickets`** `[G]`: `token_hash`, `session_id null → sessions` o `tracking_order_id null` (el del cliente),
 `expires_at`, `used_at null`.
-**`auth_events`** `[E]` (con `company_id` nulo cuando todavía no se sabe la empresa): `kind text`, `user_id null`,
-`device_id null`, `ip inet`, `user_agent text`, `created_at`. Se borra a los 12 meses.
+**`auth_events`** `[E]` (con `company_id` nulo cuando todavía no se sabe la empresa): `kind text CHECK (8 tipos)`,
+`user_id null`, `company_id null`, `email_hash null`, `ip inet`, `user_agent text`, `created_at`. **Creada en la
+`00007`** con RLS solo para `umami_owner` (leerla desde la API llega con su pantalla); `device_id` llega en la 1.2.3.
+Se borra a los 12 meses (P-068).
 
-Los nombres de columnas son el diseño; la migración de cada sesión puede ajustarlos y lo anota aquí.
+Los nombres de columnas son el diseño; la migración de cada sesión puede ajustarlos y lo anota aquí. Las funciones del
+esquema `auth` (16 en la `00007`: `find_login`, `session_by_token`, `create_session`, `user_companies`…) están
+comentadas en la migración y se llaman desde `store/auth.go`.
 
 `companies` y `branches` también llevan `created_by → users` (nulo si lo creó la semilla o el sistema), desde la
 migración `00003`.

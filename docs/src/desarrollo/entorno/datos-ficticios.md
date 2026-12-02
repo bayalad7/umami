@@ -1,0 +1,145 @@
+# Datos ficticios: cargarlos, generarlos y verlos
+
+Las pruebas automáticas usan bases desechables (`umami_test_…`) que se borran al terminar. Para **ver** qué guarda
+Umami en cada tabla, se cargan datos ficticios a propósito en tu base de desarrollo `umami`, recorriendo los flujos
+reales de la API. Es una decisión de Benjamín (2026-12-02) y una regla del proyecto: cada sesión que agrega un flujo
+agrega su escena (`CLAUDE.md`, «Datos ficticios»).
+
+## Cargarlos
+
+Necesitas Docker abierto y tu `.env` al día (`DATABASE_URL` con `umami_app` y `MIGRATIONS_DATABASE_URL`).
+
+| Sistema | Comando |
+|---|---|
+| macOS / Linux | `scripts/servicios/datos-ficticios.sh` |
+| Windows | `powershell -ExecutionPolicy Bypass -File scripts\servicios\datos-ficticios.ps1` (sin probar todavía: P-017) |
+
+El script:
+
+1. lee `.env`, levanta PostgreSQL (`umami-db-1`) y prepara la base: crea los roles que falten y aplica las migraciones
+   pendientes, como `levantar.sh`;
+2. corre `go run ./backend/cmd/sampledata`, que crea el mundo ficticio de esta corrida, levanta la API **dentro del
+   mismo proceso** por HTTPS en un puerto local y recorre las escenas por HTTP;
+3. imprime lo que respondió la API en cada paso y lo que quedó en cada tabla, con las consultas para pgAdmin.
+
+Ejemplo de salida (corrida `1202-121740`):
+
+```text
+Flujos por HTTPS contra https://127.0.0.1:51688:
+  Ana entra (una empresa: sale con ella)                POST /v1/auth/login          → 200
+  Carla cambia su contraseña (cierra sus otras sesiones) PUT /v1/auth/password       → 200
+  Una página de otro sitio intenta iniciar sesión (CSRF) POST /v1/auth/login          → 403
+  Intento 6 de adivinar la contraseña de «intruso»      POST /v1/auth/login          → 429
+  …
+Lo que quedó guardado en la base (rol umami_owner):
+  user_credentials: 3 personas con contraseña (hash argon2id, nunca la contraseña)
+  sessions:         1 abiertas y 5 cerradas (solo la huella SHA-256 de cada token)
+  auth_events (registro de accesos): login_succeeded 4, login_failed 7, …
+```
+
+Un paso que no responde lo esperado se marca con `⚠`.
+
+**Cada corrida crea un mundo nuevo** (empresas y personas con la fecha y hora en el nombre) y no borra nada. Se puede
+correr las veces que quieras; para empezar de cero, ver «Borrar los datos ficticios». Se niega a correr con
+`UMAMI_ENV=production`.
+
+### Quién está en el mundo ficticio
+
+| Empresa | Sucursal (folio) | Personal |
+|---|---|---|
+| Mariscos La Ola (ficticia `<corrida>`) | Centro (`OLA`) | Ana (`ADM`), Carla (`CAJ`), Mario (`MES`, solo PIN) |
+| | Playa (`PLY`) | Ana (`ADM`), Gerardo (`ADM`) |
+| Tacos El Faro (ficticia `<corrida>`) | Centro (`FAR`) | Gerardo (`ADM`, `CAJ`) |
+
+Correos `<nombre>.<corrida>@la-ola.example`. Contraseña de todos: «mariscos de la costa 2026»; Carla termina con
+«camarones al mojo de ajo 2026» porque la escena la cambia.
+
+## Verlos en pgAdmin
+
+Conéctate a la base **`umami`** (no a `postgres`) con el usuario **`umami`**: es el único con el que se ven todas las
+filas sin declarar empresa (ver [Base de datos](base-de-datos.md) §3). Después de cargar datos, clic derecho en la base
+→ *Refresh*.
+
+**Dónde está cada cosa de la autenticación:**
+
+| Qué | Dónde en pgAdmin | Por qué ahí |
+|---|---|---|
+| Las 4 tablas: `user_credentials`, `sessions`, `login_attempts`, `auth_events` | `umami` → Schemas → **`public`** → Tables | Todas las tablas viven en `public`: así las pruebas de esquema les exigen RLS forzado y comentarios igual que a las demás |
+| Las 16 funciones (`find_login`, `session_by_token`, `create_session`…) | `umami` → Schemas → **`auth`** → Functions | El esquema `auth` solo tiene funciones: es la puerta controlada para leer credenciales antes de saber la empresa (ADR-0026, ADR-0011). **No tiene tablas a propósito** |
+
+Si el esquema `auth` se ve vacío, casi siempre es una de dos: estás en la base `postgres` en vez de `umami`, o pgAdmin no
+se ha refrescado desde que se aplicó la migración `00007`. Para comprobarlo:
+
+```sql
+-- En la base umami: cuántas funciones hay en auth (16) y en qué versión de migración vas (7 o más).
+SELECT count(*) FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace WHERE n.nspname = 'auth';
+SELECT max(version_id) FROM goose_db_version;
+```
+
+**Consultas útiles** (cambia `<corrida>` por la etiqueta que imprimió el script):
+
+```sql
+-- El registro de accesos de una corrida, en orden.
+SELECT kind, created_at, host(ip), user_id FROM auth_events
+WHERE user_agent = 'datos-ficticios/<corrida>' ORDER BY created_at;
+
+-- Las sesiones: quién, cuándo vencen y por qué se cerraron.
+SELECT s.kind, u.name, s.created_at, s.expires_at, s.revoked_at, s.revoked_reason
+FROM sessions s JOIN users u ON u.id = s.user_id
+WHERE s.user_agent = 'datos-ficticios/<corrida>' ORDER BY s.created_at;
+
+-- Las contraseñas: solo el hash argon2id (la contraseña nunca se guarda).
+SELECT u.name, left(c.password_hash, 40) || '…' AS hash
+FROM user_credentials c JOIN users u ON u.id = c.user_id WHERE u.email LIKE '%.example';
+
+-- Las empresas ficticias de todas las corridas.
+SELECT id, name, created_at FROM companies WHERE name LIKE '%(ficticia %' ORDER BY created_at;
+```
+
+## Generarlos: agregar una escena (cada sesión que agrega un flujo)
+
+El código vive en `backend/cmd/sampledata`. Hoy (1.2.2) tiene una sola escena, la de autenticación. En la 1.2.3 se
+reorganiza en un escenario por área (P-070); a partir de ahí, agregar una escena es:
+
+1. **Por la API, nunca con inserts directos.** La escena manda peticiones HTTP a la API del mismo proceso, con un
+   «navegador» por persona (`http.Client` con su `cookiejar`). Así los datos son los que generaría la operación real y
+   la escena prueba el flujo de punta a punta. Solo el arranque del mundo (empresas, sucursales, personal) usa el store
+   mientras no existan sus endpoints; cuando existan, también eso pasa a la API.
+2. **Sobre el mismo mundo.** La escena usa las empresas y el personal que ya existen en la corrida y deja sus datos
+   para la siguiente (por ejemplo, la escena de pedidos usa el menú que cargó la escena de catálogo).
+3. **Con lo esperado de cada paso.** Cada petición declara el código que espera; si responde otro, se marca `⚠`.
+4. **Con su resumen.** La escena agrega al final las líneas de «lo que quedó guardado» de sus tablas y la consulta para
+   pgAdmin.
+5. **Con su prueba.** `cmd/sampledata/main_test.go` corre todo contra una base desechable y falla con un `⚠`; se agrega
+   lo que la escena debe dejar en el resumen. Así, si un cambio rompe un flujo, también lo ves aquí.
+6. **Documentada.** Se agrega su fila a «Escenas» (abajo) y, si cambia el mundo, a «Quién está en el mundo ficticio».
+
+### Escenas
+
+| Desde | Escena | Qué deja en la base |
+|---|---|---|
+| 1.2.2 | Autenticación: entrar, contraseña mala, cambiar la contraseña, elegir empresa, cerrar sesión, cerrar en todos lados, correo desconocido, CSRF, bloqueo por intentos | `user_credentials`, `sessions`, `login_attempts`, `auth_events` |
+| 1.2.3 (planeada) | Dispositivos, PIN y autorizaciones: registrar y emparejar una tablet, entrar con PIN, PIN temporal, PIN bloqueado, autorización del administrador | `devices`, PIN, `approvals` |
+| 1.3 (planeada) | Catálogo: el menú público de El Machín cargado en la empresa ficticia y editado por la API | catálogo, versiones del menú |
+| 1.4–1.5 (planeada) | Pedidos en línea de clientes ficticios (recoger y domicilio) y el panel que los confirma | pedidos, clientes, eventos |
+| 2.x (planeada) | Mesas, comandas, cuentas, pagos, turnos y cortes | sala, cocina y caja |
+| 3.x (planeada) | Facturas al RFC genérico y a RFC de prueba del SAT | CFDI de prueba |
+
+Para reportes y cortes (1.5.5 en adelante) hará falta **historia**: semanas de operación simuladas con un reloj que
+avanza (`--dias 30`, P-071). El código ya recibe el reloj como función, así que es posible.
+
+## Reglas de los datos ficticios
+
+- **Todo inventado y reconocible como tal:** nombres de fantasía, la etiqueta de la corrida en el nombre de la empresa
+  y `(ficticia …)`.
+- **Correos** en el dominio reservado `.example` (RFC 2606: no existe en internet, ningún correo llega a nadie).
+- **Teléfonos, domicilios y RFC** (cuando lleguen sus escenas): un patrón fijo de prueba que se documenta aquí antes de
+  usarlo; RFC genérico `XAXX010101000` o los de prueba que publica el SAT. Nunca datos de `docs/datos/`.
+- **Contraseñas ficticias conocidas**, impresas en el reporte: estos datos solo existen en desarrollo.
+- **Nunca en producción:** el comando se niega con `UMAMI_ENV=production`.
+
+## Borrar los datos ficticios
+
+Hoy no hay un comando: nada en Umami se borra, y la API no puede borrar. Mientras llega `--limpiar` (P-072), la forma
+de empezar de cero es reconstruir la base de desarrollo completa, con lo que también se pierde todo lo demás que tengas
+en ella (ver [Base de datos](base-de-datos.md) §«Desde cero»).

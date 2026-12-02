@@ -7,6 +7,17 @@ Todos los cambios importantes del proyecto se anotan aquí. Formato basado en
 
 ### Agregado
 
+- Sesión 1.2.2: inicio de sesión con contraseña y sesiones. Migración `00007_auth` (`user_credentials`, `sessions`,
+  `login_attempts`, `auth_events` y el esquema `auth` con 16 funciones `SECURITY DEFINER`); paquete `internal/auth`
+  (argon2id, tokens, bloqueo por intentos, límite por IP y servicio); las rutas de `/v1/auth` (iniciar y cerrar sesión,
+  cerrar en todos lados, sesión actual, elegir empresa y cambiar la contraseña) con cookie `__Host-` o `Bearer`, CSRF y
+  solo JSON; `GET /ready`; errores `problem+json` y `X-Request-Id` en toda la API; `cmd/admin reset-password`.
+- Contrato 0.3.0 y `contracts/scripts/check-responses.mjs`: las respuestas reales del backend, guardadas en
+  `contracts/fixtures/responses/`, se validan contra `openapi.yaml`.
+- Datos ficticios: `backend/cmd/sampledata` y `scripts/servicios/datos-ficticios.sh`/`.ps1` cargan en la base de
+  desarrollo empresas y personal inventados y recorren los flujos reales de la API por HTTPS; guía
+  `desarrollo/entorno/datos-ficticios.md` y regla «Datos ficticios» en `CLAUDE.md`.
+- Capítulo `aprendizaje/go/05-http-middleware-y-seguridad.md`. Pendientes P-067 a P-072.
 - Sesión 1.2.1: ADR-0026 (autenticación, sesiones y autorizaciones, aceptado) y `conceptos/autenticacion.md`. Contrato
   0.2.0: 22 rutas de autenticación, invitaciones, dispositivos con PIN, autorizaciones del administrador y boletos del
   WebSocket; cuatro esquemas de seguridad, 14 códigos de error, el canal `branch.{branch_id}.approvals`, los eventos

@@ -12,3 +12,6 @@ docs/mermaid-init.js
 backend/
 # La documentación en Markdown se escribe a mano con su propio ancho (ver docs/).
 *.md
+# Respuestas reales del backend que guardan las pruebas de Go (`go test ./internal/httpapi -update`); Go las compara
+# byte por byte, así que no se reformatean (P-046, ADR-0024).
+contracts/fixtures/

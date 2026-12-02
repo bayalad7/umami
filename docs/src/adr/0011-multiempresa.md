@@ -45,6 +45,11 @@ usa un rol con `BYPASSRLS`: se usan funciones `SECURITY DEFINER` del esquema `au
 una política solo para `umami_owner` y `umami_app` no tiene permisos sobre ellas. Es la **única** excepción, y cada
 función nueva lleva su prueba.
 
+En la 1.2.2 (migración `00007`) `umami_owner` recibió `CREATE` sobre la base (para crear el esquema `auth`) y políticas
+de solo lectura en `users`, `memberships` y `companies`, porque el RLS forzado también aplica al dueño y las funciones
+necesitan leer esas tablas sin empresa declarada. `umami_app` no gana ningún permiso; la prueba
+`TestAuthTablesAreClosedToTheAppRole` lo vigila.
+
 ## Alternativas consideradas
 
 | Opción | A favor | En contra |

@@ -32,7 +32,33 @@ Listo cuando ves la línea `"msg":"servidor escuchando"`. Compruébalo:
 ```bash
 curl localhost:8090/health
 # {"status":"ok","version":"dev"}
+curl localhost:8090/ready
+# {"status":"ready","database":"ok"}   ← si PostgreSQL no contesta: 503 SERVICE_UNAVAILABLE
 ```
+
+`/health` dice que el proceso está vivo y nunca toca la base (lo usa Docker); `/ready` dice si puede atender, con un
+`ping` a PostgreSQL (lo usarán el balanceador y los monitores). Desde la 1.2.2 la API **necesita** PostgreSQL para
+arrancar: si `DATABASE_URL` falta o la base no responde, se detiene con el error en español.
+
+### Datos ficticios: ver qué guarda Umami
+
+`scripts/servicios/datos-ficticios.sh` carga datos inventados en tu base `umami` recorriendo los flujos reales de la
+API e imprime qué quedó en cada tabla. Cómo cargarlos, generarlos (una escena por flujo) y verlos en pgAdmin:
+[Datos ficticios](datos-ficticios.md).
+
+### Restablecer una contraseña (superadministrador)
+
+Mientras Umami no envía correos, una contraseña olvidada se restablece desde el servidor (ADR-0026 §2). La contraseña
+se lee de la entrada estándar, nunca de un argumento (quedaría en el historial):
+
+```bash
+set -a; source .env; set +a                       # DATABASE_URL, con el rol umami_app
+read -rs PASS                                     # escribe la contraseña nueva (no se ve) y Enter
+printf '%s\n' "$PASS" | go run ./backend/cmd/admin reset-password --email persona@ejemplo.mx
+unset PASS
+```
+
+Cierra todas las sesiones de esa persona y queda en el registro de accesos.
 
 **Ctrl+C** detiene la API (de forma limpia: termina lo que estaba atendiendo). PostgreSQL sigue corriendo.
 

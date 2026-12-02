@@ -33,6 +33,10 @@ Nota de Benjamín para la bitácora (puede venir vacía): $ARGUMENTS
    **Si algo falla, detente aquí:** explica la falla y pregunta si se arregla ahora o se cierra con el pendiente
    anotado. No ocultes fallas.
 2. **Documentación del código.** Todo lo exportado que se agregó o cambió tiene comentario de documentación.
+   **Datos ficticios:** si la sesión agregó o cambió un flujo de la API, comprueba que `backend/cmd/sampledata` tiene
+   su escena (por la API, con lo esperado de cada paso y su prueba) y que `docs/src/desarrollo/entorno/datos-ficticios.md`
+   tiene su fila en «Escenas» (`CLAUDE.md`, «Datos ficticios»). Si falta, dilo y pregunta si se agrega ahora o va a
+   pendientes.
 3. **Bitácora.** Un archivo **por tema** en `docs/src/bitacora/<fecha>-<tema>.md` (tema corto, minúsculas, sin acentos,
    con guiones), con el formato de `docs/src/bitacora/README.md`: título `# <día> <mes abreviado> <año> · <Tema>`,
    línea `**Sesión:** … · **Área:** …` y secciones «Qué se hizo», «Decisiones», «Verificación» y «Pendientes»

@@ -285,6 +285,59 @@ func (q *Queries) ListDevices(ctx context.Context, arg ListDevicesParams) ([]Dev
 	return items, nil
 }
 
+const listSessionBranches = `-- name: ListSessionBranches :many
+SELECT b.id, b.name, m.can_take_orders,
+  coalesce(array_agg(mr.role ORDER BY mr.role) FILTER (WHERE mr.role IS NOT NULL AND mr.archived_at IS NULL), '{}')::text[] AS roles
+FROM memberships m
+JOIN branches b ON b.id = m.branch_id AND b.company_id = m.company_id
+JOIN users u ON u.id = m.user_id
+LEFT JOIN membership_roles mr ON mr.membership_id = m.id AND mr.company_id = m.company_id
+WHERE m.company_id = $1 AND m.user_id = $2
+  AND m.archived_at IS NULL AND u.archived_at IS NULL AND b.archived_at IS NULL
+GROUP BY b.id, b.name, m.can_take_orders
+ORDER BY b.name, b.id
+`
+
+type ListSessionBranchesParams struct {
+	CompanyID uuid.UUID
+	UserID    uuid.UUID
+}
+
+type ListSessionBranchesRow struct {
+	ID            uuid.UUID
+	Name          string
+	CanTakeOrders bool
+	Roles         []string
+}
+
+// Las sucursales activas donde la persona tiene una asignación activa en la empresa declarada, con su nombre, sus
+// roles activos y el permiso «Atender pedidos». Es lo que responde la sesión (SessionBranch del contrato,
+// ADR-0026). Una persona archivada en todo Umami no tiene ninguna.
+func (q *Queries) ListSessionBranches(ctx context.Context, arg ListSessionBranchesParams) ([]ListSessionBranchesRow, error) {
+	rows, err := q.db.Query(ctx, listSessionBranches, arg.CompanyID, arg.UserID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListSessionBranchesRow{}
+	for rows.Next() {
+		var i ListSessionBranchesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.CanTakeOrders,
+			&i.Roles,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listUserMemberships = `-- name: ListUserMemberships :many
 SELECT m.id, m.company_id, m.branch_id, m.can_take_orders,
   (m.archived_at IS NOT NULL OR u.archived_at IS NOT NULL)::boolean AS archived,

@@ -1,0 +1,15 @@
+{
+  "method": "PUT",
+  "path": "/v1/auth/session/company",
+  "status": 404,
+  "content_type": "application/problem+json",
+  "body": {
+    "type": "/problems/not-found",
+    "title": "No encontrado",
+    "status": 404,
+    "detail": "No tienes acceso a esa empresa.",
+    "instance": "/v1/auth/session/company",
+    "code": "NOT_FOUND",
+    "request_id": "req_test"
+  }
+}

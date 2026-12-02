@@ -1,0 +1,15 @@
+{
+  "method": "GET",
+  "path": "/v1/auth/session",
+  "status": 400,
+  "content_type": "application/problem+json",
+  "body": {
+    "type": "/problems/multiple-credentials",
+    "title": "Dos credenciales a la vez",
+    "status": 400,
+    "detail": "Manda la sesión en la cookie o en Authorization, no en las dos.",
+    "instance": "/v1/auth/session",
+    "code": "MULTIPLE_CREDENTIALS",
+    "request_id": "req_test"
+  }
+}

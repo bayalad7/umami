@@ -10,6 +10,7 @@ detalle vive en [Pendientes](../pendientes.md)).
 
 | Fecha | Tema | Sesión | Área | Pendientes |
 |---|---|---|---|---|
+| 2026-12-02 | [Inicio de sesión y sesiones](2026-12-02-inicio-de-sesion-y-sesiones.md) | 1.2.2 | api, dominio, bd, contratos, docs | P-068, P-069, P-071 y P-072; P-046, P-067 y P-070 (agendados); P-050 y P-052 (cerrados) |
 | 2026-12-02 | [Diseño de la autenticación](2026-12-02-diseno-de-autenticacion.md) | 1.2.1 | docs, contratos | P-062 a P-066; P-047 y P-056 (cerrados) |
 | 2026-11-30 | [Cierre del sprint 1.1](2026-11-30-cierre-sprint-1-1.md) | Cierre del sprint 1.1 | docs | P-053 (cerrado); P-046, P-047, P-050 y P-056 (agendados) |
 | 2026-11-30 | [Semilla: el menú de El Machín](2026-11-30-semilla-el-machin.md) | 1.1.4 | bd, dominio, contratos, docs | P-061 |

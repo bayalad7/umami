@@ -101,6 +101,10 @@ type Querier interface {
 	ListMenuRules(ctx context.Context, companyID uuid.UUID) ([]ListMenuRulesRow, error)
 	// Las presentaciones vigentes de todos los productos de la empresa.
 	ListMenuVariants(ctx context.Context, companyID uuid.UUID) ([]ListMenuVariantsRow, error)
+	// Las sucursales activas donde la persona tiene una asignación activa en la empresa declarada, con su nombre, sus
+	// roles activos y el permiso «Atender pedidos». Es lo que responde la sesión (SessionBranch del contrato,
+	// ADR-0026). Una persona archivada en todo Umami no tiene ninguna.
+	ListSessionBranches(ctx context.Context, arg ListSessionBranchesParams) ([]ListSessionBranchesRow, error)
 	// Los impuestos vigentes de los perfiles de la empresa, en su orden de cálculo.
 	ListTaxProfileLines(ctx context.Context, companyID uuid.UUID) ([]ListTaxProfileLinesRow, error)
 	// El catálogo c_TasaOCuota vigente (global, sin empresa).

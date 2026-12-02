@@ -46,7 +46,7 @@ está en las tablas de abajo.
 | Go 1.27.4 | Sí | 2.5.2 (parte nativa) | — |
 | PostgreSQL 19.0 | Sí | 3.6.1: el «hub» local reutiliza el backend (ADR-0008); dónde guarda sus datos lo decide el ADR de esa sesión | — |
 | pgx / sqlc / goose | Sí | — | — |
-| `golang.org/x/crypto` (argon2) | 1.2.2 | — | — |
+| `golang.org/x/crypto` (argon2) | Sí | — | — |
 | `coder/websocket` | 1.5.1 | — | — |
 | River | 2.6.2 | — | — |
 | Docker (imagen `golang` → `distroless`) | Sí | — | — |
@@ -102,11 +102,13 @@ Módulo `github.com/bayalad7/umami/backend` (`backend/go.mod`).
 |---|---|---|---|
 | `github.com/jackc/pgx/v5` | **v5.13.0** | Conexión y pool de PostgreSQL | 0003 |
 | `github.com/pressly/goose/v3` | **v3.30.2** | Migraciones versionadas, dentro del binario | 0025 |
-| Librería estándar | Go 1.27.4 | HTTP (`net/http`), UUIDv7 (`uuid`), JSON, pruebas… | 0002, 0013 |
+| `golang.org/x/crypto` | **v0.59.0** (2026-11-11) | `argon2`: el hash de las contraseñas (sesión 1.2.2) | 0026 |
+| `golang.org/x/text` | **v0.44.0** (2026-11-09) | `unicode/norm`: normalizar las contraseñas a NFC (ya venía como indirecta; directa desde la 1.2.2) | 0026 |
+| Librería estándar | Go 1.27.4 | HTTP (`net/http`, `CrossOriginProtection`), UUIDv7 (`uuid`), `crypto/rand`, `crypto/sha256`, JSON, pruebas… | 0002, 0013, 0026 |
 
 Indirectas (las trae alguna de las de arriba; no se usan directo): `jackc/pgpassfile` v1.0.0, `jackc/pgservicefile`
 v0.0.0-20240606120523-5a60cdf6a761, `jackc/puddle/v2` v2.2.3, `mfridman/interpolate` v0.2.0, `go.uber.org/multierr`
-v1.11.0, `golang.org/x/sync` v0.25.0 y `golang.org/x/text` v0.44.0.
+v1.11.0, `golang.org/x/sync` v0.25.0 y `golang.org/x/sys` v0.50.0.
 
 | Herramienta | Versión | Dónde está fijada | Para qué |
 |---|---|---|---|
@@ -181,10 +183,11 @@ servicio `postgres:19.0`.
 ## Lo que tu Mac tiene hoy
 
 Comprobado el 2026-12-02 con `--version`: Go 1.27.4, Node 26.13.1, pnpm 12.23.0, Docker 29.9.3, Docker Compose
-v5.7.0, mdBook 0.5.4, mdbook-mermaid 0.17.1 (en `~/.local/bin`), git 2.56.1 y Python 3.9.6.
+v5.7.0, mdBook 0.5.4, mdbook-mermaid 0.17.1 (en `~/.local/bin`), sqlc 1.31.1 (Homebrew, `/opt/homebrew/bin`),
+git 2.56.1 y Python 3.9.6.
 
-**Falta sqlc 1.31.1** (P-052): sin él no se puede regenerar `sqlcgen/` después de cambiar consultas o migraciones, y la
-1.2.2 lo necesita.
+La medida de argon2id con los parámetros de fábrica en esta Mac (Apple M4): unos **18 ms** y 19 MB por hash
+(`go test ./internal/auth -bench HashWithDefault -run '^$'`, sesión 1.2.2).
 
 ## Decidido pero todavía no instalado
 
@@ -193,7 +196,6 @@ Cada una entra, con su versión exacta, en la sesión indicada. Hasta entonces n
 
 | Pieza | Versión prevista | Sesión | ADR |
 |---|---|---|---|
-| `golang.org/x/crypto` (paquete `argon2`) | v0.59.0 (2026-11-11) | 1.2.2 | 0026 |
 | `openapi-typescript` / `openapi-fetch` | 7.13.0 / 0.17.0 | 1.3.3 | 0024 |
 | Librería de UUIDv7 para TypeScript | por elegir (P-011) | 1.3.3 | 0013 |
 | TanStack Router / TanStack Query | v1 / v5 | 1.3.4 | 0007 |

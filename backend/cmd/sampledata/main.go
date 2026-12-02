@@ -1,0 +1,388 @@
+// Command sampledata carga datos FICTICIOS en la base de desarrollo y recorre los flujos reales de la API por HTTP,
+// para ver qué guarda Umami en cada tabla (pedido de Benjamín, sesión 1.2.2).
+//
+// Uso (normalmente con scripts/servicios/datos-ficticios.sh, que lee .env y prepara la base):
+//
+//	go run ./backend/cmd/sampledata
+//
+// Cómo funciona:
+//  1. Crea, con la etiqueta de esta corrida (fecha y hora), dos empresas ficticias con sus sucursales y su personal:
+//     una administradora y una cajera con contraseña, un gerente que trabaja en las dos empresas y un mesero que solo
+//     entrará con PIN (1.2.3). Los correos usan el dominio reservado .example, que no existe en internet.
+//  2. Levanta la API DENTRO de este proceso, por HTTPS en un puerto local (httptest.NewTLSServer): las cookies
+//     Secure solo viajan por HTTPS, como en producción. Es el mismo router y el mismo store que cmd/api.
+//  3. Recorre los flujos por HTTP de verdad, con un «navegador» por persona (http.Client con su cookiejar): entrar,
+//     contraseña mala, correo desconocido, bloqueo por intentos, elegir empresa, cambiar la contraseña, cerrar sesión,
+//     cerrar en todos lados y un intento desde otro sitio (CSRF).
+//  4. Imprime lo que respondió la API y lo que quedó guardado en cada tabla, leído con el rol umami_owner
+//     (MIGRATIONS_DATABASE_URL), el único que puede leer las tablas de autenticación.
+//
+// Por qué así: las pruebas automáticas usan bases desechables que se borran (CLAUDE.md, reglas de Docker); esto deja
+// datos para mirar en pgAdmin. Todo es inventado (CLAUDE.md, «Datos reales»). Cada corrida crea empresas NUEVAS; no
+// borra nada. Se niega a correr con UMAMI_ENV=production.
+package main
+
+import (
+	"context"            // Contexto con cancelación por Ctrl+C.
+	"errors"             // Errores con nombre.
+	"fmt"                // El reporte.
+	"io"                 // io.Writer: a dónde se escribe el reporte.
+	"log/slog"           // Logger de la API dentro del proceso.
+	"net/http"           // El cliente HTTP.
+	"net/http/cookiejar" // Un «navegador» que guarda cookies.
+	"net/http/httptest"  // La API en un puerto local con HTTPS.
+	"os"                 // Variables de entorno y salida.
+	"os/signal"          // Ctrl+C.
+	"strings"            // Cuerpos de petición.
+	"syscall"            // SIGTERM.
+	"time"               // La etiqueta de la corrida.
+
+	"github.com/jackc/pgx/v5/pgtype"  // Texto que puede ser nulo y la hora del día de operación.
+	"github.com/jackc/pgx/v5/pgxpool" // El pool del dueño para el resumen.
+	"uuid"
+
+	"github.com/bayalad7/umami/backend/internal/auth"
+	"github.com/bayalad7/umami/backend/internal/httpapi"
+	"github.com/bayalad7/umami/backend/internal/platform/config"
+	"github.com/bayalad7/umami/backend/internal/store"
+	"github.com/bayalad7/umami/backend/internal/store/sqlcgen"
+)
+
+// Password es la contraseña ficticia de todo el personal con correo (se imprime en el reporte).
+const Password = "mariscos de la costa 2026"
+
+// newPassword es la que se pone la cajera en el flujo de «cambiar la contraseña».
+const newPassword = "camarones al mojo de ajo 2026"
+
+func main() {
+	if err := run(os.LookupEnv, os.Stdout); err != nil {
+		fmt.Fprintln(os.Stderr, "sampledata:", err)
+		os.Exit(1)
+	}
+}
+
+// person es alguien del personal ficticio.
+type person struct {
+	id    uuid.UUID
+	name  string
+	email string // "" = solo PIN.
+}
+
+// world es lo que crea una corrida.
+type world struct {
+	tag                     string
+	ola, faro               uuid.UUID // Empresas.
+	admin, cajera, gerente  person
+	mesero                  person
+	unknownEmail, lockEmail string
+}
+
+// run hace todo. Recibe las variables de entorno y la salida como parámetros para que la prueba las dé a mano.
+func run(lookup config.LookupFunc, out io.Writer) error {
+	cfg, err := config.Load(lookup)
+	if err != nil {
+		return err
+	}
+	if cfg.Environment == config.Production {
+		return errors.New("no se cargan datos ficticios con UMAMI_ENV=production")
+	}
+	if cfg.MigrationsDatabaseURL == "" {
+		return errors.New("falta MIGRATIONS_DATABASE_URL (el resumen lee las tablas de autenticación con umami_owner)")
+	}
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	pool, err := store.Open(ctx, cfg.DatabaseURL)
+	if err != nil {
+		return err
+	}
+	defer pool.Close()
+	st := store.New(pool)
+
+	w, err := createWorld(ctx, st, time.Now())
+	if err != nil {
+		return err
+	}
+	svc, err := auth.NewService(ctx, st, st, auth.NewHasher(auth.DefaultPasswordParams, 4), auth.DefaultPolicy, time.Now,
+		slog.New(slog.NewTextHandler(os.Stderr, nil)))
+	if err != nil {
+		return err
+	}
+	for _, p := range []person{w.admin, w.cajera, w.gerente} {
+		if err := svc.ResetPassword(ctx, p.email, Password); err != nil {
+			return fmt.Errorf("poner la contraseña de %s: %w", p.name, err)
+		}
+	}
+
+	// La API de verdad, por HTTPS en un puerto local. El logger de la API escribe en la salida de errores.
+	srv := httptest.NewTLSServer(httpapi.NewRouter(httpapi.Deps{
+		Version: "datos-ficticios", Logger: slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelWarn})),
+		DB: pool, Auth: svc, Limiter: auth.NewIPLimiter(30, time.Minute, time.Now),
+	}))
+	defer srv.Close()
+
+	fmt.Fprintf(out, "Datos ficticios de la corrida %s (todo inventado; correos en el dominio reservado .example)\n\n", w.tag)
+	fmt.Fprintf(out, "Empresas: «Mariscos La Ola (ficticia %[1]s)» y «Tacos El Faro (ficticia %[1]s)».\n", w.tag)
+	fmt.Fprintf(out, "Personal con contraseña «%s»:\n", Password)
+	for _, p := range []person{w.admin, w.cajera, w.gerente} {
+		fmt.Fprintf(out, "  - %-28s %s\n", p.name, p.email)
+	}
+	fmt.Fprintf(out, "  - %-28s (sin correo: entrará con PIN desde la 1.2.3)\n\n", w.mesero.name)
+	fmt.Fprintf(out, "Flujos por HTTPS contra %s:\n", srv.URL)
+
+	steps := flows{srv: srv, out: out, w: w}
+	if err := steps.runAll(); err != nil {
+		return err
+	}
+
+	owner, err := pgxpool.New(ctx, cfg.MigrationsDatabaseURL)
+	if err != nil {
+		return fmt.Errorf("conectar como umami_owner para el resumen: %w", err)
+	}
+	defer owner.Close()
+	return summary(ctx, owner, w, out)
+}
+
+// createWorld crea las empresas, sucursales y personal ficticios de esta corrida, por el store y con RLS (como la
+// API), y devuelve sus ids.
+func createWorld(ctx context.Context, st *store.Store, now time.Time) (world, error) {
+	tag := now.Format("0102-150405") // Mes, día, hora, minuto y segundo: único por corrida.
+	email := func(who, company string) string {
+		return fmt.Sprintf("%s.%s@%s.example", who, strings.ReplaceAll(tag, "-", ""), company)
+	}
+	w := world{
+		tag: tag, ola: uuid.NewV7(), faro: uuid.NewV7(),
+		admin:        person{uuid.NewV7(), "Ana Ficticia (ADM)", email("ana", "la-ola")},
+		cajera:       person{uuid.NewV7(), "Carla Ficticia (CAJ)", email("carla", "la-ola")},
+		gerente:      person{uuid.NewV7(), "Gerardo Ficticio (ADM, 2 empresas)", email("gerardo", "la-ola")},
+		mesero:       person{uuid.NewV7(), "Mario Ficticio (MES)", ""},
+		unknownEmail: email("nadie", "la-ola"),
+		lockEmail:    email("intruso", "la-ola"),
+	}
+	type assign struct {
+		who   person
+		roles []string
+		take  bool
+	}
+	companies := []struct {
+		id       uuid.UUID
+		name     string
+		branches []struct {
+			name, folio string
+			staff       []assign
+		}
+	}{
+		{w.ola, "Mariscos La Ola (ficticia " + tag + ")", []struct {
+			name, folio string
+			staff       []assign
+		}{
+			{"Centro", "OLA", []assign{{w.admin, []string{"ADM"}, true}, {w.cajera, []string{"CAJ"}, true}, {w.mesero, []string{"MES"}, true}}},
+			{"Playa", "PLY", []assign{{w.admin, []string{"ADM"}, true}, {w.gerente, []string{"ADM"}, false}}},
+		}},
+		{w.faro, "Tacos El Faro (ficticia " + tag + ")", []struct {
+			name, folio string
+			staff       []assign
+		}{
+			{"Centro", "FAR", []assign{{w.gerente, []string{"ADM", "CAJ"}, true}}},
+		}},
+	}
+	created := map[uuid.UUID]bool{} // Una persona se crea una sola vez, en la primera empresa donde aparece.
+	for _, c := range companies {
+		err := st.InCompany(ctx, c.id, func(q *sqlcgen.Queries) error {
+			if _, err := q.CreateCompany(ctx, sqlcgen.CreateCompanyParams{ID: c.id, Name: c.name}); err != nil {
+				return err
+			}
+			for _, b := range c.branches {
+				branch, err := q.CreateBranch(ctx, sqlcgen.CreateBranchParams{CompanyID: c.id, Name: b.name, FolioPrefix: b.folio,
+					Timezone: "America/Mexico_City", Currency: "MXN",
+					BusinessDayStartsAt: pgtype.Time{Microseconds: 5 * 3600 * 1_000_000, Valid: true}})
+				if err != nil {
+					return err
+				}
+				for _, a := range b.staff {
+					if !created[a.who.id] {
+						if err := q.CreateUser(ctx, sqlcgen.CreateUserParams{ID: a.who.id, Name: a.who.name,
+							Email: pgtype.Text{String: a.who.email, Valid: a.who.email != ""}}); err != nil {
+							return err
+						}
+						created[a.who.id] = true
+					}
+					m, err := q.CreateMembership(ctx, sqlcgen.CreateMembershipParams{CompanyID: c.id, BranchID: branch.ID,
+						UserID: a.who.id, CanTakeOrders: a.take})
+					if err != nil {
+						return err
+					}
+					for _, role := range a.roles {
+						if err := q.GrantRole(ctx, sqlcgen.GrantRoleParams{CompanyID: c.id, BranchID: branch.ID, MembershipID: m.ID, Role: role}); err != nil {
+							return err
+						}
+					}
+				}
+			}
+			return nil
+		})
+		if err != nil {
+			return world{}, fmt.Errorf("crear %s: %w", c.name, err)
+		}
+	}
+	return w, nil
+}
+
+// flows recorre los flujos por HTTP y reporta cada paso.
+type flows struct {
+	srv *httptest.Server
+	out io.Writer
+	w   world
+}
+
+// browser es un «navegador»: un cliente que confía en el certificado del servidor local y guarda cookies.
+func (f flows) browser() (*http.Client, error) {
+	jar, err := cookiejar.New(nil)
+	if err != nil {
+		return nil, err
+	}
+	c := f.srv.Client() // Confía en el certificado de prueba del servidor.
+	c.Jar = jar
+	return c, nil
+}
+
+// do manda una petición, reporta el resultado y devuelve el código.
+func (f flows) do(c *http.Client, label, method, path, body string, headers ...string) (int, error) {
+	req, err := http.NewRequest(method, f.srv.URL+path, strings.NewReader(body))
+	if err != nil {
+		return 0, err
+	}
+	if body != "" {
+		req.Header.Set("Content-Type", "application/json")
+	}
+	req.Header.Set("User-Agent", "datos-ficticios/"+f.w.tag)
+	for i := 0; i+1 < len(headers); i += 2 {
+		req.Header.Set(headers[i], headers[i+1])
+	}
+	res, err := c.Do(req)
+	if err != nil {
+		return 0, err
+	}
+	defer res.Body.Close()
+	_, _ = io.Copy(io.Discard, res.Body) // Solo importa el código; leer el cuerpo deja reusar la conexión.
+	fmt.Fprintf(f.out, "  %-64s %s %-28s → %d\n", label, method, path, res.StatusCode)
+	return res.StatusCode, nil
+}
+
+// login es el cuerpo de un inicio de sesión.
+func login(email, password string) string {
+	return fmt.Sprintf(`{"email":%q,"password":%q}`, email, password)
+}
+
+// runAll recorre los flujos. Un error solo se devuelve si falla la conexión; los códigos inesperados se marcan.
+func (f flows) runAll() error {
+	type step struct {
+		who                       string
+		label, method, path, body string
+		headers                   []string
+		want                      int
+	}
+	w := f.w
+	steps := []step{
+		{"ana", "Ana entra (una empresa: sale con ella)", "POST", "/v1/auth/login", login(w.admin.email, Password), nil, 200},
+		{"ana", "Ana ve su sesión (empresa, sucursales y roles)", "GET", "/v1/auth/session", "", nil, 200},
+		{"carla", "Carla escribe mal su contraseña", "POST", "/v1/auth/login", login(w.cajera.email, "otra frase cualquiera"), nil, 401},
+		{"carla", "Carla entra", "POST", "/v1/auth/login", login(w.cajera.email, Password), nil, 200},
+		{"carla", "Carla cambia su contraseña (cierra sus otras sesiones)", "PUT", "/v1/auth/password",
+			fmt.Sprintf(`{"current_password":%q,"new_password":%q}`, Password, newPassword), nil, 200},
+		{"carla", "Carla cierra sesión", "POST", "/v1/auth/logout", "", nil, 204},
+		{"gerardo", "Gerardo entra (dos empresas: sale sin empresa)", "POST", "/v1/auth/login", login(w.gerente.email, Password), nil, 200},
+		{"gerardo", "Gerardo elige Tacos El Faro (token nuevo)", "PUT", "/v1/auth/session/company",
+			fmt.Sprintf(`{"company_id":%q}`, w.faro.String()), nil, 200},
+		{"gerardo", "Gerardo ve su sesión en El Faro", "GET", "/v1/auth/session", "", nil, 200},
+		{"ana2", "Ana entra desde otro equipo", "POST", "/v1/auth/login", login(w.admin.email, Password), nil, 200},
+		{"ana2", "Ana cierra sesión en todos lados", "POST", "/v1/auth/logout-all", "", nil, 204},
+		{"ana", "El primer equipo de Ana ya no tiene sesión", "GET", "/v1/auth/session", "", nil, 401},
+		{"x", "Alguien prueba un correo que no existe", "POST", "/v1/auth/login", login(w.unknownEmail, Password), nil, 401},
+		{"x", "Una página de otro sitio intenta iniciar sesión (CSRF)", "POST", "/v1/auth/login", login(w.admin.email, Password),
+			[]string{"Sec-Fetch-Site", "cross-site"}, 403},
+	}
+	for i := 1; i <= 6; i++ {
+		want := 401
+		if i == 6 {
+			want = 429 // El sexto ya encuentra el correo bloqueado.
+		}
+		steps = append(steps, step{"x", fmt.Sprintf("Intento %d de adivinar la contraseña de «intruso»", i), "POST", "/v1/auth/login",
+			login(w.lockEmail, fmt.Sprintf("adivinanza número %d", i)), nil, want})
+	}
+
+	browsers := map[string]*http.Client{}
+	for _, s := range steps {
+		c, ok := browsers[s.who]
+		if !ok {
+			var err error
+			if c, err = f.browser(); err != nil {
+				return err
+			}
+			browsers[s.who] = c
+		}
+		got, err := f.do(c, s.label, s.method, s.path, s.body, s.headers...)
+		if err != nil {
+			return err
+		}
+		if got != s.want {
+			fmt.Fprintf(f.out, "    ⚠ se esperaba %d\n", s.want)
+		}
+	}
+	return nil
+}
+
+// summary imprime lo que quedó guardado de esta corrida en las tablas de autenticación, leído con umami_owner, y la
+// consulta para verlo en pgAdmin.
+func summary(ctx context.Context, owner *pgxpool.Pool, w world, out io.Writer) error {
+	users := []uuid.UUID{w.admin.id, w.cajera.id, w.gerente.id}
+	hashes := []string{auth.EmailHash(w.admin.email), auth.EmailHash(w.cajera.email), auth.EmailHash(w.gerente.email),
+		auth.EmailHash(w.unknownEmail), auth.EmailHash(w.lockEmail)}
+
+	fmt.Fprintf(out, "\nLo que quedó guardado en la base (rol umami_owner):\n")
+	var withPassword, open, closed int
+	if err := owner.QueryRow(ctx, `SELECT
+		(SELECT count(*) FROM user_credentials WHERE user_id = ANY($1)),
+		(SELECT count(*) FROM sessions WHERE user_id = ANY($1) AND revoked_at IS NULL),
+		(SELECT count(*) FROM sessions WHERE user_id = ANY($1) AND revoked_at IS NOT NULL)`, users).Scan(&withPassword, &open, &closed); err != nil {
+		return err
+	}
+	fmt.Fprintf(out, "  user_credentials: %d personas con contraseña (hash argon2id, nunca la contraseña)\n", withPassword)
+	fmt.Fprintf(out, "  sessions:         %d abiertas y %d cerradas (solo la huella SHA-256 de cada token)\n", open, closed)
+
+	rows, err := owner.Query(ctx, `SELECT kind, count(*) FROM auth_events
+		WHERE user_id = ANY($1) OR email_hash = ANY($2) GROUP BY kind ORDER BY kind`, users, hashes)
+	if err != nil {
+		return err
+	}
+	fmt.Fprintf(out, "  auth_events (registro de accesos):\n")
+	for rows.Next() {
+		var kind string
+		var n int
+		if err := rows.Scan(&kind, &n); err != nil {
+			rows.Close()
+			return err
+		}
+		fmt.Fprintf(out, "    %-26s %d\n", kind, n)
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	var failed int
+	var locked *time.Time
+	if err := owner.QueryRow(ctx, `SELECT failed_count, locked_until FROM login_attempts WHERE email_hash = $1`,
+		auth.EmailHash(w.lockEmail)).Scan(&failed, &locked); err != nil {
+		return err
+	}
+	if locked != nil {
+		fmt.Fprintf(out, "  login_attempts:   «intruso» lleva %d fallidos, bloqueado hasta las %s\n", failed, locked.Local().Format("15:04:05"))
+	} else {
+		fmt.Fprintf(out, "  login_attempts:   «intruso» lleva %d fallidos, sin bloqueo\n", failed)
+	}
+
+	fmt.Fprintf(out, "\nPara verlo en pgAdmin (usuario umami, base umami):\n")
+	fmt.Fprintf(out, "  SELECT kind, created_at, host(ip), user_agent FROM auth_events WHERE user_agent = 'datos-ficticios/%s' ORDER BY created_at;\n", w.tag)
+	fmt.Fprintf(out, "  SELECT s.kind, u.name, s.created_at, s.expires_at, s.revoked_at, s.revoked_reason FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.user_agent = 'datos-ficticios/%s' ORDER BY s.created_at;\n", w.tag)
+	fmt.Fprintf(out, "\nPuedes entrar con estos usuarios desde apps/web cuando exista (1.3.4). Carla ya usa «%s».\n", newPassword)
+	return nil
+}

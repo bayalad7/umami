@@ -23,6 +23,7 @@ romper la caja un viernes en la noche.
 | PostgreSQL | 19 (2026-11-19) | [postgresql.org](https://postgresql.org/about/news/postgresql-19-released-3449) |
 | pgx / sqlc | **v5.13.0** (2026-11-11) / **1.31.1** (2026-04-22), fijadas en la sesión 1.1.1 | [pkg.go.dev](https://pkg.go.dev/github.com/jackc/pgx/v5), [sqlc releases](https://github.com/sqlc-dev/sqlc/releases) |
 | goose | **v3.30.2** (2026-11-25; migraciones, ADR-0025) | [pkg.go.dev](https://pkg.go.dev/github.com/pressly/goose/v3) |
+| `golang.org/x/crypto` / `golang.org/x/text` | **v0.59.0** (2026-11-11) / **v0.44.0** (2026-11-09), fijadas en la sesión 1.2.2 (argon2id y NFC, ADR-0026) | [pkg.go.dev](https://pkg.go.dev/golang.org/x/crypto/argon2) |
 | River | v0.4x, sigue en 0.x (se fija al usarla por primera vez, sesión 2.6.2) | [pkg.go.dev](https://pkg.go.dev/github.com/riverqueue/river) |
 | Node.js | 26.13.1 LTS (fijada en `.nvmrc`, sesión 0.1.2) | [nodejs.org](https://nodejs.org/en/blog/announcements/evolving-the-nodejs-release-schedule) |
 | pnpm | 12.23.0 (`latest` en npm el 2026-11-27; se instala con npm, sin Corepack) | [pnpm.io](https://pnpm.io/installation) |

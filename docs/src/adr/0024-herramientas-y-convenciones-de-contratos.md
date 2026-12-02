@@ -55,6 +55,21 @@ Se probaron las herramientas candidatas en una carpeta aparte antes de decidir (
 - Eventos: un mensaje por entidad; `type` es `<entidad>.<transición>`; sobre común con `seq` creciente por empresa
   (con posibles huecos; el servidor no publica el N antes que los menores) para reanudar con `subscribe` y luego `resume`; `resume` y `resync_required` para reconectar; WebSocket con boleto de un solo uso.
 
+### Cómo comprueba Go que cumple el contrato (sesión 1.2.2, P-046)
+
+- **Respuestas reales guardadas y validadas con Ajv.** Cada prueba de `backend/internal/httpapi` guarda la respuesta
+  que da el servidor en `contracts/fixtures/responses/<operación>-<código>.json` (método, ruta del contrato, código,
+  `Content-Type` y cuerpo). Go la compara byte por byte en cada corrida (un cambio sin querer falla) y se regenera a
+  propósito con `go test ./internal/httpapi -update`. `contracts/scripts/check-responses.mjs` (dentro de
+  `pnpm --filter @umami/contracts test`) busca la operación y el esquema de ese código y tipo de contenido en
+  `openapi.yaml` y valida el cuerpo con Ajv; también revisa que cada `ErrorCode` de `httpapi/problem.go` exista en el
+  contrato, y que el validador sí rechace respuestas malas.
+- **Alternativas descartadas:** `kin-openapi` (validador en las pruebas de Go) y `oapi-codegen` (generar los tipos de
+  Go). Las dos son una dependencia nueva de Go y su soporte de OpenAPI 3.1 es parcial. Ajv ya está en `contracts/` y
+  habla JSON Schema 2020-12, el de OpenAPI 3.1.
+- **Consecuencia:** una ruta nueva de Go lleva al menos una respuesta guardada por cada código que prueba. Los archivos
+  de `fixtures/` no los formatea Prettier (`.prettierignore`), porque Go los compara byte por byte.
+
 ## Alternativas consideradas
 
 | Opción | A favor | En contra |

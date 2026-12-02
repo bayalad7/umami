@@ -1,9 +1,10 @@
 // Command api es el servidor de Umami: hoy sirve la API REST; después también el WebSocket y los
 // trabajos en segundo plano, todo en este mismo binario (ADR-0002).
 //
-// Cómo funciona: lee la configuración de las variables de entorno, arma el router, escucha en el
-// puerto configurado y, al recibir Ctrl+C o la señal de apagado de Docker (SIGTERM), deja de
-// aceptar conexiones nuevas y espera hasta 10 segundos a que terminen las peticiones en curso.
+// Cómo funciona: lee la configuración de las variables de entorno, abre el pool de PostgreSQL
+// (DATABASE_URL, con el rol umami_app), arma el router, escucha en el puerto configurado y, al
+// recibir Ctrl+C o la señal de apagado de Docker (SIGTERM), deja de aceptar conexiones nuevas,
+// espera hasta 10 segundos a que terminen las peticiones en curso y cierra el pool.
 //
 // Por qué así: un restaurante no debe perder una orden porque el servidor se reinició a mitad
 // de una petición. El apagado limpio permite desplegar sin cortar a nadie.
@@ -21,8 +22,10 @@ import (
 
 	// Paquetes internos del proyecto: la ruta empieza con el nombre del módulo (go.mod).
 	// "internal" significa que solo código dentro de backend/ puede importarlos.
+	"github.com/bayalad7/umami/backend/internal/auth"
 	"github.com/bayalad7/umami/backend/internal/httpapi"
 	"github.com/bayalad7/umami/backend/internal/platform/config"
+	"github.com/bayalad7/umami/backend/internal/store"
 )
 
 // version se reemplaza al compilar con -ldflags "-X main.version=v0.1.0" (ver backend/Dockerfile).
@@ -54,12 +57,39 @@ func run(logger *slog.Logger) error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
+	// Abrimos el pool de PostgreSQL antes de escuchar: sin base la API no sirve, y es mejor fallar
+	// al arrancar con un mensaje claro («revisa DATABASE_URL») que a la primera petición (P-050).
+	// Open hace un ping, así que si la base no está, lo sabemos aquí. Le damos 10 segundos.
+	openCtx, cancelOpen := context.WithTimeout(ctx, 10*time.Second)
+	pool, err := store.Open(openCtx, cfg.DatabaseURL)
+	cancelOpen() // Liberamos el tiempo máximo en cuanto Open termina; ya no hace falta.
+	if err != nil {
+		return err
+	}
+	// Close espera a que se devuelvan las conexiones y las cierra. Con defer corre al salir de run,
+	// después del apagado del servidor (los defer se ejecutan en orden inverso).
+	defer pool.Close()
+
+	// La autenticación (ADR-0026): el store cumple auth.Repository y auth.BranchSource; argon2id con los
+	// parámetros de OWASP y como mucho 4 hashes a la vez; el límite de 30 peticiones por minuto por IP en las
+	// rutas de /v1/auth. NewService calcula al arrancar el hash de relleno (unos milisegundos).
+	st := store.New(pool)
+	authService, err := auth.NewService(ctx, st, st, auth.NewHasher(auth.DefaultPasswordParams, 4), auth.DefaultPolicy, time.Now, logger)
+	if err != nil {
+		return err
+	}
+	limiter := auth.NewIPLimiter(30, time.Minute, time.Now)
+	// La limpieza del limitador corre en su propia goroutine y termina cuando ctx se cancela (Ctrl+C o SIGTERM).
+	go limiter.Run(ctx)
+
 	// &http.Server{...} crea el servidor y nos da un puntero a él: un solo servidor compartido,
 	// no copias. Los tiempos máximos evitan que un cliente lento o malicioso tenga conexiones
 	// abiertas para siempre.
 	srv := &http.Server{
-		Addr:              cfg.Addr(),
-		Handler:           httpapi.NewRouter(version, logger),
+		Addr: cfg.Addr(),
+		Handler: httpapi.NewRouter(httpapi.Deps{
+			Version: version, Logger: logger, DB: pool, Auth: authService, Limiter: limiter,
+		}),
 		ReadHeaderTimeout: 5 * time.Second,  // Tiempo para recibir los encabezados.
 		ReadTimeout:       15 * time.Second, // Tiempo para recibir toda la petición.
 		WriteTimeout:      30 * time.Second, // Tiempo para enviar la respuesta.

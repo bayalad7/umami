@@ -1,0 +1,15 @@
+{
+  "method": "GET",
+  "path": "/v1/auth/session",
+  "status": 401,
+  "content_type": "application/problem+json",
+  "body": {
+    "type": "/problems/unauthenticated",
+    "title": "Sin sesión",
+    "status": 401,
+    "detail": "Inicia sesión para continuar.",
+    "instance": "/v1/auth/session",
+    "code": "UNAUTHENTICATED",
+    "request_id": "req_test"
+  }
+}

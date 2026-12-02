@@ -9,7 +9,7 @@ openapi: 3.1.0
 
 info:
   title: API de Umami
-  version: 0.2.0
+  version: 0.3.0
   summary: Sistema de operación para restaurantes (punto de venta, pedidos en línea, cocina, caja y reparto).
   description: |
     API REST de Umami. Todo viaja en JSON (`application/json`) y los errores en *Problem Details*
@@ -87,6 +87,40 @@ paths:
                     version: dev
         '405':
           $ref: '#/components/responses/MethodNotAllowed'
+
+  /ready:
+    get:
+      tags: [Operación]
+      operationId: getReady
+      summary: Si el servicio puede atender
+      description: |
+        Responde `200` si el servidor puede atender peticiones: hoy, si PostgreSQL contesta (un `ping` con tiempo
+        máximo de 2 segundos). Si no contesta, `503 SERVICE_UNAVAILABLE`. No requiere autenticación.
+
+        **Diferencia con `/health`:** `/health` dice que el proceso está vivo y nunca toca la base; Docker lo usa para
+        decidir si reinicia el contenedor (reiniciar la API no arregla una base caída). `/ready` lo usan el balanceador
+        y los monitores para saber si mandarle tráfico.
+      security: []
+      responses:
+        '200':
+          description: Listo para atender.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Readiness'
+              examples:
+                listo:
+                  summary: La base contesta
+                  value:
+                    status: ready
+                    database: ok
+        '405':
+          $ref: '#/components/responses/MethodNotAllowed'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
 
   # ---------------------------------------------------------------------------------------------------------------
   # Autenticación (ADR-0026 §1 a §3). Ninguna lleva Idempotency-Key: emiten un secreto o repetirlas no cambia nada.
@@ -182,6 +216,8 @@ paths:
               $ref: '#/components/headers/RequestId'
             Set-Cookie:
               $ref: '#/components/headers/ClearSessionCookie'
+        '400':
+          $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '500':
@@ -203,6 +239,8 @@ paths:
               $ref: '#/components/headers/RequestId'
             Set-Cookie:
               $ref: '#/components/headers/ClearSessionCookie'
+        '400':
+          $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '500':
@@ -227,6 +265,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Session'
+        '400':
+          $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '500':
@@ -521,6 +561,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/DevicePairing'
+        '400':
+          $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -554,6 +596,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Device'
+        '400':
+          $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -964,6 +1008,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Approval'
+        '400':
+          $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -997,6 +1043,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ApprovalGranted'
+        '400':
+          $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '404':
@@ -1028,6 +1076,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/RealtimeTicket'
+        '400':
+          $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -1323,6 +1373,15 @@ components:
         application/problem+json:
           schema:
             $ref: '#/components/schemas/Problem'
+    ServiceUnavailable:
+      description: Una pieza de la que depende el servidor no responde (`SERVICE_UNAVAILABLE`), por ejemplo PostgreSQL.
+      headers:
+        X-Request-Id:
+          $ref: '#/components/headers/RequestId'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
     InternalError:
       description: Falla inesperada del servidor (`INTERNAL_ERROR`). El `request_id` sirve para encontrarla en los registros.
       headers:
@@ -1446,6 +1505,19 @@ components:
     # --------------------------------------------------------------------------------------------------------------
     # Operación
     # --------------------------------------------------------------------------------------------------------------
+    Readiness:
+      type: object
+      description: Cuerpo de `GET /ready` cuando todo responde.
+      required: [status, database]
+      additionalProperties: false
+      properties:
+        status:
+          type: string
+          const: ready
+        database:
+          type: string
+          const: ok
+          description: PostgreSQL contestó el `ping`.
     Health:
       type: object
       description: Cuerpo de `GET /health`.
@@ -2096,6 +2168,7 @@ components:
         - IDEMPOTENCY_IN_PROGRESS
         - RATE_LIMITED
         - INTERNAL_ERROR
+        - SERVICE_UNAVAILABLE
         # Autenticación (ADR-0026)
         - INVALID_CREDENTIALS
         - MULTIPLE_CREDENTIALS

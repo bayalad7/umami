@@ -780,6 +780,10 @@ autorizaciones (ADR-0026 §4, §5 y §11; contrato 0.2.0).
 - Invitaciones por correo (misma respuesta exista o no la cuenta).
 - Prueba que recorra todas las rutas del contrato y falle si alguna no
   declara permiso.
+- Datos ficticios (P-070, CLAUDE.md «Datos ficticios»): reorganiza
+  cmd/sampledata en un escenario por área sobre el mismo mundo (con
+  --only) y agrega la escena de dispositivos, PIN y autorizaciones por
+  la API; actualiza la tabla «Escenas» de datos-ficticios.md.
 ```
 
 - **Terminada cuando:** ninguna ruta queda sin permiso declarado.
@@ -827,7 +831,9 @@ historial y restaurar; agotar y reactivar).
 ```
 Sprint 1.3, sesión 2: implementa en internal/httpapi los endpoints de
 catálogo del contrato, usando internal/catalog. Validación de entrada,
-permisos, idempotencia en escrituras, versiones del menú con respaldo
+permisos, idempotencia en escrituras (P-046: la tabla de llaves y el
+middleware de Idempotency-Key se construyen aquí, con la primera ruta que
+escribe; ADR-0013), versiones del menú con respaldo
 automático al publicar (como el-machin). Prueba que cada respuesta cumpla
 el esquema del contrato. El menú público debe responder en menos de 100 ms
 con el menú de El Machín.
@@ -1146,7 +1152,10 @@ fuera del repo. Migraciones al arrancar con bloqueo (cmd/migrate ya usa
 el candado de goose). Contraseñas de umami_owner y umami_app con ALTER
 ROLE desde el gestor de secretos (roles.sql no las pone; ADR-0011). Mide
 argon2id en el VPS (ADR-0026 §2: muy por debajo de un segundo) y que la
-API y apps/web salgan del mismo origen (cookie __Host-). Guía paso a paso en
+API y apps/web salgan del mismo origen (cookie __Host-). La IP del cliente
+detrás de Caddy: leer X-Forwarded-For solo del proxy de confianza para el
+límite por IP y el registro de accesos, X-Request-Id solo del proxy, IPv6
+por /64 y tope de entradas en el limitador (P-067). Guía paso a paso en
 docs/src/desarrollo/despliegue.md con verificación. Revisa el VPS:
 recursos, firewall, actualizaciones automáticas de seguridad, acceso SSH
 solo con llave. No ejecutes nada en el servidor: dame los comandos.

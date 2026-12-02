@@ -125,6 +125,16 @@ Se conecta como `umami_app`, así que pasa por Row Level Security igual que la A
 algo no se puede cargar, se reporta y no queda nada a medias. **Cada corrida crea una empresa nueva**: si la corres dos
 veces, quedan dos empresas con el mismo menú. Para empezar de cero, ver «Desde cero» arriba.
 
+### Cargar datos ficticios (para ver qué guarda Umami)
+
+`scripts/servicios/datos-ficticios.sh` crea empresas y personal inventados y recorre los flujos reales de la API, así
+que tu base queda con sesiones, intentos fallidos y el registro de accesos para mirar. Guía completa:
+[Datos ficticios](datos-ficticios.md).
+
+**Dónde está la autenticación:** las tablas (`user_credentials`, `sessions`, `login_attempts`, `auth_events`) están en
+el esquema `public`; el esquema `auth` solo tiene **funciones** (16, migración `00007`), ninguna tabla. En pgAdmin:
+base `umami` → Schemas → `auth` → Functions.
+
 ### Agregar algo nuevo (una tabla, una columna, una función)
 
 Siempre con una **migración nueva**, nunca editando una ya aplicada:

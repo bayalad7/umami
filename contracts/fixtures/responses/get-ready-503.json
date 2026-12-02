@@ -1,0 +1,15 @@
+{
+  "method": "GET",
+  "path": "/ready",
+  "status": 503,
+  "content_type": "application/problem+json",
+  "body": {
+    "type": "/problems/service-unavailable",
+    "title": "Servicio no disponible",
+    "status": 503,
+    "detail": "La base de datos no responde.",
+    "instance": "/ready",
+    "code": "SERVICE_UNAVAILABLE",
+    "request_id": "req_test"
+  }
+}
