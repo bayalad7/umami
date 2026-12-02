@@ -670,3 +670,47 @@ func TestStaffWithoutRolesHasAnEmptyRoleList(t *testing.T) {
 		t.Error("sin roles, debería poder atender pedidos")
 	}
 }
+
+// TestLoadAccessReadsFreshPermissionsPerCompany comprueba store.LoadAccess, que usa el middleware de permisos: lee
+// los roles de la empresa pedida (no los de otra donde la persona también trabaja) y, al quitarle un rol, la
+// siguiente lectura ya no lo trae.
+func TestLoadAccessReadsFreshPermissionsPerCompany(t *testing.T) {
+	db := storetest.New(t)
+	ctx := t.Context()
+	a := newTenant(t, db.Store, "Mariscos A", "AAA")
+	b := newTenant(t, db.Store, "Tacos B", "BBB")
+	ana := addStaff(t, db.Store, a, "Ana", "", false, identity.RoleAdmin)
+	err := db.Store.InCompany(ctx, b.company.ID, func(q *sqlcgen.Queries) error {
+		m, err := q.CreateMembership(ctx, sqlcgen.CreateMembershipParams{CompanyID: b.company.ID, BranchID: b.branch.ID, UserID: ana.userID})
+		if err != nil {
+			return err
+		}
+		return q.GrantRole(ctx, sqlcgen.GrantRoleParams{CompanyID: b.company.ID, BranchID: b.branch.ID, MembershipID: m.ID, Role: "MES"})
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	accA, err := db.Store.LoadAccess(ctx, a.company.ID, ana.userID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !accA.Can(a.branch.ID, identity.PermManageDevices) || accA.WorksIn(b.branch.ID) {
+		t.Errorf("en A: administra=%v, ve la sucursal de B=%v", accA.Can(a.branch.ID, identity.PermManageDevices), accA.WorksIn(b.branch.ID))
+	}
+	accB, _ := db.Store.LoadAccess(ctx, b.company.ID, ana.userID)
+	if accB.Can(b.branch.ID, identity.PermManageDevices) || !accB.Can(b.branch.ID, identity.PermRequestApproval) {
+		t.Error("en B es mesera: no administra dispositivos y sí pide autorizaciones")
+	}
+
+	err = db.Store.InCompany(ctx, a.company.ID, func(q *sqlcgen.Queries) error {
+		_, err := q.RevokeRole(ctx, sqlcgen.RevokeRoleParams{CompanyID: a.company.ID, MembershipID: ana.membershipID, Role: "ADM"})
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if acc, _ := db.Store.LoadAccess(ctx, a.company.ID, ana.userID); acc.Can(a.branch.ID, identity.PermManageDevices) {
+		t.Error("le quitaron ADM y todavía administra dispositivos")
+	}
+}

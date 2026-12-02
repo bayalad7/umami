@@ -9,7 +9,7 @@ openapi: 3.1.0
 
 info:
   title: API de Umami
-  version: 0.3.0
+  version: 0.4.0
   summary: Sistema de operación para restaurantes (punto de venta, pedidos en línea, cocina, caja y reparto).
   description: |
     API REST de Umami. Todo viaja en JSON (`application/json`) y los errores en *Problem Details*
@@ -49,6 +49,8 @@ tags:
     description: Agregar a una persona con correo sin revelar si ya tiene cuenta en otra empresa (ADR-0026 §4).
   - name: Dispositivos
     description: Emparejar tablets, pantallas y cajas de la sucursal, y entrar en ellas con PIN (ADR-0026 §5, CU-023).
+  - name: Personal
+    description: Dar de alta al personal que entra con PIN y ponerle un PIN temporal (CU-023, ADR-0026 §5).
   - name: Autorizaciones
     description: La autorización del administrador para una acción delicada (`X-Approval-Token`, ADR-0026 §11, CU-024).
   - name: Tiempo real
@@ -480,11 +482,140 @@ paths:
           $ref: '#/components/responses/InternalError'
 
   # ---------------------------------------------------------------------------------------------------------------
+  # Personal con PIN (CU-023, ADR-0026 §5). Sin Idempotency-Key: el cuerpo lleva un PIN (contracts/README.md).
+  # ---------------------------------------------------------------------------------------------------------------
+  /v1/branches/{branch_id}/staff:
+    parameters:
+      - $ref: '#/components/parameters/BranchId'
+    post:
+      tags: [Personal]
+      operationId: createStaff
+      summary: Dar de alta a una persona que entra con PIN
+      description: |
+        Permiso `ManageStaff` (rol `ADM` de la sucursal). Crea a la persona (sin correo: solo entra con PIN en los
+        dispositivos de la sucursal), su asignación con sus roles y el permiso «Atender pedidos», y su **PIN temporal**:
+        la primera vez que entre, Umami le pide cambiarlo por uno que solo ella conozca (CU-023).
+
+        El PIN tiene de 4 a 6 dígitos y no puede ser trivial (`0000`, `1234`…): si no cumple, `400 VALIDATION_FAILED`
+        con `PIN_INVALID_FORMAT` o `PIN_TOO_SIMPLE`. No tiene que ser único: en el dispositivo primero se elige el nombre.
+
+        Sin `Idempotency-Key` (el cuerpo lleva un PIN): un doble toque crea dos personas, así que la pantalla desactiva
+        el botón mientras espera. Cuando exista la infraestructura de idempotencia (1.3.2) se revisa (P-046).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StaffRequest'
+            examples:
+              mesero:
+                summary: Un mesero que también atiende pedidos
+                value:
+                  name: Mesero de ejemplo
+                  roles: [MES]
+                  can_take_orders: true
+                  pin: '4826'
+      responses:
+        '201':
+          description: Persona dada de alta.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StaffMember'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /v1/branches/{branch_id}/staff/{user_id}/pin:
+    parameters:
+      - $ref: '#/components/parameters/BranchId'
+      - $ref: '#/components/parameters/UserId'
+    put:
+      tags: [Personal]
+      operationId: resetStaffPin
+      summary: Poner un PIN temporal nuevo
+      description: |
+        Permiso `ManageStaff` (rol `ADM` de la sucursal). Para quien olvidó su PIN o lo tiene deshabilitado por 10
+        intentos fallidos: el PIN nuevo es temporal (se cambia al entrar), y pone en cero los intentos y quita el bloqueo.
+        La persona tiene que tener asignación activa en la sucursal; si no, `404 NOT_FOUND`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PinReset'
+      responses:
+        '204':
+          description: PIN temporal puesto.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  # ---------------------------------------------------------------------------------------------------------------
   # Dispositivos y PIN (ADR-0026 §5, CU-023)
   # ---------------------------------------------------------------------------------------------------------------
   /v1/branches/{branch_id}/devices:
     parameters:
       - $ref: '#/components/parameters/BranchId'
+    get:
+      tags: [Dispositivos]
+      operationId: listDevices
+      summary: Los dispositivos de la sucursal
+      description: |
+        Permiso `ManageDevices` (rol `ADM` de la sucursal). Todos, emparejados o no, activos y dados de baja (con
+        `archived_at`), del más nuevo al más viejo. Nunca trae tokens ni códigos.
+      parameters:
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: Los dispositivos.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, page]
+                additionalProperties: false
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Device'
+                  page:
+                    $ref: '#/components/schemas/Page'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
     post:
       tags: [Dispositivos]
       operationId: createDevice
@@ -1188,6 +1319,13 @@ components:
       in: path
       required: true
       description: Dispositivo de la sucursal.
+      schema:
+        $ref: '#/components/schemas/Uuid'
+    UserId:
+      name: user_id
+      in: path
+      required: true
+      description: La persona (users.id).
       schema:
         $ref: '#/components/schemas/Uuid'
     ApprovalId:
@@ -1917,6 +2055,63 @@ components:
         pin_disabled:
           type: boolean
           description: Verdadero tras 10 fallidos seguidos; el administrador tiene que poner un PIN nuevo.
+    StaffRequest:
+      type: object
+      description: Una persona que solo entra con PIN, con sus roles en la sucursal y su PIN temporal (CU-023).
+      required: [name, roles, pin]
+      additionalProperties: false
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 120
+          description: Como la verá el personal en la lista del dispositivo, en las comandas y en el registro.
+        roles:
+          type: array
+          minItems: 1
+          uniqueItems: true
+          items:
+            $ref: '#/components/schemas/BranchRole'
+        can_take_orders:
+          type: boolean
+          default: false
+          description: Permiso «Atender pedidos».
+        pin:
+          type: string
+          minLength: 1
+          maxLength: 12
+          description: |
+            PIN temporal de 4 a 6 dígitos, no trivial. Se valida en el servidor (`PIN_INVALID_FORMAT`,
+            `PIN_TOO_SIMPLE`) para responder un mensaje claro; la persona lo cambia al entrar.
+    StaffMember:
+      type: object
+      description: Una persona del personal de la sucursal. Nunca trae su PIN.
+      required: [user_id, name, roles, can_take_orders, pin_is_temporary]
+      additionalProperties: false
+      properties:
+        user_id:
+          $ref: '#/components/schemas/Uuid'
+        name:
+          type: string
+        roles:
+          type: array
+          items:
+            $ref: '#/components/schemas/BranchRole'
+        can_take_orders:
+          type: boolean
+        pin_is_temporary:
+          type: boolean
+          description: Verdadero hasta que la persona cambie el PIN que le puso el administrador.
+    PinReset:
+      type: object
+      required: [pin]
+      additionalProperties: false
+      properties:
+        pin:
+          type: string
+          minLength: 1
+          maxLength: 12
+          description: El PIN temporal nuevo (4 a 6 dígitos, no trivial); se valida en el servidor.
     PinLoginRequest:
       type: object
       required: [user_id, pin]

@@ -1,0 +1,236 @@
+[
+  {
+    "method": "GET",
+    "path": "/health",
+    "access": "public"
+  },
+  {
+    "method": "GET",
+    "path": "/ready",
+    "access": "public"
+  },
+  {
+    "method": "POST",
+    "path": "/v1/auth/login",
+    "access": "public",
+    "limit_by_ip": true
+  },
+  {
+    "method": "POST",
+    "path": "/v1/auth/logout",
+    "access": "session"
+  },
+  {
+    "method": "POST",
+    "path": "/v1/auth/logout-all",
+    "access": "session"
+  },
+  {
+    "method": "PUT",
+    "path": "/v1/auth/password",
+    "access": "session",
+    "limit_by_ip": true
+  },
+  {
+    "method": "GET",
+    "path": "/v1/auth/session",
+    "access": "session"
+  },
+  {
+    "method": "PUT",
+    "path": "/v1/auth/session/company",
+    "access": "session"
+  },
+  {
+    "method": "GET",
+    "path": "/v1/branches/{branch_id}/approvals",
+    "access": "permission",
+    "permission": "DecideApprovals",
+    "roles": [
+      "ADM"
+    ],
+    "since": "1.2.3"
+  },
+  {
+    "method": "POST",
+    "path": "/v1/branches/{branch_id}/approvals",
+    "access": "permission",
+    "permission": "RequestApproval",
+    "roles": [
+      "ADM",
+      "CAJ",
+      "MES",
+      "COC",
+      "BAR",
+      "REP"
+    ],
+    "limit_by_ip": true,
+    "since": "1.2.3"
+  },
+  {
+    "method": "POST",
+    "path": "/v1/branches/{branch_id}/approvals/{approval_id}/claim",
+    "access": "permission",
+    "permission": "RequestApproval",
+    "roles": [
+      "ADM",
+      "CAJ",
+      "MES",
+      "COC",
+      "BAR",
+      "REP"
+    ],
+    "since": "2.2.3"
+  },
+  {
+    "method": "POST",
+    "path": "/v1/branches/{branch_id}/approvals/{approval_id}/deny",
+    "access": "permission",
+    "permission": "DecideApprovals",
+    "roles": [
+      "ADM"
+    ],
+    "since": "2.2.3"
+  },
+  {
+    "method": "POST",
+    "path": "/v1/branches/{branch_id}/approvals/{approval_id}/grant",
+    "access": "permission",
+    "permission": "DecideApprovals",
+    "roles": [
+      "ADM"
+    ],
+    "limit_by_ip": true,
+    "since": "2.2.3"
+  },
+  {
+    "method": "GET",
+    "path": "/v1/branches/{branch_id}/devices",
+    "access": "permission",
+    "permission": "ManageDevices",
+    "roles": [
+      "ADM"
+    ],
+    "since": "1.2.3"
+  },
+  {
+    "method": "POST",
+    "path": "/v1/branches/{branch_id}/devices",
+    "access": "permission",
+    "permission": "ManageDevices",
+    "roles": [
+      "ADM"
+    ],
+    "since": "1.2.3"
+  },
+  {
+    "method": "POST",
+    "path": "/v1/branches/{branch_id}/devices/{device_id}/pairing-code",
+    "access": "permission",
+    "permission": "ManageDevices",
+    "roles": [
+      "ADM"
+    ],
+    "since": "1.2.3"
+  },
+  {
+    "method": "POST",
+    "path": "/v1/branches/{branch_id}/devices/{device_id}/revoke",
+    "access": "permission",
+    "permission": "ManageDevices",
+    "roles": [
+      "ADM"
+    ],
+    "since": "1.2.3"
+  },
+  {
+    "method": "POST",
+    "path": "/v1/branches/{branch_id}/invitations",
+    "access": "permission",
+    "permission": "Invite",
+    "roles": [
+      "ADM"
+    ],
+    "since": "1.3.4"
+  },
+  {
+    "method": "POST",
+    "path": "/v1/branches/{branch_id}/staff",
+    "access": "permission",
+    "permission": "ManageStaff",
+    "roles": [
+      "ADM"
+    ],
+    "since": "1.2.3"
+  },
+  {
+    "method": "PUT",
+    "path": "/v1/branches/{branch_id}/staff/{user_id}/pin",
+    "access": "permission",
+    "permission": "ManageStaff",
+    "roles": [
+      "ADM"
+    ],
+    "since": "1.2.3"
+  },
+  {
+    "method": "GET",
+    "path": "/v1/device",
+    "access": "device",
+    "since": "1.2.3"
+  },
+  {
+    "method": "PUT",
+    "path": "/v1/device/session/pin",
+    "access": "session",
+    "limit_by_ip": true,
+    "since": "1.2.3"
+  },
+  {
+    "method": "POST",
+    "path": "/v1/device/sessions",
+    "access": "device",
+    "limit_by_ip": true,
+    "since": "1.2.3"
+  },
+  {
+    "method": "GET",
+    "path": "/v1/device/staff",
+    "access": "device",
+    "since": "1.2.3"
+  },
+  {
+    "method": "POST",
+    "path": "/v1/devices/pair",
+    "access": "public",
+    "limit_by_ip": true,
+    "since": "1.2.3"
+  },
+  {
+    "method": "GET",
+    "path": "/v1/invitations/{invitation_token}",
+    "access": "public",
+    "limit_by_ip": true,
+    "since": "1.3.4"
+  },
+  {
+    "method": "POST",
+    "path": "/v1/invitations/{invitation_token}/accept",
+    "access": "public",
+    "limit_by_ip": true,
+    "since": "1.3.4"
+  },
+  {
+    "method": "POST",
+    "path": "/v1/realtime/tickets",
+    "access": "session",
+    "since": "1.5.1"
+  },
+  {
+    "method": "POST",
+    "path": "/v1/tracking/{tracking_token}/realtime-tickets",
+    "access": "public",
+    "limit_by_ip": true,
+    "since": "1.5.1"
+  }
+]

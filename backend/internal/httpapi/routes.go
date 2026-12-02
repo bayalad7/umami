@@ -1,0 +1,119 @@
+package httpapi
+
+import (
+	"net/http" // Handlers.
+
+	"github.com/bayalad7/umami/backend/internal/identity"
+)
+
+// accessKind dice qué pide una ruta para dejar pasar.
+type accessKind string
+
+const (
+	// accessPublic: nada (salud, iniciar sesión, emparejar, el seguimiento del cliente).
+	accessPublic accessKind = "public"
+	// accessSession: una sesión válida, de cualquier persona (ver o cerrar su propia sesión).
+	accessSession accessKind = "session"
+	// accessDevice: el token de un dispositivo emparejado (la lista del personal, entrar con PIN). Llega en la 1.2.3.
+	accessDevice accessKind = "device"
+	// accessPermission: una sesión con empresa elegida y un permiso de la tabla de identity en la sucursal de la ruta.
+	accessPermission accessKind = "permission"
+)
+
+// routeSpec es una operación del contrato y lo que pide.
+type routeSpec struct {
+	// Method y Path son los del contrato (openapi.yaml), con los parámetros entre llaves: también son el patrón de
+	// http.ServeMux, que entiende {branch_id} igual.
+	Method, Path string
+	Access       accessKind
+	// Permission es el permiso que pide, si Access es accessPermission.
+	Permission identity.Permission
+	// LimitByIP pone el límite por IP: solo las rutas que comprueban una credencial (ADR-0026 §9).
+	LimitByIP bool
+	// Since es la sesión en que se implementa; vacío si ya está implementada.
+	Since string
+	// handler arma la función de la ruta con las dependencias de handlers; nil si todavía no se implementa. Puede
+	// devolver nil si faltan dependencias (por ejemplo, las pruebas de salud no pasan el servicio de autenticación).
+	handler func(h *handlers) http.HandlerFunc
+}
+
+// withAuth devuelve el handler solo si hay servicio de autenticación; si no, nil (la ruta no se registra).
+func withAuth(f func(h *handlers) http.HandlerFunc) func(h *handlers) http.HandlerFunc {
+	return func(h *handlers) http.HandlerFunc {
+		if h.auth == nil {
+			return nil
+		}
+		return f(h)
+	}
+}
+
+// routeTable es la tabla de TODAS las operaciones del contrato, implementadas o no, con lo que pide cada una.
+//
+// Cómo funciona: NewRouter registra las rutas desde aquí, envueltas con el middleware que corresponde a su Access;
+// por eso no puede existir una ruta sin permiso declarado. La prueba TestRouteTableIsExported guarda esta tabla en
+// contracts/fixtures/routes.json y contracts/scripts/check-routes.mjs comprueba que tenga exactamente las
+// operaciones de openapi.yaml y que sus permisos estén en docs/src/conceptos/permisos.md.
+//
+// Por qué incluir las que todavía no se implementan: el permiso de cada ruta se decide junto con el contrato, no
+// cuando alguien escribe el handler; así queda documentado desde hoy quién podrá aprobar una autorización remota.
+func routeTable() []routeSpec {
+	return []routeSpec{
+		// Operación.
+		{Method: "GET", Path: "/health", Access: accessPublic, handler: func(h *handlers) http.HandlerFunc { return healthHandler(h.version, h.logger) }},
+		{Method: "GET", Path: "/ready", Access: accessPublic, handler: func(h *handlers) http.HandlerFunc { return readyHandler(h.db, h.logger) }},
+
+		// Autenticación (1.2.2).
+		{Method: "POST", Path: "/v1/auth/login", Access: accessPublic, LimitByIP: true, handler: withAuth(func(h *handlers) http.HandlerFunc { return h.login })},
+		{Method: "POST", Path: "/v1/auth/logout", Access: accessSession, handler: withAuth(func(h *handlers) http.HandlerFunc { return h.logout })},
+		{Method: "POST", Path: "/v1/auth/logout-all", Access: accessSession, handler: withAuth(func(h *handlers) http.HandlerFunc { return h.logoutAll })},
+		{Method: "GET", Path: "/v1/auth/session", Access: accessSession, handler: withAuth(func(h *handlers) http.HandlerFunc { return h.getSession })},
+		{Method: "PUT", Path: "/v1/auth/session/company", Access: accessSession, handler: withAuth(func(h *handlers) http.HandlerFunc { return h.selectCompany })},
+		{Method: "PUT", Path: "/v1/auth/password", Access: accessSession, LimitByIP: true, handler: withAuth(func(h *handlers) http.HandlerFunc { return h.changePassword })},
+
+		// Invitaciones (pasaron a la 1.3.4, con la pantalla para aceptarlas; decisión de Benjamín en la 1.2.3).
+		{Method: "POST", Path: "/v1/branches/{branch_id}/invitations", Access: accessPermission, Permission: identity.PermInvite, Since: "1.3.4"},
+		{Method: "GET", Path: "/v1/invitations/{invitation_token}", Access: accessPublic, LimitByIP: true, Since: "1.3.4"},
+		{Method: "POST", Path: "/v1/invitations/{invitation_token}/accept", Access: accessPublic, LimitByIP: true, Since: "1.3.4"},
+
+		// Personal con PIN y dispositivos (1.2.3, tramo B).
+		{Method: "POST", Path: "/v1/branches/{branch_id}/staff", Access: accessPermission, Permission: identity.PermManageStaff, Since: "1.2.3"},
+		{Method: "PUT", Path: "/v1/branches/{branch_id}/staff/{user_id}/pin", Access: accessPermission, Permission: identity.PermManageStaff, Since: "1.2.3"},
+		{Method: "GET", Path: "/v1/branches/{branch_id}/devices", Access: accessPermission, Permission: identity.PermManageDevices, Since: "1.2.3"},
+		{Method: "POST", Path: "/v1/branches/{branch_id}/devices", Access: accessPermission, Permission: identity.PermManageDevices, Since: "1.2.3"},
+		{Method: "POST", Path: "/v1/branches/{branch_id}/devices/{device_id}/pairing-code", Access: accessPermission, Permission: identity.PermManageDevices, Since: "1.2.3"},
+		{Method: "POST", Path: "/v1/branches/{branch_id}/devices/{device_id}/revoke", Access: accessPermission, Permission: identity.PermManageDevices, Since: "1.2.3"},
+		{Method: "POST", Path: "/v1/devices/pair", Access: accessPublic, LimitByIP: true, Since: "1.2.3"},
+		{Method: "GET", Path: "/v1/device", Access: accessDevice, Since: "1.2.3"},
+		{Method: "GET", Path: "/v1/device/staff", Access: accessDevice, Since: "1.2.3"},
+		{Method: "POST", Path: "/v1/device/sessions", Access: accessDevice, LimitByIP: true, Since: "1.2.3"},
+		{Method: "PUT", Path: "/v1/device/session/pin", Access: accessSession, LimitByIP: true, Since: "1.2.3"},
+
+		// Autorizaciones del administrador: locales en la 1.2.3 (tramo C), remotas en la 2.2.3 (P-066).
+		{Method: "POST", Path: "/v1/branches/{branch_id}/approvals", Access: accessPermission, Permission: identity.PermRequestApproval, LimitByIP: true, Since: "1.2.3"},
+		{Method: "GET", Path: "/v1/branches/{branch_id}/approvals", Access: accessPermission, Permission: identity.PermDecideApprovals, Since: "1.2.3"},
+		{Method: "POST", Path: "/v1/branches/{branch_id}/approvals/{approval_id}/grant", Access: accessPermission, Permission: identity.PermDecideApprovals, LimitByIP: true, Since: "2.2.3"},
+		{Method: "POST", Path: "/v1/branches/{branch_id}/approvals/{approval_id}/deny", Access: accessPermission, Permission: identity.PermDecideApprovals, Since: "2.2.3"},
+		{Method: "POST", Path: "/v1/branches/{branch_id}/approvals/{approval_id}/claim", Access: accessPermission, Permission: identity.PermRequestApproval, Since: "2.2.3"},
+
+		// Tiempo real (1.5.1).
+		{Method: "POST", Path: "/v1/realtime/tickets", Access: accessSession, Since: "1.5.1"},
+		{Method: "POST", Path: "/v1/tracking/{tracking_token}/realtime-tickets", Access: accessPublic, LimitByIP: true, Since: "1.5.1"},
+	}
+}
+
+// wrap envuelve la función de una ruta con el middleware que corresponde a lo que pide. El orden de afuera hacia
+// adentro: límite por IP (frena una ráfaga antes de tocar la base), sesión, empresa y permiso.
+func (h *handlers) wrap(spec routeSpec, f http.HandlerFunc) http.HandlerFunc {
+	switch spec.Access {
+	case accessSession:
+		f = h.requireSession(f)
+	case accessPermission:
+		f = h.requireSession(h.requireCompany(h.requirePermission(spec.Permission, f)))
+	case accessDevice:
+		f = h.requireDevice(f)
+	}
+	if spec.LimitByIP {
+		f = h.limitByIP(f)
+	}
+	return f
+}

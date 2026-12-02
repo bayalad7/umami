@@ -1,0 +1,53 @@
+# Permisos por rol
+
+Las rutas de la API no piden roles: piden **permisos**, y cada permiso dice qué roles lo dan en una sucursal. Así, si
+un día un cajero también puede registrar dispositivos, se cambia una fila de esta tabla y no cada ruta.
+
+- **La tabla vive en Go**, en un solo lugar: `backend/internal/identity/permissions.go` (`identity.Permission` y
+  `Access.Can`). Esta página la repite para leerla; `contracts/scripts/check-routes.mjs` comprueba que las dos digan lo
+  mismo.
+- **Se revisa por sucursal:** un rol en una sucursal no da permisos en otra (una cajera de Centro no es cajera de
+  Norte), y una asignación dada de baja no da nada.
+- **Se leen en cada petición** (`store.LoadAccess`): quitar un rol surte efecto en la siguiente petición (ADR-0026 §1).
+- **El permiso «Atender pedidos»** (`memberships.can_take_orders`) no es de un rol sino de la persona; lo usarán las
+  rutas de pedidos (1.4–1.5).
+
+## Permisos y roles
+
+Los roles son los del [Glosario](glosario.md): `ADM` administrador, `CAJ` cajero, `MES` mesero, `COC` cocinero, `BAR`
+bartender, `REP` repartidor.
+
+| Permiso | ADM | CAJ | MES | COC | BAR | REP | Qué deja hacer |
+|---|---|---|---|---|---|---|---|
+| `ManageStaff` | ✔ | — | — | — | — | — | Dar de alta al personal con PIN y ponerle un PIN temporal (CU-023) |
+| `ManageDevices` | ✔ | — | — | — | — | — | Registrar, emparejar, listar y dar de baja los dispositivos de la sucursal |
+| `RequestApproval` | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | Pedir la autorización del administrador para una acción delicada (CU-024) |
+| `DecideApprovals` | ✔ | — | — | — | — | — | Ver, aprobar o negar las solicitudes de autorización (CU-024) |
+| `Invite` | ✔ | — | — | — | — | — | Invitar por correo a una persona a la sucursal (ADR-0026 §4; llega en la 1.3) |
+
+## Qué pide cada ruta
+
+Toda operación de `contracts/openapi.yaml` declara qué pide, también las que todavía no se implementan: el permiso se
+decide junto con el contrato. La tabla completa, generada por la prueba de Go `TestRouteTableIsExported`, está en
+`contracts/fixtures/routes.json`; el router registra las rutas **desde esa misma tabla** (`backend/internal/httpapi/
+routes.go`), así que no puede existir una ruta sin permiso declarado.
+
+| Lo que pide | Qué significa | Ejemplos |
+|---|---|---|
+| Nada (`public`) | Cualquiera puede llamarla | `/health`, `/ready`, iniciar sesión, emparejar un dispositivo, el seguimiento del cliente |
+| Una sesión (`session`) | Cualquier persona con sesión; solo toca lo suyo | Ver o cerrar su sesión, elegir empresa, cambiar su contraseña o su PIN |
+| Un dispositivo (`device`) | El token de un dispositivo emparejado, sin persona | La lista del personal del dispositivo, entrar con PIN |
+| Un permiso | Sesión con empresa elegida y el permiso en la sucursal de la ruta | Personal y dispositivos (`ManageStaff`, `ManageDevices`), autorizaciones |
+
+Las respuestas de una ruta con permiso: sin empresa elegida, `403 COMPANY_NOT_SELECTED`; una sucursal donde la persona
+no trabaja (o que no existe, o de otra empresa), `404 NOT_FOUND` sin decir cuál; un rol sin el permiso,
+`403 FORBIDDEN`.
+
+## Agregar un permiso o una ruta
+
+1. Si es una ruta nueva, primero el contrato (`/cambiar-contrato`).
+2. Su fila en `routeTable` (`routes.go`): método, ruta, qué pide y, si aún no se implementa, en qué sesión llega.
+3. Si hace falta un permiso nuevo: la constante y su fila en `permissionInfo` (`permissions.go`), su caso en
+   `TestEveryRoleAgainstEveryPermission` y su fila en la tabla de arriba.
+4. `go test ./internal/httpapi -update` regenera `contracts/fixtures/routes.json`, y `pnpm --filter @umami/contracts
+   test` comprueba que todo cuadre.

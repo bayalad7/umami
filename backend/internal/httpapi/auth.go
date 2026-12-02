@@ -32,7 +32,10 @@ const (
 // handlers son las rutas de autenticación con lo que necesitan.
 type handlers struct {
 	logger  *slog.Logger
+	version string
+	db      Pinger
 	auth    *auth.Service
+	access  AccessLoader
 	limiter *auth.IPLimiter
 	now     func() time.Time
 }

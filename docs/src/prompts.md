@@ -777,7 +777,6 @@ autorizaciones (ADR-0026 §4, §5 y §11; contrato 0.2.0).
   uso atado a acción, subject, importe, sucursal y sesión). El modo
   remote (grant, deny, claim y sus eventos) se programa con CU-024 en el
   sprint 2.2.
-- Invitaciones por correo (misma respuesta exista o no la cuenta).
 - Prueba que recorra todas las rutas del contrato y falle si alguna no
   declara permiso.
 - Datos ficticios (P-070, CLAUDE.md «Datos ficticios»): reorganiza
@@ -872,6 +871,9 @@ Sprint 1.3, sesión 4: apps/web con Vite, React, TanStack Router y Query,
 demanda; layout responsivo (celular, tablet, escritorio); inicio de
 sesión, selección de sucursal, cerrar sesión. PWA instalable. Pruebas de
 las guardas. Nada de colores ni tamaños a mano.
+Invitaciones por correo (ADR-0026 §4; pasaron de la 1.2.3): las tres
+rutas del contrato en Go (ya están en routeTable con su permiso) y la
+pantalla para aceptarlas; misma respuesta exista o no la cuenta.
 ```
 
 - **Terminada cuando:** se entra con un administrador y las rutas respetan los roles.

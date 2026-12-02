@@ -12,7 +12,7 @@ cambia el código; la skill `/cambiar-contrato` guía el cambio.
 | `redocly.yaml` | Reglas de estilo de `openapi.yaml` |
 | `scripts/` | Validación de AsyncAPI, de la coherencia con la documentación y de los ejemplos |
 
-Trae las convenciones, `GET /health` y `GET /ready` (versión `0.3.0`, sesión 1.2.2) y, desde la 1.2.1, la autenticación, los dispositivos, las
+Trae las convenciones, `GET /health` y `GET /ready` (sesión 1.2.2), el personal con PIN y la lista de dispositivos (versión `0.4.0`, sesión 1.2.3) y, desde la 1.2.1, la autenticación, los dispositivos, las
 autorizaciones del administrador y los boletos del WebSocket (ADR-0026). Los demás endpoints se agregan en sus sesiones
 (catálogo en la 1.3, pedidos en la 1.4 y 1.5…). La versión del contrato es `0.x`; mientras sea `0.x`, un cambio que
 rompe compatibilidad sube la versión menor, y uno que solo agrega, también.
@@ -72,9 +72,15 @@ cliente genera por cada intento). Repetirla con el mismo cuerpo devuelve **la mi
 sigue en curso, `409 IDEMPOTENCY_IN_PROGRESS` con `Retry-After`. Las llaves caducan a las 24 horas.
 
 **Excepción:** las rutas de autenticación del ADR-0026 (`/v1/auth/…`, invitaciones, dispositivos, `/v1/device/…`,
-autorizaciones y boletos) **no** llevan `Idempotency-Key`. O emiten un secreto (la respuesta guardada para repetirla
-tendría el token en claro), o repetirlas no cambia nada (cerrar sesión, dar de baja, aprobar algo ya aprobado responde
-`409`). Repetir una que emite un secreto emite otro.
+personal con PIN, autorizaciones y boletos) **no** llevan `Idempotency-Key`. O emiten un secreto (la respuesta guardada
+para repetirla tendría el token en claro), o su cuerpo lleva un PIN (no se guarda para repetirlo), o repetirlas no
+cambia nada (cerrar sesión, dar de baja, aprobar algo ya aprobado responde `409`). Repetir una que emite un secreto
+emite otro; repetir el alta de personal crea otra persona (la pantalla desactiva el botón; P-046).
+
+**Permisos.** Cada ruta declara qué pide: nada (pública), una sesión, un dispositivo emparejado o un **permiso** de la
+tabla de `docs/src/conceptos/permisos.md` (`ManageStaff`, `ManageDevices`…). La tabla vive en Go
+(`internal/identity/permissions.go`) y en `fixtures/routes.json`; `scripts/check-routes.mjs` comprueba que toda
+operación de `openapi.yaml` tenga su permiso declarado y que no sobre ninguna.
 
 **Errores (RFC 9457).** Toda respuesta de error es `application/problem+json`:
 

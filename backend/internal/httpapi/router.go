@@ -29,6 +29,9 @@ type Deps struct {
 	Auth *auth.Service
 	// Limiter es el límite por IP de las rutas de autenticación (ADR-0026 §9). Obligatorio si hay Auth.
 	Limiter *auth.IPLimiter
+	// Access lee los permisos de una persona en una empresa (el store la cumple). Obligatorio si hay rutas con
+	// permiso.
+	Access AccessLoader
 	// Now es el reloj (time.Now si es nil); las pruebas pasan uno fijo.
 	Now func() time.Time
 }
@@ -48,29 +51,26 @@ func NewRouter(d Deps) http.Handler {
 	// ServeMux es el enrutador de la librería estándar: relaciona patrones con handlers.
 	mux := http.NewServeMux()
 
-	// Desde Go 1.22 el patrón puede incluir el método: "GET /health" solo acepta GET (y HEAD).
-	// Cualquier otro método recibe 405, que withProblemFallback convierte en problem+json.
-	mux.HandleFunc("GET /health", healthHandler(d.Version, d.Logger))
-	mux.HandleFunc("GET /ready", readyHandler(d.DB, d.Logger))
-
-	if d.Auth != nil {
-		h := &handlers{logger: d.Logger, auth: d.Auth, limiter: d.Limiter, now: d.Now}
-		// Cada ruta lleva sus middleware. limitByIP va SOLO en las que comprueban una credencial (contraseña), que
-		// es lo que un atacante intentaría adivinar; las demás ya exigen una sesión válida. Así, en un restaurante
-		// donde todos los equipos salen a internet con la misma IP, abrir pantallas (GET /v1/auth/session) no
-		// gasta la cuota del inicio de sesión (revisión de seguridad de la 1.2.2). Ninguna lleva Idempotency-Key.
-		mux.HandleFunc("POST /v1/auth/login", h.limitByIP(h.login))
-		mux.HandleFunc("POST /v1/auth/logout", h.requireSession(h.logout))
-		mux.HandleFunc("POST /v1/auth/logout-all", h.requireSession(h.logoutAll))
-		mux.HandleFunc("GET /v1/auth/session", h.requireSession(h.getSession))
-		mux.HandleFunc("PUT /v1/auth/session/company", h.requireSession(h.selectCompany))
-		mux.HandleFunc("PUT /v1/auth/password", h.limitByIP(h.requireSession(h.changePassword)))
+	// Todas las rutas salen de routeTable (routes.go), envueltas con el middleware que pide cada una: así ninguna
+	// ruta puede quedar sin permiso declarado. Una sin handler (todavía no implementada) o sin sus dependencias no
+	// se registra y responde 404. Desde Go 1.22 el patrón lleva el método: "GET /health" solo acepta GET (y HEAD);
+	// otro método recibe 405, que withProblemFallback convierte en problem+json.
+	h := &handlers{logger: d.Logger, version: d.Version, db: d.DB, auth: d.Auth, access: d.Access, limiter: d.Limiter, now: d.Now}
+	for _, spec := range routeTable() {
+		if spec.handler == nil {
+			continue
+		}
+		f := spec.handler(h)
+		if f == nil {
+			continue
+		}
+		mux.HandleFunc(spec.Method+" "+spec.Path, h.wrap(spec, f))
 	}
 
 	// Las capas se leen de adentro hacia afuera: la última que se aplica es la primera que corre.
-	var h http.Handler = withProblemFallback(mux, d.Logger)
-	h = withCrossOriginProtection(d.Logger)(h)
-	h = withRecover(d.Logger)(h)
-	h = withRequestID(h)
-	return h
+	var root http.Handler = withProblemFallback(mux, d.Logger)
+	root = withCrossOriginProtection(d.Logger)(root)
+	root = withRecover(d.Logger)(root)
+	root = withRequestID(root)
+	return root
 }

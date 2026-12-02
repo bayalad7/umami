@@ -35,6 +35,7 @@
 - [Operación: roles, modalidades y canales](conceptos/operacion.md)
 - [Estados y transiciones](conceptos/estados.md)
 - [Autenticación: quién entra, cómo y con qué](conceptos/autenticacion.md)
+- [Permisos por rol](conceptos/permisos.md)
 - [Modelo de datos v1](conceptos/modelo-de-datos.md)
 - [Alta de un negocio nuevo](conceptos/alta-de-un-negocio.md)
 - [Glosario](conceptos/glosario.md)

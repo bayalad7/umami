@@ -88,7 +88,7 @@ func run(logger *slog.Logger) error {
 	srv := &http.Server{
 		Addr: cfg.Addr(),
 		Handler: httpapi.NewRouter(httpapi.Deps{
-			Version: version, Logger: logger, DB: pool, Auth: authService, Limiter: limiter,
+			Version: version, Logger: logger, DB: pool, Auth: authService, Access: st, Limiter: limiter,
 		}),
 		ReadHeaderTimeout: 5 * time.Second,  // Tiempo para recibir los encabezados.
 		ReadTimeout:       15 * time.Second, // Tiempo para recibir toda la petición.
