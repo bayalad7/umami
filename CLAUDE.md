@@ -314,9 +314,8 @@ Guía completa de las apps de TypeScript (puertos, compilar, mantenimiento y fal
 ## Estado
 
 - **Fase actual:** 1 — pedidos en línea. **La fase 0 terminó el 2026-11-28** (sprints 0.1, 0.2 y 0.3 cerrados; criterio de
-  terminado cumplido). **El sprint 1.1** (base de datos, multiempresa y catálogo) **se cerró el 2026-11-30**. Va el **sprint 1.2**
-  (autenticación y permisos): la **1.2.1** (diseño), la **1.2.2** (inicio de sesión y sesiones) y la **1.2.3** (permisos,
-  dispositivos con PIN y autorizaciones) se terminaron el 2026-12-02; sigue el cierre del sprint (1.2.4).
+  terminado cumplido). **El sprint 1.1** (base de datos, multiempresa y catálogo) **se cerró el 2026-11-30** y **el sprint
+  1.2** (autenticación y permisos) **el 2026-12-02**. Sigue el **sprint 1.3** (API del catálogo y administración del menú).
 - **Hecho:** documentación base, los **26 ADR aceptados**, entorno instalado, esqueleto del monorepo (backend en Go con
   `GET /health` en el puerto 8090, PostgreSQL 19 en Docker en el 5434, workspace de TypeScript con Turbo y Prettier,
   imagen Docker de la API) y **CI en verde** en GitHub. Repositorio `bayalad7/umami` (público) con `main` y `develop`,
@@ -338,17 +337,17 @@ Guía completa de las apps de TypeScript (puertos, compilar, mantenimiento y fal
   (`routeTable`, ninguna sin permiso declarado), dispositivos emparejados, entrada con PIN, alta del personal con PIN y
   autorización local del administrador (migraciones `00008` a `00010`, contrato 0.5.0, 21 de 29 rutas); datos ficticios por
   escenas (`--only`). Aún no hay apps reales.
-- **Nivel de comentarios Go:** máximo (casi cada línea). Benjamín se siente cómodo (cierre del sprint 1.1); se mantiene
-  por los conceptos que vienen en la 1.2 (sesiones, middleware, criptografía de contraseñas).
+- **Nivel de comentarios Go:** máximo (casi cada línea). Benjamín se siente cómodo (cierre del sprint 1.2) y prefiere
+  mantenerlo así.
 - **Nivel de comentarios TypeScript:** máximo desde el primer paquete (0.2.4), igual que Go: explicar los conceptos de
   TypeScript y React la primera vez que aparecen.
-- **Siguiente paso:** sesión 1.2.4, cierre del sprint 1.2 (`/cerrar-sprint 1.2`), `opus` / `high`. Antes de probar la API
+- **Siguiente paso:** sesión 1.3.1 (contrato del catálogo, `/cambiar-contrato`), `opus` / `medium`. Antes de probar la API
   en tu base, corre `scripts/servicios/levantar.sh` (aplica las migraciones hasta la `00010`).
 - **Pendientes:** registro completo en `docs/src/pendientes.md`. Los de Benjamín: P-054
   (caché de build de Docker), P-061 (a qué hora empieza el día de operación), P-040 (`mdbook-mermaid` ya está en tu Mac: se puede cerrar), P-031 (qué significa el corte de las 21 h), P-035 (valores de fábrica), P-030 (nombre
   comercial con un especialista antes de la fase 4) y P-015 (comando `code`, opcional). Decisiones: P-032 (programados
   y agotado en la fase 1, antes de la 1.5). Decisión aplazada: P-021 (protección de `main`, antes de `v0.1.0`).
-- **Última sesión:** 2026-12-02, sesión 1.2.3 (permisos, dispositivos con PIN y autorizaciones, en tres tramos, más las
+- **Última sesión:** 2026-12-02, cierre del sprint 1.2; antes, la 1.2.3 (permisos, dispositivos con PIN y autorizaciones, en tres tramos, más las
   correcciones de su revisión); antes, la 1.2.2 (inicio de sesión y sesiones, datos ficticios); antes, la 1.2.1 (diseño de la autenticación, ADR-0026 y contrato 0.2.0); antes, 2026-11-30, cierre del sprint 1.1; antes, la sesión 1.1.4 (semilla del menú de El Machín); antes, el mismo día, la 1.1.3 (catálogo,
   cálculo de precio e impuestos del SAT) y la 1.1.2 (usuarios, roles y dispositivos). Antes, 2026-11-29: sesión 1.1.1
   (migraciones, sqlc y separación por empresa) y, fuera del plan, moneda por sucursal, `LICENSE` propietario y respuestas a P-031, P-032, P-033, P-036 y P-045. Antes: 2026-11-28, cierre del sprint 0.3 y de la fase 0, después de la 0.3.4 (contratos base). Antes:

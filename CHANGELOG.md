@@ -76,6 +76,9 @@ Todos los cambios importantes del proyecto se anotan aquí. Formato basado en
 
 ### Cambiado
 
+- Cierre del sprint 1.2 (autenticación y permisos): los prompts del sprint 1.3 incluyen el permiso del menú en
+  `routeTable`, la escena `catalogo` de los datos ficticios, la medida de los 100 ms del menú público, la pantalla de
+  emparejar y entrar con PIN y HTTPS en desarrollo. P-069 se reprograma.
 - El límite por IP ya no se aplica a entrar con PIN, cambiar el PIN ni pedir una autorización (todas las tablets de un
   restaurante comparten la IP); resetear un PIN pide administrar todas las sucursales de la persona, y cambiarlo o
   resetearlo cierra sus sesiones de PIN en todos los dispositivos (revisión de la 1.2.3). Las invitaciones pasan a la

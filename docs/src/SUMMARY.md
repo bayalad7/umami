@@ -135,6 +135,7 @@
 
 - [Bitácora](bitacora/README.md)
   - [Diciembre 2026]()
+    - [2 · Cierre del sprint 1.2](bitacora/2026-12-02-cierre-sprint-1-2.md)
     - [2 · Permisos, dispositivos con PIN y autorizaciones](bitacora/2026-12-02-permisos-pin-y-autorizaciones.md)
     - [2 · Inicio de sesión y sesiones](bitacora/2026-12-02-inicio-de-sesion-y-sesiones.md)
     - [2 · Diseño de la autenticación](bitacora/2026-12-02-diseno-de-autenticacion.md)

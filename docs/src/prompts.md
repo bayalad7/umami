@@ -815,7 +815,10 @@ autorizaciones (ADR-0026 §4, §5 y §11; contrato 0.2.0).
 previa de precio), cotización de un carrito (POST /v1/branches/{id}/quotes)
 y administración (CRUD de categorías, productos, variantes, grupos,
 opciones, reglas de precio, estaciones; publicar una versión del menú;
-historial y restaurar; agotar y reactivar).
+historial y restaurar; agotar y reactivar). Cada operación nueva entra
+en routeTable con lo que pide (el menú y la cotización, públicas; la
+administración, un permiso nuevo para el menú declarado en identity y en
+conceptos/permisos.md); check-routes.mjs lo revisa.
 ```
 
 - **Terminada cuando:** el contrato está aprobado y validado.
@@ -834,8 +837,12 @@ permisos, idempotencia en escrituras (P-046: la tabla de llaves y el
 middleware de Idempotency-Key se construyen aquí, con la primera ruta que
 escribe; ADR-0013), versiones del menú con respaldo
 automático al publicar (como el-machin). Prueba que cada respuesta cumpla
-el esquema del contrato. El menú público debe responder en menos de 100 ms
-con el menú de El Machín.
+el esquema del contrato (respuestas reales en contracts/fixtures/
+responses/). El menú público debe responder en menos de 100 ms con el
+menú de El Machín: mídelo con una prueba o un benchmark de Go. Agrega la
+escena «catalogo» a cmd/sampledata: el menú público de El Machín cargado
+y editado por la API en la empresa ficticia, con su prueba y su fila en
+datos-ficticios.md.
 ```
 
 - **Terminada cuando:** las pruebas de contrato pasan.
@@ -874,6 +881,11 @@ las guardas. Nada de colores ni tamaños a mano.
 Invitaciones por correo (ADR-0026 §4; pasaron de la 1.2.3): las tres
 rutas del contrato en Go (ya están en routeTable con su permiso) y la
 pantalla para aceptarlas; misma respuesta exista o no la cuenta.
+Emparejar la tablet y entrar con PIN (la API existe desde la 1.2.3):
+pantalla del código de emparejamiento, lista del personal, PIN y el
+cambio obligatorio del PIN temporal (PIN_CHANGE_REQUIRED). Las cookies
+__Host- exigen HTTPS también en desarrollo: Vite con HTTPS (si pide una
+dependencia nueva, lleva ADR).
 ```
 
 - **Terminada cuando:** se entra con un administrador y las rutas respetan los roles.
