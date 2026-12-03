@@ -4,9 +4,13 @@ import (
 	"bytes"             // bytes.Equal: comparar el archivo guardado con la respuesta nueva.
 	"encoding/json"     // Leer y escribir el JSON de la respuesta guardada.
 	"flag"              // La bandera -update de go test.
+	"fmt"               // Ids fijos para normalizar.
+	"maps"              // maps.Keys: las llaves de un mapa.
 	"net/http/httptest" // ResponseRecorder: la respuesta que se guarda.
 	"os"                // Leer y escribir los archivos.
 	"path/filepath"     // Armar rutas de archivo que funcionen en cualquier sistema.
+	"regexp"            // Reconocer ids, fechas, códigos y tokens al normalizar.
+	"slices"            // slices.Sorted: ordenarlas.
 	"testing"
 )
 
@@ -81,4 +85,76 @@ func checkContract(t *testing.T, name, method, path string, rec *httptest.Respon
 	if !bytes.Equal(got, want) {
 		t.Errorf("la respuesta %s cambió; si el cambio es a propósito, corre `go test ./internal/httpapi -update`.\nantes:\n%s\nahora:\n%s", name, want, got)
 	}
+}
+
+// Lo que cambia en cada corrida cuando la respuesta sale de PostgreSQL real: ids, fechas, códigos de emparejamiento y
+// tokens.
+var (
+	uuidInRE    = regexp.MustCompile(`[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}`)
+	timeRE      = regexp.MustCompile(`^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z$`)
+	pairingRE   = regexp.MustCompile(`^[0-9A-HJKMNP-TV-Z]{4}-[0-9A-HJKMNP-TV-Z]{4}$`)
+	tokenRE     = regexp.MustCompile(`^(um[sdatir]_)[A-Za-z0-9_-]{43}$`)
+	fixedTime   = "2026-12-02T19:40:00Z"
+	fixedCode   = "K7QX-3M9P"
+	fixedSecret = "q3J9x0bVQe1m4kZpW8rT2yN6aH5cL7dF0gS1uE3iO9w"
+)
+
+// checkContractNormalized es checkContract para respuestas que salen de PostgreSQL real: antes de guardar o comparar,
+// cambia cada UUID distinto por uno fijo (en orden de aparición: el mismo id se vuelve siempre el mismo), cada fecha
+// por una fija, cada código de emparejamiento y cada token por uno fijo con el mismo formato. Así el archivo no cambia
+// entre corridas y sigue cumpliendo el esquema del contrato.
+func checkContractNormalized(t *testing.T, name, method, path string, rec *httptest.ResponseRecorder) {
+	t.Helper()
+	var body any
+	if b := bytes.TrimSpace(rec.Body.Bytes()); len(b) > 0 {
+		if err := json.Unmarshal(b, &body); err != nil {
+			t.Fatalf("la respuesta de %s no es JSON: %v", name, err)
+		}
+	}
+	ids := map[string]string{}
+	var walk func(v any) any
+	walk = func(v any) any {
+		switch x := v.(type) {
+		case map[string]any:
+			// Las llaves en orden: Go recorre un mapa en un orden distinto cada vez, y el «orden de aparición» de los
+			// ids tiene que ser el mismo en cada corrida.
+			for _, k := range slices.Sorted(maps.Keys(x)) {
+				x[k] = walk(x[k])
+			}
+		case []any:
+			for i, e := range x {
+				x[i] = walk(e)
+			}
+		case string:
+			switch {
+			case uuidInRE.MatchString(x):
+				// Un id solo, o dentro de un texto (la ruta de «instance»): cada uno se cambia por su id fijo.
+				return uuidInRE.ReplaceAllStringFunc(x, func(id string) string {
+					if _, ok := ids[id]; !ok {
+						ids[id] = fmt.Sprintf("019350a4-0000-7000-8000-%012d", len(ids)+1)
+					}
+					return ids[id]
+				})
+			case timeRE.MatchString(x):
+				return fixedTime
+			case pairingRE.MatchString(x):
+				return fixedCode
+			case tokenRE.MatchString(x):
+				return tokenRE.FindStringSubmatch(x)[1] + fixedSecret
+			}
+		}
+		return v
+	}
+	body = walk(body)
+	normalized := httptest.NewRecorder()
+	normalized.Code = rec.Code
+	for k, v := range rec.Header() {
+		normalized.Header()[k] = v
+	}
+	if body != nil {
+		if err := json.NewEncoder(normalized.Body).Encode(body); err != nil {
+			t.Fatal(err)
+		}
+	}
+	checkContract(t, name, method, path, normalized)
 }

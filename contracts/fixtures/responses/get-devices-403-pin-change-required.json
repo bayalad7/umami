@@ -1,0 +1,15 @@
+{
+  "method": "GET",
+  "path": "/v1/branches/{branch_id}/devices",
+  "status": 403,
+  "content_type": "application/problem+json",
+  "body": {
+    "code": "PIN_CHANGE_REQUIRED",
+    "detail": "Tu PIN es temporal: cámbialo por uno que solo tú conozcas para continuar.",
+    "instance": "/v1/branches/019350a4-0000-7000-8000-000000000001/devices",
+    "request_id": "req_test",
+    "status": 403,
+    "title": "Cambia tu PIN",
+    "type": "/problems/pin-change-required"
+  }
+}

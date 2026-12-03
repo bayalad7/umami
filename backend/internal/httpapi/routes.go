@@ -32,9 +32,21 @@ type routeSpec struct {
 	LimitByIP bool
 	// Since es la sesión en que se implementa; vacío si ya está implementada.
 	Since string
+	// AllowTemporaryPIN deja pasar una sesión pin con PIN temporal (ver su sesión, cambiar el PIN, salir).
+	AllowTemporaryPIN bool
 	// handler arma la función de la ruta con las dependencias de handlers; nil si todavía no se implementa. Puede
 	// devolver nil si faltan dependencias (por ejemplo, las pruebas de salud no pasan el servicio de autenticación).
 	handler func(h *handlers) http.HandlerFunc
+}
+
+// withDevices devuelve el handler solo si hay servicio de dispositivos; si no, nil (la ruta no se registra).
+func withDevices(f func(h *handlers) http.HandlerFunc) func(h *handlers) http.HandlerFunc {
+	return func(h *handlers) http.HandlerFunc {
+		if h.devices == nil {
+			return nil
+		}
+		return f(h)
+	}
 }
 
 // withAuth devuelve el handler solo si hay servicio de autenticación; si no, nil (la ruta no se registra).
@@ -64,9 +76,9 @@ func routeTable() []routeSpec {
 
 		// Autenticación (1.2.2).
 		{Method: "POST", Path: "/v1/auth/login", Access: accessPublic, LimitByIP: true, handler: withAuth(func(h *handlers) http.HandlerFunc { return h.login })},
-		{Method: "POST", Path: "/v1/auth/logout", Access: accessSession, handler: withAuth(func(h *handlers) http.HandlerFunc { return h.logout })},
+		{Method: "POST", Path: "/v1/auth/logout", Access: accessSession, AllowTemporaryPIN: true, handler: withAuth(func(h *handlers) http.HandlerFunc { return h.logout })},
 		{Method: "POST", Path: "/v1/auth/logout-all", Access: accessSession, handler: withAuth(func(h *handlers) http.HandlerFunc { return h.logoutAll })},
-		{Method: "GET", Path: "/v1/auth/session", Access: accessSession, handler: withAuth(func(h *handlers) http.HandlerFunc { return h.getSession })},
+		{Method: "GET", Path: "/v1/auth/session", Access: accessSession, AllowTemporaryPIN: true, handler: withAuth(func(h *handlers) http.HandlerFunc { return h.getSession })},
 		{Method: "PUT", Path: "/v1/auth/session/company", Access: accessSession, handler: withAuth(func(h *handlers) http.HandlerFunc { return h.selectCompany })},
 		{Method: "PUT", Path: "/v1/auth/password", Access: accessSession, LimitByIP: true, handler: withAuth(func(h *handlers) http.HandlerFunc { return h.changePassword })},
 
@@ -75,18 +87,18 @@ func routeTable() []routeSpec {
 		{Method: "GET", Path: "/v1/invitations/{invitation_token}", Access: accessPublic, LimitByIP: true, Since: "1.3.4"},
 		{Method: "POST", Path: "/v1/invitations/{invitation_token}/accept", Access: accessPublic, LimitByIP: true, Since: "1.3.4"},
 
-		// Personal con PIN y dispositivos (1.2.3, tramo B).
-		{Method: "POST", Path: "/v1/branches/{branch_id}/staff", Access: accessPermission, Permission: identity.PermManageStaff, Since: "1.2.3"},
-		{Method: "PUT", Path: "/v1/branches/{branch_id}/staff/{user_id}/pin", Access: accessPermission, Permission: identity.PermManageStaff, Since: "1.2.3"},
-		{Method: "GET", Path: "/v1/branches/{branch_id}/devices", Access: accessPermission, Permission: identity.PermManageDevices, Since: "1.2.3"},
-		{Method: "POST", Path: "/v1/branches/{branch_id}/devices", Access: accessPermission, Permission: identity.PermManageDevices, Since: "1.2.3"},
-		{Method: "POST", Path: "/v1/branches/{branch_id}/devices/{device_id}/pairing-code", Access: accessPermission, Permission: identity.PermManageDevices, Since: "1.2.3"},
-		{Method: "POST", Path: "/v1/branches/{branch_id}/devices/{device_id}/revoke", Access: accessPermission, Permission: identity.PermManageDevices, Since: "1.2.3"},
-		{Method: "POST", Path: "/v1/devices/pair", Access: accessPublic, LimitByIP: true, Since: "1.2.3"},
-		{Method: "GET", Path: "/v1/device", Access: accessDevice, Since: "1.2.3"},
-		{Method: "GET", Path: "/v1/device/staff", Access: accessDevice, Since: "1.2.3"},
-		{Method: "POST", Path: "/v1/device/sessions", Access: accessDevice, LimitByIP: true, Since: "1.2.3"},
-		{Method: "PUT", Path: "/v1/device/session/pin", Access: accessSession, LimitByIP: true, Since: "1.2.3"},
+		// Personal con PIN y dispositivos (1.2.3).
+		{Method: "POST", Path: "/v1/branches/{branch_id}/staff", Access: accessPermission, Permission: identity.PermManageStaff, handler: withDevices(func(h *handlers) http.HandlerFunc { return h.createStaff })},
+		{Method: "PUT", Path: "/v1/branches/{branch_id}/staff/{user_id}/pin", Access: accessPermission, Permission: identity.PermManageStaff, handler: withDevices(func(h *handlers) http.HandlerFunc { return h.resetStaffPin })},
+		{Method: "GET", Path: "/v1/branches/{branch_id}/devices", Access: accessPermission, Permission: identity.PermManageDevices, handler: withDevices(func(h *handlers) http.HandlerFunc { return h.listDevices })},
+		{Method: "POST", Path: "/v1/branches/{branch_id}/devices", Access: accessPermission, Permission: identity.PermManageDevices, handler: withDevices(func(h *handlers) http.HandlerFunc { return h.createDevice })},
+		{Method: "POST", Path: "/v1/branches/{branch_id}/devices/{device_id}/pairing-code", Access: accessPermission, Permission: identity.PermManageDevices, handler: withDevices(func(h *handlers) http.HandlerFunc { return h.createPairingCode })},
+		{Method: "POST", Path: "/v1/branches/{branch_id}/devices/{device_id}/revoke", Access: accessPermission, Permission: identity.PermManageDevices, handler: withDevices(func(h *handlers) http.HandlerFunc { return h.revokeDevice })},
+		{Method: "POST", Path: "/v1/devices/pair", Access: accessPublic, LimitByIP: true, handler: withDevices(func(h *handlers) http.HandlerFunc { return h.pairDevice })},
+		{Method: "GET", Path: "/v1/device", Access: accessDevice, handler: withDevices(func(h *handlers) http.HandlerFunc { return h.getCurrentDevice })},
+		{Method: "GET", Path: "/v1/device/staff", Access: accessDevice, handler: withDevices(func(h *handlers) http.HandlerFunc { return h.listDeviceStaff })},
+		{Method: "POST", Path: "/v1/device/sessions", Access: accessDevice, LimitByIP: true, handler: withDevices(func(h *handlers) http.HandlerFunc { return h.pinLogin })},
+		{Method: "PUT", Path: "/v1/device/session/pin", Access: accessSession, LimitByIP: true, AllowTemporaryPIN: true, handler: withDevices(func(h *handlers) http.HandlerFunc { return h.changePin })},
 
 		// Autorizaciones del administrador: locales en la 1.2.3 (tramo C), remotas en la 2.2.3 (P-066).
 		{Method: "POST", Path: "/v1/branches/{branch_id}/approvals", Access: accessPermission, Permission: identity.PermRequestApproval, LimitByIP: true, Since: "1.2.3"},
@@ -106,7 +118,7 @@ func routeTable() []routeSpec {
 func (h *handlers) wrap(spec routeSpec, f http.HandlerFunc) http.HandlerFunc {
 	switch spec.Access {
 	case accessSession:
-		f = h.requireSession(f)
+		f = h.requireSessionAllowing(spec.AllowTemporaryPIN, f)
 	case accessPermission:
 		f = h.requireSession(h.requireCompany(h.requirePermission(spec.Permission, f)))
 	case accessDevice:

@@ -19,6 +19,9 @@ type Querier interface {
 	// Hace que un grupo se pregunte en una presentación (si un grupo no tiene ninguna, aplica a todas). Si ya se había
 	// quitado, lo reactiva.
 	ApplyGroupToVariant(ctx context.Context, arg ApplyGroupToVariantParams) error
+	// Da de baja un dispositivo (su token deja de servir porque auth.device_by_token lo devuelve archivado). 0 si no
+	// existe, ya estaba dado de baja o es de otra sucursal.
+	ArchiveDevice(ctx context.Context, arg ArchiveDeviceParams) (int64, error)
 	// Da de baja a una persona en una sucursal: pierde la entrada, pero lo que hizo se conserva (CU-023).
 	// Devuelve 0 si no existe, ya estaba archivada o es de otra empresa.
 	ArchiveMembership(ctx context.Context, arg ArchiveMembershipParams) (int64, error)
@@ -37,7 +40,7 @@ type Querier interface {
 	// Crea la empresa declarada en la transacción: RLS exige que id sea esa misma empresa.
 	CreateCompany(ctx context.Context, arg CreateCompanyParams) (Company, error)
 	// Registra un dispositivo en una sucursal, todavía sin token (se empareja en la sesión 1.2).
-	CreateDevice(ctx context.Context, arg CreateDeviceParams) (Device, error)
+	CreateDevice(ctx context.Context, arg CreateDeviceParams) (CreateDeviceRow, error)
 	// Asigna a una persona a una sucursal de la empresa, con o sin el permiso «Atender pedidos».
 	CreateMembership(ctx context.Context, arg CreateMembershipParams) (Membership, error)
 	// Guarda una versión del menú completo. version es la siguiente de la empresa.
@@ -66,14 +69,23 @@ type Querier interface {
 	DeactivateRule(ctx context.Context, arg DeactivateRuleParams) (int64, error)
 	// Una sucursal de la empresa; pgx.ErrNoRows si no existe o es de otra empresa.
 	GetBranch(ctx context.Context, arg GetBranchParams) (Branch, error)
+	// Un dispositivo de la sucursal, activo o no. Sin fila si no existe o es de otra sucursal o empresa.
+	GetBranchDevice(ctx context.Context, arg GetBranchDeviceParams) (GetBranchDeviceRow, error)
 	// La empresa por su id; pgx.ErrNoRows si no existe o no es la declarada en la transacción.
 	GetCompany(ctx context.Context, id uuid.UUID) (Company, error)
 	// Una moneda por su clave del SAT (MXN, USD…).
 	GetCurrency(ctx context.Context, code string) (Currency, error)
+	// Un dispositivo con el nombre de su sucursal y de su empresa (GET /v1/device y emparejar).
+	GetDeviceDetails(ctx context.Context, arg GetDeviceDetailsParams) (GetDeviceDetailsRow, error)
 	// Una persona por su id; pgx.ErrNoRows si no existe o no tiene asignación en la empresa declarada.
 	GetUser(ctx context.Context, id uuid.UUID) (User, error)
 	// Da un rol a una asignación. Si ya lo tuvo y se le quitó, lo reactiva (no crea otra fila).
 	GrantRole(ctx context.Context, arg GrantRoleParams) error
+	// Si la persona tiene una asignación activa en la sucursal (y no está archivada en todo Umami).
+	IsActiveMember(ctx context.Context, arg IsActiveMemberParams) (bool, error)
+	// Todos los dispositivos de una sucursal, activos y dados de baja, del más nuevo al más viejo (GET …/devices, 1.2.3).
+	// paired dice si ya tiene token; el token nunca sale de aquí.
+	ListBranchDevices(ctx context.Context, arg ListBranchDevicesParams) ([]ListBranchDevicesRow, error)
 	// Los productos que una sucursal no vende.
 	ListBranchDisabledProducts(ctx context.Context, arg ListBranchDisabledProductsParams) ([]uuid.UUID, error)
 	// Los precios propios vigentes de una sucursal, por regla.
@@ -84,8 +96,11 @@ type Querier interface {
 	ListBranchStaff(ctx context.Context, arg ListBranchStaffParams) ([]ListBranchStaffRow, error)
 	// Sucursales activas de la empresa, por nombre.
 	ListBranches(ctx context.Context, companyID uuid.UUID) ([]Branch, error)
+	// El personal que puede entrar con PIN en un dispositivo de la sucursal: asignación activa, persona activa y con PIN
+	// en la empresa. Lee de staff_pins solo columnas permitidas (nunca pin_hash). Por nombre.
+	ListDeviceStaff(ctx context.Context, arg ListDeviceStaffParams) ([]ListDeviceStaffRow, error)
 	// Los dispositivos activos de una sucursal, por nombre.
-	ListDevices(ctx context.Context, arg ListDevicesParams) ([]Device, error)
+	ListDevices(ctx context.Context, arg ListDevicesParams) ([]ListDevicesRow, error)
 	// Las condiciones de las reglas activas de la empresa.
 	ListMenuConditions(ctx context.Context, companyID uuid.UUID) ([]ListMenuConditionsRow, error)
 	// A qué presentaciones aplica cada grupo (solo las vigentes).

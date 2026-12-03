@@ -21,3 +21,17 @@ func TestLockDoublesFromFifthFailureUpToFifteenMinutes(t *testing.T) {
 		}
 	}
 }
+
+// TestPINLockDoublesFromFifthFailure comprueba el bloqueo del PIN de ADR-0026 §5: nada antes del quinto fallido; 5
+// minutos en el quinto y el doble en cada uno más (a los 10 ya no se bloquea: se deshabilita).
+func TestPINLockDoublesFromFifthFailure(t *testing.T) {
+	cases := []struct {
+		failed int
+		want   time.Duration
+	}{{4, 0}, {5, 5 * time.Minute}, {6, 10 * time.Minute}, {7, 20 * time.Minute}, {8, 40 * time.Minute}, {9, 80 * time.Minute}}
+	for _, tc := range cases {
+		if got := DefaultPolicy.pinLockFor(tc.failed); got != tc.want {
+			t.Errorf("pinLockFor(%d) = %v, se esperaba %v", tc.failed, got, tc.want)
+		}
+	}
+}

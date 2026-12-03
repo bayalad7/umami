@@ -9,7 +9,7 @@ openapi: 3.1.0
 
 info:
   title: API de Umami
-  version: 0.4.0
+  version: 0.5.0
   summary: Sistema de operación para restaurantes (punto de venta, pedidos en línea, cocina, caja y reparto).
   description: |
     API REST de Umami. Todo viaja en JSON (`application/json`) y los errores en *Problem Details*
@@ -936,6 +936,9 @@ paths:
 
         Errores: PIN actual incorrecto, `401 INVALID_PIN` (cuenta para el bloqueo); nuevo inválido,
         `400 VALIDATION_FAILED` con `PIN_INVALID_FORMAT` o `PIN_TOO_SIMPLE` en `errors`.
+
+        Emite una **sesión nueva** sin `must_change_pin` y cierra la anterior (con `delivery = bearer`, el token
+        nuevo viene en `token`; con cookie, en `Set-Cookie`).
       requestBody:
         required: true
         content:
@@ -943,11 +946,17 @@ paths:
             schema:
               $ref: '#/components/schemas/PinChange'
       responses:
-        '204':
-          description: PIN cambiado.
+        '200':
+          description: PIN cambiado; la sesión nueva ya no pide cambiarlo (la anterior se cerró).
           headers:
             X-Request-Id:
               $ref: '#/components/headers/RequestId'
+            Set-Cookie:
+              $ref: '#/components/headers/SetSessionCookie'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Session'
         '400':
           $ref: '#/components/responses/BadRequest'
         '401':
@@ -2137,6 +2146,8 @@ components:
           description: |
             El PIN nuevo: 4 a 6 dígitos y no trivial. Se valida en el servidor para responder `PIN_INVALID_FORMAT` o
             `PIN_TOO_SIMPLE` con un mensaje claro, por eso aquí no lleva patrón.
+        delivery:
+          $ref: '#/components/schemas/TokenDelivery'
     ApprovalAction:
       type: string
       description: Las acciones delicadas que necesitan la autorización del administrador (CU-024).

@@ -28,6 +28,13 @@ const (
 	CodeInvalidCredentials  ErrorCode = "INVALID_CREDENTIALS"
 	CodeMultipleCredentials ErrorCode = "MULTIPLE_CREDENTIALS"
 	CodeCompanyNotSelected  ErrorCode = "COMPANY_NOT_SELECTED"
+	// Desde la 1.2.3 (dispositivos y PIN).
+	CodeInvalidPIN             ErrorCode = "INVALID_PIN"
+	CodePINLocked              ErrorCode = "PIN_LOCKED"
+	CodePINDisabled            ErrorCode = "PIN_DISABLED"
+	CodePINChangeRequired      ErrorCode = "PIN_CHANGE_REQUIRED"
+	CodeInvalidPairingCode     ErrorCode = "INVALID_PAIRING_CODE"
+	CodeInvalidStateTransition ErrorCode = "INVALID_STATE_TRANSITION"
 )
 
 // FieldError es un dato inválido de la petición (FieldError del contrato).

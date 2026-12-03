@@ -121,8 +121,8 @@ func TestAuthFunctionsAreSecurityDefinerWithFixedSearchPath(t *testing.T) {
 	if err := rows.Err(); err != nil {
 		t.Fatal(err)
 	}
-	if len(fns) < 16 {
-		t.Fatalf("hay %d funciones en auth; se esperaban al menos 16", len(fns))
+	if len(fns) < 29 {
+		t.Fatalf("hay %d funciones en auth; se esperaban al menos 29", len(fns))
 	}
 	for _, f := range fns {
 		if !f.Definer {
@@ -434,12 +434,16 @@ func TestAuthConstantsMatchDatabaseChecks(t *testing.T) {
 		{"sessions", "kind", []string{string(auth.KindPassword), string(auth.KindPIN), string(auth.KindCustomer)}},
 		{"sessions", "revoked_reason", []string{
 			string(auth.ReasonLoggedOut), string(auth.ReasonLoggedOutEverywhere), string(auth.ReasonPasswordChanged),
-			string(auth.ReasonCompanyChanged), string(auth.ReasonAccessRemoved),
+			string(auth.ReasonCompanyChanged), string(auth.ReasonAccessRemoved), string(auth.ReasonDeviceRevoked),
+			string(auth.ReasonReplacedOnDevice), string(auth.ReasonPINChanged),
 		}},
 		{"auth_events", "kind", []string{
 			string(auth.EventLoginSucceeded), string(auth.EventLoginFailed), string(auth.EventLoginLocked),
 			string(auth.EventLoggedOut), string(auth.EventLoggedOutEverywhere), string(auth.EventCompanySelected),
 			string(auth.EventPasswordChanged), string(auth.EventPasswordResetByAdmin),
+			string(auth.EventPINSucceeded), string(auth.EventPINFailed), string(auth.EventPINLocked), string(auth.EventPINDisabled),
+			string(auth.EventPINChanged), string(auth.EventPINResetByAdmin), string(auth.EventDevicePaired),
+			string(auth.EventDeviceRevoked), string(auth.EventStaffCreated),
 		}},
 	}
 	for _, tc := range cases {

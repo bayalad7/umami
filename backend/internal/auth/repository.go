@@ -34,6 +34,10 @@ const (
 	ReasonPasswordChanged     RevokeReason = "password_changed"
 	ReasonCompanyChanged      RevokeReason = "company_changed"
 	ReasonAccessRemoved       RevokeReason = "access_removed"
+	// Desde la 1.2.3 (dispositivos y PIN).
+	ReasonDeviceRevoked    RevokeReason = "device_revoked"     // Se dio de baja o se volvió a emparejar el dispositivo.
+	ReasonReplacedOnDevice RevokeReason = "replaced_on_device" // Otra persona entró en el mismo dispositivo.
+	ReasonPINChanged       RevokeReason = "pin_changed"        // Se cambió el PIN: se emitió otra sesión.
 )
 
 // EventKind es el tipo de un evento del registro de accesos (auth_events.kind).
@@ -49,6 +53,16 @@ const (
 	EventCompanySelected      EventKind = "company_selected"
 	EventPasswordChanged      EventKind = "password_changed"
 	EventPasswordResetByAdmin EventKind = "password_reset_by_admin"
+	// Desde la 1.2.3 (dispositivos y PIN).
+	EventPINSucceeded    EventKind = "pin_succeeded"
+	EventPINFailed       EventKind = "pin_failed"
+	EventPINLocked       EventKind = "pin_locked"
+	EventPINDisabled     EventKind = "pin_disabled"
+	EventPINChanged      EventKind = "pin_changed"
+	EventPINResetByAdmin EventKind = "pin_reset_by_admin"
+	EventDevicePaired    EventKind = "device_paired"
+	EventDeviceRevoked   EventKind = "device_revoked"
+	EventStaffCreated    EventKind = "staff_created"
 )
 
 // LoginRecord es lo que devuelve buscar a una persona por su correo: su id y el hash de su contraseña.
@@ -78,6 +92,10 @@ type NewSession struct {
 	UserID    uuid.UUID
 	// CompanyID es nil mientras la persona, con asignaciones en varias empresas, no elige una.
 	CompanyID *uuid.UUID
+	// DeviceID es el dispositivo de una sesión pin; nil en las demás.
+	DeviceID *uuid.UUID
+	// MustChangePIN marca una sesión pin abierta con un PIN temporal.
+	MustChangePIN bool
 	// IdleTimeout es el tiempo sin uso tras el cual vence; 0 si no vence por inactividad.
 	IdleTimeout time.Duration
 	ExpiresAt   time.Time
@@ -99,6 +117,13 @@ type StoredSession struct {
 	ExpiresAt    time.Time
 	RevokedAt    *time.Time
 	UserArchived bool
+	// DeviceID, DeviceBranchID y DeviceArchived son de las sesiones pin: su dispositivo, la sucursal de ese
+	// dispositivo y si se dio de baja.
+	DeviceID       *uuid.UUID
+	DeviceBranchID *uuid.UUID
+	DeviceArchived bool
+	// MustChangePIN marca una sesión abierta con un PIN temporal.
+	MustChangePIN bool
 }
 
 // LoginState son los intentos fallidos seguidos de un correo y su bloqueo.
@@ -113,6 +138,8 @@ type Event struct {
 	Kind      EventKind
 	UserID    *uuid.UUID
 	CompanyID *uuid.UUID
+	// DeviceID es el dispositivo donde pasó; nil si no fue en uno emparejado.
+	DeviceID *uuid.UUID
 	// EmailHash es la huella del correo en los intentos de inicio de sesión; "" si no aplica.
 	EmailHash string
 	IP        netip.Addr

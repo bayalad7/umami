@@ -93,8 +93,8 @@ func (s *Store) UserCompanies(ctx context.Context, userID uuid.UUID) ([]auth.Com
 // CreateSession cumple auth.Repository: guarda la sesión y devuelve su id.
 func (s *Store) CreateSession(ctx context.Context, n auth.NewSession) (uuid.UUID, error) {
 	var id uuid.UUID
-	err := s.pool.QueryRow(ctx, `SELECT auth.create_session($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
-		n.TokenHash, string(n.Kind), n.UserID, n.CompanyID,
+	err := s.pool.QueryRow(ctx, `SELECT auth.create_session($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
+		n.TokenHash, string(n.Kind), n.UserID, n.CompanyID, n.DeviceID, n.MustChangePIN,
 		durationToInterval(n.IdleTimeout), n.ExpiresAt, n.Now, ipOrNil(n.IP), textOrNil(n.UserAgent),
 	).Scan(&id)
 	if err != nil {
@@ -111,10 +111,11 @@ func (s *Store) SessionByToken(ctx context.Context, tokenHash string) (auth.Stor
 		idle pgtype.Interval
 	)
 	err := s.pool.QueryRow(ctx, `
-		SELECT id, kind, user_id, company_id, created_at, last_used_at, idle_timeout, expires_at, revoked_at, user_archived
+		SELECT id, kind, user_id, company_id, created_at, last_used_at, idle_timeout, expires_at, revoked_at, user_archived,
+		       device_id, device_branch_id, coalesce(device_archived, false), must_change_pin
 		FROM auth.session_by_token($1)`, tokenHash).
 		Scan(&ss.ID, &kind, &ss.UserID, &ss.CompanyID, &ss.CreatedAt, &ss.LastUsedAt, &idle, &ss.ExpiresAt,
-			&ss.RevokedAt, &ss.UserArchived)
+			&ss.RevokedAt, &ss.UserArchived, &ss.DeviceID, &ss.DeviceBranchID, &ss.DeviceArchived, &ss.MustChangePIN)
 	ss.Kind = auth.SessionKind(kind)
 	ss.IdleTimeout = intervalToDuration(idle)
 	// Go no deja devolver el resultado de una función de dos valores junto a otro valor: primero se guardan.
@@ -221,8 +222,8 @@ func (s *Store) UserIDByEmail(ctx context.Context, email string) (uuid.UUID, boo
 
 // RecordEvent cumple auth.Repository: agrega una línea al registro de accesos.
 func (s *Store) RecordEvent(ctx context.Context, e auth.Event) error {
-	_, err := s.pool.Exec(ctx, `SELECT auth.record_auth_event($1, $2, $3, $4, $5, $6, $7)`,
-		string(e.Kind), e.UserID, e.CompanyID, textOrNil(e.EmailHash), ipOrNil(e.IP), textOrNil(e.UserAgent), e.Now)
+	_, err := s.pool.Exec(ctx, `SELECT auth.record_auth_event($1, $2, $3, $4, $5, $6, $7, $8)`,
+		string(e.Kind), e.UserID, e.CompanyID, e.DeviceID, textOrNil(e.EmailHash), ipOrNil(e.IP), textOrNil(e.UserAgent), e.Now)
 	if err != nil {
 		return fmt.Errorf("store: no se pudo registrar el evento de acceso: %w", err)
 	}

@@ -1,11 +1,14 @@
 package httpapi
 
 import (
-	"context"  // Firma de AccessLoader.
+	"context"  // Firma de AccessLoader y el dispositivo en el contexto.
+	"errors"   // errors.Is con los errores de auth.
 	"net/http" // Handlers.
+	"time"     // Hasta cuándo está pausado el dispositivo.
 
 	"uuid" // El id de la sucursal de la ruta.
 
+	"github.com/bayalad7/umami/backend/internal/auth"
 	"github.com/bayalad7/umami/backend/internal/identity"
 )
 
@@ -41,6 +44,9 @@ func (h *handlers) requirePermission(p identity.Permission, next http.HandlerFun
 		switch {
 		case !acc.WorksIn(branchID):
 			h.notFound(w, r)
+		case principal.BranchID != nil && *principal.BranchID != branchID:
+			// Una sesión pin solo sirve en la sucursal de su dispositivo (ADR-0026 §5): otra se ve como inexistente.
+			h.notFound(w, r)
 		case !acc.Can(branchID, p):
 			writeProblem(w, r, h.logger, Problem{Status: http.StatusForbidden, Code: CodeForbidden, Title: "No permitido",
 				Detail: "Tu rol en esta sucursal no permite esta acción."})
@@ -56,11 +62,57 @@ func (h *handlers) notFound(w http.ResponseWriter, r *http.Request) {
 		Detail: "No existe o no tienes acceso."})
 }
 
-// requireDevice es el middleware de las rutas de un dispositivo emparejado (cookie __Host-umami_device o
-// X-Device-Token). Se implementa en el tramo B de la 1.2.3; mientras, ninguna ruta con accessDevice está registrada
-// (no tienen handler) y esta función no se llega a usar.
+// deviceCookie es la cookie del token del dispositivo emparejado (ADR-0026 §7). Mismos atributos que la de sesión.
+const deviceCookie = "__Host-umami_device"
+
+// deviceKey es la llave del contexto para el dispositivo que hace la petición.
+type deviceKey struct{}
+
+// deviceContext es lo que requireDevice pone en el contexto: el dispositivo y, si está pausado, hasta cuándo.
+type deviceContext struct {
+	device      auth.DevicePrincipal
+	pausedUntil *time.Time
+}
+
+// deviceFrom lee el dispositivo del contexto. Solo las rutas envueltas con requireDevice lo tienen.
+func deviceFrom(ctx context.Context) (deviceContext, bool) {
+	d, ok := ctx.Value(deviceKey{}).(deviceContext)
+	return d, ok
+}
+
+// requireDevice es el middleware de las rutas de un dispositivo emparejado: el token viene en la cookie
+// __Host-umami_device o en X-Device-Token (nunca los dos: 400 MULTIPLE_CREDENTIALS). Si no sirve (no existe, se dio de
+// baja o pasó 30 días sin conectarse) responde 401 y vence la cookie.
 func (h *handlers) requireDevice(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		writeProblem(w, r, h.logger, *unauthenticated("Este dispositivo no está emparejado."))
+		var fromCookie string
+		if c, err := r.Cookie(deviceCookie); err == nil {
+			fromCookie = c.Value
+		}
+		fromHeader := r.Header.Get("X-Device-Token")
+		token := fromCookie
+		switch {
+		case fromCookie != "" && fromHeader != "":
+			writeProblem(w, r, h.logger, Problem{Status: http.StatusBadRequest, Code: CodeMultipleCredentials,
+				Title: "Dos credenciales a la vez", Detail: "Manda el token del dispositivo en la cookie o en X-Device-Token, no en los dos."})
+			return
+		case fromHeader != "":
+			token = fromHeader
+		case token == "":
+			writeProblem(w, r, h.logger, *unauthenticated("Este equipo no está emparejado con la sucursal."))
+			return
+		}
+		dp, paused, err := h.devices.Authenticate(r.Context(), token)
+		if err != nil {
+			if errors.Is(err, auth.ErrUnauthenticated) {
+				clearDeviceCookie(w)
+				writeProblem(w, r, h.logger, *unauthenticated("Este equipo ya no está emparejado. Pide un código nuevo al administrador."))
+				return
+			}
+			h.internalError(w, r, err)
+			return
+		}
+		ctx := context.WithValue(r.Context(), deviceKey{}, deviceContext{device: dp, pausedUntil: paused})
+		next(w, r.WithContext(ctx))
 	}
 }

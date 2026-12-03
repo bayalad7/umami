@@ -100,7 +100,15 @@ func New(pool *pgxpool.Pool) *Store {
 //		_, err := q.RenameBranch(ctx, sqlcgen.RenameBranchParams{...})
 //		return err
 //	})
-func (s *Store) InCompany(ctx context.Context, companyID uuid.UUID, fn func(q *sqlcgen.Queries) error) (err error) {
+func (s *Store) InCompany(ctx context.Context, companyID uuid.UUID, fn func(q *sqlcgen.Queries) error) error {
+	// La versión interna también da la transacción; aquí solo hacen falta las consultas de sqlc.
+	return s.inCompanyTx(ctx, companyID, func(_ pgx.Tx, q *sqlcgen.Queries) error { return fn(q) })
+}
+
+// inCompanyTx es InCompany dando además la transacción (pgx.Tx), para llamar en ella una función de auth que sqlc no
+// sabe tipar (por ejemplo, auth.set_pin al dar de alta al personal): así todo queda en una sola transacción. Solo la
+// usa este paquete.
+func (s *Store) inCompanyTx(ctx context.Context, companyID uuid.UUID, fn func(tx pgx.Tx, q *sqlcgen.Queries) error) (err error) {
 	// uuid.Nil() es el UUID de puros ceros: nunca es una empresa real.
 	if companyID == uuid.Nil() {
 		return ErrNoCompany
@@ -133,7 +141,7 @@ func (s *Store) InCompany(ctx context.Context, companyID uuid.UUID, fn func(q *s
 
 	// sqlcgen.New acepta cualquier cosa que sepa ejecutar consultas (la interfaz DBTX); una
 	// transacción de pgx la cumple, así que todas las consultas de fn corren dentro de tx.
-	if err := fn(sqlcgen.New(tx)); err != nil {
+	if err := fn(tx, sqlcgen.New(tx)); err != nil {
 		return err // El defer de arriba hace el Rollback.
 	}
 

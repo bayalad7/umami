@@ -19,6 +19,26 @@ type Policy struct {
 	LockFirst time.Duration
 	// LockMax es el bloqueo más largo. No hay bloqueo permanente: dejaría a un atacante bloquear al dueño.
 	LockMax time.Duration
+
+	// PINIdle es el tiempo sin uso tras el cual vence una sesión de PIN en tablet, caja o celular: vuelve a la lista
+	// del personal. En una pantalla de cocina o barra no vence por inactividad.
+	PINIdle time.Duration
+	// PINAbsolute es la vida máxima de una sesión de PIN: un turno.
+	PINAbsolute time.Duration
+	// PINLockAfter es cuántos PIN fallidos seguidos bloquean el PIN; PINLockFirst, el primer bloqueo (se duplica).
+	PINLockAfter int
+	PINLockFirst time.Duration
+	// PINDisableAfter es cuántos fallidos seguidos deshabilitan el PIN hasta que el administrador ponga otro (NIST: ≤ 10).
+	PINDisableAfter int
+	// DeviceFailureWindow y DeviceMaxFailures: tantos PIN fallidos en esa ventana, sumando a todos, pausan el
+	// dispositivo DevicePause (para que no se pruebe el mismo PIN con cada nombre).
+	DeviceFailureWindow time.Duration
+	DeviceMaxFailures   int
+	DevicePause         time.Duration
+	// PairingCodeTTL es cuánto dura un código de emparejamiento.
+	PairingCodeTTL time.Duration
+	// DeviceIdleExpiry es cuánto puede pasar un dispositivo sin conectarse antes de que su token deje de servir.
+	DeviceIdleExpiry time.Duration
 }
 
 // DefaultPolicy son los valores del ADR-0026: contraseña 1 h sin uso y 12 h en total; bloqueo a los 5 fallidos
@@ -30,6 +50,30 @@ var DefaultPolicy = Policy{
 	LockAfter:        5,
 	LockFirst:        time.Minute,
 	LockMax:          15 * time.Minute,
+
+	PINIdle:             15 * time.Minute,
+	PINAbsolute:         12 * time.Hour,
+	PINLockAfter:        5,
+	PINLockFirst:        5 * time.Minute,
+	PINDisableAfter:     10,
+	DeviceFailureWindow: 15 * time.Minute,
+	DeviceMaxFailures:   20,
+	DevicePause:         5 * time.Minute,
+	PairingCodeTTL:      10 * time.Minute,
+	DeviceIdleExpiry:    30 * 24 * time.Hour,
+}
+
+// pinLockFor dice cuánto bloquear el PIN después de failed fallidos seguidos; 0 si todavía no toca. Con los valores
+// de fábrica: 5 → 5 min, 6 → 10, 7 → 20, 8 → 40, 9 → 80. A los 10 ya no se bloquea: se deshabilita.
+func (p Policy) pinLockFor(failed int) time.Duration {
+	if failed < p.PINLockAfter {
+		return 0
+	}
+	d := p.PINLockFirst
+	for i := p.PINLockAfter; i < failed && i < p.PINDisableAfter; i++ {
+		d *= 2
+	}
+	return d
 }
 
 // lockFor dice cuánto bloquear después de failed fallidos seguidos; 0 si todavía no toca.

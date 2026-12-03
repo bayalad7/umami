@@ -32,6 +32,8 @@ type Deps struct {
 	// Access lee los permisos de una persona en una empresa (el store la cumple). Obligatorio si hay rutas con
 	// permiso.
 	Access AccessLoader
+	// Devices es el servicio de dispositivos, PIN y personal (1.2.3). Si es nil, esas rutas no se registran.
+	Devices *auth.DeviceService
 	// Now es el reloj (time.Now si es nil); las pruebas pasan uno fijo.
 	Now func() time.Time
 }
@@ -55,7 +57,7 @@ func NewRouter(d Deps) http.Handler {
 	// ruta puede quedar sin permiso declarado. Una sin handler (todavía no implementada) o sin sus dependencias no
 	// se registra y responde 404. Desde Go 1.22 el patrón lleva el método: "GET /health" solo acepta GET (y HEAD);
 	// otro método recibe 405, que withProblemFallback convierte en problem+json.
-	h := &handlers{logger: d.Logger, version: d.Version, db: d.DB, auth: d.Auth, access: d.Access, limiter: d.Limiter, now: d.Now}
+	h := &handlers{logger: d.Logger, version: d.Version, db: d.DB, auth: d.Auth, devices: d.Devices, access: d.Access, limiter: d.Limiter, now: d.Now}
 	for _, spec := range routeTable() {
 		if spec.handler == nil {
 			continue

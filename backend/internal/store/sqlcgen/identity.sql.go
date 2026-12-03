@@ -12,6 +12,33 @@ import (
 	"uuid"
 )
 
+const archiveDevice = `-- name: ArchiveDevice :execrows
+UPDATE devices SET archived_at = $1, updated_at = $1
+WHERE company_id = $2 AND branch_id = $3 AND id = $4 AND archived_at IS NULL
+`
+
+type ArchiveDeviceParams struct {
+	Now       pgtype.Timestamptz
+	CompanyID uuid.UUID
+	BranchID  uuid.UUID
+	ID        uuid.UUID
+}
+
+// Da de baja un dispositivo (su token deja de servir porque auth.device_by_token lo devuelve archivado). 0 si no
+// existe, ya estaba dado de baja o es de otra sucursal.
+func (q *Queries) ArchiveDevice(ctx context.Context, arg ArchiveDeviceParams) (int64, error) {
+	result, err := q.db.Exec(ctx, archiveDevice,
+		arg.Now,
+		arg.CompanyID,
+		arg.BranchID,
+		arg.ID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const archiveMembership = `-- name: ArchiveMembership :execrows
 UPDATE memberships
 SET archived_at = now(), updated_at = now()
@@ -47,8 +74,22 @@ type CreateDeviceParams struct {
 	CreatedBy *uuid.UUID
 }
 
+type CreateDeviceRow struct {
+	ID         uuid.UUID
+	CompanyID  uuid.UUID
+	BranchID   uuid.UUID
+	Name       string
+	Kind       string
+	TokenHash  pgtype.Text
+	LastSeenAt pgtype.Timestamptz
+	ArchivedAt pgtype.Timestamptz
+	CreatedAt  pgtype.Timestamptz
+	UpdatedAt  pgtype.Timestamptz
+	CreatedBy  *uuid.UUID
+}
+
 // Registra un dispositivo en una sucursal, todavía sin token (se empareja en la sesión 1.2).
-func (q *Queries) CreateDevice(ctx context.Context, arg CreateDeviceParams) (Device, error) {
+func (q *Queries) CreateDevice(ctx context.Context, arg CreateDeviceParams) (CreateDeviceRow, error) {
 	row := q.db.QueryRow(ctx, createDevice,
 		arg.CompanyID,
 		arg.BranchID,
@@ -56,7 +97,7 @@ func (q *Queries) CreateDevice(ctx context.Context, arg CreateDeviceParams) (Dev
 		arg.Kind,
 		arg.CreatedBy,
 	)
-	var i Device
+	var i CreateDeviceRow
 	err := row.Scan(
 		&i.ID,
 		&i.CompanyID,
@@ -135,6 +176,94 @@ func (q *Queries) CreateUser(ctx context.Context, arg CreateUserParams) error {
 	return err
 }
 
+const getBranchDevice = `-- name: GetBranchDevice :one
+SELECT id, branch_id, name, kind, (token_hash IS NOT NULL)::boolean AS paired, last_seen_at, archived_at, created_at
+FROM devices
+WHERE company_id = $1 AND branch_id = $2 AND id = $3
+`
+
+type GetBranchDeviceParams struct {
+	CompanyID uuid.UUID
+	BranchID  uuid.UUID
+	ID        uuid.UUID
+}
+
+type GetBranchDeviceRow struct {
+	ID         uuid.UUID
+	BranchID   uuid.UUID
+	Name       string
+	Kind       string
+	Paired     bool
+	LastSeenAt pgtype.Timestamptz
+	ArchivedAt pgtype.Timestamptz
+	CreatedAt  pgtype.Timestamptz
+}
+
+// Un dispositivo de la sucursal, activo o no. Sin fila si no existe o es de otra sucursal o empresa.
+func (q *Queries) GetBranchDevice(ctx context.Context, arg GetBranchDeviceParams) (GetBranchDeviceRow, error) {
+	row := q.db.QueryRow(ctx, getBranchDevice, arg.CompanyID, arg.BranchID, arg.ID)
+	var i GetBranchDeviceRow
+	err := row.Scan(
+		&i.ID,
+		&i.BranchID,
+		&i.Name,
+		&i.Kind,
+		&i.Paired,
+		&i.LastSeenAt,
+		&i.ArchivedAt,
+		&i.CreatedAt,
+	)
+	return i, err
+}
+
+const getDeviceDetails = `-- name: GetDeviceDetails :one
+SELECT d.id, d.branch_id, d.name, d.kind, (d.token_hash IS NOT NULL)::boolean AS paired, d.last_seen_at, d.archived_at,
+  d.created_at, b.name AS branch_name, c.id AS company_id, c.name AS company_name
+FROM devices d
+JOIN branches b ON b.id = d.branch_id AND b.company_id = d.company_id
+JOIN companies c ON c.id = d.company_id
+WHERE d.company_id = $1 AND d.id = $2
+`
+
+type GetDeviceDetailsParams struct {
+	CompanyID uuid.UUID
+	ID        uuid.UUID
+}
+
+type GetDeviceDetailsRow struct {
+	ID          uuid.UUID
+	BranchID    uuid.UUID
+	Name        string
+	Kind        string
+	Paired      bool
+	LastSeenAt  pgtype.Timestamptz
+	ArchivedAt  pgtype.Timestamptz
+	CreatedAt   pgtype.Timestamptz
+	BranchName  string
+	CompanyID   uuid.UUID
+	CompanyName string
+}
+
+// Un dispositivo con el nombre de su sucursal y de su empresa (GET /v1/device y emparejar).
+func (q *Queries) GetDeviceDetails(ctx context.Context, arg GetDeviceDetailsParams) (GetDeviceDetailsRow, error) {
+	row := q.db.QueryRow(ctx, getDeviceDetails, arg.CompanyID, arg.ID)
+	var i GetDeviceDetailsRow
+	err := row.Scan(
+		&i.ID,
+		&i.BranchID,
+		&i.Name,
+		&i.Kind,
+		&i.Paired,
+		&i.LastSeenAt,
+		&i.ArchivedAt,
+		&i.CreatedAt,
+		&i.BranchName,
+		&i.CompanyID,
+		&i.CompanyName,
+	)
+	return i, err
+}
+
 const getUser = `-- name: GetUser :one
 SELECT id, name, email, phone, is_platform_admin, archived_at, created_at, updated_at
 FROM users
@@ -183,6 +312,81 @@ func (q *Queries) GrantRole(ctx context.Context, arg GrantRoleParams) error {
 		arg.CreatedBy,
 	)
 	return err
+}
+
+const isActiveMember = `-- name: IsActiveMember :one
+SELECT EXISTS (
+  SELECT 1 FROM memberships m JOIN users u ON u.id = m.user_id
+  WHERE m.company_id = $1 AND m.branch_id = $2 AND m.user_id = $3 AND m.archived_at IS NULL AND u.archived_at IS NULL
+)::boolean AS active
+`
+
+type IsActiveMemberParams struct {
+	CompanyID uuid.UUID
+	BranchID  uuid.UUID
+	UserID    uuid.UUID
+}
+
+// Si la persona tiene una asignación activa en la sucursal (y no está archivada en todo Umami).
+func (q *Queries) IsActiveMember(ctx context.Context, arg IsActiveMemberParams) (bool, error) {
+	row := q.db.QueryRow(ctx, isActiveMember, arg.CompanyID, arg.BranchID, arg.UserID)
+	var active bool
+	err := row.Scan(&active)
+	return active, err
+}
+
+const listBranchDevices = `-- name: ListBranchDevices :many
+SELECT id, branch_id, name, kind, (token_hash IS NOT NULL)::boolean AS paired, last_seen_at, archived_at, created_at
+FROM devices
+WHERE company_id = $1 AND branch_id = $2
+ORDER BY created_at DESC, id DESC
+`
+
+type ListBranchDevicesParams struct {
+	CompanyID uuid.UUID
+	BranchID  uuid.UUID
+}
+
+type ListBranchDevicesRow struct {
+	ID         uuid.UUID
+	BranchID   uuid.UUID
+	Name       string
+	Kind       string
+	Paired     bool
+	LastSeenAt pgtype.Timestamptz
+	ArchivedAt pgtype.Timestamptz
+	CreatedAt  pgtype.Timestamptz
+}
+
+// Todos los dispositivos de una sucursal, activos y dados de baja, del más nuevo al más viejo (GET …/devices, 1.2.3).
+// paired dice si ya tiene token; el token nunca sale de aquí.
+func (q *Queries) ListBranchDevices(ctx context.Context, arg ListBranchDevicesParams) ([]ListBranchDevicesRow, error) {
+	rows, err := q.db.Query(ctx, listBranchDevices, arg.CompanyID, arg.BranchID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListBranchDevicesRow{}
+	for rows.Next() {
+		var i ListBranchDevicesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.BranchID,
+			&i.Name,
+			&i.Kind,
+			&i.Paired,
+			&i.LastSeenAt,
+			&i.ArchivedAt,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listBranchStaff = `-- name: ListBranchStaff :many
@@ -240,6 +444,64 @@ func (q *Queries) ListBranchStaff(ctx context.Context, arg ListBranchStaffParams
 	return items, nil
 }
 
+const listDeviceStaff = `-- name: ListDeviceStaff :many
+SELECT u.id AS user_id, u.name, m.can_take_orders,
+  coalesce(array_agg(mr.role ORDER BY mr.role) FILTER (WHERE mr.role IS NOT NULL AND mr.archived_at IS NULL), '{}')::text[] AS roles,
+  sp.is_temporary, sp.locked_until, (sp.disabled_at IS NOT NULL)::boolean AS pin_disabled
+FROM memberships m
+JOIN users u ON u.id = m.user_id
+JOIN staff_pins sp ON sp.company_id = m.company_id AND sp.user_id = m.user_id
+LEFT JOIN membership_roles mr ON mr.membership_id = m.id AND mr.company_id = m.company_id
+WHERE m.company_id = $1 AND m.branch_id = $2 AND m.archived_at IS NULL AND u.archived_at IS NULL
+GROUP BY u.id, u.name, m.can_take_orders, sp.is_temporary, sp.locked_until, sp.disabled_at
+ORDER BY u.name, u.id
+`
+
+type ListDeviceStaffParams struct {
+	CompanyID uuid.UUID
+	BranchID  uuid.UUID
+}
+
+type ListDeviceStaffRow struct {
+	UserID        uuid.UUID
+	Name          string
+	CanTakeOrders bool
+	Roles         []string
+	IsTemporary   bool
+	LockedUntil   pgtype.Timestamptz
+	PinDisabled   bool
+}
+
+// El personal que puede entrar con PIN en un dispositivo de la sucursal: asignación activa, persona activa y con PIN
+// en la empresa. Lee de staff_pins solo columnas permitidas (nunca pin_hash). Por nombre.
+func (q *Queries) ListDeviceStaff(ctx context.Context, arg ListDeviceStaffParams) ([]ListDeviceStaffRow, error) {
+	rows, err := q.db.Query(ctx, listDeviceStaff, arg.CompanyID, arg.BranchID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListDeviceStaffRow{}
+	for rows.Next() {
+		var i ListDeviceStaffRow
+		if err := rows.Scan(
+			&i.UserID,
+			&i.Name,
+			&i.CanTakeOrders,
+			&i.Roles,
+			&i.IsTemporary,
+			&i.LockedUntil,
+			&i.PinDisabled,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listDevices = `-- name: ListDevices :many
 SELECT id, company_id, branch_id, name, kind, token_hash, last_seen_at, archived_at, created_at, updated_at, created_by
 FROM devices
@@ -252,16 +514,30 @@ type ListDevicesParams struct {
 	BranchID  uuid.UUID
 }
 
+type ListDevicesRow struct {
+	ID         uuid.UUID
+	CompanyID  uuid.UUID
+	BranchID   uuid.UUID
+	Name       string
+	Kind       string
+	TokenHash  pgtype.Text
+	LastSeenAt pgtype.Timestamptz
+	ArchivedAt pgtype.Timestamptz
+	CreatedAt  pgtype.Timestamptz
+	UpdatedAt  pgtype.Timestamptz
+	CreatedBy  *uuid.UUID
+}
+
 // Los dispositivos activos de una sucursal, por nombre.
-func (q *Queries) ListDevices(ctx context.Context, arg ListDevicesParams) ([]Device, error) {
+func (q *Queries) ListDevices(ctx context.Context, arg ListDevicesParams) ([]ListDevicesRow, error) {
 	rows, err := q.db.Query(ctx, listDevices, arg.CompanyID, arg.BranchID)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	items := []Device{}
+	items := []ListDevicesRow{}
 	for rows.Next() {
-		var i Device
+		var i ListDevicesRow
 		if err := rows.Scan(
 			&i.ID,
 			&i.CompanyID,

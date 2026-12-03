@@ -1,0 +1,15 @@
+{
+  "method": "POST",
+  "path": "/v1/device/sessions",
+  "status": 401,
+  "content_type": "application/problem+json",
+  "body": {
+    "type": "/problems/invalid-pin",
+    "title": "PIN incorrecto",
+    "status": 401,
+    "detail": "El PIN no es correcto.",
+    "instance": "/v1/device/sessions",
+    "code": "INVALID_PIN",
+    "request_id": "req_test"
+  }
+}

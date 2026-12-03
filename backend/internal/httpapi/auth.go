@@ -35,6 +35,7 @@ type handlers struct {
 	version string
 	db      Pinger
 	auth    *auth.Service
+	devices *auth.DeviceService
 	access  AccessLoader
 	limiter *auth.IPLimiter
 	now     func() time.Time
@@ -89,6 +90,13 @@ func unauthenticated(detail string) *Problem {
 // requireSession es el middleware de las rutas con sesión: reconoce el token, pone la persona en el contexto y
 // llama a la ruta. Si no hay sesión válida responde 401 (y vence la cookie, si venía una que ya no sirve).
 func (h *handlers) requireSession(next http.HandlerFunc) http.HandlerFunc {
+	return h.requireSessionAllowing(false, next)
+}
+
+// requireSessionAllowing es requireSession que, con allowTemporaryPIN, también deja pasar una sesión pin abierta con
+// un PIN temporal. Solo tres rutas lo permiten (ver AllowTemporaryPIN en routes.go): ver la sesión, cambiar el PIN y
+// salir. Las demás responden 403 PIN_CHANGE_REQUIRED hasta que la persona ponga un PIN que solo ella conozca (CU-023).
+func (h *handlers) requireSessionAllowing(allowTemporaryPIN bool, next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		token, problem := sessionToken(r)
 		if problem != nil {
@@ -101,6 +109,11 @@ func (h *handlers) requireSession(next http.HandlerFunc) http.HandlerFunc {
 				clearSessionCookie(w)
 			}
 			h.authError(w, r, err)
+			return
+		}
+		if p.MustChangePIN && !allowTemporaryPIN {
+			writeProblem(w, r, h.logger, Problem{Status: http.StatusForbidden, Code: CodePINChangeRequired,
+				Title: "Cambia tu PIN", Detail: "Tu PIN es temporal: cámbialo por uno que solo tú conozcas para continuar."})
 			return
 		}
 		next(w, r.WithContext(contextWithPrincipal(r, p)))
@@ -275,6 +288,8 @@ func toSessionJSON(v auth.SessionView) sessionJSON {
 		}
 		out.Branches = append(out.Branches, branchJSON{ID: b.ID, Name: b.Name, Roles: roles, CanTakeOrders: b.CanTakeOrders})
 	}
+	out.DeviceID = v.Principal.DeviceID
+	out.MustChangePin = v.Principal.MustChangePIN
 	if v.Principal.IdleExpiresAt != nil {
 		idle := v.Principal.IdleExpiresAt.UTC()
 		out.IdleExpiresAt = &idle

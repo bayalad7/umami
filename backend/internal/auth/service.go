@@ -52,6 +52,14 @@ type Principal struct {
 	ExpiresAt time.Time
 	// IdleExpiresAt es cuándo vence por inactividad si no se usa; nil si no vence así.
 	IdleExpiresAt *time.Time
+	// DeviceID es el dispositivo de una sesión pin; nil en las demás.
+	DeviceID *uuid.UUID
+	// BranchID, en una sesión pin, es la sucursal de su dispositivo: la sesión solo sirve ahí (ADR-0026 §5). Nil en
+	// las demás, que sirven en todas las sucursales donde la persona trabaja.
+	BranchID *uuid.UUID
+	// MustChangePIN es verdadero en una sesión pin abierta con un PIN temporal: solo puede cambiarlo, ver su sesión
+	// o salir (PIN_CHANGE_REQUIRED).
+	MustChangePIN bool
 }
 
 // Issued es una sesión recién emitida: el Principal y el token, que se entrega UNA sola vez.
@@ -239,21 +247,42 @@ func (s *Service) rehash(ctx context.Context, userID uuid.UUID, password string,
 	return s.repo.SetPassword(ctx, userID, hash, now)
 }
 
-// issue crea una sesión con un token nuevo.
+// issue crea una sesión con contraseña con un token nuevo.
 func (s *Service) issue(ctx context.Context, kind SessionKind, userID uuid.UUID, company *uuid.UUID, expiresAt time.Time, req RequestInfo, now time.Time) (Issued, error) {
+	return s.issueSession(ctx, sessionSpec{kind: kind, userID: userID, companyID: company, idle: s.policy.PasswordIdle,
+		expiresAt: expiresAt}, req, now)
+}
+
+// sessionSpec son los datos de una sesión por emitir; cada tipo de sesión pone los suyos.
+type sessionSpec struct {
+	kind          SessionKind
+	userID        uuid.UUID
+	companyID     *uuid.UUID
+	deviceID      *uuid.UUID
+	branchID      *uuid.UUID // La sucursal del dispositivo, en las pin.
+	mustChangePIN bool
+	idle          time.Duration // 0 = no vence por inactividad (pantalla de cocina).
+	expiresAt     time.Time
+}
+
+// issueSession guarda una sesión con un token nuevo y devuelve el Principal y el token (que se entrega una sola vez).
+func (s *Service) issueSession(ctx context.Context, spec sessionSpec, req RequestInfo, now time.Time) (Issued, error) {
 	token, hash := NewToken(PrefixSession)
 	id, err := s.repo.CreateSession(ctx, NewSession{
-		TokenHash: hash, Kind: kind, UserID: userID, CompanyID: company,
-		IdleTimeout: s.policy.PasswordIdle, ExpiresAt: expiresAt, Now: now, IP: req.IP, UserAgent: req.UserAgent,
+		TokenHash: hash, Kind: spec.kind, UserID: spec.userID, CompanyID: spec.companyID, DeviceID: spec.deviceID,
+		MustChangePIN: spec.mustChangePIN, IdleTimeout: spec.idle, ExpiresAt: spec.expiresAt, Now: now, IP: req.IP,
+		UserAgent: req.UserAgent,
 	})
 	if err != nil {
 		return Issued{}, err
 	}
-	idle := now.Add(s.policy.PasswordIdle)
-	return Issued{
-		Principal: Principal{SessionID: id, Kind: kind, UserID: userID, CompanyID: company, ExpiresAt: expiresAt, IdleExpiresAt: &idle},
-		Token:     token,
-	}, nil
+	p := Principal{SessionID: id, Kind: spec.kind, UserID: spec.userID, CompanyID: spec.companyID, ExpiresAt: spec.expiresAt,
+		DeviceID: spec.deviceID, BranchID: spec.branchID, MustChangePIN: spec.mustChangePIN}
+	if spec.idle > 0 {
+		idle := now.Add(spec.idle)
+		p.IdleExpiresAt = &idle
+	}
+	return Issued{Principal: p, Token: token}, nil
 }
 
 // Authenticate reconoce el token de una petición y devuelve quién es. Es lo que llama el middleware en cada
@@ -270,7 +299,7 @@ func (s *Service) Authenticate(ctx context.Context, token string) (Principal, er
 		return Principal{}, err
 	}
 	now := s.now()
-	if !found || stored.RevokedAt != nil || stored.UserArchived || !now.Before(stored.ExpiresAt) {
+	if !found || stored.RevokedAt != nil || stored.UserArchived || stored.DeviceArchived || !now.Before(stored.ExpiresAt) {
 		return Principal{}, ErrUnauthenticated
 	}
 	lastUsed := stored.LastUsedAt
@@ -283,7 +312,8 @@ func (s *Service) Authenticate(ctx context.Context, token string) (Principal, er
 		}
 		lastUsed = now
 	}
-	p := Principal{SessionID: stored.ID, Kind: stored.Kind, UserID: stored.UserID, CompanyID: stored.CompanyID, ExpiresAt: stored.ExpiresAt}
+	p := Principal{SessionID: stored.ID, Kind: stored.Kind, UserID: stored.UserID, CompanyID: stored.CompanyID, ExpiresAt: stored.ExpiresAt,
+		DeviceID: stored.DeviceID, BranchID: stored.DeviceBranchID, MustChangePIN: stored.MustChangePIN}
 	if stored.IdleTimeout > 0 {
 		idle := lastUsed.Add(stored.IdleTimeout)
 		p.IdleExpiresAt = &idle
@@ -446,9 +476,21 @@ func (s *Service) Session(ctx context.Context, p Principal) (SessionView, error)
 		return view, nil
 	}
 	view.Company = &companies[i]
-	view.Branches, err = s.branches.SessionBranches(ctx, *p.CompanyID, p.UserID)
+	branches, err := s.branches.SessionBranches(ctx, *p.CompanyID, p.UserID)
 	if err != nil {
 		return SessionView{}, err
+	}
+	if p.BranchID == nil {
+		view.Branches = branches
+		return view, nil
+	}
+	// Una sesión pin está atada a la empresa y la sucursal de su dispositivo: solo se muestran esas (contrato,
+	// Session: «En una sesión pin, branches tiene solo la sucursal del dispositivo»).
+	view.Companies = []CompanyRef{companies[i]}
+	for _, b := range branches {
+		if b.ID == *p.BranchID {
+			view.Branches = append(view.Branches, b)
+		}
 	}
 	return view, nil
 }

@@ -110,8 +110,7 @@
     "permission": "ManageDevices",
     "roles": [
       "ADM"
-    ],
-    "since": "1.2.3"
+    ]
   },
   {
     "method": "POST",
@@ -120,8 +119,7 @@
     "permission": "ManageDevices",
     "roles": [
       "ADM"
-    ],
-    "since": "1.2.3"
+    ]
   },
   {
     "method": "POST",
@@ -130,8 +128,7 @@
     "permission": "ManageDevices",
     "roles": [
       "ADM"
-    ],
-    "since": "1.2.3"
+    ]
   },
   {
     "method": "POST",
@@ -140,8 +137,7 @@
     "permission": "ManageDevices",
     "roles": [
       "ADM"
-    ],
-    "since": "1.2.3"
+    ]
   },
   {
     "method": "POST",
@@ -160,8 +156,7 @@
     "permission": "ManageStaff",
     "roles": [
       "ADM"
-    ],
-    "since": "1.2.3"
+    ]
   },
   {
     "method": "PUT",
@@ -170,41 +165,35 @@
     "permission": "ManageStaff",
     "roles": [
       "ADM"
-    ],
-    "since": "1.2.3"
+    ]
   },
   {
     "method": "GET",
     "path": "/v1/device",
-    "access": "device",
-    "since": "1.2.3"
+    "access": "device"
   },
   {
     "method": "PUT",
     "path": "/v1/device/session/pin",
     "access": "session",
-    "limit_by_ip": true,
-    "since": "1.2.3"
+    "limit_by_ip": true
   },
   {
     "method": "POST",
     "path": "/v1/device/sessions",
     "access": "device",
-    "limit_by_ip": true,
-    "since": "1.2.3"
+    "limit_by_ip": true
   },
   {
     "method": "GET",
     "path": "/v1/device/staff",
-    "access": "device",
-    "since": "1.2.3"
+    "access": "device"
   },
   {
     "method": "POST",
     "path": "/v1/devices/pair",
     "access": "public",
-    "limit_by_ip": true,
-    "since": "1.2.3"
+    "limit_by_ip": true
   },
   {
     "method": "GET",

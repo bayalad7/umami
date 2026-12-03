@@ -15,7 +15,7 @@ import (
 type AuthEvent struct {
 	// Identificador del evento (UUIDv7: ordena por tiempo).
 	ID uuid.UUID
-	// Qué pasó: login_succeeded, login_failed, login_locked, logged_out, logged_out_everywhere, company_selected, password_changed o password_reset_by_admin.
+	// Qué pasó: inicio de sesión (login_*), cierres (logged_out*), company_selected, contraseña (password_*), PIN (pin_*), dispositivos (device_paired, device_revoked) o staff_created.
 	Kind string
 	// La persona (users.id), si se sabe; nula en un inicio fallido con un correo desconocido.
 	UserID *uuid.UUID
@@ -29,6 +29,8 @@ type AuthEvent struct {
 	UserAgent pgtype.Text
 	// Cuándo pasó (UTC).
 	CreatedAt pgtype.Timestamptz
+	// El dispositivo donde pasó (devices.id, de la misma empresa); nulo si no fue en un dispositivo emparejado.
+	DeviceID *uuid.UUID
 }
 
 // Un producto o una opción agotados en una sucursal, por día de entrega: «agotado por hoy» no bloquea un pedido programado para otro día (H6). Lo que no tiene precio no se bloquea aquí: no se ofrece por la regla de precio. RLS por empresa.
@@ -217,6 +219,32 @@ type Device struct {
 	UpdatedAt pgtype.Timestamptz
 	// Quién registró el dispositivo (users.id); nulo si lo hizo la semilla o el sistema.
 	CreatedBy *uuid.UUID
+	// Cuándo empezó la ventana actual de PIN fallidos en este dispositivo (UTC); nula si no hay. La ventana dura 15 minutos (ADR-0026 §5).
+	PinFailuresWindowStart pgtype.Timestamptz
+	// PIN fallidos en la ventana actual, sumando a todas las personas. A los 20 se pausa el dispositivo.
+	PinFailuresCount int32
+	// Hasta cuándo el dispositivo no acepta PIN (UTC) por demasiados fallidos; nula si no está pausado.
+	PausedUntil pgtype.Timestamptz
+}
+
+// Códigos de emparejamiento de un solo uso (10 minutos, ADR-0026 §5). Solo su huella. RLS forzado con política solo para umami_owner: se canjean antes de saber la empresa, por las funciones de auth.
+type DevicePairingCode struct {
+	// Identificador del código (UUIDv7).
+	ID uuid.UUID
+	// Empresa del dispositivo (companies.id).
+	CompanyID uuid.UUID
+	// Sucursal del dispositivo (branches.id).
+	BranchID uuid.UUID
+	// El dispositivo que se empareja con este código (devices.id).
+	DeviceID uuid.UUID
+	// Huella SHA-256 (hexadecimal) del código normalizado (mayúsculas, sin guion); nunca el código.
+	CodeHash string
+	// Hasta cuándo sirve (UTC): 10 minutos después de emitirse, o antes si se emitió otro para el mismo dispositivo.
+	ExpiresAt pgtype.Timestamptz
+	// Cuándo se canjeó (UTC); nula si no se ha usado. Un código sirve una sola vez.
+	UsedAt pgtype.Timestamptz
+	// Cuándo se emitió (UTC).
+	CreatedAt pgtype.Timestamptz
 }
 
 // Qué estaciones muestra una pantalla de cocina o de barra; una pantalla puede mostrar varias (CU-009). RLS por empresa.
@@ -487,12 +515,40 @@ type Session struct {
 	ExpiresAt pgtype.Timestamptz
 	// Cuándo se cerró la sesión (UTC); nula si sigue abierta.
 	RevokedAt pgtype.Timestamptz
-	// Por qué se cerró: logged_out, logged_out_everywhere, password_changed, company_changed (se emitió otra) o access_removed.
+	// Por qué se cerró: logged_out, logged_out_everywhere, password_changed, company_changed (se emitió otra), access_removed, device_revoked (se dio de baja o se volvió a emparejar el dispositivo), replaced_on_device (otra persona entró en el mismo dispositivo) o pin_changed.
 	RevokedReason pgtype.Text
 	// IP desde la que se inició (dato personal: se informa en el aviso de privacidad, P-007).
 	Ip *netip.Addr
 	// Navegador o app que la inició (hasta 512 caracteres), para que la persona reconozca sus sesiones.
 	UserAgent pgtype.Text
+	// En una sesión pin, el dispositivo al que está atada (devices.id, de la misma empresa); nula en las demás.
+	DeviceID *uuid.UUID
+	// Verdadero en una sesión pin abierta con un PIN temporal: toda ruta responde PIN_CHANGE_REQUIRED hasta cambiarlo. Al cambiarlo se emite otra sesión sin la marca.
+	MustChangePin bool
+}
+
+// PIN de una persona en una empresa (CU-023, ADR-0026 §5): sirve en todas las sucursales de la empresa donde tenga asignación activa. RLS por empresa; umami_app lee todo menos pin_hash; el hash y las escrituras van por las funciones de auth.
+type StaffPin struct {
+	// Empresa del PIN (companies.id).
+	CompanyID uuid.UUID
+	// La persona (users.id).
+	UserID uuid.UUID
+	// Hash argon2id del PIN en formato PHC; nunca el PIN. La API no lo puede leer (permisos por columna).
+	PinHash string
+	// Verdadero si lo puso el administrador: la persona tiene que cambiarlo al entrar (PIN_CHANGE_REQUIRED).
+	IsTemporary bool
+	// PIN fallidos seguidos desde el último acierto. A los 5 se bloquea y a los 10 se deshabilita.
+	FailedCount int32
+	// Hasta cuándo no se acepta el PIN (UTC); nula si no está bloqueado. 5 minutos al quinto fallido, el doble en cada uno más.
+	LockedUntil pgtype.Timestamptz
+	// Cuándo se deshabilitó por 10 fallidos seguidos (UTC); nula si sirve. Solo un PIN temporal nuevo del administrador lo habilita.
+	DisabledAt pgtype.Timestamptz
+	// Cuándo se puso el PIN actual (UTC).
+	ChangedAt pgtype.Timestamptz
+	// Cuándo se creó la fila (UTC).
+	CreatedAt pgtype.Timestamptz
+	// Última modificación de la fila (UTC).
+	UpdatedAt pgtype.Timestamptz
 }
 
 // Lugar de una sucursal donde se prepara algo (barra fría, cocina caliente, barra de bebidas): recibe las comandas de su tipo. RLS por empresa.

@@ -1,0 +1,38 @@
+{
+  "method": "PUT",
+  "path": "/v1/device/session/pin",
+  "status": 200,
+  "content_type": "application/json; charset=utf-8",
+  "body": {
+    "branches": [
+      {
+        "can_take_orders": true,
+        "id": "019350a4-0000-7000-8000-000000000001",
+        "name": "Centro",
+        "roles": [
+          "MES"
+        ]
+      }
+    ],
+    "companies": [
+      {
+        "id": "019350a4-0000-7000-8000-000000000002",
+        "name": "Mariscos de ejemplo"
+      }
+    ],
+    "company": {
+      "id": "019350a4-0000-7000-8000-000000000002",
+      "name": "Mariscos de ejemplo"
+    },
+    "device_id": "019350a4-0000-7000-8000-000000000003",
+    "expires_at": "2026-12-02T19:40:00Z",
+    "idle_expires_at": "2026-12-02T19:40:00Z",
+    "kind": "pin",
+    "must_change_pin": false,
+    "user": {
+      "email": null,
+      "id": "019350a4-0000-7000-8000-000000000004",
+      "name": "Mario"
+    }
+  }
+}

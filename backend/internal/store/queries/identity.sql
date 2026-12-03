@@ -105,3 +105,53 @@ WHERE m.company_id = $1 AND m.user_id = $2
   AND m.archived_at IS NULL AND u.archived_at IS NULL AND b.archived_at IS NULL
 GROUP BY b.id, b.name, m.can_take_orders
 ORDER BY b.name, b.id;
+
+-- name: ListBranchDevices :many
+-- Todos los dispositivos de una sucursal, activos y dados de baja, del más nuevo al más viejo (GET …/devices, 1.2.3).
+-- paired dice si ya tiene token; el token nunca sale de aquí.
+SELECT id, branch_id, name, kind, (token_hash IS NOT NULL)::boolean AS paired, last_seen_at, archived_at, created_at
+FROM devices
+WHERE company_id = $1 AND branch_id = $2
+ORDER BY created_at DESC, id DESC;
+
+-- name: GetBranchDevice :one
+-- Un dispositivo de la sucursal, activo o no. Sin fila si no existe o es de otra sucursal o empresa.
+SELECT id, branch_id, name, kind, (token_hash IS NOT NULL)::boolean AS paired, last_seen_at, archived_at, created_at
+FROM devices
+WHERE company_id = $1 AND branch_id = $2 AND id = $3;
+
+-- name: ArchiveDevice :execrows
+-- Da de baja un dispositivo (su token deja de servir porque auth.device_by_token lo devuelve archivado). 0 si no
+-- existe, ya estaba dado de baja o es de otra sucursal.
+UPDATE devices SET archived_at = sqlc.arg(now), updated_at = sqlc.arg(now)
+WHERE company_id = sqlc.arg(company_id) AND branch_id = sqlc.arg(branch_id) AND id = sqlc.arg(id) AND archived_at IS NULL;
+
+-- name: GetDeviceDetails :one
+-- Un dispositivo con el nombre de su sucursal y de su empresa (GET /v1/device y emparejar).
+SELECT d.id, d.branch_id, d.name, d.kind, (d.token_hash IS NOT NULL)::boolean AS paired, d.last_seen_at, d.archived_at,
+  d.created_at, b.name AS branch_name, c.id AS company_id, c.name AS company_name
+FROM devices d
+JOIN branches b ON b.id = d.branch_id AND b.company_id = d.company_id
+JOIN companies c ON c.id = d.company_id
+WHERE d.company_id = $1 AND d.id = $2;
+
+-- name: ListDeviceStaff :many
+-- El personal que puede entrar con PIN en un dispositivo de la sucursal: asignación activa, persona activa y con PIN
+-- en la empresa. Lee de staff_pins solo columnas permitidas (nunca pin_hash). Por nombre.
+SELECT u.id AS user_id, u.name, m.can_take_orders,
+  coalesce(array_agg(mr.role ORDER BY mr.role) FILTER (WHERE mr.role IS NOT NULL AND mr.archived_at IS NULL), '{}')::text[] AS roles,
+  sp.is_temporary, sp.locked_until, (sp.disabled_at IS NOT NULL)::boolean AS pin_disabled
+FROM memberships m
+JOIN users u ON u.id = m.user_id
+JOIN staff_pins sp ON sp.company_id = m.company_id AND sp.user_id = m.user_id
+LEFT JOIN membership_roles mr ON mr.membership_id = m.id AND mr.company_id = m.company_id
+WHERE m.company_id = $1 AND m.branch_id = $2 AND m.archived_at IS NULL AND u.archived_at IS NULL
+GROUP BY u.id, u.name, m.can_take_orders, sp.is_temporary, sp.locked_until, sp.disabled_at
+ORDER BY u.name, u.id;
+
+-- name: IsActiveMember :one
+-- Si la persona tiene una asignación activa en la sucursal (y no está archivada en todo Umami).
+SELECT EXISTS (
+  SELECT 1 FROM memberships m JOIN users u ON u.id = m.user_id
+  WHERE m.company_id = $1 AND m.branch_id = $2 AND m.user_id = $3 AND m.archived_at IS NULL AND u.archived_at IS NULL
+)::boolean AS active;

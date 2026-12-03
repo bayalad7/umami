@@ -1,0 +1,15 @@
+{
+  "method": "POST",
+  "path": "/v1/devices/pair",
+  "status": 401,
+  "content_type": "application/problem+json",
+  "body": {
+    "type": "/problems/invalid-pairing-code",
+    "title": "Código inválido",
+    "status": 401,
+    "detail": "El código no es correcto, ya se usó o venció. Pide uno nuevo al administrador.",
+    "instance": "/v1/devices/pair",
+    "code": "INVALID_PAIRING_CODE",
+    "request_id": "req_test"
+  }
+}

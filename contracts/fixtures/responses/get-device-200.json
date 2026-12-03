@@ -1,0 +1,26 @@
+{
+  "method": "GET",
+  "path": "/v1/device",
+  "status": 200,
+  "content_type": "application/json; charset=utf-8",
+  "body": {
+    "branch": {
+      "id": "019350a4-0000-7000-8000-000000000001",
+      "name": "Centro"
+    },
+    "company": {
+      "id": "019350a4-0000-7000-8000-000000000002",
+      "name": "Mariscos de ejemplo"
+    },
+    "device": {
+      "archived_at": null,
+      "branch_id": "019350a4-0000-7000-8000-000000000001",
+      "created_at": "2026-12-02T19:40:00Z",
+      "id": "019350a4-0000-7000-8000-000000000003",
+      "kind": "tablet",
+      "last_seen_at": "2026-12-02T19:40:00Z",
+      "name": "Tablet de sala",
+      "paired": true
+    }
+  }
+}

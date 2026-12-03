@@ -1,0 +1,24 @@
+{
+  "method": "GET",
+  "path": "/v1/branches/{branch_id}/devices",
+  "status": 200,
+  "content_type": "application/json; charset=utf-8",
+  "body": {
+    "data": [
+      {
+        "archived_at": null,
+        "branch_id": "019350a4-0000-7000-8000-000000000001",
+        "created_at": "2026-12-02T19:40:00Z",
+        "id": "019350a4-0000-7000-8000-000000000002",
+        "kind": "tablet",
+        "last_seen_at": null,
+        "name": "Tablet de sala",
+        "paired": false
+      }
+    ],
+    "page": {
+      "has_more": false,
+      "next_cursor": null
+    }
+  }
+}

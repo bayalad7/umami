@@ -1,0 +1,7 @@
+{
+  "method": "PUT",
+  "path": "/v1/branches/{branch_id}/staff/{user_id}/pin",
+  "status": 204,
+  "content_type": "",
+  "body": null
+}

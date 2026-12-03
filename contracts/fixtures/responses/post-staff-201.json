@@ -1,0 +1,15 @@
+{
+  "method": "POST",
+  "path": "/v1/branches/{branch_id}/staff",
+  "status": 201,
+  "content_type": "application/json; charset=utf-8",
+  "body": {
+    "can_take_orders": true,
+    "name": "Mario",
+    "pin_is_temporary": true,
+    "roles": [
+      "MES"
+    ],
+    "user_id": "019350a4-0000-7000-8000-000000000001"
+  }
+}
