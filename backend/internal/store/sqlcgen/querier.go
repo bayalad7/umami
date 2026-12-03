@@ -30,6 +30,10 @@ type Querier interface {
 	// Marca un producto o una opción como agotados en una sucursal desde un día de entrega (to_date nulo = hasta que se
 	// reactive). Exactamente uno de product_id y option_id.
 	BlockAvailability(ctx context.Context, arg BlockAvailabilityParams) (uuid.UUID, error)
+	// Usa el token de una autorización: solo cambia la fila si es de esa acción, ese objetivo, esa sucursal y esa sesión,
+	// el importe no pasa del autorizado, no venció y no se usó. Una sola sentencia: dos peticiones a la vez no lo usan dos
+	// veces. Las acciones delicadas (fase 2) la llaman dentro de su propia transacción. Sin fila si el token no sirve.
+	ConsumeApproval(ctx context.Context, arg ConsumeApprovalParams) (uuid.UUID, error)
 	// Cuántos productos tiene la empresa, archivados incluidos. La importación se niega si hay alguno: un menú archivado
 	// también chocaría con los nombres únicos.
 	CountProducts(ctx context.Context, companyID uuid.UUID) (int64, error)
@@ -41,6 +45,8 @@ type Querier interface {
 	CreateCompany(ctx context.Context, arg CreateCompanyParams) (Company, error)
 	// Registra un dispositivo en una sucursal, todavía sin token (se empareja en la sesión 1.2).
 	CreateDevice(ctx context.Context, arg CreateDeviceParams) (CreateDeviceRow, error)
+	// Una autorización en modo local: nace aprobada, con la huella de su token.
+	CreateGrantedApproval(ctx context.Context, arg CreateGrantedApprovalParams) (uuid.UUID, error)
 	// Asigna a una persona a una sucursal de la empresa, con o sin el permiso «Atender pedidos».
 	CreateMembership(ctx context.Context, arg CreateMembershipParams) (Membership, error)
 	// Guarda una versión del menú completo. version es la siguiente de la empresa.
@@ -83,6 +89,9 @@ type Querier interface {
 	GrantRole(ctx context.Context, arg GrantRoleParams) error
 	// Si la persona tiene una asignación activa en la sucursal (y no está archivada en todo Umami).
 	IsActiveMember(ctx context.Context, arg IsActiveMemberParams) (bool, error)
+	// Las autorizaciones de una sucursal con ese estado, de la más antigua a la más nueva, con los nombres de quién pidió y
+	// quién decidió (GET …/approvals).
+	ListApprovals(ctx context.Context, arg ListApprovalsParams) ([]ListApprovalsRow, error)
 	// Todos los dispositivos de una sucursal, activos y dados de baja, del más nuevo al más viejo (GET …/devices, 1.2.3).
 	// paired dice si ya tiene token; el token nunca sale de aquí.
 	ListBranchDevices(ctx context.Context, arg ListBranchDevicesParams) ([]ListBranchDevicesRow, error)

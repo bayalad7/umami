@@ -78,6 +78,7 @@ func run(logger *slog.Logger) error {
 	if err != nil {
 		return err
 	}
+	devices := auth.NewDeviceService(authService, st)
 	limiter := auth.NewIPLimiter(30, time.Minute, time.Now)
 	// La limpieza del limitador corre en su propia goroutine y termina cuando ctx se cancela (Ctrl+C o SIGTERM).
 	go limiter.Run(ctx)
@@ -88,8 +89,8 @@ func run(logger *slog.Logger) error {
 	srv := &http.Server{
 		Addr: cfg.Addr(),
 		Handler: httpapi.NewRouter(httpapi.Deps{
-			Version: version, Logger: logger, DB: pool, Auth: authService, Devices: auth.NewDeviceService(authService, st),
-			Access: st, Limiter: limiter,
+			Version: version, Logger: logger, DB: pool, Auth: authService, Devices: devices,
+			Approvals: auth.NewApprovalService(devices, st), Access: st, Limiter: limiter,
 		}),
 		ReadHeaderTimeout: 5 * time.Second,  // Tiempo para recibir los encabezados.
 		ReadTimeout:       15 * time.Second, // Tiempo para recibir toda la petición.

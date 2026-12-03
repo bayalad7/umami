@@ -22,7 +22,7 @@ func TestSampleDataRunsEveryFlowAndReportsWhatWasStored(t *testing.T) {
 		return "", false
 	}
 	var out bytes.Buffer
-	if err := run(env, &out); err != nil {
+	if err := run(nil, env, &out); err != nil {
 		t.Fatalf("%v\n%s", err, out.String())
 	}
 	report := out.String()
@@ -31,7 +31,7 @@ func TestSampleDataRunsEveryFlowAndReportsWhatWasStored(t *testing.T) {
 	}
 	for _, want := range []string{
 		"user_credentials: 3 personas",
-		"sessions:         1 abiertas", // Solo la de Gerardo en El Faro.
+		"sessions:         2 abiertas", // La de Gerardo en El Faro y la de Ana que administra en la escena devices.
 		"login_succeeded",
 		"login_failed",
 		"login_locked",
@@ -39,6 +39,11 @@ func TestSampleDataRunsEveryFlowAndReportsWhatWasStored(t *testing.T) {
 		"logged_out_everywhere",
 		"company_selected",
 		"bloqueado hasta",
+		// Escena devices (1.2.3).
+		"devices:          1 registrados (1 emparejados, 1 dados de baja",
+		"staff_pins:       temporales 2, definitivos 1", // Jefa y Mario siguen con el temporal; Lupe lo cambió.
+		"approvals:        1 concedidas",
+		"pin_succeeded", "pin_failed", "pin_changed", "device_paired", "device_revoked", "staff_created", "approval_granted",
 	} {
 		if !strings.Contains(report, want) {
 			t.Errorf("el reporte no dice %q:\n%s", want, report)
@@ -54,7 +59,32 @@ func TestSampleDataRefusesProduction(t *testing.T) {
 		}
 		return "", false
 	}
-	if err := run(env, &bytes.Buffer{}); err == nil || !strings.Contains(err.Error(), "production") {
+	if err := run(nil, env, &bytes.Buffer{}); err == nil || !strings.Contains(err.Error(), "production") {
 		t.Errorf("error = %v", err)
+	}
+}
+
+// TestSampleDataRunsOnlyTheChosenScenes comprueba --only: con «auth» no corre la escena devices, y una escena que no
+// existe se rechaza antes de tocar la base.
+func TestSampleDataRunsOnlyTheChosenScenes(t *testing.T) {
+	db := storetest.New(t)
+	env := func(key string) (string, bool) {
+		switch key {
+		case "DATABASE_URL":
+			return db.AppURL, true
+		case "MIGRATIONS_DATABASE_URL":
+			return db.OwnerURL, true
+		}
+		return "", false
+	}
+	var out bytes.Buffer
+	if err := run([]string{"--only", "auth"}, env, &out); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(out.String(), "Escena «devices»") || !strings.Contains(out.String(), "Escena «auth»") {
+		t.Errorf("con --only auth:\n%s", out.String())
+	}
+	if err := run([]string{"--only", "pedidos"}, env, &bytes.Buffer{}); err == nil || !strings.Contains(err.Error(), "pedidos") {
+		t.Errorf("escena inexistente: %v", err)
 	}
 }

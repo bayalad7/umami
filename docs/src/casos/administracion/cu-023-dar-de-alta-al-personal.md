@@ -1,6 +1,6 @@
 # CU-023 · Dar de alta al personal con su rol
 
-- **Rol:** Administrador · **Canal / modalidad:** — · **Sprint:** 1.2 · **Estado:** Validado con El Machín
+- **Rol:** Administrador · **Canal / modalidad:** — · **Sprint:** 1.2 · **Estado:** Validado con El Machín; personal con PIN implementado en la 1.2.3 (las invitaciones por correo, en la 1.3.4: P-073)
 
 ## Situación
 

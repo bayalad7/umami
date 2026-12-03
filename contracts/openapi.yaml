@@ -990,7 +990,8 @@ paths:
         - **`mode = remote`:** el administrador está en otro lado. Responde `202` con la solicitud `pending` y le llega
           `approval.requested` (canal `branch.{branch_id}.approvals`). Vence a los 5 minutos. Cuando la aprueban, a quien
           la pidió le llega `approval.granted` (canal `user.{user_id}`) y recoge el token con `…/claim`. Se programa
-          con CU-024 en el sprint 2.2.
+          con CU-024 en el sprint 2.2 (2.2.3); **hasta entonces el servidor responde `400 VALIDATION_FAILED` con el
+          campo `/mode`**.
       requestBody:
         required: true
         content:

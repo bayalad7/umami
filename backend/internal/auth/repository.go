@@ -63,6 +63,7 @@ const (
 	EventDevicePaired    EventKind = "device_paired"
 	EventDeviceRevoked   EventKind = "device_revoked"
 	EventStaffCreated    EventKind = "staff_created"
+	EventApprovalGranted EventKind = "approval_granted"
 )
 
 // LoginRecord es lo que devuelve buscar a una persona por su correo: su id y el hash de su contraseña.

@@ -22,6 +22,10 @@ El script:
    mismo proceso** por HTTPS en un puerto local y recorre las escenas por HTTP;
 3. imprime lo que respondió la API en cada paso y lo que quedó en cada tabla, con las consultas para pgAdmin.
 
+Para correr solo algunas escenas (más rápido mientras trabajas en una): `go run ./backend/cmd/sampledata --only
+devices` (o `--only auth,devices`; ver «Escenas»). Una escena que no existe se rechaza antes de tocar la base. Ojo: una
+escena puede necesitar lo que dejó otra, así que cada una arma lo suyo sobre el mundo de la corrida.
+
 Ejemplo de salida (corrida `1202-121740`):
 
 ```text
@@ -47,12 +51,13 @@ correr las veces que quieras; para empezar de cero, ver «Borrar los datos ficti
 
 | Empresa | Sucursal (folio) | Personal |
 |---|---|---|
-| Mariscos La Ola (ficticia `<corrida>`) | Centro (`OLA`) | Ana (`ADM`), Carla (`CAJ`), Mario (`MES`, solo PIN) |
+| Mariscos La Ola (ficticia `<corrida>`) | Centro (`OLA`) | Ana (`ADM`), Carla (`CAJ`), Mario (`MES`, solo PIN); con la escena `devices`: Lupe (`MES`, solo PIN) y Jefa (`ADM`, solo PIN) y la tablet de sala |
 | | Playa (`PLY`) | Ana (`ADM`), Gerardo (`ADM`) |
 | Tacos El Faro (ficticia `<corrida>`) | Centro (`FAR`) | Gerardo (`ADM`, `CAJ`) |
 
 Correos `<nombre>.<corrida>@la-ola.example`. Contraseña de todos: «mariscos de la costa 2026»; Carla termina con
-«camarones al mojo de ajo 2026» porque la escena la cambia.
+«camarones al mojo de ajo 2026» porque la escena la cambia. PIN (escena `devices`): Mario 5937 (temporal), Lupe 602815
+(lo cambió desde el temporal 4826) y Jefa 7391 (temporal).
 
 ## Verlos en pgAdmin
 
@@ -98,28 +103,30 @@ SELECT id, name, created_at FROM companies WHERE name LIKE '%(ficticia %' ORDER 
 
 ## Generarlos: agregar una escena (cada sesión que agrega un flujo)
 
-El código vive en `backend/cmd/sampledata`. Hoy (1.2.2) tiene una sola escena, la de autenticación. En la 1.2.3 se
-reorganiza en un escenario por área (P-070); a partir de ahí, agregar una escena es:
+El código vive en `backend/cmd/sampledata`: `main.go` arma el mundo, levanta la API y corre las escenas de la lista
+`scenes`; cada escena vive en su archivo (`scene_devices.go`…) con su función de pasos y la de su resumen. Agregar una
+escena es:
 
-1. **Por la API, nunca con inserts directos.** La escena manda peticiones HTTP a la API del mismo proceso, con un
+1. **Su archivo y su fila en `scenes`** (`main.go`), con un nombre corto para `--only`.
+2. **Por la API, nunca con inserts directos.** La escena manda peticiones HTTP a la API del mismo proceso, con un
    «navegador» por persona (`http.Client` con su `cookiejar`). Así los datos son los que generaría la operación real y
    la escena prueba el flujo de punta a punta. Solo el arranque del mundo (empresas, sucursales, personal) usa el store
    mientras no existan sus endpoints; cuando existan, también eso pasa a la API.
-2. **Sobre el mismo mundo.** La escena usa las empresas y el personal que ya existen en la corrida y deja sus datos
+3. **Sobre el mismo mundo.** La escena usa las empresas y el personal que ya existen en la corrida y deja sus datos
    para la siguiente (por ejemplo, la escena de pedidos usa el menú que cargó la escena de catálogo).
-3. **Con lo esperado de cada paso.** Cada petición declara el código que espera; si responde otro, se marca `⚠`.
-4. **Con su resumen.** La escena agrega al final las líneas de «lo que quedó guardado» de sus tablas y la consulta para
+4. **Con lo esperado de cada paso.** Cada petición declara el código que espera; si responde otro, se marca `⚠`.
+5. **Con su resumen.** La escena agrega al final las líneas de «lo que quedó guardado» de sus tablas y la consulta para
    pgAdmin.
-5. **Con su prueba.** `cmd/sampledata/main_test.go` corre todo contra una base desechable y falla con un `⚠`; se agrega
+6. **Con su prueba.** `cmd/sampledata/main_test.go` corre todo contra una base desechable y falla con un `⚠`; se agrega
    lo que la escena debe dejar en el resumen. Así, si un cambio rompe un flujo, también lo ves aquí.
-6. **Documentada.** Se agrega su fila a «Escenas» (abajo) y, si cambia el mundo, a «Quién está en el mundo ficticio».
+7. **Documentada.** Se agrega su fila a «Escenas» (abajo) y, si cambia el mundo, a «Quién está en el mundo ficticio».
 
 ### Escenas
 
 | Desde | Escena | Qué deja en la base |
 |---|---|---|
-| 1.2.2 | Autenticación: entrar, contraseña mala, cambiar la contraseña, elegir empresa, cerrar sesión, cerrar en todos lados, correo desconocido, CSRF, bloqueo por intentos | `user_credentials`, `sessions`, `login_attempts`, `auth_events` |
-| 1.2.3 (planeada) | Dispositivos, PIN y autorizaciones: registrar y emparejar una tablet, entrar con PIN, PIN temporal, PIN bloqueado, autorización del administrador | `devices`, PIN, `approvals` |
+| 1.2.2 (`auth`) | Autenticación: entrar, contraseña mala, cambiar la contraseña, elegir empresa, cerrar sesión, cerrar en todos lados, correo desconocido, CSRF, bloqueo por intentos | `user_credentials`, `sessions`, `login_attempts`, `auth_events` |
+| 1.2.3 (`devices`) | Dispositivos, PIN y autorizaciones: registrar y emparejar una tablet (y un código inventado), dar de alta personal con PIN temporal, PIN equivocado, entrar con PIN, `PIN_CHANGE_REQUIRED`, cambiar el PIN, autorización del administrador (PIN malo y bueno), cambio de usuario en la tablet, dar de baja la tablet | `devices`, `device_pairing_codes`, `staff_pins`, `sessions` de PIN, `approvals`, `auth_events` |
 | 1.3 (planeada) | Catálogo: el menú público de El Machín cargado en la empresa ficticia y editado por la API | catálogo, versiones del menú |
 | 1.4–1.5 (planeada) | Pedidos en línea de clientes ficticios (recoger y domicilio) y el panel que los confirma | pedidos, clientes, eventos |
 | 2.x (planeada) | Mesas, comandas, cuentas, pagos, turnos y cortes | sala, cocina y caja |

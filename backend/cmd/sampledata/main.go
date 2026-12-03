@@ -25,6 +25,7 @@ package main
 import (
 	"context"            // Contexto con cancelación por Ctrl+C.
 	"errors"             // Errores con nombre.
+	"flag"               // --only: qué escenas correr.
 	"fmt"                // El reporte.
 	"io"                 // io.Writer: a dónde se escribe el reporte.
 	"log/slog"           // Logger de la API dentro del proceso.
@@ -55,7 +56,7 @@ const Password = "mariscos de la costa 2026"
 const newPassword = "camarones al mojo de ajo 2026"
 
 func main() {
-	if err := run(os.LookupEnv, os.Stdout); err != nil {
+	if err := run(os.Args[1:], os.LookupEnv, os.Stdout); err != nil {
 		fmt.Fprintln(os.Stderr, "sampledata:", err)
 		os.Exit(1)
 	}
@@ -77,8 +78,39 @@ type world struct {
 	unknownEmail, lockEmail string
 }
 
-// run hace todo. Recibe las variables de entorno y la salida como parámetros para que la prueba las dé a mano.
-func run(lookup config.LookupFunc, out io.Writer) error {
+// scenes son las escenas, en el orden en que corren (CLAUDE.md, «Datos ficticios»): cada sesión que agrega un flujo
+// agrega la suya aquí, sobre el mismo mundo. --only elige cuáles (por omisión, todas).
+var scenes = []struct {
+	name, description string
+	run               func(f *flows) error
+}{
+	{"auth", "inicio de sesión con contraseña (1.2.2)", (*flows).sceneAuth},
+	{"devices", "dispositivos, PIN, personal y autorizaciones (1.2.3)", (*flows).sceneDevices},
+}
+
+// run hace todo. Recibe los argumentos, las variables de entorno y la salida como parámetros para que la prueba los
+// dé a mano.
+func run(args []string, lookup config.LookupFunc, out io.Writer) error {
+	fs := flag.NewFlagSet("sampledata", flag.ContinueOnError)
+	only := fs.String("only", "", "escenas a correr, separadas por comas (auth,devices); vacío = todas")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	selected := map[string]bool{}
+	for _, name := range strings.Split(*only, ",") {
+		if name = strings.TrimSpace(name); name != "" {
+			selected[name] = true
+		}
+	}
+	for name := range selected {
+		known := false
+		for _, sc := range scenes {
+			known = known || sc.name == name
+		}
+		if !known {
+			return fmt.Errorf("--only: no existe la escena %q (hay: auth, devices)", name)
+		}
+	}
 	cfg, err := config.Load(lookup)
 	if err != nil {
 		return err
@@ -115,9 +147,11 @@ func run(lookup config.LookupFunc, out io.Writer) error {
 	}
 
 	// La API de verdad, por HTTPS en un puerto local. El logger de la API escribe en la salida de errores.
+	devices := auth.NewDeviceService(svc, st)
 	srv := httptest.NewTLSServer(httpapi.NewRouter(httpapi.Deps{
 		Version: "datos-ficticios", Logger: slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelWarn})),
-		DB: pool, Auth: svc, Limiter: auth.NewIPLimiter(30, time.Minute, time.Now),
+		DB: pool, Auth: svc, Devices: devices, Approvals: auth.NewApprovalService(devices, st), Access: st,
+		Limiter: auth.NewIPLimiter(30, time.Minute, time.Now),
 	}))
 	defer srv.Close()
 
@@ -127,12 +161,18 @@ func run(lookup config.LookupFunc, out io.Writer) error {
 	for _, p := range []person{w.admin, w.cajera, w.gerente} {
 		fmt.Fprintf(out, "  - %-28s %s\n", p.name, p.email)
 	}
-	fmt.Fprintf(out, "  - %-28s (sin correo: entrará con PIN desde la 1.2.3)\n\n", w.mesero.name)
-	fmt.Fprintf(out, "Flujos por HTTPS contra %s:\n", srv.URL)
+	fmt.Fprintf(out, "  - %-28s (sin correo: entra con PIN; la escena devices se lo pone)\n\n", w.mesero.name)
 
-	steps := flows{srv: srv, out: out, w: w}
-	if err := steps.runAll(); err != nil {
-		return err
+	f := &flows{srv: srv, out: out, w: w, browsers: map[string]*http.Client{}, store: st}
+	for _, sc := range scenes {
+		if len(selected) > 0 && !selected[sc.name] {
+			continue
+		}
+		fmt.Fprintf(out, "Escena «%s»: %s, por HTTPS contra %s\n", sc.name, sc.description, srv.URL)
+		if err := sc.run(f); err != nil {
+			return err
+		}
+		fmt.Fprintln(out)
 	}
 
 	owner, err := pgxpool.New(ctx, cfg.MigrationsDatabaseURL)
@@ -140,7 +180,7 @@ func run(lookup config.LookupFunc, out io.Writer) error {
 		return fmt.Errorf("conectar como umami_owner para el resumen: %w", err)
 	}
 	defer owner.Close()
-	return summary(ctx, owner, w, out)
+	return summary(ctx, owner, f, out)
 }
 
 // createWorld crea las empresas, sucursales y personal ficticios de esta corrida, por el store y con RLS (como la
@@ -228,29 +268,37 @@ func createWorld(ctx context.Context, st *store.Store, now time.Time) (world, er
 	return w, nil
 }
 
-// flows recorre los flujos por HTTP y reporta cada paso.
+// flows recorre los flujos por HTTP y reporta cada paso. Guarda lo que las escenas comparten: un «navegador» por
+// persona o equipo y lo que cada escena crea (para el resumen).
 type flows struct {
-	srv *httptest.Server
-	out io.Writer
-	w   world
+	srv      *httptest.Server
+	out      io.Writer
+	w        world
+	store    *store.Store
+	browsers map[string]*http.Client
+	// Lo que creó la escena devices (para el resumen).
+	devicesRan bool
+	branchOla  uuid.UUID
+	extraUsers []uuid.UUID
 }
 
 // browser es un «navegador»: un cliente que confía en el certificado del servidor local y guarda cookies.
-func (f flows) browser() (*http.Client, error) {
+func (f *flows) browser() (*http.Client, error) {
 	jar, err := cookiejar.New(nil)
 	if err != nil {
 		return nil, err
 	}
-	c := f.srv.Client() // Confía en el certificado de prueba del servidor.
-	c.Jar = jar
-	return c, nil
+	// Un cliente NUEVO por navegador, con el Transport del servidor (confía en su certificado de prueba) y su propio
+	// cookiejar. srv.Client() devuelve siempre el MISMO *http.Client: si se le cambiara el Jar, todas las personas
+	// compartirían un solo navegador (era un error de la 1.2.2 que la escena devices encontró).
+	return &http.Client{Transport: f.srv.Client().Transport, Jar: jar}, nil
 }
 
-// do manda una petición, reporta el resultado y devuelve el código.
-func (f flows) do(c *http.Client, label, method, path, body string, headers ...string) (int, error) {
+// do manda una petición, reporta el resultado y devuelve el código y el cuerpo.
+func (f *flows) do(c *http.Client, label, method, path, body string, headers ...string) (int, []byte, error) {
 	req, err := http.NewRequest(method, f.srv.URL+path, strings.NewReader(body))
 	if err != nil {
-		return 0, err
+		return 0, nil, err
 	}
 	if body != "" {
 		req.Header.Set("Content-Type", "application/json")
@@ -261,12 +309,46 @@ func (f flows) do(c *http.Client, label, method, path, body string, headers ...s
 	}
 	res, err := c.Do(req)
 	if err != nil {
-		return 0, err
+		return 0, nil, err
 	}
 	defer res.Body.Close()
-	_, _ = io.Copy(io.Discard, res.Body) // Solo importa el código; leer el cuerpo deja reusar la conexión.
-	fmt.Fprintf(f.out, "  %-64s %s %-28s → %d\n", label, method, path, res.StatusCode)
-	return res.StatusCode, nil
+	data, err := io.ReadAll(res.Body)
+	if err != nil {
+		return 0, nil, err
+	}
+	fmt.Fprintf(f.out, "  %-64s %s %-28s → %d\n", label, method, shortPath(path), res.StatusCode)
+	return res.StatusCode, data, nil
+}
+
+// shortPath acorta los ids de una ruta para el reporte («/v1/branches/…/devices»).
+func shortPath(path string) string {
+	parts := strings.Split(path, "/")
+	for i, p := range parts {
+		if len(p) == 36 && strings.Count(p, "-") == 4 {
+			parts[i] = "…"
+		}
+	}
+	return strings.Join(parts, "/")
+}
+
+// step manda una petición con el navegador de who, marca con ⚠ si el código no es el esperado y devuelve el cuerpo.
+func (f *flows) step(who, label, method, path, body string, want int, headers ...string) ([]byte, error) {
+	c, ok := f.browsers[who]
+	if !ok {
+		var err error
+		if c, err = f.browser(); err != nil {
+			return nil, err
+		}
+		f.browsers[who] = c
+	}
+	got, data, err := f.do(c, label, method, path, body, headers...)
+	if err != nil {
+		return nil, err
+	}
+	if got != want {
+		fmt.Fprintf(f.out, "    ⚠ se esperaba %d: %s\n", want, strings.TrimSpace(string(data)))
+	}
+	return data, nil
 }
 
 // login es el cuerpo de un inicio de sesión.
@@ -274,8 +356,9 @@ func login(email, password string) string {
 	return fmt.Sprintf(`{"email":%q,"password":%q}`, email, password)
 }
 
-// runAll recorre los flujos. Un error solo se devuelve si falla la conexión; los códigos inesperados se marcan.
-func (f flows) runAll() error {
+// sceneAuth es la escena de inicio de sesión con contraseña (1.2.2). Un error solo se devuelve si falla la conexión;
+// los códigos inesperados se marcan con ⚠.
+func (f *flows) sceneAuth() error {
 	type step struct {
 		who                       string
 		label, method, path, body string
@@ -311,22 +394,9 @@ func (f flows) runAll() error {
 			login(w.lockEmail, fmt.Sprintf("adivinanza número %d", i)), nil, want})
 	}
 
-	browsers := map[string]*http.Client{}
 	for _, s := range steps {
-		c, ok := browsers[s.who]
-		if !ok {
-			var err error
-			if c, err = f.browser(); err != nil {
-				return err
-			}
-			browsers[s.who] = c
-		}
-		got, err := f.do(c, s.label, s.method, s.path, s.body, s.headers...)
-		if err != nil {
+		if _, err := f.step(s.who, s.label, s.method, s.path, s.body, s.want, s.headers...); err != nil {
 			return err
-		}
-		if got != s.want {
-			fmt.Fprintf(f.out, "    ⚠ se esperaba %d\n", s.want)
 		}
 	}
 	return nil
@@ -334,8 +404,9 @@ func (f flows) runAll() error {
 
 // summary imprime lo que quedó guardado de esta corrida en las tablas de autenticación, leído con umami_owner, y la
 // consulta para verlo en pgAdmin.
-func summary(ctx context.Context, owner *pgxpool.Pool, w world, out io.Writer) error {
-	users := []uuid.UUID{w.admin.id, w.cajera.id, w.gerente.id}
+func summary(ctx context.Context, owner *pgxpool.Pool, f *flows, out io.Writer) error {
+	w := f.w
+	users := append([]uuid.UUID{w.admin.id, w.cajera.id, w.gerente.id, w.mesero.id}, f.extraUsers...)
 	hashes := []string{auth.EmailHash(w.admin.email), auth.EmailHash(w.cajera.email), auth.EmailHash(w.gerente.email),
 		auth.EmailHash(w.unknownEmail), auth.EmailHash(w.lockEmail)}
 
@@ -351,7 +422,8 @@ func summary(ctx context.Context, owner *pgxpool.Pool, w world, out io.Writer) e
 	fmt.Fprintf(out, "  sessions:         %d abiertas y %d cerradas (solo la huella SHA-256 de cada token)\n", open, closed)
 
 	rows, err := owner.Query(ctx, `SELECT kind, count(*) FROM auth_events
-		WHERE user_id = ANY($1) OR email_hash = ANY($2) GROUP BY kind ORDER BY kind`, users, hashes)
+		WHERE user_id = ANY($1) OR email_hash = ANY($2) OR company_id = ANY($3) GROUP BY kind ORDER BY kind`,
+		users, hashes, []uuid.UUID{w.ola, w.faro})
 	if err != nil {
 		return err
 	}
@@ -380,6 +452,11 @@ func summary(ctx context.Context, owner *pgxpool.Pool, w world, out io.Writer) e
 		fmt.Fprintf(out, "  login_attempts:   «intruso» lleva %d fallidos, sin bloqueo\n", failed)
 	}
 
+	if f.devicesRan {
+		if err := devicesSummary(ctx, owner, f, out); err != nil {
+			return err
+		}
+	}
 	fmt.Fprintf(out, "\nPara verlo en pgAdmin (usuario umami, base umami):\n")
 	fmt.Fprintf(out, "  SELECT kind, created_at, host(ip), user_agent FROM auth_events WHERE user_agent = 'datos-ficticios/%s' ORDER BY created_at;\n", w.tag)
 	fmt.Fprintf(out, "  SELECT s.kind, u.name, s.created_at, s.expires_at, s.revoked_at, s.revoked_reason FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.user_agent = 'datos-ficticios/%s' ORDER BY s.created_at;\n", w.tag)

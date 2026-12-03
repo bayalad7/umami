@@ -35,6 +35,7 @@ const (
 	CodePINChangeRequired      ErrorCode = "PIN_CHANGE_REQUIRED"
 	CodeInvalidPairingCode     ErrorCode = "INVALID_PAIRING_CODE"
 	CodeInvalidStateTransition ErrorCode = "INVALID_STATE_TRANSITION"
+	CodeApprovalInvalid        ErrorCode = "APPROVAL_INVALID"
 )
 
 // FieldError es un dato inválido de la petición (FieldError del contrato).

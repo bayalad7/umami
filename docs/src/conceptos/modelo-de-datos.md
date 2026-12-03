@@ -196,25 +196,35 @@ Decisión completa en el [ADR-0026](../adr/0026-autenticacion-sesiones-y-autoriz
 **`staff_pins`** `[E]`: `(company_id, user_id)` PK, `pin_hash text`, `is_temporary bool` (lo puso el administrador; hay
 que cambiarlo al entrar), `failed_count int`, `locked_until timestamptz null`, `disabled_at timestamptz null` (tras 10
 fallidos), `changed_at`. Un PIN sirve en todas las sucursales de la empresa donde la persona tenga asignación.
+**Creada en la `00008`**; `umami_app` tiene permisos por columna **sin** `pin_hash` (el hash solo lo leen las funciones
+de `auth`).
 **`sessions`** `[G]`: `token_hash text UNIQUE` (64 hexadecimales), `kind text CHECK (password|pin|customer)`,
 `user_id → users`, `company_id null → companies` (la elegida), `created_at`, `last_used_at`, `idle_timeout interval
 null`, `expires_at`, `revoked_at null`, `revoked_reason text null CHECK (logged_out|logged_out_everywhere|
 password_changed|company_changed|access_removed)`, `ip inet`, `user_agent text` (≤ 512). **Creada en la `00007`**;
-`device_id` (en las `pin`) llega en la 1.2.3, con su llave compuesta.
-**`device_pairing_codes`** `[S]`: `device_id → devices`, `code_hash text`, `expires_at`, `used_at null`.
+la `00008` agregó `device_id` (obligatorio en las `pin`, llave compuesta `(company_id, device_id) → devices`),
+`must_change_pin bool` (sesión con PIN temporal: solo puede cambiarlo) y los motivos de cierre `device_revoked`,
+`replaced_on_device` y `pin_changed`.
+**`device_pairing_codes`** `[S]`: `device_id → devices`, `code_hash text UNIQUE`, `expires_at`, `used_at null`,
+`created_at`. **Creada en la `00008`.** La `00008` también agregó a **`devices`** la ventana de PIN fallidos
+(`pin_failures_window_start`, `pin_failures_count`) y `paused_until` (20 fallidos en 15 min pausan el dispositivo).
 **`login_attempts`** `[G]`: `email_hash text` PK (huella del correo normalizado), `failed_count int`, `locked_until`,
 `last_failed_at`, `updated_at`. **Creada en la `00007`.**
 **`invitations`** `[S]`: `email text`, `name text`, `roles text[]`, `can_take_orders bool`, `token_hash`, `invited_by
 → users`, `expires_at`, `accepted_at null`, `accepted_by null → users`.
 **`approvals`** `[S]`: `action text`, `subject_type text null`, `subject_id uuid null`, `amount_cents bigint null`,
 `mode text CHECK (local|remote)`, `status text CHECK (pending|granted|denied|expired|used)`, `requested_by → users`,
-`requested_session_id → sessions`, `decided_by null → users`, `reason text null`, `token_hash null`, `token_claimed_at
-null`, `expires_at`, `decided_at null`, `used_at null`. Transiciones en [Estados](estados.md#autorización).
+`requested_session_id → sessions` (llave compuesta con la empresa), `decided_by null → users`, `reason text null` (≤ 200),
+`token_hash null UNIQUE`, `token_expires_at null` (2 min), `expires_at null` (solo las remotas pendientes),
+`decided_at null`, `used_at null`, `created_at`. **Creada en la `00009`** con RLS por empresa; la 1.2.3 solo escribe
+el modo `local` (nace `granted`); el remoto llega en la 2.2.3 (P-066), y con él la columna para «reclamar» el token.
+Transiciones en [Estados](estados.md#autorización).
 **`realtime_tickets`** `[G]`: `token_hash`, `session_id null → sessions` o `tracking_order_id null` (el del cliente),
 `expires_at`, `used_at null`.
-**`auth_events`** `[E]` (con `company_id` nulo cuando todavía no se sabe la empresa): `kind text CHECK (8 tipos)`,
+**`auth_events`** `[E]` (con `company_id` nulo cuando todavía no se sabe la empresa): `kind text CHECK (…)` (18 tipos desde la `00009`),
 `user_id null`, `company_id null`, `email_hash null`, `ip inet`, `user_agent text`, `created_at`. **Creada en la
-`00007`** con RLS solo para `umami_owner` (leerla desde la API llega con su pantalla); `device_id` llega en la 1.2.3.
+`00007`** con RLS solo para `umami_owner` (leerla desde la API llega con su pantalla); la `00008` agregó `device_id`
+y los tipos `pin_*`, `device_paired`, `device_revoked` y `staff_created`, y la `00009`, `approval_granted` (18 tipos).
 Se borra a los 12 meses (P-068).
 
 Los nombres de columnas son el diseño; la migración de cada sesión puede ajustarlos y lo anota aquí. Las funciones del

@@ -235,7 +235,7 @@ func (d *DeviceService) PINLogin(ctx context.Context, dp DevicePrincipal, paused
 	if err != nil {
 		return Issued{}, err
 	}
-	d.event(ctx, Event{Kind: EventPINSucceeded, UserID: &userID, CompanyID: &dp.CompanyID, DeviceID: &dp.DeviceID, IP: req.IP, UserAgent: req.UserAgent, Now: now})
+	d.event(ctx, Event{Kind: EventPINSucceeded, UserID: &userID, CompanyID: &dp.CompanyID, DeviceID: devicePtr(dp), IP: req.IP, UserAgent: req.UserAgent, Now: now})
 	return issued, nil
 }
 
@@ -276,7 +276,7 @@ func (d *DeviceService) startPINAttempt(ctx context.Context, dp DevicePrincipal,
 		}
 	}
 	if !allowed {
-		d.event(ctx, Event{Kind: EventPINLocked, UserID: &userID, CompanyID: &dp.CompanyID, DeviceID: &dp.DeviceID, IP: req.IP, UserAgent: req.UserAgent, Now: now})
+		d.event(ctx, Event{Kind: EventPINLocked, UserID: &userID, CompanyID: &dp.CompanyID, DeviceID: devicePtr(dp), IP: req.IP, UserAgent: req.UserAgent, Now: now})
 		return 0, &PINLockedError{RetryAfter: lock}
 	}
 	return failed, nil
@@ -286,19 +286,22 @@ func (d *DeviceService) startPINAttempt(ctx context.Context, dp DevicePrincipal,
 // pausa al llegar a su máximo. userID es nil si la persona no tenía PIN en la sucursal.
 func (d *DeviceService) pinFailed(ctx context.Context, dp DevicePrincipal, userID *uuid.UUID, failed int, req RequestInfo, now time.Time) error {
 	p := d.svc.policy
-	n, err := d.repo.RecordDevicePINFailure(ctx, dp.DeviceID, p.DeviceFailureWindow, now)
-	if err != nil {
-		return err
-	}
-	if n >= p.DeviceMaxFailures {
-		if err := d.repo.PauseDevice(ctx, dp.DeviceID, now.Add(p.DevicePause)); err != nil {
+	// Sin dispositivo (una autorización pedida desde una sesión con contraseña) no hay contador del dispositivo.
+	if dp.DeviceID != uuid.Nil() {
+		n, err := d.repo.RecordDevicePINFailure(ctx, dp.DeviceID, p.DeviceFailureWindow, now)
+		if err != nil {
 			return err
+		}
+		if n >= p.DeviceMaxFailures {
+			if err := d.repo.PauseDevice(ctx, dp.DeviceID, now.Add(p.DevicePause)); err != nil {
+				return err
+			}
 		}
 	}
 	if userID != nil && failed >= p.PINDisableAfter {
 		return d.disablePIN(ctx, dp, *userID, req, now)
 	}
-	d.event(ctx, Event{Kind: EventPINFailed, UserID: userID, CompanyID: &dp.CompanyID, DeviceID: &dp.DeviceID, IP: req.IP, UserAgent: req.UserAgent, Now: now})
+	d.event(ctx, Event{Kind: EventPINFailed, UserID: userID, CompanyID: &dp.CompanyID, DeviceID: devicePtr(dp), IP: req.IP, UserAgent: req.UserAgent, Now: now})
 	return ErrInvalidPIN
 }
 
@@ -307,7 +310,7 @@ func (d *DeviceService) disablePIN(ctx context.Context, dp DevicePrincipal, user
 	if err := d.repo.DisablePIN(ctx, dp.CompanyID, userID, now); err != nil {
 		return err
 	}
-	d.event(ctx, Event{Kind: EventPINDisabled, UserID: &userID, CompanyID: &dp.CompanyID, DeviceID: &dp.DeviceID, IP: req.IP, UserAgent: req.UserAgent, Now: now})
+	d.event(ctx, Event{Kind: EventPINDisabled, UserID: &userID, CompanyID: &dp.CompanyID, DeviceID: devicePtr(dp), IP: req.IP, UserAgent: req.UserAgent, Now: now})
 	return ErrPINDisabled
 }
 
@@ -416,4 +419,42 @@ func (d *DeviceService) ResetStaffPIN(ctx context.Context, actor Principal, bran
 	}
 	d.event(ctx, Event{Kind: EventPINResetByAdmin, UserID: &userID, CompanyID: actor.CompanyID, IP: req.IP, UserAgent: req.UserAgent, Now: now})
 	return nil
+}
+
+// devicePtr es el dispositivo para el registro de accesos: nil si no hay (el valor cero del UUID).
+func devicePtr(dp DevicePrincipal) *uuid.UUID {
+	if dp.DeviceID == uuid.Nil() {
+		return nil
+	}
+	id := dp.DeviceID
+	return &id
+}
+
+// checkPIN revisa el PIN de una persona con las mismas reglas que entrar con PIN (contar antes de revisar, bloqueos,
+// deshabilitar, relleno si no tiene PIN), sin crear sesión. Lo usa la autorización del administrador: su PIN equivocado
+// cuenta para su bloqueo (ADR-0026 §11). dp puede no tener dispositivo (sesión con contraseña).
+func (d *DeviceService) checkPIN(ctx context.Context, dp DevicePrincipal, userID uuid.UUID, pin string, req RequestInfo) error {
+	now := d.svc.now()
+	state, hasPIN, err := d.repo.PINState(ctx, dp.CompanyID, userID)
+	if err != nil {
+		return err
+	}
+	if !hasPIN {
+		if _, _, err := d.svc.hasher.Verify(ctx, pin, d.svc.dummyHash); err != nil {
+			return err
+		}
+		return d.pinFailed(ctx, dp, nil, 0, req, now)
+	}
+	failed, err := d.startPINAttempt(ctx, dp, userID, state, req, now)
+	if err != nil {
+		return err
+	}
+	ok, _, err := d.svc.hasher.Verify(ctx, pin, state.Hash)
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return d.pinFailed(ctx, dp, &userID, failed, req, now)
+	}
+	return d.repo.ResetPINFailures(ctx, dp.CompanyID, userID, now)
 }

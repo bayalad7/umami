@@ -49,6 +49,16 @@ func withDevices(f func(h *handlers) http.HandlerFunc) func(h *handlers) http.Ha
 	}
 }
 
+// withApprovals devuelve el handler solo si hay servicio de autorizaciones; si no, nil.
+func withApprovals(f func(h *handlers) http.HandlerFunc) func(h *handlers) http.HandlerFunc {
+	return func(h *handlers) http.HandlerFunc {
+		if h.approvals == nil {
+			return nil
+		}
+		return f(h)
+	}
+}
+
 // withAuth devuelve el handler solo si hay servicio de autenticación; si no, nil (la ruta no se registra).
 func withAuth(f func(h *handlers) http.HandlerFunc) func(h *handlers) http.HandlerFunc {
 	return func(h *handlers) http.HandlerFunc {
@@ -100,9 +110,9 @@ func routeTable() []routeSpec {
 		{Method: "POST", Path: "/v1/device/sessions", Access: accessDevice, LimitByIP: true, handler: withDevices(func(h *handlers) http.HandlerFunc { return h.pinLogin })},
 		{Method: "PUT", Path: "/v1/device/session/pin", Access: accessSession, LimitByIP: true, AllowTemporaryPIN: true, handler: withDevices(func(h *handlers) http.HandlerFunc { return h.changePin })},
 
-		// Autorizaciones del administrador: locales en la 1.2.3 (tramo C), remotas en la 2.2.3 (P-066).
-		{Method: "POST", Path: "/v1/branches/{branch_id}/approvals", Access: accessPermission, Permission: identity.PermRequestApproval, LimitByIP: true, Since: "1.2.3"},
-		{Method: "GET", Path: "/v1/branches/{branch_id}/approvals", Access: accessPermission, Permission: identity.PermDecideApprovals, Since: "1.2.3"},
+		// Autorizaciones del administrador: locales desde la 1.2.3, remotas en la 2.2.3 (P-066).
+		{Method: "POST", Path: "/v1/branches/{branch_id}/approvals", Access: accessPermission, Permission: identity.PermRequestApproval, LimitByIP: true, handler: withApprovals(func(h *handlers) http.HandlerFunc { return h.requestApproval })},
+		{Method: "GET", Path: "/v1/branches/{branch_id}/approvals", Access: accessPermission, Permission: identity.PermDecideApprovals, handler: withApprovals(func(h *handlers) http.HandlerFunc { return h.listApprovals })},
 		{Method: "POST", Path: "/v1/branches/{branch_id}/approvals/{approval_id}/grant", Access: accessPermission, Permission: identity.PermDecideApprovals, LimitByIP: true, Since: "2.2.3"},
 		{Method: "POST", Path: "/v1/branches/{branch_id}/approvals/{approval_id}/deny", Access: accessPermission, Permission: identity.PermDecideApprovals, Since: "2.2.3"},
 		{Method: "POST", Path: "/v1/branches/{branch_id}/approvals/{approval_id}/claim", Access: accessPermission, Permission: identity.PermRequestApproval, Since: "2.2.3"},

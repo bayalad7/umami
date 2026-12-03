@@ -12,7 +12,7 @@ cambia el código; la skill `/cambiar-contrato` guía el cambio.
 | `redocly.yaml` | Reglas de estilo de `openapi.yaml` |
 | `scripts/` | Validación de AsyncAPI, de la coherencia con la documentación y de los ejemplos |
 
-Trae las convenciones, `GET /health` y `GET /ready` (sesión 1.2.2), el personal con PIN y la lista de dispositivos (versión `0.4.0`, sesión 1.2.3) y, desde la 1.2.1, la autenticación, los dispositivos, las
+Trae las convenciones, `GET /health` y `GET /ready` (sesión 1.2.2), el personal con PIN y la lista de dispositivos (versión `0.4.0`, sesión 1.2.3), el cambio de PIN que devuelve la sesión nueva (versión `0.5.0`; las autorizaciones en modo remoto responden `400` en `/mode` hasta la 2.2.3) y, desde la 1.2.1, la autenticación, los dispositivos, las
 autorizaciones del administrador y los boletos del WebSocket (ADR-0026). Los demás endpoints se agregan en sus sesiones
 (catálogo en la 1.3, pedidos en la 1.4 y 1.5…). La versión del contrato es `0.x`; mientras sea `0.x`, un cambio que
 rompe compatibilidad sube la versión menor, y uno que solo agrega, también.

@@ -11,6 +11,48 @@ import (
 	"uuid"
 )
 
+// Autorización del administrador para una acción delicada (CU-024): la solicitud y el registro de quién pidió y quién autorizó. Su token es de un solo uso, dura 2 minutos y solo sirve para esa acción, objetivo, importe, sucursal y sesión. RLS por empresa.
+type Approval struct {
+	// Identificador de la autorización (UUIDv7).
+	ID uuid.UUID
+	// Empresa (companies.id).
+	CompanyID uuid.UUID
+	// Sucursal donde se hace la acción (branches.id, de la misma empresa).
+	BranchID uuid.UUID
+	// La acción delicada (ApprovalAction del contrato): cancelar un platillo preparado, descuento, reabrir cuenta, salida de caja, corte con diferencia, reabrir turno, preparar antes de confirmar la transferencia, anular una entrega, mover un artículo enviado o devolver dinero.
+	Action string
+	// Qué tipo de cosa toca la acción (order, order_item, check, payment, delivery, shift); nulo si crea algo nuevo (una salida de caja).
+	SubjectType pgtype.Text
+	// El id de lo que toca la acción; nulo junto con subject_type.
+	SubjectID *uuid.UUID
+	// Importe autorizado en centavos (descuento, salida, devolución): la acción no puede usar uno mayor. Nulo si la acción no tiene importe.
+	AmountCents pgtype.Int8
+	// local (el administrador escribe su PIN en ese dispositivo) o remote (desde el suyo, 2.2.3).
+	Mode string
+	// pending, granted, denied, expired o used (estados.md §Autorización).
+	Status string
+	// Quien intentó la acción y pidió la autorización (users.id).
+	RequestedBy uuid.UUID
+	// La sesión que la pidió (sessions.id): el token solo sirve desde ella.
+	RequestedSessionID uuid.UUID
+	// El administrador que aprobó o negó (users.id); nulo mientras está pendiente o si venció.
+	DecidedBy *uuid.UUID
+	// Por qué se pidió (hasta 200 caracteres); nulo si no se dijo.
+	Reason pgtype.Text
+	// Huella SHA-256 (hexadecimal) del token uma_…; nunca el token. Nula mientras no se aprueba.
+	TokenHash pgtype.Text
+	// Hasta cuándo sirve el token (UTC): 2 minutos después de aprobarse.
+	TokenExpiresAt pgtype.Timestamptz
+	// Hasta cuándo espera respuesta una solicitud remota (5 minutos); nulo en local, que nace aprobada.
+	ExpiresAt pgtype.Timestamptz
+	// Cuándo se aprobó o negó (UTC).
+	DecidedAt pgtype.Timestamptz
+	// Cuándo se hizo la acción con el token (UTC); nulo si todavía no.
+	UsedAt pgtype.Timestamptz
+	// Cuándo se pidió (UTC).
+	CreatedAt pgtype.Timestamptz
+}
+
 // Registro de accesos (ADR-0026 §10): inicios, fallos, bloqueos, cierres y cambios de contraseña. Nunca contraseñas ni tokens. Se guarda 12 meses. RLS forzado solo para umami_owner; leerlo desde la API llega con la pantalla de accesos.
 type AuthEvent struct {
 	// Identificador del evento (UUIDv7: ordena por tiempo).

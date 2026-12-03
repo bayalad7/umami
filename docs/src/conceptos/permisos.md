@@ -43,6 +43,14 @@ Las respuestas de una ruta con permiso: sin empresa elegida, `403 COMPANY_NOT_SE
 no trabaja (o que no existe, o de otra empresa), `404 NOT_FOUND` sin decir cuál; un rol sin el permiso,
 `403 FORBIDDEN`.
 
+Dos reglas más para las sesiones de PIN (1.2.3):
+
+- **Solo en la sucursal de su dispositivo.** Una sesión de PIN con una ruta de otra sucursal responde `404 NOT_FOUND`,
+  aunque la persona trabaje ahí: la tablet de Centro no administra Playa.
+- **PIN temporal: solo cambiarlo.** Mientras la sesión tenga `must_change_pin`, toda ruta responde
+  `403 PIN_CHANGE_REQUIRED`, salvo las marcadas con `AllowTemporaryPIN` en `routeTable`: cerrar sesión, ver la sesión y
+  cambiar el PIN.
+
 ## Agregar un permiso o una ruta
 
 1. Si es una ruta nueva, primero el contrato (`/cambiar-contrato`).

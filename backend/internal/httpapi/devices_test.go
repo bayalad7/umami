@@ -80,8 +80,10 @@ func newDeviceEnv(t *testing.T) *deviceEnv {
 			t.Fatal(err)
 		}
 	}
+	devices := auth.NewDeviceService(svc, db.Store)
 	e.authEnv = &authEnv{clock: clock, router: NewRouter(Deps{Version: "test", Logger: discardLogger(), DB: db.App, Auth: svc,
-		Devices: auth.NewDeviceService(svc, db.Store), Access: db.Store, Limiter: auth.NewIPLimiter(1000, time.Minute, clock.Now), Now: clock.Now})}
+		Devices: devices, Approvals: auth.NewApprovalService(devices, db.Store), Access: db.Store,
+		Limiter: auth.NewIPLimiter(1000, time.Minute, clock.Now), Now: clock.Now})}
 	return e
 }
 

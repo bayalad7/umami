@@ -48,8 +48,7 @@
     "permission": "DecideApprovals",
     "roles": [
       "ADM"
-    ],
-    "since": "1.2.3"
+    ]
   },
   {
     "method": "POST",
@@ -64,8 +63,7 @@
       "BAR",
       "REP"
     ],
-    "limit_by_ip": true,
-    "since": "1.2.3"
+    "limit_by_ip": true
   },
   {
     "method": "POST",

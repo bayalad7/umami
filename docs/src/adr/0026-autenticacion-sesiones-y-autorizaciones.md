@@ -322,6 +322,32 @@ pantalla a llevarlo sin agregar protección real a una API JSON con `SameSite=St
     ese rol. Es aceptable: no la expone ninguna ruta. Si un día la usara una, permitiría saber qué correos existen,
     así que antes habría que darle un rol propio a `cmd/admin`.
 
+### Cómo quedó en la sesión 1.2.3
+
+- **Tres tramos con pausa** (decisión de Benjamín): A, permisos por rol y la tabla de rutas (contrato 0.4.0); B,
+  dispositivos, PIN y personal (contrato 0.5.0); C, autorizaciones locales y la escena de datos ficticios.
+- **Tres rutas nuevas en el contrato**: `POST …/staff` (persona solo con PIN, con PIN temporal), `PUT
+  …/staff/{user_id}/pin` (PIN temporal nuevo; desbloquea) y `GET …/devices`. No llevan `Idempotency-Key` porque el
+  cuerpo trae un PIN (P-046). Las **invitaciones** pasaron a la 1.3.4 (P-073).
+- **`PUT /v1/device/session/pin` responde `200` con la sesión nueva** (contrato 0.5.0): cambiar el PIN cierra la
+  sesión del PIN temporal (`pin_changed`) y emite otra, para que la app con *Bearer* reciba su token.
+- **`must_change_pin` vive en la sesión**, no se calcula en cada petición: una sesión con PIN temporal solo puede
+  cerrar sesión, verse y cambiar el PIN (`AllowTemporaryPIN`); lo demás responde `403 PIN_CHANGE_REQUIRED`.
+- **Una sesión de PIN solo actúa en la sucursal de su dispositivo** (404 en otra), aunque la persona trabaje en ambas.
+- **El hash del PIN no lo puede leer la API**: `umami_app` tiene permisos por columna en `staff_pins` sin `pin_hash`;
+  verificarlo y contar intentos va por funciones de `auth`. Como en la 1.2.2, el intento se cuenta **antes** de revisar
+  el PIN; dar de alta a una persona con su PIN usa una transacción con la empresa declarada (`inCompanyTx`).
+- **Autorización local (§11)**: tabla `approvals` (migración `00009`, RLS por empresa). Se revisa que el aprobador
+  tenga `DecideApprovals` **antes** de revisar su PIN (así la ruta no sirve para probar el PIN de cualquiera); su PIN
+  equivocado cuenta para su bloqueo. El token `uma_` dura 2 minutos, es de un solo uso y se consume con un único
+  `UPDATE` atómico que exige la misma acción, objetivo, sucursal y sesión; el importe autorizado es un **tope** (sirve
+  para uno menor). `ApprovalService.Consume` lo usarán las rutas delicadas de la fase 2; hoy lo prueban sus pruebas.
+- **El modo remoto responde `400 VALIDATION_FAILED` en `/mode`** hasta la 2.2.3 (P-066), igual que `grant`, `deny` y
+  `claim`, que siguen sin implementar.
+- **Datos ficticios por escenas** (P-070): `cmd/sampledata --only auth,devices`. Al escribir la escena de dispositivos
+  apareció un error de la 1.2.2: `srv.Client()` devuelve siempre el mismo cliente, así que todos los «navegadores»
+  compartían una sola caja de cookies. Ahora cada uno tiene su propio `http.Client`.
+
 ## Alternativas consideradas
 
 **Sesiones**

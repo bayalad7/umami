@@ -254,7 +254,7 @@ backend/                 Go — módulo github.com/bayalad7/umami/backend
   internal/realtime/     WebSocket y difusión de eventos (sprint 1.5)
   cmd/migrate/           roles (bootstrap) y migraciones (up, down, status) con goose
   internal/store/        único paquete que habla con PostgreSQL (InCompany declara la empresa; Global, catálogos)
-    migrations/          migraciones SQL de goose, dentro del binario (00001 monedas del SAT … 00007 autenticación y esquema auth)
+    migrations/          migraciones SQL de goose, dentro del binario (00001 monedas del SAT … 00007 autenticación y esquema auth, 00008 dispositivos y PIN, 00009 autorizaciones)
     queries/ sqlcgen/    consultas SQL y el código Go que genera sqlc (sqlc.yaml; no se edita a mano)
     bootstrap/roles.sql  roles umami_owner y umami_app (ADR-0011)
     storetest/           una base de PostgreSQL desechable por prueba

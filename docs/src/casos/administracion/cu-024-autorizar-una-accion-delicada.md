@@ -1,6 +1,6 @@
 # CU-024 · Autorizar una acción delicada
 
-- **Rol:** Administrador · **Canal / modalidad:** — · **Sprint:** 2.2 · **Estado:** Validado con El Machín
+- **Rol:** Administrador · **Canal / modalidad:** — · **Sprint:** 2.2 (el modo local, en la 1.2.3) · **Estado:** Validado con El Machín; modo local implementado (1.2.3), remoto en la 2.2.3 (P-066)
 
 ## Situación
 
