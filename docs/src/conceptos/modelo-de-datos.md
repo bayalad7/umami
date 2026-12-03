@@ -197,7 +197,8 @@ Decisión completa en el [ADR-0026](../adr/0026-autenticacion-sesiones-y-autoriz
 que cambiarlo al entrar), `failed_count int`, `locked_until timestamptz null`, `disabled_at timestamptz null` (tras 10
 fallidos), `changed_at`. Un PIN sirve en todas las sucursales de la empresa donde la persona tenga asignación.
 **Creada en la `00008`**; `umami_app` tiene permisos por columna **sin** `pin_hash` (el hash solo lo leen las funciones
-de `auth`).
+de `auth`). La `00010` hace que `auth.set_pin` exija una asignación activa en esa empresa y agrega
+`auth.revoke_user_pin_sessions` (cambiar o resetear el PIN cierra sus sesiones en todos los dispositivos).
 **`sessions`** `[G]`: `token_hash text UNIQUE` (64 hexadecimales), `kind text CHECK (password|pin|customer)`,
 `user_id → users`, `company_id null → companies` (la elegida), `created_at`, `last_used_at`, `idle_timeout interval
 null`, `expires_at`, `revoked_at null`, `revoked_reason text null CHECK (logged_out|logged_out_everywhere|

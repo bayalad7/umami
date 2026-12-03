@@ -18,6 +18,7 @@ type approvalWorld struct {
 	approvals *auth.ApprovalService
 	jefa      uuid.UUID
 	mesero    auth.Principal
+	tablet    string // Token de la tablet donde entró el mesero.
 }
 
 // newApprovalWorld arma el mundo de las autorizaciones.
@@ -31,6 +32,7 @@ func newApprovalWorld(t *testing.T, db *storetest.DB, name, folio string) *appro
 	}
 	w.jefa = m.UserID
 	_, token := w.pairedDevice(t, auth.DeviceTablet)
+	w.tablet = token
 	mario := w.staff(t, "Mario", "4826")
 	s, err := w.pinLogin(t, token, mario, "4826")
 	if err != nil {
@@ -177,5 +179,85 @@ func TestApprovalOfOneCompanyIsUselessInAnother(t *testing.T) {
 	}
 	if list, _ := a.approvals.List(ctx, a.admin, a.branch, "granted"); len(list) != 1 {
 		t.Errorf("la empresa A ve %d autorizaciones; se esperaba 1", len(list))
+	}
+}
+
+// TestApprovalRespectsThePausedDevice comprueba la revisión de la 1.2.3: si la tablet se pausó por 20 PIN fallidos,
+// tampoco acepta el PIN del administrador en una autorización (antes se podía seguir probando PIN por ahí).
+func TestApprovalRespectsThePausedDevice(t *testing.T) {
+	w := newApprovalWorld(t, storetest.New(t), "Mariscos A", "AAA")
+	for i := 0; i < 20; i++ {
+		if _, err := w.pinLogin(t, w.tablet, uuid.NewV7(), "0000"); !errors.Is(err, auth.ErrInvalidPIN) {
+			t.Fatalf("intento %d: %v", i+1, err)
+		}
+	}
+	var paused *auth.DevicePausedError
+	if _, _, _, err := w.approvals.RequestLocal(t.Context(), w.mesero, w.branch, cancelItem(uuid.NewV7(), w.jefa, "7391"), w.req); !errors.As(err, &paused) {
+		t.Errorf("autorización en una tablet pausada: %v, se esperaba DevicePausedError", err)
+	}
+	w.clock.Advance(5 * time.Minute)
+	if _, _, _, err := w.approvals.RequestLocal(t.Context(), w.mesero, w.branch, cancelItem(uuid.NewV7(), w.jefa, "7391"), w.req); err != nil {
+		t.Errorf("al terminar la pausa: %v", err)
+	}
+}
+
+// TestWrongApproverPINNeverDisablesIt comprueba que los PIN equivocados en una autorización bloquean el PIN del
+// administrador pero nunca lo deshabilitan: quien escribe es otra persona, y deshabilitarlo dejaría a la sucursal sin
+// quien autorice. Pasados los 10 fallidos el PIN queda bloqueado el tiempo máximo y después vuelve a servir.
+func TestWrongApproverPINNeverDisablesIt(t *testing.T) {
+	w := newApprovalWorld(t, storetest.New(t), "Mariscos A", "AAA")
+	ctx := t.Context()
+	wrong := func() error {
+		_, _, _, err := w.approvals.RequestLocal(ctx, w.mesero, w.branch, cancelItem(uuid.NewV7(), w.jefa, "5937"), w.req)
+		return err
+	}
+	for i := 0; i < 5; i++ {
+		if err := wrong(); !errors.Is(err, auth.ErrInvalidPIN) {
+			t.Fatalf("PIN malo %d: %v", i+1, err)
+		}
+	}
+	// Del 6 al 11, uno por bloqueo vencido: 5, 10, 20, 40, 80 y 80 minutos.
+	for i, wait := range []time.Duration{5, 10, 20, 40, 80, 80} {
+		w.clock.Advance(wait*time.Minute + time.Second)
+		if err := wrong(); !errors.Is(err, auth.ErrInvalidPIN) {
+			t.Fatalf("PIN malo %d: %v, se esperaba INVALID_PIN (nunca deshabilitado)", i+6, err)
+		}
+	}
+	state, _, err := w.db.Store.PINState(ctx, w.company, w.jefa)
+	if err != nil || state.DisabledAt != nil || state.LockedUntil == nil {
+		t.Fatalf("estado del PIN de la jefa: %+v, %v", state, err)
+	}
+	w.clock.Advance(80*time.Minute + time.Second)
+	if _, _, _, err := w.approvals.RequestLocal(ctx, w.mesero, w.branch, cancelItem(uuid.NewV7(), w.jefa, "7391"), w.req); err != nil {
+		t.Errorf("la jefa con su PIN bueno al terminar el bloqueo: %v", err)
+	}
+}
+
+// TestGrantedApprovalNotUsedInTwoMinutesIsListedAsExpired comprueba AU7 de estados.md: el vencimiento se calcula al
+// leer, así que una autorización cuyo token pasó sus 2 minutos sale como expired y ya no como granted.
+func TestGrantedApprovalNotUsedInTwoMinutesIsListedAsExpired(t *testing.T) {
+	w := newApprovalWorld(t, storetest.New(t), "Mariscos A", "AAA")
+	ctx := t.Context()
+	if _, _, _, err := w.approvals.RequestLocal(ctx, w.mesero, w.branch, cancelItem(uuid.NewV7(), w.jefa, "7391"), w.req); err != nil {
+		t.Fatal(err)
+	}
+	count := func(status string) int {
+		list, err := w.approvals.List(ctx, w.admin, w.branch, status)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, a := range list {
+			if a.Status != status {
+				t.Errorf("pedí %s y vino %s", status, a.Status)
+			}
+		}
+		return len(list)
+	}
+	if g, e := count("granted"), count("expired"); g != 1 || e != 0 {
+		t.Errorf("recién concedida: granted %d, expired %d", g, e)
+	}
+	w.clock.Advance(2 * time.Minute)
+	if g, e := count("granted"), count("expired"); g != 0 || e != 1 {
+		t.Errorf("a los 2 minutos: granted %d, expired %d", g, e)
 	}
 }

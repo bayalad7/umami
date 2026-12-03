@@ -402,3 +402,55 @@ func TestDeviceSeesOnlyItsBranchStaff(t *testing.T) {
 
 // Esto hace que el compilador avise si store.Store deja de cumplir DeviceRepository desde aquí también.
 var _ auth.DeviceRepository = (*store.Store)(nil)
+
+// TestChangingOrResettingAPINClosesItsSessionsOnEveryDevice comprueba la revisión de la 1.2.3: las sesiones abiertas
+// con un PIN en otras tablets se cierran cuando la persona lo cambia y cuando el administrador lo resetea (un PIN que
+// se filtró deja de servir en todos lados).
+func TestChangingOrResettingAPINClosesItsSessionsOnEveryDevice(t *testing.T) {
+	w := newDeviceWorld(t, storetest.New(t), "Mariscos A", "AAA")
+	ctx := t.Context()
+	_, sala := w.pairedDevice(t, auth.DeviceTablet)
+	_, barra := w.pairedDevice(t, auth.DeviceTablet)
+	mario := w.staff(t, "Mario", "4826")
+
+	enSala, err := w.pinLogin(t, sala, mario, "4826")
+	if err != nil {
+		t.Fatal(err)
+	}
+	enBarra, err := w.pinLogin(t, barra, mario, "4826")
+	if err != nil {
+		t.Fatal(err)
+	}
+	changed, err := w.devices.ChangePIN(ctx, enBarra.Principal, "4826", "739104", w.req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := w.svc.Authenticate(ctx, enSala.Token); !errors.Is(err, auth.ErrUnauthenticated) {
+		t.Errorf("la sesión de la otra tablet sobrevivió al cambio de PIN: %v", err)
+	}
+	if _, err := w.svc.Authenticate(ctx, changed.Token); err != nil {
+		t.Errorf("la sesión nueva: %v", err)
+	}
+	if err := w.devices.ResetStaffPIN(ctx, w.admin, w.branch, mario, "5937", w.req); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := w.svc.Authenticate(ctx, changed.Token); !errors.Is(err, auth.ErrUnauthenticated) {
+		t.Errorf("la sesión sobrevivió al reset del administrador: %v", err)
+	}
+}
+
+// TestSetPINRefusesSomeoneOutsideTheCompany comprueba la defensa en la base (migración 00010): auth.set_pin no le pone
+// PIN a alguien sin asignación activa en esa empresa, aunque Go se equivocara al llamarla.
+func TestSetPINRefusesSomeoneOutsideTheCompany(t *testing.T) {
+	db := storetest.New(t)
+	a := newDeviceWorld(t, db, "Mariscos A", "AAA")
+	b := newDeviceWorld(t, db, "Tacos B", "BBB")
+	ajeno := b.staff(t, "Lupe", "4826")
+	hash, err := a.hasher.Hash(t.Context(), "1357")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Store.SetPIN(t.Context(), a.company, ajeno, hash, true, a.clock.Now()); err == nil {
+		t.Error("se guardó un PIN en la empresa A para alguien que solo trabaja en B")
+	}
+}

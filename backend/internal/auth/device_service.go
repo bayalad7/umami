@@ -212,9 +212,9 @@ func (d *DeviceService) PINLogin(ctx context.Context, dp DevicePrincipal, paused
 		if _, _, err := d.svc.hasher.Verify(ctx, pin, d.svc.dummyHash); err != nil {
 			return Issued{}, err
 		}
-		return Issued{}, d.pinFailed(ctx, dp, nil, 0, req, now)
+		return Issued{}, d.pinFailed(ctx, dp, nil, 0, true, req, now)
 	}
-	failed, err := d.startPINAttempt(ctx, dp, userID, state, req, now)
+	failed, err := d.startPINAttempt(ctx, dp, userID, state, true, req, now)
 	if err != nil {
 		return Issued{}, err
 	}
@@ -223,7 +223,7 @@ func (d *DeviceService) PINLogin(ctx context.Context, dp DevicePrincipal, paused
 		return Issued{}, err
 	}
 	if !ok {
-		return Issued{}, d.pinFailed(ctx, dp, &userID, failed, req, now)
+		return Issued{}, d.pinFailed(ctx, dp, &userID, failed, true, req, now)
 	}
 	if err := d.repo.ResetPINFailures(ctx, dp.CompanyID, userID, now); err != nil {
 		return Issued{}, err
@@ -253,7 +253,11 @@ func (d *DeviceService) pinSession(dp DevicePrincipal, userID uuid.UUID, mustCha
 // startPINAttempt cuenta un intento de PIN antes de revisarlo; devuelve el número de fallidos seguidos con este
 // intento, o el error si no se puede revisar. Es la misma regla que la contraseña (Service.startAttempt): se revisan
 // los primeros 5, y después solo el primero tras vencer cada bloqueo; el bloqueo se escribe antes de revisar.
-func (d *DeviceService) startPINAttempt(ctx context.Context, dp DevicePrincipal, userID uuid.UUID, state PINState, req RequestInfo, now time.Time) (int, error) {
+//
+// canDisable dice si llegar a 10 fallidos deshabilita el PIN. Es false en la autorización del administrador: ahí quien
+// escribe es otra persona (el mesero que pide la autorización), y deshabilitar el PIN del administrador dejaría a la
+// sucursal sin quien autorice; en su lugar el PIN se queda bloqueado el tiempo máximo (80 minutos de fábrica).
+func (d *DeviceService) startPINAttempt(ctx context.Context, dp DevicePrincipal, userID uuid.UUID, state PINState, canDisable bool, req RequestInfo, now time.Time) (int, error) {
 	p := d.svc.policy
 	if state.DisabledAt != nil {
 		return 0, ErrPINDisabled
@@ -266,11 +270,12 @@ func (d *DeviceService) startPINAttempt(ctx context.Context, dp DevicePrincipal,
 		return 0, err
 	}
 	allowed := failed <= p.PINLockAfter || (state.LockedUntil != nil && failed == state.FailedCount+1)
-	if !allowed && failed >= p.PINDisableAfter {
+	if !allowed && failed >= p.PINDisableAfter && canDisable {
 		return 0, d.disablePIN(ctx, dp, userID, req, now)
 	}
-	lock := p.pinLockFor(failed)
-	if lock > 0 && failed < p.PINDisableAfter {
+	// Sin deshabilitar, el bloqueo se queda en el máximo (el de 9 fallidos: 80 minutos de fábrica).
+	lock := p.pinLockFor(min(failed, p.PINDisableAfter-1))
+	if lock > 0 && (failed < p.PINDisableAfter || !canDisable) {
 		if err := d.repo.LockPIN(ctx, dp.CompanyID, userID, now.Add(lock), now); err != nil {
 			return 0, err
 		}
@@ -284,7 +289,7 @@ func (d *DeviceService) startPINAttempt(ctx context.Context, dp DevicePrincipal,
 
 // pinFailed registra un PIN fallido: deshabilita el PIN al llegar al máximo, cuenta el fallido en el dispositivo y lo
 // pausa al llegar a su máximo. userID es nil si la persona no tenía PIN en la sucursal.
-func (d *DeviceService) pinFailed(ctx context.Context, dp DevicePrincipal, userID *uuid.UUID, failed int, req RequestInfo, now time.Time) error {
+func (d *DeviceService) pinFailed(ctx context.Context, dp DevicePrincipal, userID *uuid.UUID, failed int, canDisable bool, req RequestInfo, now time.Time) error {
 	p := d.svc.policy
 	// Sin dispositivo (una autorización pedida desde una sesión con contraseña) no hay contador del dispositivo.
 	if dp.DeviceID != uuid.Nil() {
@@ -298,7 +303,7 @@ func (d *DeviceService) pinFailed(ctx context.Context, dp DevicePrincipal, userI
 			}
 		}
 	}
-	if userID != nil && failed >= p.PINDisableAfter {
+	if userID != nil && failed >= p.PINDisableAfter && canDisable {
 		return d.disablePIN(ctx, dp, *userID, req, now)
 	}
 	d.event(ctx, Event{Kind: EventPINFailed, UserID: userID, CompanyID: &dp.CompanyID, DeviceID: devicePtr(dp), IP: req.IP, UserAgent: req.UserAgent, Now: now})
@@ -315,7 +320,11 @@ func (d *DeviceService) disablePIN(ctx context.Context, dp DevicePrincipal, user
 }
 
 // ChangePIN cambia el PIN desde una sesión pin: pide el actual (cuenta para el bloqueo), valida el nuevo, lo guarda
-// como definitivo y emite una sesión nueva sin must_change_pin, cerrando la anterior.
+// como definitivo, cierra las sesiones de PIN de la persona en la empresa (también la actual y las de otros
+// dispositivos, abiertas con el PIN anterior) y emite una sesión nueva sin must_change_pin en el mismo dispositivo.
+//
+// Por qué cerrar antes de emitir: si emitir falla, la persona vuelve a entrar con su PIN nuevo; al revés, una falla
+// al cerrar dejaría viva una sesión del PIN anterior.
 func (d *DeviceService) ChangePIN(ctx context.Context, p Principal, current, next string, req RequestInfo) (Issued, error) {
 	if p.Kind != KindPIN || p.DeviceID == nil || p.CompanyID == nil || p.BranchID == nil {
 		return Issued{}, ErrWrongSessionKind
@@ -327,9 +336,12 @@ func (d *DeviceService) ChangePIN(ctx context.Context, p Principal, current, nex
 		return Issued{}, &ValidationError{Fields: []FieldError{{"/new_pin", "PIN_TOO_SIMPLE", "Elige un PIN distinto al que tienes."}}}
 	}
 	now := d.svc.now()
-	dp := DevicePrincipal{DeviceID: *p.DeviceID, CompanyID: *p.CompanyID, BranchID: *p.BranchID}
-	if p.IdleExpiresAt == nil {
-		dp.Kind = DeviceKitchenScreen // Sin inactividad: la sesión nueva tampoco la tiene.
+	dp, paused, err := d.sessionDevice(ctx, p)
+	if err != nil {
+		return Issued{}, err
+	}
+	if paused != nil && now.Before(*paused) {
+		return Issued{}, &DevicePausedError{RetryAfter: paused.Sub(now)}
 	}
 	state, found, err := d.repo.PINState(ctx, dp.CompanyID, p.UserID)
 	if err != nil {
@@ -338,7 +350,7 @@ func (d *DeviceService) ChangePIN(ctx context.Context, p Principal, current, nex
 	if !found {
 		return Issued{}, ErrUnauthenticated
 	}
-	failed, err := d.startPINAttempt(ctx, dp, p.UserID, state, req, now)
+	failed, err := d.startPINAttempt(ctx, dp, p.UserID, state, true, req, now)
 	if err != nil {
 		return Issued{}, err
 	}
@@ -347,7 +359,7 @@ func (d *DeviceService) ChangePIN(ctx context.Context, p Principal, current, nex
 		return Issued{}, err
 	}
 	if !ok {
-		return Issued{}, d.pinFailed(ctx, dp, &p.UserID, failed, req, now)
+		return Issued{}, d.pinFailed(ctx, dp, &p.UserID, failed, true, req, now)
 	}
 	hash, err := d.svc.hasher.Hash(ctx, next)
 	if err != nil {
@@ -356,15 +368,29 @@ func (d *DeviceService) ChangePIN(ctx context.Context, p Principal, current, nex
 	if err := d.repo.SetPIN(ctx, dp.CompanyID, p.UserID, hash, false, now); err != nil {
 		return Issued{}, err
 	}
+	if _, err := d.repo.RevokeUserPINSessions(ctx, dp.CompanyID, p.UserID, ReasonPINChanged, now); err != nil {
+		return Issued{}, err
+	}
 	issued, err := d.svc.issueSession(ctx, d.pinSession(dp, p.UserID, false, p.ExpiresAt), req, now)
 	if err != nil {
 		return Issued{}, err
 	}
-	if _, err := d.repo.RevokeDeviceSessions(ctx, dp.DeviceID, ReasonPINChanged, &issued.Principal.SessionID, now); err != nil {
-		return Issued{}, err
-	}
 	d.event(ctx, Event{Kind: EventPINChanged, UserID: &p.UserID, CompanyID: p.CompanyID, DeviceID: p.DeviceID, IP: req.IP, UserAgent: req.UserAgent, Now: now})
 	return issued, nil
+}
+
+// sessionDevice lee el dispositivo de una sesión pin: su tipo (para saber si la sesión lleva inactividad) y hasta
+// cuándo está pausado. Si el dispositivo ya no existe, la sesión no sirve (ErrUnauthenticated).
+func (d *DeviceService) sessionDevice(ctx context.Context, p Principal) (DevicePrincipal, *time.Time, error) {
+	det, found, err := d.repo.DeviceDetails(ctx, *p.CompanyID, *p.DeviceID)
+	if err != nil {
+		return DevicePrincipal{}, nil, err
+	}
+	if !found {
+		return DevicePrincipal{}, nil, ErrUnauthenticated
+	}
+	return DevicePrincipal{DeviceID: det.Device.ID, CompanyID: det.CompanyID, BranchID: det.Device.BranchID, Kind: det.Device.Kind},
+		det.PausedUntil, nil
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -397,7 +423,9 @@ func (d *DeviceService) CreateStaff(ctx context.Context, actor Principal, branch
 	return StaffMember{UserID: userID, Name: name, Roles: roles, CanTakeOrders: canTakeOrders, PINIsTemporary: true}, nil
 }
 
-// ResetStaffPIN pone un PIN temporal nuevo a alguien de la sucursal (también habilita uno deshabilitado).
+// ResetStaffPIN pone un PIN temporal nuevo a alguien de la sucursal (también habilita uno deshabilitado) y cierra sus
+// sesiones de PIN en la empresa. Que quien lo hace pueda administrar a esa persona en todas sus sucursales lo revisa
+// httpapi (el PIN es de la empresa, no de la sucursal).
 func (d *DeviceService) ResetStaffPIN(ctx context.Context, actor Principal, branchID, userID uuid.UUID, pin string, req RequestInfo) error {
 	if fe := ValidateNewPIN("/pin", pin); fe != nil {
 		return &ValidationError{Fields: []FieldError{*fe}}
@@ -417,6 +445,10 @@ func (d *DeviceService) ResetStaffPIN(ctx context.Context, actor Principal, bran
 	if err := d.repo.SetPIN(ctx, *actor.CompanyID, userID, hash, true, now); err != nil {
 		return err
 	}
+	// Si el PIN se filtró, las sesiones que se abrieron con él en cualquier tablet dejan de servir.
+	if _, err := d.repo.RevokeUserPINSessions(ctx, *actor.CompanyID, userID, ReasonPINChanged, now); err != nil {
+		return err
+	}
 	d.event(ctx, Event{Kind: EventPINResetByAdmin, UserID: &userID, CompanyID: actor.CompanyID, IP: req.IP, UserAgent: req.UserAgent, Now: now})
 	return nil
 }
@@ -432,7 +464,8 @@ func devicePtr(dp DevicePrincipal) *uuid.UUID {
 
 // checkPIN revisa el PIN de una persona con las mismas reglas que entrar con PIN (contar antes de revisar, bloqueos,
 // deshabilitar, relleno si no tiene PIN), sin crear sesión. Lo usa la autorización del administrador: su PIN equivocado
-// cuenta para su bloqueo (ADR-0026 §11). dp puede no tener dispositivo (sesión con contraseña).
+// cuenta para su bloqueo (ADR-0026 §11), pero nunca lo deshabilita (ver startPINAttempt). dp puede no tener
+// dispositivo (sesión con contraseña).
 func (d *DeviceService) checkPIN(ctx context.Context, dp DevicePrincipal, userID uuid.UUID, pin string, req RequestInfo) error {
 	now := d.svc.now()
 	state, hasPIN, err := d.repo.PINState(ctx, dp.CompanyID, userID)
@@ -443,9 +476,9 @@ func (d *DeviceService) checkPIN(ctx context.Context, dp DevicePrincipal, userID
 		if _, _, err := d.svc.hasher.Verify(ctx, pin, d.svc.dummyHash); err != nil {
 			return err
 		}
-		return d.pinFailed(ctx, dp, nil, 0, req, now)
+		return d.pinFailed(ctx, dp, nil, 0, false, req, now)
 	}
-	failed, err := d.startPINAttempt(ctx, dp, userID, state, req, now)
+	failed, err := d.startPINAttempt(ctx, dp, userID, state, false, req, now)
 	if err != nil {
 		return err
 	}
@@ -454,7 +487,7 @@ func (d *DeviceService) checkPIN(ctx context.Context, dp DevicePrincipal, userID
 		return err
 	}
 	if !ok {
-		return d.pinFailed(ctx, dp, &userID, failed, req, now)
+		return d.pinFailed(ctx, dp, &userID, failed, false, req, now)
 	}
 	return d.repo.ResetPINFailures(ctx, dp.CompanyID, userID, now)
 }

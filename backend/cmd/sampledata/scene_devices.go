@@ -5,6 +5,7 @@ import (
 	"encoding/json" // Leer las respuestas de la API.
 	"fmt"           // El reporte.
 	"io"            // io.Writer.
+	"time"          // Para calcular qué autorizaciones vencieron.
 
 	"github.com/jackc/pgx/v5/pgxpool" // El pool del dueño para el resumen.
 	"uuid"
@@ -133,7 +134,7 @@ func approvalBody(approver uuid.UUID, pin string) string {
 // devicesSummary imprime lo que dejó la escena devices: dispositivos, PIN, sesiones pin y autorizaciones. Los PIN y
 // los dispositivos se leen con umami_owner; las autorizaciones, por el store con la empresa declarada (RLS).
 func devicesSummary(ctx context.Context, owner *pgxpool.Pool, f *flows, out io.Writer) error {
-	var devices, paired, archived, temporary, definitive, pinSessions int
+	var devices, paired, archived, temporary, definitive, pinSessions, granted int
 	err := owner.QueryRow(ctx, `SELECT
 		(SELECT count(*) FROM devices WHERE company_id = $1),
 		(SELECT count(*) FROM devices WHERE company_id = $1 AND token_hash IS NOT NULL),
@@ -145,13 +146,18 @@ func devicesSummary(ctx context.Context, owner *pgxpool.Pool, f *flows, out io.W
 	if err != nil {
 		return err
 	}
-	granted, err := f.store.ListApprovals(ctx, f.w.ola, f.branchOla, "granted")
-	if err != nil {
-		return err
+	// approvals tiene RLS por empresa sin política para el dueño: se lee por el store, con la empresa declarada. Una
+	// concedida que no se usa sale como vencida a los 2 minutos (AU7), así que se suman las dos.
+	for _, status := range []string{"granted", "expired"} {
+		list, err := f.store.ListApprovals(ctx, f.w.ola, f.branchOla, status, time.Now())
+		if err != nil {
+			return err
+		}
+		granted += len(list)
 	}
 	fmt.Fprintf(out, "  devices:          %d registrados (%d emparejados, %d dados de baja; solo la huella del token)\n", devices, paired, archived)
 	fmt.Fprintf(out, "  staff_pins:       temporales %d, definitivos %d (hash argon2id; la API no puede leer el hash)\n", temporary, definitive)
 	fmt.Fprintf(out, "  sessions (pin):   %d, todas cerradas al dar de baja la tablet\n", pinSessions)
-	fmt.Fprintf(out, "  approvals:        %d concedidas, con quién pidió y quién autorizó\n", len(granted))
+	fmt.Fprintf(out, "  approvals:        %d concedidas, con quién pidió y quién autorizó (sin usar, vencen a los 2 minutos)\n", granted)
 	return nil
 }

@@ -28,7 +28,9 @@ type routeSpec struct {
 	Access       accessKind
 	// Permission es el permiso que pide, si Access es accessPermission.
 	Permission identity.Permission
-	// LimitByIP pone el límite por IP: solo las rutas que comprueban una credencial (ADR-0026 §9).
+	// LimitByIP pone el límite por IP: solo las que comprueban una contraseña o un código (ADR-0026 §9). Las del PIN
+	// no lo llevan: en un restaurante todas las tablets comparten la IP y cambian de usuario todo el día; las protegen
+	// los límites por persona y por dispositivo (revisión de la 1.2.3).
 	LimitByIP bool
 	// Since es la sesión en que se implementa; vacío si ya está implementada.
 	Since string
@@ -107,11 +109,11 @@ func routeTable() []routeSpec {
 		{Method: "POST", Path: "/v1/devices/pair", Access: accessPublic, LimitByIP: true, handler: withDevices(func(h *handlers) http.HandlerFunc { return h.pairDevice })},
 		{Method: "GET", Path: "/v1/device", Access: accessDevice, handler: withDevices(func(h *handlers) http.HandlerFunc { return h.getCurrentDevice })},
 		{Method: "GET", Path: "/v1/device/staff", Access: accessDevice, handler: withDevices(func(h *handlers) http.HandlerFunc { return h.listDeviceStaff })},
-		{Method: "POST", Path: "/v1/device/sessions", Access: accessDevice, LimitByIP: true, handler: withDevices(func(h *handlers) http.HandlerFunc { return h.pinLogin })},
-		{Method: "PUT", Path: "/v1/device/session/pin", Access: accessSession, LimitByIP: true, AllowTemporaryPIN: true, handler: withDevices(func(h *handlers) http.HandlerFunc { return h.changePin })},
+		{Method: "POST", Path: "/v1/device/sessions", Access: accessDevice, handler: withDevices(func(h *handlers) http.HandlerFunc { return h.pinLogin })},
+		{Method: "PUT", Path: "/v1/device/session/pin", Access: accessSession, AllowTemporaryPIN: true, handler: withDevices(func(h *handlers) http.HandlerFunc { return h.changePin })},
 
 		// Autorizaciones del administrador: locales desde la 1.2.3, remotas en la 2.2.3 (P-066).
-		{Method: "POST", Path: "/v1/branches/{branch_id}/approvals", Access: accessPermission, Permission: identity.PermRequestApproval, LimitByIP: true, handler: withApprovals(func(h *handlers) http.HandlerFunc { return h.requestApproval })},
+		{Method: "POST", Path: "/v1/branches/{branch_id}/approvals", Access: accessPermission, Permission: identity.PermRequestApproval, handler: withApprovals(func(h *handlers) http.HandlerFunc { return h.requestApproval })},
 		{Method: "GET", Path: "/v1/branches/{branch_id}/approvals", Access: accessPermission, Permission: identity.PermDecideApprovals, handler: withApprovals(func(h *handlers) http.HandlerFunc { return h.listApprovals })},
 		{Method: "POST", Path: "/v1/branches/{branch_id}/approvals/{approval_id}/grant", Access: accessPermission, Permission: identity.PermDecideApprovals, LimitByIP: true, Since: "2.2.3"},
 		{Method: "POST", Path: "/v1/branches/{branch_id}/approvals/{approval_id}/deny", Access: accessPermission, Permission: identity.PermDecideApprovals, Since: "2.2.3"},

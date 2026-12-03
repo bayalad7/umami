@@ -347,6 +347,20 @@ pantalla a llevarlo sin agregar protección real a una API JSON con `SameSite=St
 - **Datos ficticios por escenas** (P-070): `cmd/sampledata --only auth,devices`. Al escribir la escena de dispositivos
   apareció un error de la 1.2.2: `srv.Client()` devuelve siempre el mismo cliente, así que todos los «navegadores»
   compartían una sola caja de cookies. Ahora cada uno tiene su propio `http.Client`.
+- **Correcciones de la revisión** (`/revisar` de los tres tramos; migración `00010`):
+  - **resetear un PIN pide administrar todas las sucursales de la persona**: el PIN es de la empresa, y sin esta regla
+    el gerente de una sucursal podía ponerle PIN a la dueña y entrar como ella en otra (403 si no);
+  - **cambiar o resetear un PIN cierra las sesiones de PIN de la persona en todos los dispositivos**
+    (`auth.revoke_user_pin_sessions`), y el cambio cierra antes de emitir la sesión nueva;
+  - **el PIN ya no lleva límite por IP** (entrar con PIN, cambiarlo, pedir autorización): todas las tablets comparten
+    la IP del restaurante; lo protegen los límites por persona y por dispositivo. §9 queda como estaba;
+  - **la autorización respeta la pausa del dispositivo** y sus PIN equivocados **bloquean pero nunca deshabilitan** el
+    PIN del administrador (quien escribe es otra persona); pasados 10, queda en el bloqueo máximo de 80 minutos;
+  - **el vencimiento de una autorización se calcula al leer** (AU5 y AU7): una concedida sin usar a los 2 minutos sale
+    como `expired`;
+  - **`auth.set_pin` revisa en la base** que la persona tenga una asignación activa en esa empresa;
+  - pendiente: el token se marca usado en su propia transacción; AU6 pide la de la acción (P-074, primera acción
+    delicada).
 
 ## Alternativas consideradas
 

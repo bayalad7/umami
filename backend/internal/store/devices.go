@@ -114,7 +114,7 @@ func (s *Store) DeviceDetails(ctx context.Context, companyID, deviceID uuid.UUID
 		}
 		out = auth.DeviceDetails{
 			Device:     deviceFrom(r.ID, r.BranchID, r.Name, r.Kind, r.Paired, r.LastSeenAt, r.ArchivedAt, r.CreatedAt),
-			BranchName: r.BranchName, CompanyID: r.CompanyID, CompanyName: r.CompanyName,
+			BranchName: r.BranchName, CompanyID: r.CompanyID, CompanyName: r.CompanyName, PausedUntil: timePtr(r.PausedUntil),
 		}
 		return nil
 	})
@@ -166,6 +166,16 @@ func (s *Store) RevokeDeviceSessions(ctx context.Context, deviceID uuid.UUID, re
 	err := s.pool.QueryRow(ctx, `SELECT auth.revoke_device_sessions($1, $2, $3, $4)`, deviceID, string(reason), except, now).Scan(&n)
 	if err != nil {
 		return 0, fmt.Errorf("store: no se pudieron cerrar las sesiones del dispositivo: %w", err)
+	}
+	return n, nil
+}
+
+// RevokeUserPINSessions cumple auth.DeviceRepository (función auth.revoke_user_pin_sessions, migración 00010).
+func (s *Store) RevokeUserPINSessions(ctx context.Context, companyID, userID uuid.UUID, reason auth.RevokeReason, now time.Time) (int, error) {
+	var n int
+	err := s.pool.QueryRow(ctx, `SELECT auth.revoke_user_pin_sessions($1, $2, $3, $4)`, companyID, userID, string(reason), now).Scan(&n)
+	if err != nil {
+		return 0, fmt.Errorf("store: no se pudieron cerrar las sesiones de PIN de la persona: %w", err)
 	}
 	return n, nil
 }

@@ -36,6 +36,8 @@ type DeviceDetails struct {
 	BranchName  string
 	CompanyID   uuid.UUID
 	CompanyName string
+	// PausedUntil es hasta cuándo el dispositivo no acepta PIN (20 fallidos en 15 minutos); nil si no está pausado.
+	PausedUntil *time.Time
 }
 
 // StoredDevice es un dispositivo como lo reconoce su token: lo que necesita el middleware.
@@ -114,6 +116,8 @@ type DeviceRepository interface {
 	TouchDevice(ctx context.Context, deviceID uuid.UUID, now time.Time) error
 	// RevokeDeviceSessions cierra las sesiones del dispositivo salvo except; devuelve cuántas.
 	RevokeDeviceSessions(ctx context.Context, deviceID uuid.UUID, reason RevokeReason, except *uuid.UUID, now time.Time) (int, error)
+	// RevokeUserPINSessions cierra las sesiones de PIN de una persona en la empresa, en todos sus dispositivos.
+	RevokeUserPINSessions(ctx context.Context, companyID, userID uuid.UUID, reason RevokeReason, now time.Time) (int, error)
 	// RecordDevicePINFailure suma un PIN fallido al dispositivo en su ventana y devuelve el total de la ventana.
 	RecordDevicePINFailure(ctx context.Context, deviceID uuid.UUID, window time.Duration, now time.Time) (int, error)
 	// PauseDevice hace que el dispositivo no acepte PIN hasta until.

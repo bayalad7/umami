@@ -85,10 +85,10 @@ func (s *Store) ConsumeApproval(ctx context.Context, u auth.ApprovalUse, tokenHa
 }
 
 // ListApprovals cumple auth.ApprovalRepository.
-func (s *Store) ListApprovals(ctx context.Context, companyID, branchID uuid.UUID, status string) ([]auth.Approval, error) {
+func (s *Store) ListApprovals(ctx context.Context, companyID, branchID uuid.UUID, status string, now time.Time) ([]auth.Approval, error) {
 	out := []auth.Approval{}
 	err := s.InCompany(ctx, companyID, func(q *sqlcgen.Queries) error {
-		rows, err := q.ListApprovals(ctx, sqlcgen.ListApprovalsParams{CompanyID: companyID, BranchID: branchID, Status: status})
+		rows, err := q.ListApprovals(ctx, sqlcgen.ListApprovalsParams{CompanyID: companyID, BranchID: branchID, Status: status, Now: ts(now)})
 		if err != nil {
 			return err
 		}

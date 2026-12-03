@@ -27,6 +27,7 @@
   - [03 · Interfaces y pruebas de tabla: el paquete catalog](aprendizaje/go/03-interfaces-y-pruebas-de-tabla.md)
   - [04 · Comandos, argumentos y ciclos de importación: la semilla](aprendizaje/go/04-comandos-y-paquetes.md)
   - [05 · HTTP, middleware y seguridad: la autenticación](aprendizaje/go/05-http-middleware-y-seguridad.md)
+  - [06 · Tablas de funciones, genéricos y punteros compartidos](aprendizaje/go/06-tablas-genericos-y-punteros.md)
 
 # Conceptos
 
@@ -134,6 +135,7 @@
 
 - [Bitácora](bitacora/README.md)
   - [Diciembre 2026]()
+    - [2 · Permisos, dispositivos con PIN y autorizaciones](bitacora/2026-12-02-permisos-pin-y-autorizaciones.md)
     - [2 · Inicio de sesión y sesiones](bitacora/2026-12-02-inicio-de-sesion-y-sesiones.md)
     - [2 · Diseño de la autenticación](bitacora/2026-12-02-diseno-de-autenticacion.md)
   - [Noviembre 2026]()

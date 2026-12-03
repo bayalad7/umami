@@ -62,8 +62,7 @@
       "COC",
       "BAR",
       "REP"
-    ],
-    "limit_by_ip": true
+    ]
   },
   {
     "method": "POST",
@@ -173,14 +172,12 @@
   {
     "method": "PUT",
     "path": "/v1/device/session/pin",
-    "access": "session",
-    "limit_by_ip": true
+    "access": "session"
   },
   {
     "method": "POST",
     "path": "/v1/device/sessions",
-    "access": "device",
-    "limit_by_ip": true
+    "access": "device"
   },
   {
     "method": "GET",

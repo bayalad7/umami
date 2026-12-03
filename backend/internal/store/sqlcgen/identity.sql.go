@@ -218,7 +218,7 @@ func (q *Queries) GetBranchDevice(ctx context.Context, arg GetBranchDeviceParams
 
 const getDeviceDetails = `-- name: GetDeviceDetails :one
 SELECT d.id, d.branch_id, d.name, d.kind, (d.token_hash IS NOT NULL)::boolean AS paired, d.last_seen_at, d.archived_at,
-  d.created_at, b.name AS branch_name, c.id AS company_id, c.name AS company_name
+  d.created_at, d.paused_until, b.name AS branch_name, c.id AS company_id, c.name AS company_name
 FROM devices d
 JOIN branches b ON b.id = d.branch_id AND b.company_id = d.company_id
 JOIN companies c ON c.id = d.company_id
@@ -239,6 +239,7 @@ type GetDeviceDetailsRow struct {
 	LastSeenAt  pgtype.Timestamptz
 	ArchivedAt  pgtype.Timestamptz
 	CreatedAt   pgtype.Timestamptz
+	PausedUntil pgtype.Timestamptz
 	BranchName  string
 	CompanyID   uuid.UUID
 	CompanyName string
@@ -257,6 +258,7 @@ func (q *Queries) GetDeviceDetails(ctx context.Context, arg GetDeviceDetailsPara
 		&i.LastSeenAt,
 		&i.ArchivedAt,
 		&i.CreatedAt,
+		&i.PausedUntil,
 		&i.BranchName,
 		&i.CompanyID,
 		&i.CompanyName,

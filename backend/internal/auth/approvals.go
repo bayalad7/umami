@@ -111,8 +111,9 @@ type ApprovalRepository interface {
 	CreateGrantedApproval(ctx context.Context, n NewApproval) (uuid.UUID, error)
 	// ConsumeApproval usa un token: lo marca usado solo si sirve para esa acción; devuelve el id de la autorización.
 	ConsumeApproval(ctx context.Context, u ApprovalUse, tokenHash string, now time.Time) (uuid.UUID, bool, error)
-	// ListApprovals devuelve las autorizaciones de la sucursal con ese estado, de la más antigua a la más nueva.
-	ListApprovals(ctx context.Context, companyID, branchID uuid.UUID, status string) ([]Approval, error)
+	// ListApprovals devuelve las autorizaciones de la sucursal con ese estado, de la más antigua a la más nueva. El
+	// estado vencido se calcula con now (AU5 y AU7 de estados.md).
+	ListApprovals(ctx context.Context, companyID, branchID uuid.UUID, status string, now time.Time) ([]Approval, error)
 }
 
 // ApprovalService son las autorizaciones del administrador (CU-024, ADR-0026 §11). Revisa el PIN del administrador
@@ -150,7 +151,15 @@ func (a *ApprovalService) RequestLocal(ctx context.Context, p Principal, branchI
 	}
 	dp := DevicePrincipal{CompanyID: *p.CompanyID, BranchID: branchID}
 	if p.DeviceID != nil {
-		dp.DeviceID = *p.DeviceID
+		// Pedida desde una tablet: si el dispositivo está pausado por PIN fallidos, tampoco acepta el PIN del
+		// administrador (la misma pausa que al entrar con PIN).
+		var paused *time.Time
+		if dp, paused, err = a.devices.sessionDevice(ctx, p); err != nil {
+			return Approval{}, "", time.Time{}, err
+		}
+		if now := a.devices.svc.now(); paused != nil && now.Before(*paused) {
+			return Approval{}, "", time.Time{}, &DevicePausedError{RetryAfter: paused.Sub(now)}
+		}
 	}
 	if err := a.devices.checkPIN(ctx, dp, r.ApproverID, r.PIN, req); err != nil {
 		return Approval{}, "", time.Time{}, err
@@ -190,7 +199,8 @@ func (a *ApprovalService) personRef(ctx context.Context, userID uuid.UUID) (Pers
 
 // Consume usa el token de una autorización para una acción delicada. Lo llamarán las rutas delicadas de la fase 2
 // (cancelar un platillo preparado, descuentos, salidas de caja…) antes de hacer la acción; mientras, sus pruebas lo
-// llaman directo. Cualquier diferencia (otra acción, objetivo, más importe, otra sesión, vencido, usado) da
+// llaman directo. Ojo (P-074): hoy marca el token usado en su propia transacción; AU6 pide que sea en la misma de la
+// acción, para que un token no se pierda si la acción falla. Se cambia con la primera acción delicada. Cualquier diferencia (otra acción, objetivo, más importe, otra sesión, vencido, usado) da
 // ErrApprovalInvalid.
 func (a *ApprovalService) Consume(ctx context.Context, u ApprovalUse) (uuid.UUID, error) {
 	if !WellFormed(PrefixApproval, u.Token) {
@@ -211,7 +221,7 @@ func (a *ApprovalService) List(ctx context.Context, p Principal, branchID uuid.U
 	if status == "" {
 		status = "pending"
 	}
-	return a.repo.ListApprovals(ctx, *p.CompanyID, branchID, status)
+	return a.repo.ListApprovals(ctx, *p.CompanyID, branchID, status, a.devices.svc.now())
 }
 
 // validateApproval revisa la petición: acción y tipo de objetivo conocidos, importe no negativo, motivo corto y, en

@@ -22,12 +22,23 @@ RETURNING id;
 
 -- name: ListApprovals :many
 -- Las autorizaciones de una sucursal con ese estado, de la más antigua a la más nueva, con los nombres de quién pidió y
--- quién decidió (GET …/approvals).
-SELECT a.id, a.branch_id, a.action, a.subject_type, a.subject_id, a.amount_cents, a.status, a.reason, a.created_at,
-  a.expires_at, a.decided_at, a.used_at, a.requested_by, r.name AS requested_by_name, a.decided_by,
+-- quién decidió (GET …/approvals). El vencimiento se calcula al leer (AU5 y AU7 de estados.md): una aprobada cuyo token
+-- pasó sus 2 minutos, o una pendiente que pasó su caducidad, se ve como expired aunque la columna no haya cambiado.
+SELECT a.id, a.branch_id, a.action, a.subject_type, a.subject_id, a.amount_cents,
+  (CASE
+    WHEN a.status = 'granted' AND a.token_expires_at <= sqlc.arg(now)::timestamptz THEN 'expired'
+    WHEN a.status = 'pending' AND a.expires_at <= sqlc.arg(now)::timestamptz THEN 'expired'
+    ELSE a.status
+  END)::text AS status,
+  a.reason, a.created_at, a.expires_at, a.decided_at, a.used_at, a.requested_by, r.name AS requested_by_name, a.decided_by,
   d.name AS decided_by_name
 FROM approvals a
 JOIN users r ON r.id = a.requested_by
 LEFT JOIN users d ON d.id = a.decided_by
-WHERE a.company_id = $1 AND a.branch_id = $2 AND a.status = $3
+WHERE a.company_id = sqlc.arg(company_id) AND a.branch_id = sqlc.arg(branch_id)
+  AND (CASE
+    WHEN a.status = 'granted' AND a.token_expires_at <= sqlc.arg(now)::timestamptz THEN 'expired'
+    WHEN a.status = 'pending' AND a.expires_at <= sqlc.arg(now)::timestamptz THEN 'expired'
+    ELSE a.status
+  END) = sqlc.arg(status)::text
 ORDER BY a.created_at, a.id;

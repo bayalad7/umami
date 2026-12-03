@@ -1338,7 +1338,9 @@ dispositivo (ADR-0026 §11: approvals en modo remote, grant, deny, claim,
 canal branch.{branch_id}.approvals y sus eventos; ya están en el
 contrato 0.2.0). Las solicitudes pendientes vencen con un reloj sencillo
 dentro del servidor que publica approval.expired (AU5 de estados.md;
-River llega hasta la 2.6.2).
+River llega hasta la 2.6.2). Es la primera acción delicada: el token de
+la autorización se consume dentro de la transacción de la cancelación
+(AU6, P-074).
 ```
 
 - **Terminada cuando:** los casos de mostrador y cancelación pasan.

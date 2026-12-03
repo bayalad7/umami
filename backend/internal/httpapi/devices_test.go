@@ -249,3 +249,36 @@ func TestStaffAndDeviceRoutesCheckPermissionsAndBranch(t *testing.T) {
 		t.Errorf("dos credenciales de dispositivo: %d %s", both.Code, both.Body)
 	}
 }
+
+// TestResettingAPINNeedsToManageEveryBranchOfThePerson comprueba la regla de la revisión de la 1.2.3: el PIN es de la
+// empresa, así que solo lo resetea quien administra al personal en TODAS las sucursales de la persona. Un gerente que
+// solo administra Norte no puede ponerle PIN a la administradora (que también trabaja en Centro), pero sí a un mesero
+// que solo trabaja en Norte.
+func TestResettingAPINNeedsToManageEveryBranchOfThePerson(t *testing.T) {
+	e := newDeviceEnv(t)
+	admin := e.login(t, "admin@ejemplo.mx")
+	me := decode[sessionJSON](t, e.call(http.MethodGet, "/v1/auth/session", "", withCookie(admin)...).Body.Bytes())
+
+	pairing := decode[devicePairingJSON](t, e.call(http.MethodPost, branchPath(e.norte, "/devices"), `{"name":"Tablet Norte","kind":"tablet"}`, withCookie(admin)...).Body.Bytes())
+	device := cookieNamed(e.call(http.MethodPost, "/v1/devices/pair", `{"pairing_code":"`+pairing.PairingCode+`"}`), deviceCookie)
+	gerente := decode[staffMemberJSON](t, e.call(http.MethodPost, branchPath(e.norte, "/staff"), `{"name":"Gerente","roles":["ADM"],"pin":"4826"}`, withCookie(admin)...).Body.Bytes())
+	mesero := decode[staffMemberJSON](t, e.call(http.MethodPost, branchPath(e.norte, "/staff"), `{"name":"Mesero","roles":["MES"],"pin":"5937"}`, withCookie(admin)...).Body.Bytes())
+	pin := sessionCookieOf(t, e.call(http.MethodPost, "/v1/device/sessions", `{"user_id":"`+gerente.UserID.String()+`","pin":"4826"}`, withCookie(device)...))
+	pin = sessionCookieOf(t, e.call(http.MethodPut, "/v1/device/session/pin", `{"current_pin":"4826","new_pin":"739104"}`, withCookie(pin)...))
+
+	rec := e.call(http.MethodPut, branchPath(e.norte, "/staff/"+me.User.ID.String()+"/pin"), `{"pin":"1357"}`, withCookie(pin)...)
+	if rec.Code != http.StatusForbidden || problemOf(t, rec).Code != CodeForbidden {
+		t.Errorf("el gerente de Norte le puso PIN a la administradora de Centro y Norte: %d %s", rec.Code, rec.Body)
+	}
+	if rec := e.call(http.MethodPut, branchPath(e.norte, "/staff/"+mesero.UserID.String()+"/pin"), `{"pin":"1357"}`, withCookie(pin)...); rec.Code != http.StatusNoContent {
+		t.Errorf("PIN para un mesero solo de Norte: %d %s", rec.Code, rec.Body)
+	}
+	// La administradora sí administra ambas sucursales: ella sí puede.
+	if rec := e.call(http.MethodPut, branchPath(e.norte, "/staff/"+gerente.UserID.String()+"/pin"), `{"pin":"2468"}`, withCookie(admin)...); rec.Code != http.StatusNoContent {
+		t.Errorf("la administradora reseteando al gerente: %d %s", rec.Code, rec.Body)
+	}
+	// Y el reset cerró la sesión que el gerente tenía abierta con su PIN anterior.
+	if rec := e.call(http.MethodGet, "/v1/auth/session", "", withCookie(pin)...); rec.Code != http.StatusUnauthorized {
+		t.Errorf("la sesión del PIN anterior sigue viva tras el reset: %d", rec.Code)
+	}
+}

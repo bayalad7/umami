@@ -129,7 +129,7 @@ WHERE company_id = sqlc.arg(company_id) AND branch_id = sqlc.arg(branch_id) AND 
 -- name: GetDeviceDetails :one
 -- Un dispositivo con el nombre de su sucursal y de su empresa (GET /v1/device y emparejar).
 SELECT d.id, d.branch_id, d.name, d.kind, (d.token_hash IS NOT NULL)::boolean AS paired, d.last_seen_at, d.archived_at,
-  d.created_at, b.name AS branch_name, c.id AS company_id, c.name AS company_name
+  d.created_at, d.paused_until, b.name AS branch_name, c.id AS company_id, c.name AS company_name
 FROM devices d
 JOIN branches b ON b.id = d.branch_id AND b.company_id = d.company_id
 JOIN companies c ON c.id = d.company_id

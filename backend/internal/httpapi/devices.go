@@ -266,12 +266,46 @@ func (h *handlers) resetStaffPin(w http.ResponseWriter, r *http.Request) {
 	}
 	p, _ := principalFrom(r.Context())
 	branchID, _ := h.pathUUID(w, r, "branch_id")
+	if !h.canManageEverywhere(w, r, p, branchID, userID) {
+		return
+	}
 	if err := h.devices.ResetStaffPIN(r.Context(), p, branchID, userID, req.PIN, requestInfo(r)); err != nil {
 		h.deviceError(w, r, err)
 		return
 	}
 	w.Header().Set("Cache-Control", "no-store")
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// canManageEverywhere revisa que quien resetea el PIN pueda administrar al personal (ManageStaff) en TODAS las
+// sucursales donde la persona trabaja, no solo en la de la ruta. Si no, responde y devuelve false: 404 si la persona
+// no trabaja en la sucursal de la ruta, 403 si trabaja también donde quien lo pide no administra.
+//
+// Por qué: el PIN es de la empresa. Sin esta regla, el gerente de Playa podría ponerle un PIN a la dueña (que trabaja
+// en Playa y en Centro), entrar con él en una tablet de Centro y actuar ahí como ella (revisión de la 1.2.3).
+func (h *handlers) canManageEverywhere(w http.ResponseWriter, r *http.Request, p auth.Principal, branchID, userID uuid.UUID) bool {
+	actor, err := h.access.LoadAccess(r.Context(), *p.CompanyID, p.UserID)
+	if err != nil {
+		h.internalError(w, r, err)
+		return false
+	}
+	target, err := h.access.LoadAccess(r.Context(), *p.CompanyID, userID)
+	if err != nil {
+		h.internalError(w, r, err)
+		return false
+	}
+	if !target.WorksIn(branchID) {
+		h.notFound(w, r)
+		return false
+	}
+	for _, b := range target.Branches(*p.CompanyID) {
+		if !actor.Can(b, identity.PermManageStaff) {
+			writeProblem(w, r, h.logger, Problem{Status: http.StatusForbidden, Code: CodeForbidden, Title: "No permitido",
+				Detail: "Esta persona también trabaja en una sucursal que tú no administras: pide su PIN a quien administra ahí."})
+			return false
+		}
+	}
+	return true
 }
 
 // ---------------------------------------------------------------------------------------------------------------

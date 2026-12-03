@@ -103,17 +103,28 @@ func (q *Queries) CreateGrantedApproval(ctx context.Context, arg CreateGrantedAp
 }
 
 const listApprovals = `-- name: ListApprovals :many
-SELECT a.id, a.branch_id, a.action, a.subject_type, a.subject_id, a.amount_cents, a.status, a.reason, a.created_at,
-  a.expires_at, a.decided_at, a.used_at, a.requested_by, r.name AS requested_by_name, a.decided_by,
+SELECT a.id, a.branch_id, a.action, a.subject_type, a.subject_id, a.amount_cents,
+  (CASE
+    WHEN a.status = 'granted' AND a.token_expires_at <= $1::timestamptz THEN 'expired'
+    WHEN a.status = 'pending' AND a.expires_at <= $1::timestamptz THEN 'expired'
+    ELSE a.status
+  END)::text AS status,
+  a.reason, a.created_at, a.expires_at, a.decided_at, a.used_at, a.requested_by, r.name AS requested_by_name, a.decided_by,
   d.name AS decided_by_name
 FROM approvals a
 JOIN users r ON r.id = a.requested_by
 LEFT JOIN users d ON d.id = a.decided_by
-WHERE a.company_id = $1 AND a.branch_id = $2 AND a.status = $3
+WHERE a.company_id = $2 AND a.branch_id = $3
+  AND (CASE
+    WHEN a.status = 'granted' AND a.token_expires_at <= $1::timestamptz THEN 'expired'
+    WHEN a.status = 'pending' AND a.expires_at <= $1::timestamptz THEN 'expired'
+    ELSE a.status
+  END) = $4::text
 ORDER BY a.created_at, a.id
 `
 
 type ListApprovalsParams struct {
+	Now       pgtype.Timestamptz
 	CompanyID uuid.UUID
 	BranchID  uuid.UUID
 	Status    string
@@ -139,9 +150,15 @@ type ListApprovalsRow struct {
 }
 
 // Las autorizaciones de una sucursal con ese estado, de la más antigua a la más nueva, con los nombres de quién pidió y
-// quién decidió (GET …/approvals).
+// quién decidió (GET …/approvals). El vencimiento se calcula al leer (AU5 y AU7 de estados.md): una aprobada cuyo token
+// pasó sus 2 minutos, o una pendiente que pasó su caducidad, se ve como expired aunque la columna no haya cambiado.
 func (q *Queries) ListApprovals(ctx context.Context, arg ListApprovalsParams) ([]ListApprovalsRow, error) {
-	rows, err := q.db.Query(ctx, listApprovals, arg.CompanyID, arg.BranchID, arg.Status)
+	rows, err := q.db.Query(ctx, listApprovals,
+		arg.Now,
+		arg.CompanyID,
+		arg.BranchID,
+		arg.Status,
+	)
 	if err != nil {
 		return nil, err
 	}

@@ -90,7 +90,8 @@ type Querier interface {
 	// Si la persona tiene una asignación activa en la sucursal (y no está archivada en todo Umami).
 	IsActiveMember(ctx context.Context, arg IsActiveMemberParams) (bool, error)
 	// Las autorizaciones de una sucursal con ese estado, de la más antigua a la más nueva, con los nombres de quién pidió y
-	// quién decidió (GET …/approvals).
+	// quién decidió (GET …/approvals). El vencimiento se calcula al leer (AU5 y AU7 de estados.md): una aprobada cuyo token
+	// pasó sus 2 minutos, o una pendiente que pasó su caducidad, se ve como expired aunque la columna no haya cambiado.
 	ListApprovals(ctx context.Context, arg ListApprovalsParams) ([]ListApprovalsRow, error)
 	// Todos los dispositivos de una sucursal, activos y dados de baja, del más nuevo al más viejo (GET …/devices, 1.2.3).
 	// paired dice si ya tiene token; el token nunca sale de aquí.

@@ -7,6 +7,13 @@ Todos los cambios importantes del proyecto se anotan aquí. Formato basado en
 
 ### Agregado
 
+- Sesión 1.2.3: permisos por rol en cada ruta (`identity.Permission`, `routeTable` exportada a
+  `contracts/fixtures/routes.json` y `check-routes.mjs`: ninguna ruta sin permiso declarado); dispositivos emparejados,
+  entrada con PIN, PIN temporal, bloqueos por persona y pausa por dispositivo, y alta del personal con PIN (migración
+  `00008`, 11 rutas); autorización del administrador en modo local con token `uma_` de un solo uso (migración `00009`,
+  `POST` y `GET …/approvals`); ajustes del PIN de la revisión (migración `00010`). Contratos 0.4.0 y 0.5.0 (21 de 29
+  rutas implementadas). `cmd/sampledata` por escenas (`--only`) con la escena `devices`. Capítulo
+  `aprendizaje/go/06-tablas-genericos-y-punteros.md` y `conceptos/permisos.md`. Pendientes P-073 y P-074.
 - Sesión 1.2.2: inicio de sesión con contraseña y sesiones. Migración `00007_auth` (`user_credentials`, `sessions`,
   `login_attempts`, `auth_events` y el esquema `auth` con 16 funciones `SECURITY DEFINER`); paquete `internal/auth`
   (argon2id, tokens, bloqueo por intentos, límite por IP y servicio); las rutas de `/v1/auth` (iniciar y cerrar sesión,
@@ -62,8 +69,17 @@ Todos los cambios importantes del proyecto se anotan aquí. Formato basado en
 - El job «Contratos» del CI valida los contratos y corre las pruebas (sustituye al aviso provisional).
 - Pendientes P-045 a P-049.
 
+### Corregido
+
+- `cmd/sampledata`: todos los «navegadores» compartían una caja de cookies porque `httptest.Server.Client()` devuelve
+  siempre el mismo cliente; ahora cada persona tiene el suyo.
+
 ### Cambiado
 
+- El límite por IP ya no se aplica a entrar con PIN, cambiar el PIN ni pedir una autorización (todas las tablets de un
+  restaurante comparten la IP); resetear un PIN pide administrar todas las sucursales de la persona, y cambiarlo o
+  resetearlo cierra sus sesiones de PIN en todos los dispositivos (revisión de la 1.2.3). Las invitaciones pasan a la
+  1.3.4.
 - CU-023: el PIN que pone el administrador es temporal y la persona lo cambia al entrar. `contracts/README.md`:
   autenticación del ADR-0026 y excepción de idempotencia para las rutas que emiten un secreto. El ADR-0011 anota el
   esquema `auth` como única puerta antes de saber la empresa. Prompts de la 1.2.2, 1.2.3, 1.5.1, 1.6.1 y 2.2.3.

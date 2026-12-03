@@ -50,6 +50,9 @@ Dos reglas más para las sesiones de PIN (1.2.3):
 - **PIN temporal: solo cambiarlo.** Mientras la sesión tenga `must_change_pin`, toda ruta responde
   `403 PIN_CHANGE_REQUIRED`, salvo las marcadas con `AllowTemporaryPIN` en `routeTable`: cerrar sesión, ver la sesión y
   cambiar el PIN.
+- **Resetear un PIN pide más que la sucursal de la ruta.** El PIN es de la empresa: quien lo resetea necesita
+  `ManageStaff` en **todas** las sucursales donde trabaja la persona (si no, `403 FORBIDDEN`). Así el gerente de una
+  sucursal no puede ponerle PIN a alguien de otra y entrar como esa persona allá.
 
 ## Agregar un permiso o una ruta
 
