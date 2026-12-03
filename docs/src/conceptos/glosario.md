@@ -16,6 +16,11 @@ código (ADR-0016). Si un término nuevo aparece en una sesión, se agrega aquí
 | Sesión | `session` | Lo que queda después de entrar: con contraseña (`password`) o con PIN en un dispositivo (`pin`) |
 | PIN | `pin` | 4 a 6 dígitos para entrar en un dispositivo de la sucursal; el primero lo pone el administrador y es temporal |
 | Cambiar de usuario | `logout` (sesión `pin`) | Cerrar la sesión de PIN sin desemparejar el dispositivo |
+| PIN temporal | `is_temporary` / `must_change_pin` | PIN que puso el administrador; con él solo se puede entrar y cambiarlo (`PIN_CHANGE_REQUIRED`) |
+| Dispositivo pausado | `paused_until` | Dispositivo que no acepta PIN por 5 minutos tras 20 fallidos en 15 minutos |
+| Permiso | `permission` | Lo que una ruta pide (`ManageStaff`, `ManageDevices`, `RequestApproval`, `DecideApprovals`, `Invite`); cada uno dice qué roles lo dan en una sucursal |
+| Tabla de rutas | `routeTable` | La lista de todas las operaciones del contrato con lo que pide cada una; el router solo registra rutas desde ella |
+| Datos ficticios / escena | `sampledata` / `scene` | Datos inventados que se cargan a propósito en la base de desarrollo recorriendo un flujo real de la API; cada flujo es una escena |
 | Invitación | `invitation` | Enlace de un solo uso para agregar a una persona con correo a una sucursal |
 | Autorización (del administrador) | `approval` | Permiso de un solo uso para una acción delicada (CU-024); va en `X-Approval-Token` |
 | Boleto | `ticket` (WebSocket) | Pase de 30 segundos para abrir el WebSocket. No confundir con la comanda (`ticket` de cocina) |

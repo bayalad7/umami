@@ -32,6 +32,8 @@ sin rehacer nada?* La respuesta son **tres capas compartidas** y **apps delgadas
    Terceros ──► webhooks ──► backend/internal/channels (Rappi, Uber Eats, DiDi, WhatsApp, pasarela, PAC)
 ```
 
+El diagrama de arriba es la **meta**. Lo que ya existe está en «Lo que existe hoy», más abajo.
+
 ## Reglas que hacen que escale
 
 1. **Ninguna app habla con la base de datos ni con terceros.** Todo pasa por la API. Agregar una app nueva es
@@ -48,6 +50,131 @@ sin rehacer nada?* La respuesta son **tres capas compartidas** y **apps delgadas
    tokens también como objeto de TypeScript; los componentes móviles se ven iguales porque usan los mismos valores.
 6. **El backend es un solo binario.** El mismo código corre en el VPS y, en la fase 3, dentro de la app de
    escritorio como servidor local del restaurante.
+
+## Lo que existe hoy (sprint 1.2 cerrado)
+
+Todavía no hay apps: existen el backend, la base de datos y los contratos. Lo marcado con línea punteada se diseñó y
+llega en el sprint indicado.
+
+```mermaid
+flowchart TB
+    subgraph contracts["contracts/"]
+        OA["openapi.yaml 0.5.0<br/>29 operaciones, 21 implementadas"]
+        AA["asyncapi.yaml"]
+        FX["fixtures/<br/>responses/ y routes.json"]
+        EX["examples/pricing<br/>81 casos de precio"]
+    end
+
+    subgraph backend["backend/ (un solo módulo de Go)"]
+        subgraph cmd["cmd/"]
+            API["api<br/>servidor HTTP :8090"]
+            MIG["migrate<br/>roles y migraciones"]
+            SEED["seed<br/>menú de El Machín"]
+            ADMIN["admin<br/>reset-password"]
+            SAMPLE["sampledata<br/>datos ficticios por escenas"]
+        end
+        subgraph internal["internal/"]
+            HTTP["httpapi<br/>routeTable, middleware,<br/>problem+json"]
+            AUTH["auth<br/>contraseña, sesiones, PIN,<br/>dispositivos, autorizaciones"]
+            ID["identity<br/>roles y permisos"]
+            CAT["catalog<br/>precio y validación del menú"]
+            MONEY["money<br/>centavos e IVA"]
+            STORE["store<br/>pgx + sqlc, InCompany"]
+        end
+    end
+
+    subgraph pg["PostgreSQL 19 (umami-db-1)"]
+        PUB["esquema public<br/>34 tablas, RLS forzado"]
+        AUTHS["esquema auth<br/>30 funciones SECURITY DEFINER"]
+    end
+
+    API --> HTTP
+    SAMPLE --> HTTP
+    HTTP --> AUTH
+    HTTP --> ID
+    AUTH --> ID
+    CAT --> MONEY
+    AUTH -. "interfaces (repositorios)" .-> STORE
+    SEED --> STORE
+    ADMIN --> AUTH
+    MIG --> PUB
+    STORE -->|"rol umami_app"| PUB
+    STORE -->|"rol umami_app"| AUTHS
+    AUTHS -->|"corre como umami_owner"| PUB
+    HTTP -. "pruebas guardan respuestas reales" .-> FX
+    FX -. "check-responses y check-routes" .-> OA
+    CAT -. "pasa los mismos casos" .-> EX
+
+    WEB["apps/web (1.3.4)"]:::futuro -.-> HTTP
+    PED["apps/pedidos (1.4)"]:::futuro -.-> HTTP
+    RT["realtime, WebSocket (1.5.1)"]:::futuro -.-> AA
+    classDef futuro stroke-dasharray: 5 5
+```
+
+Reglas que el diagrama muestra:
+
+- **Los dominios no hablan con PostgreSQL.** `auth` y `catalog` declaran interfaces (por ejemplo `DeviceRepository`) y
+  `store` las cumple; `httpapi` traduce HTTP y no tiene lógica de negocio.
+- **Dos roles de base de datos.** La API se conecta como `umami_app`, que no es dueño de nada y vive bajo RLS forzado;
+  las migraciones corren como `umami_owner` (ADR-0011).
+- **Antes de saber la empresa** (iniciar sesión, reconocer un token) la API solo puede llamar funciones del esquema
+  `auth`; ese esquema no tiene tablas (ADR-0026).
+
+## Cómo atraviesa una petición el backend
+
+Ejemplo: una tablet registra un dispositivo nuevo (`POST /v1/branches/{branch_id}/devices`, permiso `ManageDevices`).
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant C as App (cookie o Bearer)
+    participant MW as httpapi: middleware
+    participant H as httpapi: handler
+    participant D as auth: DeviceService
+    participant S as store
+    participant DB as PostgreSQL
+
+    C->>MW: POST /v1/branches/{id}/devices
+    Note over MW: X-Request-Id · recover · CrossOriginProtection (CSRF)
+    MW->>S: requireSession: auth.session_by_token(huella)
+    S->>DB: función de auth (umami_owner)
+    DB-->>MW: sesión, empresa, dispositivo, must_change_pin
+    Note over MW: requireCompany: ¿eligió empresa?<br/>PIN temporal → 403 PIN_CHANGE_REQUIRED
+    MW->>S: requirePermission: LoadAccess(empresa, persona)
+    S->>DB: BEGIN · SET LOCAL app.company_id · memberships
+    DB-->>MW: roles por sucursal
+    Note over MW: no trabaja ahí → 404 · sin permiso → 403<br/>sesión pin de otra sucursal → 404
+    MW->>H: pasa
+    H->>H: lee y valida el JSON (límite de tamaño)
+    H->>D: CreateDevice(actor, sucursal, nombre, tipo)
+    D->>S: CreateDevice y CreatePairingCode
+    S->>DB: InCompany: INSERT bajo RLS
+    DB-->>S: fila
+    S-->>D: dispositivo
+    D-->>H: dispositivo y código (una sola vez)
+    H-->>C: 201 JSON · o problem+json con su ErrorCode
+```
+
+El orden del middleware lo arma `wrap` en `routes.go` a partir de lo que declara cada fila de `routeTable`: límite por
+IP (solo las rutas que revisan una contraseña o un código), sesión, empresa y permiso. Detalle en
+[Permisos por rol](permisos.md) y [Autenticación](autenticacion.md).
+
+## Cómo se comprueba que el backend cumple el contrato
+
+```mermaid
+flowchart LR
+    A["Cambio en openapi.yaml<br/>(/cambiar-contrato)"] --> B["Fila en routeTable<br/>y handler en Go"]
+    B --> C["Prueba de Go contra PostgreSQL<br/>guarda la respuesta real<br/>(go test -update)"]
+    C --> D["contracts/fixtures/responses/*.json<br/>contracts/fixtures/routes.json"]
+    D --> E["check-responses.mjs (Ajv)<br/>check-routes.mjs"]
+    A --> E
+    E --> F{"¿Coinciden?"}
+    F -->|sí| G["CI en verde"]
+    F -->|no| H["Falla: se corrige el contrato o el código"]
+```
+
+Las pruebas de Go también comparan cada respuesta con el contrato al correr (`checkContract`), así que una diferencia
+se ve antes de llegar al CI (ADR-0024).
 
 ## Orden en que aparecen las apps
 

@@ -399,7 +399,13 @@ Los ids llevan `AU` para no confundirse con los de «Artículo» (`A1` a `A9`).
 (P-066). AU7 no publica nada: el estado vencido se calcula comparando con la caducidad al usar el token.
 
 El token solo sirve para la acción, lo que toca (`subject`), el importe, la sucursal y la sesión de la solicitud. Los PIN
-fallidos del administrador cuentan para su bloqueo (ADR-0026 §5).
+fallidos del administrador cuentan para su bloqueo (ADR-0026 §5), pero en una autorización nunca lo deshabilitan.
+
+**Qué existe hoy (1.2.3):** AU2 (`POST …/approvals` en modo `local`) y AU6 (`ApprovalService.Consume`, que lo usarán
+las acciones delicadas de la fase 2; hoy lo usan sus pruebas). AU7 se calcula al leer: `GET …/approvals` muestra como
+`expired` una autorización concedida cuyo token pasó sus 2 minutos, y lo mismo hará con AU5. AU1, AU3, AU4 y AU5 llegan
+en la 2.2.3 (P-066); que AU6 ocurra en la misma transacción de la acción, también (P-074). Los eventos `approval.*`
+se publican cuando exista el tiempo real (1.5.1).
 
 ## Condiciones (lo que no es un estado)
 

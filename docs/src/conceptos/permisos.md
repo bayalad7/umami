@@ -23,7 +23,7 @@ bartender, `REP` repartidor.
 | `ManageDevices` | ✔ | — | — | — | — | — | Registrar, emparejar, listar y dar de baja los dispositivos de la sucursal |
 | `RequestApproval` | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | Pedir la autorización del administrador para una acción delicada (CU-024) |
 | `DecideApprovals` | ✔ | — | — | — | — | — | Ver, aprobar o negar las solicitudes de autorización (CU-024) |
-| `Invite` | ✔ | — | — | — | — | — | Invitar por correo a una persona a la sucursal (ADR-0026 §4; llega en la 1.3) |
+| `Invite` | ✔ | — | — | — | — | — | Invitar por correo a una persona a la sucursal (ADR-0026 §4; llega en la 1.3.4) |
 
 ## Qué pide cada ruta
 
@@ -39,11 +39,31 @@ routes.go`), así que no puede existir una ruta sin permiso declarado.
 | Un dispositivo (`device`) | El token de un dispositivo emparejado, sin persona | La lista del personal del dispositivo, entrar con PIN |
 | Un permiso | Sesión con empresa elegida y el permiso en la sucursal de la ruta | Personal y dispositivos (`ManageStaff`, `ManageDevices`), autorizaciones |
 
+### Cómo decide el backend una ruta con permiso
+
+```mermaid
+flowchart TD
+    A["Petición a /v1/branches/{branch_id}/…"] --> B{"¿Sesión válida?<br/>(cookie o Bearer, no las dos)"}
+    B -->|no| R401["401 UNAUTHENTICATED"]
+    B -->|sí| C{"¿PIN temporal?<br/>(must_change_pin)"}
+    C -->|"sí y la ruta no lo permite"| R403P["403 PIN_CHANGE_REQUIRED"]
+    C -->|no| D{"¿Eligió empresa?"}
+    D -->|no| R403C["403 COMPANY_NOT_SELECTED"]
+    D -->|sí| E["LoadAccess: roles frescos<br/>de la persona en la empresa"]
+    E --> F{"¿Trabaja en esa sucursal?"}
+    F -->|"no, o no existe, o es de otra empresa"| R404["404 NOT_FOUND"]
+    F -->|sí| G{"¿Sesión de PIN de otro<br/>dispositivo/sucursal?"}
+    G -->|sí| R404
+    G -->|no| H{"¿Algún rol suyo ahí<br/>da el permiso?"}
+    H -->|no| R403["403 FORBIDDEN"]
+    H -->|sí| OK["El handler hace la acción"]
+```
+
 Las respuestas de una ruta con permiso: sin empresa elegida, `403 COMPANY_NOT_SELECTED`; una sucursal donde la persona
 no trabaja (o que no existe, o de otra empresa), `404 NOT_FOUND` sin decir cuál; un rol sin el permiso,
 `403 FORBIDDEN`.
 
-Dos reglas más para las sesiones de PIN (1.2.3):
+Tres reglas más para las sesiones de PIN y el PIN (1.2.3):
 
 - **Solo en la sucursal de su dispositivo.** Una sesión de PIN con una ruta de otra sucursal responde `404 NOT_FOUND`,
   aunque la persona trabaje ahí: la tablet de Centro no administra Playa.

@@ -114,6 +114,13 @@ autenticación de clientes (1.2.1), impresión (2.5.1), modo sin conexión (3.6)
     (`contracts/examples/pricing/`). Si algo de un negocio no cabe, se resuelve con configuración, con un tipo nuevo de
     condición o ajuste (con ADR) o se aplaza; nunca con un campo ni una excepción de ese negocio
     (`docs/src/conceptos/alta-de-un-negocio.md`).
+11. **Los conceptos y sus diagramas siguen al código:** cada vez que se implementa una funcionalidad nueva o se cambia
+    una existente, se revisa si hay que actualizar `docs/src/conceptos/` y sus diagramas (Mermaid): arquitectura y
+    paquetes (`arquitectura.md`), recorrido de una petición, permisos (`permisos.md`), flujos y ciclos de vida
+    (`autenticacion.md` y los que vengan), estados (`estados.md`), modelo de datos y «Qué existe hoy en la base»
+    (`modelo-de-datos.md`), glosario y alta de un negocio. Si el flujo es nuevo y un diagrama lo explica mejor que el
+    texto, se agrega uno. Cada documento distingue lo **implementado** de lo **diseñado** (con la sesión en que llega).
+    `/cerrar-sesion` lo revisa.
 
 ## Reglas de Go para este proyecto
 

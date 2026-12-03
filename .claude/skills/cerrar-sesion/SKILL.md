@@ -37,6 +37,10 @@ Nota de Benjamín para la bitácora (puede venir vacía): $ARGUMENTS
    su escena (por la API, con lo esperado de cada paso y su prueba) y que `docs/src/desarrollo/entorno/datos-ficticios.md`
    tiene su fila en «Escenas» (`CLAUDE.md`, «Datos ficticios»). Si falta, dilo y pregunta si se agrega ahora o va a
    pendientes.
+   **Conceptos y diagramas** (`CLAUDE.md`, regla de documentación 11): si la sesión agregó o cambió una funcionalidad,
+   revisa `docs/src/conceptos/` (arquitectura, recorrido de una petición, permisos, flujos y ciclos de vida, estados,
+   modelo de datos y «Qué existe hoy en la base», glosario) y actualiza el texto y los diagramas Mermaid que quedaron
+   viejos; si un flujo nuevo se entiende mejor con un diagrama, agrégalo. Di qué documentos y diagramas cambiaste.
 3. **Bitácora.** Un archivo **por tema** en `docs/src/bitacora/<fecha>-<tema>.md` (tema corto, minúsculas, sin acentos,
    con guiones), con el formato de `docs/src/bitacora/README.md`: título `# <día> <mes abreviado> <año> · <Tema>`,
    línea `**Sesión:** … · **Área:** …` y secciones «Qué se hizo», «Decisiones», «Verificación» y «Pendientes»

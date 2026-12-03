@@ -2,8 +2,8 @@
 
 El modelo **lógico** de Umami: qué se guarda, con qué campos, cómo se relaciona y qué pertenece a cada empresa y
 sucursal. **No es SQL**: las migraciones se escriben a partir de este documento, desde la sesión 1.1.1, en
-`backend/internal/store/migrations/` (hoy: monedas, empresas y sucursales). Si una migración y este documento no
-coinciden, se corrige el que esté mal en el mismo cambio. Sale de los casos de
+`backend/internal/store/migrations/` (hoy, de la `00001` a la `00010`: ver «Qué existe hoy en la base»). Si una
+migración y este documento no coinciden, se corrige el que esté mal en el mismo cambio. Sale de los casos de
 uso ([Casos de uso](../casos/README.md)), de los estados ([Estados y transiciones](estados.md)), de los ADR 0011, 0012
 y 0013 y del menú real de El Machín.
 
@@ -91,7 +91,52 @@ y reglas de precio) y [ADR-0023](../adr/0023-convenciones-del-modelo-de-datos.md
     COMMENT ON COLUMN branches.currency IS 'Moneda funcional de la sucursal; clave del catálogo c_Moneda del SAT (currencies.code).';
     ```
 
+## Qué existe hoy en la base
+
+Al cerrar el sprint 1.2 (2026-12-02) hay 34 tablas en el esquema `public` (29 con RLS forzado; las 5 sin RLS son
+catálogos del SAT) y 30 funciones en el esquema `auth`. Lo demás de este documento es diseño y se crea en su sprint.
+
+| Migración | Sesión | Tablas que crea |
+|---|---|---|
+| `00001_currencies` | 1.1.1 | `currencies` |
+| `00002_companies_and_branches` | 1.1.1 | `companies`, `branches` |
+| `00003_identity` | 1.1.2 | `users`, `memberships`, `membership_roles`, `devices` |
+| `00004_tax_catalogs` | 1.1.3 | `taxes`, `tax_factor_types`, `tax_rates`, `tax_objects` |
+| `00005_catalog` | 1.1.3 | `tax_profiles`, `tax_profile_lines`, `categories`, `products`, `variants`, `option_groups`, `options`, `option_group_variants`, `price_rules`, `price_rule_conditions`, `menu_snapshots` |
+| `00006_branch_catalog` | 1.1.3 | `stations`, `branch_products`, `branch_price_overrides`, `availability_blocks`, `device_stations` |
+| `00007_auth` | 1.2.2 | `user_credentials`, `sessions`, `login_attempts`, `auth_events` y el esquema `auth` |
+| `00008_devices_and_pins` | 1.2.3 | `staff_pins`, `device_pairing_codes` (y columnas nuevas en `devices`, `sessions` y `auth_events`) |
+| `00009_approvals` | 1.2.3 | `approvals` |
+| `00010_pin_hardening` | 1.2.3 | Ninguna: `auth.set_pin` revisa la asignación y `auth.revoke_user_pin_sessions` |
+
+### Identidad y autenticación, como están hoy
+
+```mermaid
+erDiagram
+    companies ||--o{ branches : tiene
+    branches ||--o{ memberships : asigna
+    users ||--o{ memberships : trabaja
+    memberships ||--o{ membership_roles : tiene
+    users ||--o| user_credentials : "contraseña"
+    companies ||--o{ staff_pins : "PIN por empresa"
+    users ||--o{ staff_pins : "su PIN"
+    branches ||--o{ devices : registra
+    devices ||--o{ device_pairing_codes : "se empareja con"
+    users ||--o{ sessions : abre
+    devices ||--o{ sessions : "sesiones pin"
+    companies ||--o{ sessions : "empresa elegida"
+    sessions ||--o{ approvals : "pide"
+    users ||--o{ approvals : "pide o autoriza"
+    branches ||--o{ approvals : "en"
+    users ||--o{ auth_events : "registro"
+    devices ||--o{ auth_events : "en"
+```
+
+`login_attempts` no se relaciona con nadie a propósito: guarda la huella del correo, exista o no la cuenta.
+
 ## Vista general
+
+El diseño completo de los dominios principales (la mayoría todavía no existe; ver «Qué existe hoy en la base»).
 
 ```mermaid
 erDiagram
@@ -175,11 +220,12 @@ reactiva la misma fila (`ReactivateMembership`). `UNIQUE (company_id, branch_id,
 sucursales distintas. Las claves son las mismas que `identity.AllRoles` (una prueba lo vigila).
 
 **`devices`** `[S]`: `(company_id, branch_id) → branches`, `name text`, `kind text CHECK
-(tablet|kitchen_screen|register|phone)`, `token_hash text null` (huella del token; nula hasta emparejar el dispositivo
-en la 1.2; única donde no es nula), `last_seen_at`, `archived_at`, `created_by`. `UNIQUE (company_id, branch_id, id)`.
+(tablet|kitchen_screen|register|phone)`, `token_hash text null` (huella del token; nula hasta emparejar el dispositivo;
+única donde no es nula), `last_seen_at`, `archived_at`, `created_by`; desde la `00008`, la ventana de PIN fallidos y
+`paused_until`. `UNIQUE (company_id, branch_id, id)`.
 Qué estaciones muestra cada pantalla está en `device_stations` (ver §Catálogo).
 
-### Autenticación (diseño de la 1.2.1; `user_credentials`, `sessions`, `login_attempts` y `auth_events` existen desde la migración `00007` de la 1.2.2; las demás llegan en la 1.2.3)
+### Autenticación (diseño de la 1.2.1; existen desde las migraciones `00007` a `00010`, salvo `invitations` y `realtime_tickets`, que llegan en la 1.3.4 y la 1.5.1)
 
 Decisión completa en el [ADR-0026](../adr/0026-autenticacion-sesiones-y-autorizaciones.md) y explicación en
 [Autenticación](autenticacion.md). Lo común a todas estas tablas:
@@ -229,8 +275,9 @@ y los tipos `pin_*`, `device_paired`, `device_revoked` y `staff_created`, y la `
 Se borra a los 12 meses (P-068).
 
 Los nombres de columnas son el diseño; la migración de cada sesión puede ajustarlos y lo anota aquí. Las funciones del
-esquema `auth` (16 en la `00007`: `find_login`, `session_by_token`, `create_session`, `user_companies`…) están
-comentadas en la migración y se llaman desde `store/auth.go`.
+esquema `auth` (16 en la `00007` y 30 desde la `00010`: `find_login`, `session_by_token`, `create_session`,
+`device_by_token`, `set_pin`, `record_pin_failure`, `revoke_user_pin_sessions`…) están comentadas en sus migraciones y
+se llaman desde `store/auth.go` y `store/devices.go`.
 
 `companies` y `branches` también llevan `created_by → users` (nulo si lo creó la semilla o el sistema), desde la
 migración `00003`.

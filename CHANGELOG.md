@@ -76,6 +76,12 @@ Todos los cambios importantes del proyecto se anotan aquí. Formato basado en
 
 ### Cambiado
 
+- `docs/src/conceptos/` al día con lo implementado hasta el sprint 1.2: diagramas nuevos de lo que existe hoy, del
+  recorrido de una petición y de la comprobación del contrato (`arquitectura.md`), de cómo se decide una ruta con
+  permiso (`permisos.md`), de los ciclos de vida del PIN y del dispositivo y del primer ingreso con PIN temporal
+  (`autenticacion.md`) y de identidad y autenticación como están en la base (`modelo-de-datos.md`, con «Qué existe hoy
+  en la base»). Se corrigió el diagrama de emparejar y entrar con PIN, que Mermaid no dibujaba por un `;`. Regla de
+  documentación 11 en `CLAUDE.md` y su revisión en `/cerrar-sesion`.
 - Cierre del sprint 1.2 (autenticación y permisos): los prompts del sprint 1.3 incluyen el permiso del menú en
   `routeTable`, la escena `catalogo` de los datos ficticios, la medida de los 100 ms del menú público, la pantalla de
   emparejar y entrar con PIN y HTTPS en desarrollo. P-069 se reprograma.

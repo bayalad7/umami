@@ -5,6 +5,19 @@ decisión y sus alternativas están en el [ADR-0026](../adr/0026-autenticacion-s
 exactas, en `contracts/openapi.yaml` (etiquetas Autenticación, Invitaciones, Dispositivos, Autorizaciones y Tiempo
 real).
 
+## Qué está implementado (sprint 1.2)
+
+| Parte | Estado | Dónde |
+|---|---|---|
+| Correo y contraseña, sesiones, cerrar sesión (aquí y en todos lados), elegir empresa, cambiar la contraseña | Implementado (1.2.2) | `internal/auth/service.go`, `/v1/auth/*`, migración `00007` |
+| Permisos por rol en cada ruta | Implementado (1.2.3) | [Permisos por rol](permisos.md) |
+| Dispositivos: registrar, emparejar, listar y dar de baja; personal con PIN; entrar con PIN; cambiar y resetear el PIN | Implementado (1.2.3) | `internal/auth/device_service.go`, migraciones `00008` y `00010` |
+| Autorización del administrador en modo **local** | Implementado (1.2.3) | `internal/auth/approvals.go`, migración `00009` |
+| Autorización en modo **remoto** (`grant`, `deny`, `claim`, avisos en tiempo real) | Diseñado; hoy responde `400` en `/mode` | Sesión 2.2.3 (P-066) |
+| Invitaciones por correo | Diseñado; las rutas ya tienen su permiso en `routeTable` | Sesión 1.3.4 (P-073) |
+| Boletos del WebSocket | Diseñado | Sesión 1.5.1 |
+| Código del cliente por WhatsApp o SMS, segundo factor | Diseñado o pendiente | «Lo que todavía no existe», abajo |
+
 ## Las cuatro formas de entrar
 
 | Quién | Dónde | Cómo | Sesión que obtiene |
@@ -94,7 +107,7 @@ sequenceDiagram
     end
     P->>T: «Cambiar de usuario»
     T->>API: POST /v1/auth/logout
-    Note over T: La sesión de PIN se cierra; el dispositivo sigue emparejado.
+    Note over T: La sesión de PIN se cierra, pero el dispositivo sigue emparejado.
 ```
 
 Reglas del PIN:
@@ -103,9 +116,88 @@ Reglas del PIN:
 - **No identifica a nadie solo** (primero se elige el nombre), así que dos personas pueden tener el mismo.
 - El administrador pone uno **temporal** al dar de alta; la persona lo cambia la primera vez que entra, para que nadie
   más lo conozca y cada acción quede de verdad con su nombre (CU-023).
-- **Bloqueos:** 5 fallidos seguidos de una persona bloquean su PIN 5 minutos (y se duplica); 10 lo deshabilitan hasta
-  que el administrador ponga uno nuevo; 20 fallidos en 15 minutos en un dispositivo, sumando a todos, pausan el
-  dispositivo 5 minutos.
+- **Bloqueos:** 5 fallidos seguidos de una persona bloquean su PIN 5 minutos (y se duplica: 10, 20, 40 y 80); 10 lo
+  deshabilitan hasta que el administrador ponga uno nuevo; 20 fallidos en 15 minutos en un dispositivo, sumando a todos,
+  pausan el dispositivo 5 minutos. El intento se cuenta **antes** de revisar el PIN: muchos intentos al mismo tiempo no
+  se saltan el bloqueo.
+- **Un PIN es de la empresa**, no de la sucursal: sirve en todas las sucursales donde la persona trabaja. Por eso solo
+  lo resetea quien administra al personal en **todas** esas sucursales.
+- **Cambiar o resetear un PIN cierra las sesiones de PIN** de esa persona en todos los dispositivos: un PIN que se
+  filtró deja de servir en todos lados.
+- **Una sesión de PIN solo actúa en la sucursal de su dispositivo**, aunque la persona trabaje en otras.
+- **El PIN no tiene límite por IP:** todas las tablets de un restaurante salen a internet con la misma IP y cambian de
+  usuario todo el día; lo protegen los límites por persona y por dispositivo.
+
+### El ciclo de vida de un PIN
+
+```mermaid
+stateDiagram-v2
+    state "Temporal" as temp
+    state "Definitivo" as def
+    state "Bloqueado" as locked
+    state "Deshabilitado" as disabled
+
+    [*] --> temp : el administrador da de alta a la persona
+    temp --> def : la persona entra y lo cambia
+    def --> def : la persona lo cambia
+    temp --> locked : 5 fallidos seguidos
+    def --> locked : 5 fallidos seguidos
+    locked --> temp : vence el bloqueo (era temporal)
+    locked --> def : vence el bloqueo (era definitivo)
+    locked --> disabled : 10 fallidos al entrar o al cambiarlo
+    disabled --> temp : el administrador pone un PIN temporal nuevo
+    def --> temp : el administrador lo resetea
+    locked --> temp : el administrador lo resetea
+```
+
+Un acierto pone en cero los fallidos. En una **autorización** los fallidos del administrador cuentan igual, pero
+**nunca lo deshabilitan**: quien escribe es otra persona, y deshabilitarlo dejaría a la sucursal sin quien autorice;
+pasados 10, se queda en el bloqueo máximo de 80 minutos.
+
+### Entrar por primera vez con un PIN temporal
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor P as Mesero
+    participant T as Tablet emparejada
+    participant API as API (Go)
+
+    P->>T: toca su nombre y escribe el PIN temporal
+    T->>API: POST /v1/device/sessions
+    API-->>T: 200 Session pin (must_change_pin = true)
+    T->>API: cualquier otra ruta
+    API-->>T: 403 PIN_CHANGE_REQUIRED
+    P->>T: PIN actual y PIN nuevo (4 a 6 dígitos, no trivial)
+    T->>API: PUT /v1/device/session/pin
+    Note over API: Guarda el PIN como definitivo, cierra sus sesiones<br/>de PIN en todos los dispositivos y emite una nueva.
+    API-->>T: 200 Session nueva (must_change_pin = false)
+```
+
+Mientras la sesión tenga `must_change_pin`, solo se puede ver la sesión, cerrarla o cambiar el PIN.
+
+### El ciclo de vida de un dispositivo
+
+```mermaid
+stateDiagram-v2
+    state "Registrado (sin emparejar)" as reg
+    state "Emparejado" as paired
+    state "Pausado" as paused
+    state "Dado de baja" as archived
+    state "Token vencido" as stale
+
+    [*] --> reg : el administrador lo registra (código de 10 min)
+    reg --> paired : el equipo canjea el código
+    paired --> paired : código nuevo y se vuelve a emparejar (cierra sus sesiones)
+    paired --> paused : 20 PIN fallidos en 15 min
+    paused --> paired : pasan 5 minutos
+    paired --> stale : 30 días sin conectarse
+    stale --> paired : el administrador da un código nuevo
+    stale --> archived : el administrador lo da de baja
+    reg --> archived : el administrador lo da de baja
+    paired --> archived : el administrador lo da de baja (cierra sus sesiones)
+    archived --> [*]
+```
 
 ## Autorizar una acción delicada (CU-024)
 
@@ -129,9 +221,17 @@ sequenceDiagram
 ```
 
 El token solo sirve para **esa** acción, sobre **ese** platillo, con **ese** importe, en esa sucursal y desde esa
-sesión. Si el administrador no está, la tablet pide la autorización en modo `remote`: a él le llega
-`approval.requested`, la aprueba desde su dispositivo con su PIN o su contraseña, a la tablet le llega
-`approval.granted` y recoge el token con `…/claim`. Esa variante se programa en el sprint 2.2.
+sesión; el importe autorizado es un **tope** (sirve para uno menor). Si la tablet está pausada por PIN fallidos,
+tampoco acepta el PIN del administrador.
+
+**Hoy** (1.2.3) existe la parte de la autorización: `POST …/approvals` en modo `local` y `GET …/approvals` para el
+administrador. Las acciones delicadas que responden `AUTHORIZATION_REQUIRED` y gastan el token (los pasos 2, 3 y 8 del
+diagrama) llegan con la fase 2; la primera es cancelar un platillo preparado (2.2.3), y ahí el token se gasta dentro de
+la transacción de la acción (P-074).
+
+Si el administrador no está, la tablet pide la autorización en modo `remote`: a él le llega `approval.requested`, la
+aprueba desde su dispositivo con su PIN o su contraseña, a la tablet le llega `approval.granted` y recoge el token con
+`…/claim`. Esa variante llega en la 2.2.3 (P-066); mientras, `mode: remote` responde `400 VALIDATION_FAILED`.
 
 ## Abrir el WebSocket
 
@@ -147,7 +247,8 @@ de su enlace y solo puede abrir el canal de su pedido.
   (`http.CrossOriginProtection` de Go revisa `Sec-Fetch-Site` y, si falta, `Origin`) y ser JSON. La cookie además es
   `SameSite=Strict`. Una petición con la cookie **y** `Authorization` a la vez se rechaza.
 - **Límites de intentos:** por correo (en la base, exista o no la cuenta), por persona y dispositivo (PIN) y por IP (en
-  memoria). Responden `429` con `Retry-After`.
+  memoria, solo en las rutas que revisan una contraseña o un código: iniciar sesión, cambiar la contraseña, emparejar y,
+  cuando lleguen, invitaciones y seguimiento). Responden `429` con `Retry-After`.
 - **Registro de accesos** (`auth_events`): cada inicio, cierre, fallo, bloqueo, emparejamiento y autorización, con
   persona, empresa, dispositivo, IP y fecha. Nunca contraseñas, PIN ni tokens. Se guarda 12 meses.
 - **Permisos frescos:** los roles se leen de `memberships` en cada petición. Quitar un rol o dar de baja a alguien
