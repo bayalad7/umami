@@ -41,6 +41,10 @@ Nota de Benjamín para la bitácora (puede venir vacía): $ARGUMENTS
    revisa `docs/src/conceptos/` (arquitectura, recorrido de una petición, permisos, flujos y ciclos de vida, estados,
    modelo de datos y «Qué existe hoy en la base», glosario) y actualiza el texto y los diagramas Mermaid que quedaron
    viejos; si un flujo nuevo se entiende mejor con un diagrama, agrégalo. Di qué documentos y diagramas cambiaste.
+   **Espejo del esquema:** si la sesión agregó una migración, comprueba que `backend/internal/store/schema/schema.sql`
+   y la sección «El esquema actual (generado)» de `docs/src/desarrollo/entorno/base-de-datos.md` están regenerados
+   (`go test ./backend/internal/store -run TestSchemaSnapshot` pasa sin `-update`) y que la tabla de migraciones de
+   «Qué existe hoy en la base» (`conceptos/modelo-de-datos.md`) tiene la nueva.
 3. **Bitácora.** Un archivo **por tema** en `docs/src/bitacora/<fecha>-<tema>.md` (tema corto, minúsculas, sin acentos,
    con guiones), con el formato de `docs/src/bitacora/README.md`: título `# <día> <mes abreviado> <año> · <Tema>`,
    línea `**Sesión:** … · **Área:** …` y secciones «Qué se hizo», «Decisiones», «Verificación» y «Pendientes»

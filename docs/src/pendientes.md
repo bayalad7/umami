@@ -19,6 +19,7 @@ Reglas:
 
 | Id | Quién | Cuándo | Qué falta | Por qué importa | Cómo retomarlo | Origen |
 |---|---|---|---|---|---|---|
+| P-075 | Claude | Próxima migración (1.3.x) | El esquema `public` conserva el comentario de fábrica de PostgreSQL, en inglés («standard public schema») | La regla 3 pide comentarios en español en la base; el espejo del esquema lo muestra | En la siguiente migración, `COMMENT ON SCHEMA public IS '…'` en español y regenerar el espejo con `-update` | 2026-12-02 · espejo del esquema |
 | P-004 | Benjamín | 3.3.1 y 3.5.1 | Cuentas de El Machín en Rappi, Uber Eats y DiDi Food (y si ya tiene integración); cuentas de desarrollador de Apple y Google | Sin acceso no se puede integrar ni publicar | Reunir los datos de acceso en `docs/datos/` (no en git) | 2026-11-27 · arranque |
 | P-005 | Benjamín | 3.1.1 | Constancia de situación fiscal, régimen y certificados CSD de la empresa que factura | Necesarios para timbrar CFDI | Guardar en `docs/datos/fiscal/` (fuera de git); nunca en el repo | 2026-11-27 · arranque |
 | P-006 | Benjamín | 1.6.1 | Dominio para Umami y para la web de pedidos de El Machín; acceso SSH al VPS | Producción y HTTPS | El nombre comercial está en P-030; para la 1.6.1 basta un dominio de El Machín o uno técnico; anotar el dominio elegido en `CLAUDE.md` | 2026-11-27 · arranque |

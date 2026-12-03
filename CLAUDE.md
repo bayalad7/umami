@@ -129,6 +129,10 @@ autenticación de clientes (1.2.1), impresión (2.5.1), modo sin conexión (3.6)
   `billing`, `delivery`, `invoicing`, `channels`, `inventory`…). Un dominio no importa el `store` de otro:
   se comunican por interfaces o por eventos.
 - Solo `internal/store` habla con PostgreSQL. Los dominios no importan HTTP; `internal/httpapi` traduce.
+- **Cada migración regenera el espejo del esquema en el mismo commit:** `backend/internal/store/schema/schema.sql` y la
+  sección «El esquema actual (generado)» de `docs/src/desarrollo/entorno/base-de-datos.md`, con
+  `go test ./backend/internal/store -run TestSchemaSnapshot -update`. Ninguno de los dos se edita a mano; el CI falla si
+  no coinciden con la base. Las migraciones dicen cómo se llegó; el espejo, cómo está hoy.
 - **Toda consulta lleva la empresa y la sucursal** (ADR-0011). Una prueba de separación de datos por cada consulta nueva.
 - **Dinero en centavos `int64`**, nunca `float64` (ADR-0012). Los precios se calculan solo en el servidor;
   las apps muestran una vista previa que se comprueba con los mismos casos de `contracts/examples/pricing/`.
@@ -263,6 +267,7 @@ backend/                 Go — módulo github.com/bayalad7/umami/backend
   internal/store/        único paquete que habla con PostgreSQL (InCompany declara la empresa; Global, catálogos)
     migrations/          migraciones SQL de goose, dentro del binario (00001 monedas del SAT … 00007 autenticación y esquema auth, 00008 dispositivos y PIN, 00009 autorizaciones, 00010 ajustes del PIN)
     queries/ sqlcgen/    consultas SQL y el código Go que genera sqlc (sqlc.yaml; no se edita a mano)
+    schema/schema.sql    espejo del esquema real tras todas las migraciones (lo genera TestSchemaSnapshot; no se edita a mano)
     bootstrap/roles.sql  roles umami_owner y umami_app (ADR-0011)
     storetest/           una base de PostgreSQL desechable por prueba
   internal/<dominio>/    identity, catalog, ordering, kitchen, billing, delivery, channels, invoicing, inventory (por sprint)
@@ -300,6 +305,7 @@ scripts/servicios/datos-ficticios.sh  # datos ficticios en umami y los flujos de
 go run ./backend/cmd/admin reset-password --email <correo>   # contraseña nueva por la entrada estándar (servicios.md)
 go test ./backend/internal/httpapi -update   # regenera contracts/fixtures/responses tras cambiar una respuesta a propósito
 (cd backend/internal/store && sqlc generate)   # regenera sqlcgen/ tras cambiar queries/ o migrations/ (sqlc 1.31.1)
+go test ./backend/internal/store -run TestSchemaSnapshot -update   # regenera el espejo del esquema tras cada migración
 go vet ./backend/...                  # revisión estática
 gofmt -l backend                      # archivos sin formato (debe salir vacío)
 pnpm install                          # dependencias de TypeScript

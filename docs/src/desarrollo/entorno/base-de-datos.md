@@ -4,15 +4,11 @@ PostgreSQL 19 corre en el contenedor `umami-db-1` ([Levantar y detener servicios
 te conectas como si estuviera instalado localmente, en el puerto **5434**. Esta página explica cómo verlo con
 **pgAdmin** (interfaz gráfica) o con **psql** (terminal), y qué cambia según el **rol** con el que entres.
 
-> **Qué hay hoy (sesión 1.1.3):** los catálogos del SAT de monedas (`currencies`, 183 filas) y de impuestos (`taxes`,
-> `tax_factor_types`, `tax_rates`, `tax_objects`); `companies` y `branches`;
-> el personal (`users`, `memberships`, `membership_roles`) y los dispositivos (`devices`); el menú de la empresa
-> (`tax_profiles` y `tax_profile_lines`, `categories`, `products`, `variants`, `option_groups`, `options`, `option_group_variants`,
-> `price_rules`, `price_rule_conditions`, `menu_snapshots`) y sus ajustes por sucursal (`stations`, `branch_products`,
-> `branch_price_overrides`, `availability_blocks`, `device_stations`). Todas vacías hasta que se cargue la semilla en la
-> 1.1.4. Y `goose_db_version` (las migraciones aplicadas). Las tablas se
-> crean con las migraciones de `backend/internal/store/migrations/` (ADR-0025); cómo se instala todo, en la sección
-> siguiente.
+> **Qué hay hoy:** el espejo exacto de la base (esquemas `public` y `auth`, cada tabla con sus columnas finales,
+> restricciones, políticas de RLS, permisos y comentarios, y cada función) está al final de esta página, en
+> [«El esquema actual (generado)»](#el-esquema-actual-generado), y en SQL en `backend/internal/store/schema/schema.sql`.
+> Los dos se generan de la base real y el CI vigila que estén al día. Las tablas se crean con las migraciones de
+> `backend/internal/store/migrations/` (ADR-0025); cómo se instala todo, en la sección siguiente.
 
 ## Instalación: qué lleva la base y en qué orden
 
@@ -144,7 +140,10 @@ Siempre con una **migración nueva**, nunca editando una ya aplicada:
 2. Cada tabla y columna nueva lleva su `COMMENT ON` en español; cada tabla de negocio, `company_id`, `ENABLE` y
    `FORCE ROW LEVEL SECURITY`, su política y sus `GRANT` (sin `DELETE`). Las pruebas de esquema fallan si falta algo.
 3. Si agregaste o cambiaste consultas: `cd backend/internal/store && sqlc generate`.
-4. `go run ./backend/cmd/migrate up` y `scripts/servicios/probar-go.sh`.
+4. Regenera el espejo del esquema en el mismo commit: `go test ./backend/internal/store -run TestSchemaSnapshot
+   -update` (reescribe `schema/schema.sql` y la sección «El esquema actual» de esta página; el diff muestra qué cambió
+   en la base). Sin esto, el CI falla.
+5. `go run ./backend/cmd/migrate up` y `scripts/servicios/probar-go.sh`.
 
 ## 1. Encender PostgreSQL y aplicar las migraciones
 
@@ -301,3 +300,1237 @@ DROP DATABASE "umami_test_xxxxxxxx" WITH (FORCE);                      -- una po
 | `port is already allocated` al levantar | Otro programa ocupa el 5434 | Cambia `POSTGRES_PORT` en `.env` y en pgAdmin |
 | Aviso de versión no soportada | pgAdmin viejo | Actualiza pgAdmin |
 | `Tables` vacío en la base `umami` | No se han aplicado las migraciones | `go run ./backend/cmd/migrate up` (o `levantar.sh`) |
+
+<!-- esquema-actual:inicio · lo escribe TestSchemaSnapshot; no se edita a mano -->
+
+## El esquema actual (generado)
+
+Esta sección es el **espejo de la base** después de aplicar todas las migraciones: cómo está cada tabla hoy, aunque
+la hayan creado y alterado migraciones distintas. **No se edita a mano**: la escribe la prueba `TestSchemaSnapshot`
+con lo que lee del catálogo de PostgreSQL, y el CI falla si una migración no la regeneró. Para regenerarla:
+
+```bash
+go test ./backend/internal/store -run TestSchemaSnapshot -update
+```
+
+El SQL completo, con el código de cada función, está en `backend/internal/store/schema/schema.sql`. El **diseño**
+(lo que se quiere, también lo que falta) vive en [Modelo de datos](../../conceptos/modelo-de-datos.md).
+
+**Última migración aplicada:** `00010_pin_hardening.sql`. **Extensiones:** `plpgsql` 1.0.
+
+### Resumen por esquema
+
+| Esquema | Dueño | Tablas | Funciones | Procedimientos | Para qué |
+|---|---|---|---|---|---|
+| `auth` | `umami_owner` | 0 | 30 | 0 | Funciones SECURITY DEFINER de la autenticación: la única puerta para leer credenciales y sesiones antes de saber la empresa (ADR-0026, ADR-0011). Cada función hace una sola cosa; la lógica está en Go. |
+| `public` | `pg_database_owner` | 34 | 1 | 0 | standard public schema |
+
+Vistas: ninguna. Triggers: ninguno. Tipos propios (enumerados o dominios): 0. Secuencias: 1 (los ids son UUIDv7).
+
+### Esquema `auth`
+
+Sin tablas.
+
+**Funciones y procedimientos de `auth`:**
+
+| Nombre | Recibe | Devuelve | Seguridad | La pueden llamar | Qué hace |
+|---|---|---|---|---|---|
+| `create_pairing_code` | `p_company_id uuid, p_branch_id uuid, p_device_id uuid, p_code_hash text, p_expires_at timestamp with time zone, p_now timestamp with time zone` | `void` | definer, `search_path=pg_catalog, public, pg_temp` | `umami_app` | Guarda la huella de un código de emparejamiento nuevo y vence los anteriores del mismo dispositivo que no se usaron. ADR-0026 §5. |
+| `create_session` | `p_token_hash text, p_kind text, p_user_id uuid, p_company_id uuid, p_device_id uuid, p_must_change_pin boolean, p_idle_timeout interval, p_expires_at timestamp with time zone, p_now timestamp with time zone, p_ip inet, p_user_agent text` | `uuid` | definer, `search_path=pg_catalog, public, pg_temp` | `umami_app` | Guarda una sesión con la huella de su token (y su dispositivo, en las pin) y devuelve su id. Las caducidades y la empresa las decide Go. ADR-0026 §1 y §5. |
+| `device_by_token` | `p_token_hash text` | `TABLE(id uuid, company_id uuid, branch_id uuid, name text, kind text, last_seen_at timestamp with time zone, archived_at timestamp with time zone, paused_until timestamp with time zone)` | definer, `search_path=pg_catalog, public, pg_temp` | `umami_app` | El dispositivo con esa huella de token (activo o no), con su empresa, sucursal, tipo y pausa; Go decide si sirve. ADR-0026 §5. |
+| `disable_pin` | `p_company_id uuid, p_user_id uuid, p_now timestamp with time zone` | `void` | definer, `search_path=pg_catalog, public, pg_temp` | `umami_app` | Deshabilita el PIN de una persona (10 fallidos seguidos); solo un PIN temporal nuevo lo habilita. ADR-0026 §5. |
+| `find_login` | `p_email text` | `TABLE(user_id uuid, password_hash text)` | definer, `search_path=pg_catalog, public, pg_temp` | `umami_app` | Persona activa con ese correo y el hash de su contraseña (solo eso). Vacío si no existe, está archivada o no tiene contraseña. ADR-0026 §3. |
+| `lock_login` | `p_email_hash text, p_until timestamp with time zone, p_now timestamp with time zone` | `void` | definer, `search_path=pg_catalog, public, pg_temp` | `umami_app` | Bloquea los intentos de un correo (por su huella) hasta la hora indicada. ADR-0026 §9. |
+| `lock_pin` | `p_company_id uuid, p_user_id uuid, p_until timestamp with time zone, p_now timestamp with time zone` | `void` | definer, `search_path=pg_catalog, public, pg_temp` | `umami_app` | Bloquea el PIN de una persona hasta la hora indicada. ADR-0026 §5. |
+| `login_state` | `p_email_hash text` | `TABLE(failed_count integer, locked_until timestamp with time zone)` | definer, `search_path=pg_catalog, public, pg_temp` | `umami_app` | Fallidos seguidos y bloqueo de un correo (por su huella). Siempre devuelve una fila: 0 y nulo si no hay intentos. ADR-0026 §9. |
+| `password_hash` | `p_user_id uuid` | `text` | definer, `search_path=pg_catalog, public, pg_temp` | `umami_app` | Hash de la contraseña de una persona activa (nulo si no tiene), para comprobar la actual antes de cambiarla. ADR-0026 §2. |
+| `pause_device` | `p_device_id uuid, p_until timestamp with time zone` | `void` | definer, `search_path=pg_catalog, public, pg_temp` | `umami_app` | Pausa los PIN de un dispositivo hasta la hora indicada (20 fallidos en 15 minutos). ADR-0026 §5. |
+| `pin_state` | `p_company_id uuid, p_user_id uuid` | `TABLE(pin_hash text, is_temporary boolean, failed_count integer, locked_until timestamp with time zone, disabled_at timestamp with time zone)` | definer, `search_path=pg_catalog, public, pg_temp` | `umami_app` | Hash y estado del PIN de una persona en una empresa (temporal, fallidos, bloqueo, deshabilitado); vacío si no tiene. ADR-0026 §5. |
+| `record_auth_event` | `p_kind text, p_user_id uuid, p_company_id uuid, p_device_id uuid, p_email_hash text, p_ip inet, p_user_agent text, p_now timestamp with time zone` | `void` | definer, `search_path=pg_catalog, public, pg_temp` | `umami_app` | Agrega un evento al registro de accesos (sin contraseñas, PIN ni tokens), con el dispositivo si lo hubo. ADR-0026 §10. |
+| `record_device_pin_failure` | `p_device_id uuid, p_window interval, p_now timestamp with time zone` | `integer` | definer, `search_path=pg_catalog, public, pg_temp` | `umami_app` | Suma un PIN fallido al dispositivo en su ventana (la reinicia si ya pasó) y devuelve el total de la ventana. ADR-0026 §5. |
+| `record_login_failure` | `p_email_hash text, p_now timestamp with time zone` | `integer` | definer, `search_path=pg_catalog, public, pg_temp` | `umami_app` | Suma un intento fallido al correo (por su huella) y devuelve el total seguido. ADR-0026 §9. |
+| `record_pin_failure` | `p_company_id uuid, p_user_id uuid, p_now timestamp with time zone` | `integer` | definer, `search_path=pg_catalog, public, pg_temp` | `umami_app` | Suma un PIN fallido seguido a la persona y devuelve el total. ADR-0026 §5. |
+| `redeem_pairing_code` | `p_code_hash text, p_token_hash text, p_now timestamp with time zone` | `TABLE(device_id uuid, company_id uuid, branch_id uuid)` | definer, `search_path=pg_catalog, public, pg_temp` | `umami_app` | Canjea un código de emparejamiento vigente: lo marca usado, pone el token nuevo al dispositivo y cierra sus sesiones. Vacío si el código no sirve. ADR-0026 §5. |
+| `reset_login_failures` | `p_email_hash text, p_now timestamp with time zone` | `void` | definer, `search_path=pg_catalog, public, pg_temp` | `umami_app` | Pone en cero los intentos fallidos de un correo y quita su bloqueo (tras un acierto). ADR-0026 §9. |
+| `reset_pin_failures` | `p_company_id uuid, p_user_id uuid, p_now timestamp with time zone` | `void` | definer, `search_path=pg_catalog, public, pg_temp` | `umami_app` | Pone en cero los PIN fallidos de una persona y quita su bloqueo (tras un acierto). ADR-0026 §5. |
+| `revoke_device_sessions` | `p_device_id uuid, p_reason text, p_except uuid, p_now timestamp with time zone` | `integer` | definer, `search_path=pg_catalog, public, pg_temp` | `umami_app` | Cierra las sesiones abiertas de un dispositivo salvo la indicada (nula = todas); devuelve cuántas. ADR-0026 §5. |
+| `revoke_session` | `p_session_id uuid, p_reason text, p_now timestamp with time zone` | `boolean` | definer, `search_path=pg_catalog, public, pg_temp` | `umami_app` | Cierra una sesión con su motivo; verdadero si estaba abierta. Nada se borra. ADR-0026 §1. |
+| `revoke_user_pin_sessions` | `p_company_id uuid, p_user_id uuid, p_reason text, p_now timestamp with time zone` | `integer` | definer, `search_path=pg_catalog, public, pg_temp` | `umami_app` | Cierra las sesiones de PIN abiertas de una persona en una empresa, en todos sus dispositivos; devuelve cuántas. Al cambiar o resetear su PIN. ADR-0026 §5. |
+| `revoke_user_sessions` | `p_user_id uuid, p_reason text, p_except uuid, p_now timestamp with time zone` | `integer` | definer, `search_path=pg_catalog, public, pg_temp` | `umami_app` | Cierra todas las sesiones abiertas de una persona, salvo la indicada (nula = todas); devuelve cuántas. ADR-0026 §1. |
+| `session_by_token` | `p_token_hash text` | `TABLE(id uuid, kind text, user_id uuid, company_id uuid, created_at timestamp with time zone, last_used_at timestamp with time zone, idle_timeout interval, expires_at timestamp with time zone, revoked_at timestamp with time zone, user_archived boolean, device_id uuid, device_branch_id uuid, device_archived boolean, must_change_pin boolean)` | definer, `search_path=pg_catalog, public, pg_temp` | `umami_app` | La sesión con esa huella de token (abierta o no), si su persona está archivada y, en las pin, su dispositivo, su sucursal y si se dio de baja; Go decide si sirve. ADR-0026 §1 y §5. |
+| `session_user_info` | `p_user_id uuid` | `TABLE(id uuid, name text, email text)` | definer, `search_path=pg_catalog, public, pg_temp` | `umami_app` | Nombre y correo de una persona activa, para la respuesta de la sesión. Vacío si está archivada. |
+| `set_password` | `p_user_id uuid, p_password_hash text, p_now timestamp with time zone` | `void` | definer, `search_path=pg_catalog, public, pg_temp` | `umami_app` | Pone o cambia el hash argon2id de la contraseña de una persona. ADR-0026 §2. |
+| `set_pin` | `p_company_id uuid, p_user_id uuid, p_pin_hash text, p_temporary boolean, p_now timestamp with time zone` | `void` | definer, `search_path=pg_catalog, public, pg_temp` | `umami_app` | Pone o cambia el hash del PIN de una persona en una empresa (temporal o no) y pone en cero intentos y bloqueos. Falla si la persona no tiene una asignación activa en esa empresa. ADR-0026 §5. |
+| `touch_device` | `p_device_id uuid, p_now timestamp with time zone` | `void` | definer, `search_path=pg_catalog, public, pg_temp` | `umami_app` | Registra la última conexión de un dispositivo (vence a los 30 días sin conectarse). ADR-0026 §1. |
+| `touch_session` | `p_session_id uuid, p_now timestamp with time zone` | `void` | definer, `search_path=pg_catalog, public, pg_temp` | `umami_app` | Registra el último uso de una sesión abierta (recorre la caducidad por inactividad). ADR-0026 §1. |
+| `user_companies` | `p_user_id uuid` | `TABLE(company_id uuid, name text)` | definer, `search_path=pg_catalog, public, pg_temp` | `umami_app` | Empresas activas donde la persona tiene una asignación activa (id y nombre), para elegir la de la sesión. ADR-0026 §3. |
+| `user_id_by_email` | `p_email text` | `uuid` | definer, `search_path=pg_catalog, public, pg_temp` | `umami_app` | Id de la persona activa con ese correo (nulo si no hay). Solo para cmd/admin; ninguna ruta de la API la usa. ADR-0026 §2. |
+
+### Esquema `public`
+
+| Tabla | RLS | Qué guarda |
+|---|---|---|
+| `approvals` | forzado | Autorización del administrador para una acción delicada (CU-024): la solicitud y el registro de quién pidió y quién autorizó. Su token es de un solo uso, dura 2 minutos y solo sirve para esa acción, objetivo, importe, sucursal y sesión. RLS por empresa. |
+| `auth_events` | forzado | Registro de accesos (ADR-0026 §10): inicios, fallos, bloqueos, cierres y cambios de contraseña. Nunca contraseñas ni tokens. Se guarda 12 meses. RLS forzado solo para umami_owner; leerlo desde la API llega con la pantalla de accesos. |
+| `availability_blocks` | forzado | Un producto o una opción agotados en una sucursal, por día de entrega: «agotado por hoy» no bloquea un pedido programado para otro día (H6). Lo que no tiene precio no se bloquea aquí: no se ofrece por la regla de precio. RLS por empresa. |
+| `branch_price_overrides` | forzado | Otro precio para una regla en una sucursal. Cambia solo el importe: las condiciones son las de la regla, así que sigue coincidiendo exactamente una regla. RLS por empresa. |
+| `branch_products` | forzado | Ajuste de un producto en una sucursal: si lo vende y en qué estación se prepara. Sin fila, la sucursal vende el producto en su estación del tipo products.station_kind. RLS por empresa. |
+| `branches` | forzado | Sucursal de una empresa: donde se opera (pedidos, caja, cocina). RLS por empresa; la sucursal la filtran las consultas (ADR-0011). |
+| `categories` | forzado | Sección del menú de una empresa (Ceviches, Micheladas, Refrescos). RLS por empresa. |
+| `companies` | forzado | Empresa (cliente de Umami): la raíz de la separación de datos. Cada fila de negocio pertenece a una empresa. RLS: solo se ve la empresa declarada en la transacción. |
+| `currencies` | no | Catálogo c_Moneda del SAT (CFDI 4.0): monedas en las que puede operar una sucursal. Global, sin RLS; se actualiza con una migración nueva cuando el SAT publica otra versión. |
+| `device_pairing_codes` | forzado | Códigos de emparejamiento de un solo uso (10 minutos, ADR-0026 §5). Solo su huella. RLS forzado con política solo para umami_owner: se canjean antes de saber la empresa, por las funciones de auth. |
+| `device_stations` | forzado | Qué estaciones muestra una pantalla de cocina o de barra; una pantalla puede mostrar varias (CU-009). RLS por empresa. |
+| `devices` | forzado | Dispositivo registrado en una sucursal (tablet, pantalla de cocina, caja, celular). El personal entra en él con su PIN (CU-023). RLS por empresa. |
+| `login_attempts` | forzado | Intentos fallidos seguidos de inicio de sesión por correo (ADR-0026 §9). Un acierto los pone en cero. RLS forzado solo para umami_owner; la API la toca por las funciones de auth. |
+| `membership_roles` | forzado | Los roles de una asignación. Una persona puede tener varios en la misma sucursal (CU-023) y roles distintos en sucursales distintas. RLS por empresa. |
+| `memberships` | forzado | Asignación: una persona en una sucursal, con sus roles (membership_roles) y el permiso «Atender pedidos». Sin una asignación activa, la persona no ve nada de esa empresa. RLS por empresa. |
+| `menu_snapshots` | forzado | Versión guardada del menú completo de una empresa y de los ajustes de cada sucursal. Cada «Guardar» del administrador crea una, que se puede consultar y restaurar (CU-022). RLS por empresa. |
+| `option_group_variants` | forzado | A qué presentaciones aplica un grupo (el camarón de la michelada solo en las que llevan camarón). Si un grupo no tiene filas activas aquí, aplica a todas. RLS por empresa. |
+| `option_groups` | forzado | Una pregunta al pedir un producto (marisco, sabor, picor), con cuántas respuestas se piden como mínimo y como máximo. Los grupos son del producto (ADR-0022). RLS por empresa. |
+| `options` | forzado | Una respuesta posible de un grupo (pescado, sabor rojo, picor 2), con su recargo si lo tiene. RLS por empresa. |
+| `price_rule_conditions` | forzado | Una condición de una regla de precio. La regla coincide si se cumplen todas las suyas; una regla sin condiciones coincide siempre (para su presentación). No se modifican ni se borran: son parte de la regla. RLS por empresa. |
+| `price_rules` | forzado | Cuánto cuesta una combinación de un producto: si se cumplen todas sus condiciones (price_rule_conditions), cuesta price_cents. Con cada combinación completa coincide exactamente una regla activa (ADR-0022). Sus condiciones no se editan: para cambiarlas se desactiva la regla y se crea otra, así un artículo ya pedido conserva la regla con la que se calculó. RLS por empresa. |
+| `products` | forzado | Lo que vende una empresa (ceviche, michelada, Coca Cola). El menú es de la empresa; cada sucursal solo lo ajusta (branch_products). RLS por empresa. |
+| `sessions` | forzado | Sesión iniciada (ADR-0026 §1): se busca por la huella del token en cada petición. Se cierra marcando revoked_at; nunca se borra. RLS forzado solo para umami_owner; la API la toca por las funciones de auth. |
+| `staff_pins` | forzado | PIN de una persona en una empresa (CU-023, ADR-0026 §5): sirve en todas las sucursales de la empresa donde tenga asignación activa. RLS por empresa; umami_app lee todo menos pin_hash; el hash y las escrituras van por las funciones de auth. |
+| `stations` | forzado | Lugar de una sucursal donde se prepara algo (barra fría, cocina caliente, barra de bebidas): recibe las comandas de su tipo. RLS por empresa. |
+| `tax_factor_types` | no | Catálogo c_TipoFactor del SAT (CFDI 4.0): cómo se calcula un impuesto: Tasa (un porcentaje del importe), Cuota (una cantidad por unidad) o Exento (no se cobra). |
+| `tax_objects` | no | Catálogo c_ObjetoImp del SAT (CFDI 4.0): si un concepto de la factura es objeto de impuesto y cómo se desglosa. |
+| `tax_profile_lines` | forzado | Los impuestos que traslada un perfil, uno por renglón (la cerveza: IEPS e IVA). Solo traslados: las retenciones dependen del receptor de la factura y se resuelven al facturar (sesión 3.1). El valor tiene que estar en el catálogo c_TasaOCuota (catalog.ValidateTaxProfile). RLS por empresa. |
+| `tax_profiles` | forzado | Perfil de impuesto de los productos de una empresa («IVA 16 %», «Cerveza: IEPS 26.5 % e IVA 16 %»): si es objeto de impuesto y, en tax_profile_lines, qué impuestos se trasladan. RLS por empresa. |
+| `tax_rates` | no | Catálogo c_TasaOCuota del SAT (CFDI 4.0): los valores de tasa o cuota permitidos para cada impuesto y factor, fijos o en un rango, y si sirven para traslado o retención. |
+| `taxes` | no | Catálogo c_Impuesto del SAT (CFDI 4.0): los impuestos que se pueden trasladar o retener en una factura. |
+| `user_credentials` | forzado | Contraseña de una persona (argon2id). Es de la persona, no de una empresa: no lleva company_id. RLS forzado solo para umami_owner; la API no tiene permisos y la toca por las funciones de auth (ADR-0026 §2 y §3). |
+| `users` | forzado | Persona que entra a Umami. Identidad global: puede trabajar en varias empresas. RLS: solo se ven las personas con una asignación (memberships) en la empresa declarada. |
+| `variants` | forzado | Presentación de un producto con nombre propio (½ litro, litro, kilo, pieza, tipo de michelada). Todo producto tiene al menos una. RLS por empresa. |
+
+#### `public.approvals`
+
+Autorización del administrador para una acción delicada (CU-024): la solicitud y el registro de quién pidió y quién autorizó. Su token es de un solo uso, dura 2 minutos y solo sirve para esa acción, objetivo, importe, sucursal y sesión. RLS por empresa.
+
+| Columna | Tipo | Nula | Por omisión | Qué guarda |
+|---|---|---|---|---|
+| `id` | `uuid` | no | `uuidv7()` | Identificador de la autorización (UUIDv7). |
+| `company_id` | `uuid` | no | — | Empresa (companies.id). |
+| `branch_id` | `uuid` | no | — | Sucursal donde se hace la acción (branches.id, de la misma empresa). |
+| `action` | `text` | no | — | La acción delicada (ApprovalAction del contrato): cancelar un platillo preparado, descuento, reabrir cuenta, salida de caja, corte con diferencia, reabrir turno, preparar antes de confirmar la transferencia, anular una entrega, mover un artículo enviado o devolver dinero. |
+| `subject_type` | `text` | sí | — | Qué tipo de cosa toca la acción (order, order_item, check, payment, delivery, shift); nulo si crea algo nuevo (una salida de caja). |
+| `subject_id` | `uuid` | sí | — | El id de lo que toca la acción; nulo junto con subject_type. |
+| `amount_cents` | `bigint` | sí | — | Importe autorizado en centavos (descuento, salida, devolución): la acción no puede usar uno mayor. Nulo si la acción no tiene importe. |
+| `mode` | `text` | no | — | local (el administrador escribe su PIN en ese dispositivo) o remote (desde el suyo, 2.2.3). |
+| `status` | `text` | no | — | pending, granted, denied, expired o used (estados.md §Autorización). |
+| `requested_by` | `uuid` | no | — | Quien intentó la acción y pidió la autorización (users.id). |
+| `requested_session_id` | `uuid` | no | — | La sesión que la pidió (sessions.id): el token solo sirve desde ella. |
+| `decided_by` | `uuid` | sí | — | El administrador que aprobó o negó (users.id); nulo mientras está pendiente o si venció. |
+| `reason` | `text` | sí | — | Por qué se pidió (hasta 200 caracteres); nulo si no se dijo. |
+| `token_hash` | `text` | sí | — | Huella SHA-256 (hexadecimal) del token uma_…; nunca el token. Nula mientras no se aprueba. |
+| `token_expires_at` | `timestamp with time zone` | sí | — | Hasta cuándo sirve el token (UTC): 2 minutos después de aprobarse. |
+| `expires_at` | `timestamp with time zone` | sí | — | Hasta cuándo espera respuesta una solicitud remota (5 minutos); nulo en local, que nace aprobada. |
+| `decided_at` | `timestamp with time zone` | sí | — | Cuándo se aprobó o negó (UTC). |
+| `used_at` | `timestamp with time zone` | sí | — | Cuándo se hizo la acción con el token (UTC); nulo si todavía no. |
+| `created_at` | `timestamp with time zone` | no | — | Cuándo se pidió (UTC). |
+
+**Restricciones:**
+
+- `approvals_action_check`: `CHECK ((action = ANY (ARRAY['cancel_prepared_item'::text, 'apply_discount'::text, 'reopen_paid_check'::text, 'cash_out'::text, 'close_shift_with_difference'::text, 'reopen_shift'::text, 'prepare_before_transfer_confirmed'::text, 'void_failed_delivery'::text, 'move_sent_item'::text, 'refund'::text])))`
+- `approvals_amount_cents_check`: `CHECK ((amount_cents >= 0))`
+- `approvals_check`: `CHECK (((subject_type IS NULL) = (subject_id IS NULL)))`
+- `approvals_check1`: `CHECK (((status <> ALL (ARRAY['granted'::text, 'used'::text])) OR ((decided_by IS NOT NULL) AND (token_hash IS NOT NULL) AND (token_expires_at IS NOT NULL))))`
+- `approvals_check2`: `CHECK (((status = 'used'::text) = (used_at IS NOT NULL)))`
+- `approvals_company_id_branch_id_fkey`: `FOREIGN KEY (company_id, branch_id) REFERENCES branches(company_id, id)`
+- `approvals_company_id_requested_session_id_fkey`: `FOREIGN KEY (company_id, requested_session_id) REFERENCES sessions(company_id, id)`
+- `approvals_decided_by_fkey`: `FOREIGN KEY (decided_by) REFERENCES users(id)`
+- `approvals_mode_check`: `CHECK ((mode = ANY (ARRAY['local'::text, 'remote'::text])))`
+- `approvals_pkey`: `PRIMARY KEY (id)`
+- `approvals_reason_check`: `CHECK (((reason <> ''::text) AND (length(reason) <= 200)))`
+- `approvals_requested_by_fkey`: `FOREIGN KEY (requested_by) REFERENCES users(id)`
+- `approvals_status_check`: `CHECK ((status = ANY (ARRAY['pending'::text, 'granted'::text, 'denied'::text, 'expired'::text, 'used'::text])))`
+- `approvals_subject_type_check`: `CHECK ((subject_type = ANY (ARRAY['order'::text, 'order_item'::text, 'check'::text, 'payment'::text, 'delivery'::text, 'shift'::text])))`
+- `approvals_token_hash_check`: `CHECK ((token_hash ~ '^[0-9a-f]{64}$'::text))`
+- `approvals_token_hash_key`: `UNIQUE (token_hash)`
+
+**Índices:**
+
+- `CREATE INDEX approvals_branch_status_idx ON public.approvals USING btree (company_id, branch_id, status, created_at)`
+
+**Políticas de RLS:**
+
+- `company_isolation` (permissive, ALL, para public): usa `(company_id = current_company_id())`; al escribir, `(company_id = current_company_id())`
+
+**Dueño:** `umami_owner`. **Permisos:** `umami_app`: INSERT, SELECT, UPDATE.
+
+#### `public.auth_events`
+
+Registro de accesos (ADR-0026 §10): inicios, fallos, bloqueos, cierres y cambios de contraseña. Nunca contraseñas ni tokens. Se guarda 12 meses. RLS forzado solo para umami_owner; leerlo desde la API llega con la pantalla de accesos.
+
+| Columna | Tipo | Nula | Por omisión | Qué guarda |
+|---|---|---|---|---|
+| `id` | `uuid` | no | `uuidv7()` | Identificador del evento (UUIDv7: ordena por tiempo). |
+| `kind` | `text` | no | — | Qué pasó: inicio de sesión (login_*), cierres (logged_out*), company_selected, contraseña (password_*), PIN (pin_*), dispositivos (device_paired, device_revoked) o staff_created. |
+| `user_id` | `uuid` | sí | — | La persona (users.id), si se sabe; nula en un inicio fallido con un correo desconocido. |
+| `company_id` | `uuid` | sí | — | La empresa (companies.id), si ya se sabía; nula antes de elegirla. |
+| `email_hash` | `text` | sí | — | Huella del correo normalizado en los intentos de inicio de sesión; nunca el correo en claro. |
+| `ip` | `inet` | sí | — | IP de la petición (dato personal, P-007). |
+| `user_agent` | `text` | sí | — | Navegador o app de la petición (hasta 512 caracteres). |
+| `created_at` | `timestamp with time zone` | no | `now()` | Cuándo pasó (UTC). |
+| `device_id` | `uuid` | sí | — | El dispositivo donde pasó (devices.id, de la misma empresa); nulo si no fue en un dispositivo emparejado. |
+
+**Restricciones:**
+
+- `auth_events_company_id_fkey`: `FOREIGN KEY (company_id) REFERENCES companies(id)`
+- `auth_events_device_fkey`: `FOREIGN KEY (company_id, device_id) REFERENCES devices(company_id, id)`
+- `auth_events_email_hash_check`: `CHECK ((email_hash ~ '^[0-9a-f]{64}$'::text))`
+- `auth_events_kind_check`: `CHECK ((kind = ANY (ARRAY['login_succeeded'::text, 'login_failed'::text, 'login_locked'::text, 'logged_out'::text, 'logged_out_everywhere'::text, 'company_selected'::text, 'password_changed'::text, 'password_reset_by_admin'::text, 'pin_succeeded'::text, 'pin_failed'::text, 'pin_locked'::text, 'pin_disabled'::text, 'pin_changed'::text, 'pin_reset_by_admin'::text, 'device_paired'::text, 'device_revoked'::text, 'staff_created'::text, 'approval_granted'::text])))`
+- `auth_events_pkey`: `PRIMARY KEY (id)`
+- `auth_events_user_agent_check`: `CHECK ((length(user_agent) <= 512))`
+- `auth_events_user_id_fkey`: `FOREIGN KEY (user_id) REFERENCES users(id)`
+
+**Índices:**
+
+- `CREATE INDEX auth_events_created_at_idx ON public.auth_events USING btree (created_at)`
+
+**Políticas de RLS:**
+
+- `auth_functions_only` (permissive, ALL, para umami_owner): usa `true`; al escribir, `true`
+
+**Dueño:** `umami_owner`. **Permisos:** ninguno además del dueño.
+
+#### `public.availability_blocks`
+
+Un producto o una opción agotados en una sucursal, por día de entrega: «agotado por hoy» no bloquea un pedido programado para otro día (H6). Lo que no tiene precio no se bloquea aquí: no se ofrece por la regla de precio. RLS por empresa.
+
+| Columna | Tipo | Nula | Por omisión | Qué guarda |
+|---|---|---|---|---|
+| `id` | `uuid` | no | `uuidv7()` | Identificador del bloqueo (UUIDv7). |
+| `company_id` | `uuid` | no | — | Empresa (companies.id). |
+| `branch_id` | `uuid` | no | — | Sucursal donde está agotado (branches.id, de la misma empresa). |
+| `product_id` | `uuid` | sí | — | El producto agotado (products.id); nulo si lo agotado es una opción. |
+| `option_id` | `uuid` | sí | — | La opción agotada (options.id), por ejemplo el pulpo; nula si lo agotado es un producto. |
+| `from_date` | `date` | no | — | Primer día de entrega (día de operación de la sucursal) en que está agotado. |
+| `to_date` | `date` | sí | — | Último día de entrega en que está agotado; nulo = hasta que alguien lo reactive. |
+| `reason` | `text` | sí | — | Por qué («se acabó el pulpo»); nulo si no se escribió. |
+| `archived_at` | `timestamp with time zone` | sí | — | Cuándo se quitó el bloqueo antes de tiempo; nulo si sigue. |
+| `created_at` | `timestamp with time zone` | no | `now()` | Cuándo se creó la fila (UTC). |
+| `updated_at` | `timestamp with time zone` | no | `now()` | Última modificación de la fila (UTC). |
+| `created_by` | `uuid` | sí | — | Quién marcó el agotado (users.id); nulo si lo hizo el sistema. |
+
+**Restricciones:**
+
+- `availability_blocks_check`: `CHECK ((num_nonnulls(product_id, option_id) = 1))`
+- `availability_blocks_check1`: `CHECK (((to_date IS NULL) OR (to_date >= from_date)))`
+- `availability_blocks_company_id_branch_id_fkey`: `FOREIGN KEY (company_id, branch_id) REFERENCES branches(company_id, id)`
+- `availability_blocks_company_id_option_id_fkey`: `FOREIGN KEY (company_id, option_id) REFERENCES options(company_id, id)`
+- `availability_blocks_company_id_product_id_fkey`: `FOREIGN KEY (company_id, product_id) REFERENCES products(company_id, id)`
+- `availability_blocks_created_by_fkey`: `FOREIGN KEY (created_by) REFERENCES users(id)`
+- `availability_blocks_pkey`: `PRIMARY KEY (id)`
+- `availability_blocks_reason_check`: `CHECK ((reason <> ''::text))`
+
+**Políticas de RLS:**
+
+- `company_isolation` (permissive, ALL, para public): usa `(company_id = current_company_id())`; al escribir, `(company_id = current_company_id())`
+
+**Dueño:** `umami_owner`. **Permisos:** `umami_app`: INSERT, SELECT, UPDATE.
+
+#### `public.branch_price_overrides`
+
+Otro precio para una regla en una sucursal. Cambia solo el importe: las condiciones son las de la regla, así que sigue coincidiendo exactamente una regla. RLS por empresa.
+
+| Columna | Tipo | Nula | Por omisión | Qué guarda |
+|---|---|---|---|---|
+| `company_id` | `uuid` | no | — | Empresa (companies.id). |
+| `branch_id` | `uuid` | no | — | La sucursal con otro precio (branches.id, de la misma empresa). |
+| `rule_id` | `uuid` | no | — | La regla del menú de la empresa (price_rules.id). |
+| `price_cents` | `bigint` | no | — | Precio en centavos con IVA incluido en esta sucursal, en lugar de price_rules.price_cents. Mayor que cero. |
+| `archived_at` | `timestamp with time zone` | sí | — | Cuándo se quitó el ajuste (la sucursal vuelve al precio de la empresa); nulo si está vigente. |
+| `created_at` | `timestamp with time zone` | no | `now()` | Cuándo se creó la fila (UTC). |
+| `updated_at` | `timestamp with time zone` | no | `now()` | Última modificación de la fila (UTC). |
+| `created_by` | `uuid` | sí | — | Quién hizo el ajuste (users.id); nulo si lo hizo la semilla o el sistema. |
+
+**Restricciones:**
+
+- `branch_price_overrides_company_id_branch_id_fkey`: `FOREIGN KEY (company_id, branch_id) REFERENCES branches(company_id, id)`
+- `branch_price_overrides_company_id_rule_id_fkey`: `FOREIGN KEY (company_id, rule_id) REFERENCES price_rules(company_id, id)`
+- `branch_price_overrides_created_by_fkey`: `FOREIGN KEY (created_by) REFERENCES users(id)`
+- `branch_price_overrides_pkey`: `PRIMARY KEY (branch_id, rule_id)`
+- `branch_price_overrides_price_cents_check`: `CHECK ((price_cents > 0))`
+
+**Políticas de RLS:**
+
+- `company_isolation` (permissive, ALL, para public): usa `(company_id = current_company_id())`; al escribir, `(company_id = current_company_id())`
+
+**Dueño:** `umami_owner`. **Permisos:** `umami_app`: INSERT, SELECT, UPDATE.
+
+#### `public.branch_products`
+
+Ajuste de un producto en una sucursal: si lo vende y en qué estación se prepara. Sin fila, la sucursal vende el producto en su estación del tipo products.station_kind. RLS por empresa.
+
+| Columna | Tipo | Nula | Por omisión | Qué guarda |
+|---|---|---|---|---|
+| `company_id` | `uuid` | no | — | Empresa (companies.id). |
+| `branch_id` | `uuid` | no | — | La sucursal (branches.id, de la misma empresa). |
+| `product_id` | `uuid` | no | — | El producto del menú de la empresa (products.id). |
+| `enabled` | `boolean` | no | `true` | Falso si la sucursal no vende este producto (no se ofrece ahí). |
+| `station_id` | `uuid` | sí | — | Estación de esta sucursal donde se prepara (stations.id, de la misma sucursal); nula = la de su tipo. |
+| `sort` | `integer` | sí | — | Orden propio del producto en esta sucursal; nulo = el de la empresa. |
+| `created_at` | `timestamp with time zone` | no | `now()` | Cuándo se creó la fila (UTC). |
+| `updated_at` | `timestamp with time zone` | no | `now()` | Última modificación de la fila (UTC). |
+| `created_by` | `uuid` | sí | — | Quién hizo el ajuste (users.id); nulo si lo hizo la semilla o el sistema. |
+
+**Restricciones:**
+
+- `branch_products_company_id_branch_id_fkey`: `FOREIGN KEY (company_id, branch_id) REFERENCES branches(company_id, id)`
+- `branch_products_company_id_branch_id_station_id_fkey`: `FOREIGN KEY (company_id, branch_id, station_id) REFERENCES stations(company_id, branch_id, id)`
+- `branch_products_company_id_product_id_fkey`: `FOREIGN KEY (company_id, product_id) REFERENCES products(company_id, id)`
+- `branch_products_created_by_fkey`: `FOREIGN KEY (created_by) REFERENCES users(id)`
+- `branch_products_pkey`: `PRIMARY KEY (branch_id, product_id)`
+
+**Políticas de RLS:**
+
+- `company_isolation` (permissive, ALL, para public): usa `(company_id = current_company_id())`; al escribir, `(company_id = current_company_id())`
+
+**Dueño:** `umami_owner`. **Permisos:** `umami_app`: INSERT, SELECT, UPDATE.
+
+#### `public.branches`
+
+Sucursal de una empresa: donde se opera (pedidos, caja, cocina). RLS por empresa; la sucursal la filtran las consultas (ADR-0011).
+
+| Columna | Tipo | Nula | Por omisión | Qué guarda |
+|---|---|---|---|---|
+| `id` | `uuid` | no | `uuidv7()` | Identificador de la sucursal (UUIDv7, ADR-0013). Es el branch_id de las tablas de sucursal. |
+| `company_id` | `uuid` | no | — | Empresa a la que pertenece la sucursal (companies.id). |
+| `name` | `text` | no | — | Nombre de la sucursal que ve el personal y el cliente. |
+| `folio_prefix` | `text` | no | — | Prefijo de los folios legibles de la sucursal (por ejemplo MACH), único dentro de la empresa; mayúsculas y dígitos, hasta 8. |
+| `timezone` | `text` | no | `'America/Mexico_City'::text` | Zona horaria de la sucursal en formato IANA (America/Mexico_City); con ella se calculan horarios y el día de operación. |
+| `business_day_starts_at` | `time without time zone` | no | — | Hora local en la que empieza el día de operación: lo vendido antes de esa hora cuenta para el día anterior (la operación pasa de la medianoche). |
+| `currency` | `character(3)` | no | `'MXN'::bpchar` | Moneda funcional de la sucursal; clave del catálogo c_Moneda del SAT (currencies.code). Las órdenes, los pagos y los movimientos de caja guardan una copia. |
+| `address` | `text` | sí | — | Domicilio de la sucursal en texto libre; nulo si no se ha capturado. |
+| `lat` | `numeric(9,6)` | sí | — | Latitud de la sucursal en grados (WGS 84), origen del cálculo de envío; nula junto con lng si no se ha capturado. |
+| `lng` | `numeric(9,6)` | sí | — | Longitud de la sucursal en grados (WGS 84); nula junto con lat si no se ha capturado. |
+| `phone` | `text` | sí | — | Teléfono de la sucursal para los clientes; nulo si no se ha capturado. |
+| `archived_at` | `timestamp with time zone` | sí | — | Cuándo se archivó la sucursal; nulo si está activa. Nada se borra. |
+| `created_at` | `timestamp with time zone` | no | `now()` | Cuándo se creó la fila (UTC). |
+| `updated_at` | `timestamp with time zone` | no | `now()` | Última modificación de la fila (UTC); la actualiza cada consulta que la cambia. |
+| `created_by` | `uuid` | sí | — | Quién creó la sucursal (users.id); nulo si la creó la semilla o el sistema. |
+
+**Restricciones:**
+
+- `branches_address_check`: `CHECK ((address <> ''::text))`
+- `branches_check`: `CHECK (((lat IS NULL) = (lng IS NULL)))`
+- `branches_company_id_fkey`: `FOREIGN KEY (company_id) REFERENCES companies(id)`
+- `branches_company_id_folio_prefix_key`: `UNIQUE (company_id, folio_prefix)`
+- `branches_company_id_id_key`: `UNIQUE (company_id, id)`
+- `branches_created_by_fkey`: `FOREIGN KEY (created_by) REFERENCES users(id)`
+- `branches_currency_fkey`: `FOREIGN KEY (currency) REFERENCES currencies(code)`
+- `branches_folio_prefix_check`: `CHECK ((folio_prefix ~ '^[A-Z0-9]{1,8}$'::text))`
+- `branches_lat_check`: `CHECK (((lat >= ('-90'::integer)::numeric) AND (lat <= (90)::numeric)))`
+- `branches_lng_check`: `CHECK (((lng >= ('-180'::integer)::numeric) AND (lng <= (180)::numeric)))`
+- `branches_name_check`: `CHECK ((name <> ''::text))`
+- `branches_phone_check`: `CHECK ((phone <> ''::text))`
+- `branches_pkey`: `PRIMARY KEY (id)`
+- `branches_timezone_check`: `CHECK ((timezone <> ''::text))`
+
+**Políticas de RLS:**
+
+- `company_isolation` (permissive, ALL, para public): usa `(company_id = current_company_id())`; al escribir, `(company_id = current_company_id())`
+
+**Dueño:** `umami_owner`. **Permisos:** `umami_app`: INSERT, SELECT, UPDATE.
+
+#### `public.categories`
+
+Sección del menú de una empresa (Ceviches, Micheladas, Refrescos). RLS por empresa.
+
+| Columna | Tipo | Nula | Por omisión | Qué guarda |
+|---|---|---|---|---|
+| `id` | `uuid` | no | `uuidv7()` | Identificador de la sección (UUIDv7). |
+| `company_id` | `uuid` | no | — | Empresa dueña del menú (companies.id). |
+| `name` | `text` | no | — | Nombre de la sección como lo ve el cliente; único en la empresa. |
+| `sort` | `integer` | no | `0` | Orden en el menú: de menor a mayor. |
+| `archived_at` | `timestamp with time zone` | sí | — | Cuándo se archivó la sección; nulo si está activa. |
+| `created_at` | `timestamp with time zone` | no | `now()` | Cuándo se creó la fila (UTC). |
+| `updated_at` | `timestamp with time zone` | no | `now()` | Última modificación de la fila (UTC). |
+| `created_by` | `uuid` | sí | — | Quién creó la sección (users.id); nulo si la creó la semilla o el sistema. |
+
+**Restricciones:**
+
+- `categories_company_id_fkey`: `FOREIGN KEY (company_id) REFERENCES companies(id)`
+- `categories_company_id_id_key`: `UNIQUE (company_id, id)`
+- `categories_company_id_name_key`: `UNIQUE (company_id, name)`
+- `categories_created_by_fkey`: `FOREIGN KEY (created_by) REFERENCES users(id)`
+- `categories_name_check`: `CHECK ((name <> ''::text))`
+- `categories_pkey`: `PRIMARY KEY (id)`
+
+**Políticas de RLS:**
+
+- `company_isolation` (permissive, ALL, para public): usa `(company_id = current_company_id())`; al escribir, `(company_id = current_company_id())`
+
+**Dueño:** `umami_owner`. **Permisos:** `umami_app`: INSERT, SELECT, UPDATE.
+
+#### `public.companies`
+
+Empresa (cliente de Umami): la raíz de la separación de datos. Cada fila de negocio pertenece a una empresa. RLS: solo se ve la empresa declarada en la transacción.
+
+| Columna | Tipo | Nula | Por omisión | Qué guarda |
+|---|---|---|---|---|
+| `id` | `uuid` | no | `uuidv7()` | Identificador de la empresa (UUIDv7, ADR-0013). Es el company_id de todas las demás tablas. |
+| `name` | `text` | no | — | Nombre comercial con el que se conoce a la empresa. |
+| `legal_name` | `text` | sí | — | Razón social o nombre fiscal; nulo hasta que se capturen los datos fiscales. |
+| `rfc` | `text` | sí | — | RFC de la empresa (12 caracteres persona moral, 13 persona física), en mayúsculas; nulo hasta que se capture. |
+| `plan` | `text` | sí | — | Plan contratado de Umami (venta como SaaS, fase 4); nulo mientras no hay planes. |
+| `archived_at` | `timestamp with time zone` | sí | — | Cuándo se archivó la empresa; nulo si está activa. Nada se borra (convenciones del modelo). |
+| `created_at` | `timestamp with time zone` | no | `now()` | Cuándo se creó la fila (UTC). |
+| `updated_at` | `timestamp with time zone` | no | `now()` | Última modificación de la fila (UTC); la actualiza cada consulta que la cambia. |
+| `created_by` | `uuid` | sí | — | Quién creó la empresa (users.id); nulo si la creó la semilla o el sistema. |
+
+**Restricciones:**
+
+- `companies_created_by_fkey`: `FOREIGN KEY (created_by) REFERENCES users(id)`
+- `companies_legal_name_check`: `CHECK ((legal_name <> ''::text))`
+- `companies_name_check`: `CHECK ((name <> ''::text))`
+- `companies_pkey`: `PRIMARY KEY (id)`
+- `companies_plan_check`: `CHECK ((plan <> ''::text))`
+- `companies_rfc_check`: `CHECK ((rfc ~ '^[A-ZÑ&]{3,4}[0-9]{6}[A-Z0-9]{3}$'::text))`
+
+**Políticas de RLS:**
+
+- `auth_functions_read` (permissive, SELECT, para umami_owner): usa `true`
+- `company_isolation` (permissive, ALL, para public): usa `(id = current_company_id())`; al escribir, `(id = current_company_id())`
+
+**Dueño:** `umami_owner`. **Permisos:** `umami_app`: INSERT, SELECT, UPDATE.
+
+#### `public.currencies`
+
+Catálogo c_Moneda del SAT (CFDI 4.0): monedas en las que puede operar una sucursal. Global, sin RLS; se actualiza con una migración nueva cuando el SAT publica otra versión.
+
+| Columna | Tipo | Nula | Por omisión | Qué guarda |
+|---|---|---|---|---|
+| `code` | `character(3)` | no | — | Clave de la moneda en el catálogo c_Moneda del SAT (código ISO 4217), por ejemplo MXN. |
+| `name` | `text` | no | — | Descripción de la moneda tal como la publica el SAT. |
+| `decimals` | `smallint` | no | — | Decimales que admite la moneda en el CFDI, según el SAT (MXN: 2). Los importes se guardan en la unidad mínima (centavos, ADR-0012). |
+| `variation_percent` | `smallint` | sí | — | Porcentaje de variación que el SAT permite en el tipo de cambio del CFDI; nulo si el SAT no lo define. |
+| `valid_from` | `date` | no | — | Fecha de inicio de vigencia de la moneda en el catálogo del SAT. |
+| `valid_to` | `date` | sí | — | Fecha de fin de vigencia en el catálogo del SAT; nula mientras siga vigente. |
+
+**Restricciones:**
+
+- `currencies_check`: `CHECK (((valid_to IS NULL) OR (valid_to >= valid_from)))`
+- `currencies_code_check`: `CHECK ((code ~ '^[A-Z]{3}$'::text))`
+- `currencies_decimals_check`: `CHECK (((decimals >= 0) AND (decimals <= 4)))`
+- `currencies_name_check`: `CHECK ((name <> ''::text))`
+- `currencies_pkey`: `PRIMARY KEY (code)`
+- `currencies_variation_percent_check`: `CHECK (((variation_percent >= 0) AND (variation_percent <= 100)))`
+
+**Dueño:** `umami_owner`. **Permisos:** `umami_app`: SELECT.
+
+#### `public.device_pairing_codes`
+
+Códigos de emparejamiento de un solo uso (10 minutos, ADR-0026 §5). Solo su huella. RLS forzado con política solo para umami_owner: se canjean antes de saber la empresa, por las funciones de auth.
+
+| Columna | Tipo | Nula | Por omisión | Qué guarda |
+|---|---|---|---|---|
+| `id` | `uuid` | no | `uuidv7()` | Identificador del código (UUIDv7). |
+| `company_id` | `uuid` | no | — | Empresa del dispositivo (companies.id). |
+| `branch_id` | `uuid` | no | — | Sucursal del dispositivo (branches.id). |
+| `device_id` | `uuid` | no | — | El dispositivo que se empareja con este código (devices.id). |
+| `code_hash` | `text` | no | — | Huella SHA-256 (hexadecimal) del código normalizado (mayúsculas, sin guion); nunca el código. |
+| `expires_at` | `timestamp with time zone` | no | — | Hasta cuándo sirve (UTC): 10 minutos después de emitirse, o antes si se emitió otro para el mismo dispositivo. |
+| `used_at` | `timestamp with time zone` | sí | — | Cuándo se canjeó (UTC); nula si no se ha usado. Un código sirve una sola vez. |
+| `created_at` | `timestamp with time zone` | no | — | Cuándo se emitió (UTC). |
+
+**Restricciones:**
+
+- `device_pairing_codes_code_hash_check`: `CHECK ((code_hash ~ '^[0-9a-f]{64}$'::text))`
+- `device_pairing_codes_code_hash_key`: `UNIQUE (code_hash)`
+- `device_pairing_codes_company_id_branch_id_device_id_fkey`: `FOREIGN KEY (company_id, branch_id, device_id) REFERENCES devices(company_id, branch_id, id)`
+- `device_pairing_codes_pkey`: `PRIMARY KEY (id)`
+
+**Políticas de RLS:**
+
+- `auth_functions_only` (permissive, ALL, para umami_owner): usa `true`; al escribir, `true`
+
+**Dueño:** `umami_owner`. **Permisos:** ninguno además del dueño.
+
+#### `public.device_stations`
+
+Qué estaciones muestra una pantalla de cocina o de barra; una pantalla puede mostrar varias (CU-009). RLS por empresa.
+
+| Columna | Tipo | Nula | Por omisión | Qué guarda |
+|---|---|---|---|---|
+| `company_id` | `uuid` | no | — | Empresa (companies.id). |
+| `branch_id` | `uuid` | no | — | Sucursal de la pantalla y de la estación (las dos de la misma). |
+| `device_id` | `uuid` | no | — | La pantalla (devices.id). |
+| `station_id` | `uuid` | no | — | Una estación que muestra (stations.id). |
+| `archived_at` | `timestamp with time zone` | sí | — | Cuándo dejó de mostrarla; nulo si la muestra. Volver a mostrarla la reactiva. |
+| `created_at` | `timestamp with time zone` | no | `now()` | Cuándo se creó la fila (UTC). |
+| `updated_at` | `timestamp with time zone` | no | `now()` | Última modificación de la fila (UTC). |
+| `created_by` | `uuid` | sí | — | Quién la asignó (users.id); nulo si lo hizo la semilla o el sistema. |
+
+**Restricciones:**
+
+- `device_stations_company_id_branch_id_device_id_fkey`: `FOREIGN KEY (company_id, branch_id, device_id) REFERENCES devices(company_id, branch_id, id)`
+- `device_stations_company_id_branch_id_station_id_fkey`: `FOREIGN KEY (company_id, branch_id, station_id) REFERENCES stations(company_id, branch_id, id)`
+- `device_stations_created_by_fkey`: `FOREIGN KEY (created_by) REFERENCES users(id)`
+- `device_stations_pkey`: `PRIMARY KEY (device_id, station_id)`
+
+**Políticas de RLS:**
+
+- `company_isolation` (permissive, ALL, para public): usa `(company_id = current_company_id())`; al escribir, `(company_id = current_company_id())`
+
+**Dueño:** `umami_owner`. **Permisos:** `umami_app`: INSERT, SELECT, UPDATE.
+
+#### `public.devices`
+
+Dispositivo registrado en una sucursal (tablet, pantalla de cocina, caja, celular). El personal entra en él con su PIN (CU-023). RLS por empresa.
+
+| Columna | Tipo | Nula | Por omisión | Qué guarda |
+|---|---|---|---|---|
+| `id` | `uuid` | no | `uuidv7()` | Identificador del dispositivo (UUIDv7). |
+| `company_id` | `uuid` | no | — | Empresa del dispositivo (companies.id). |
+| `branch_id` | `uuid` | no | — | Sucursal en la que está el dispositivo (branches.id, de la misma empresa). |
+| `name` | `text` | no | — | Nombre para reconocerlo («Tablet de sala», «Pantalla caliente»). |
+| `kind` | `text` | no | — | Tipo: tablet (mesero), kitchen_screen (cocina o barra), register (caja), phone (celular). |
+| `token_hash` | `text` | sí | — | Huella (hash) del token con el que el dispositivo se identifica; nunca el token en claro. Nula hasta que se registre (sesión 1.2). |
+| `last_seen_at` | `timestamp with time zone` | sí | — | Última vez que el dispositivo se conectó (UTC); nulo si nunca. |
+| `archived_at` | `timestamp with time zone` | sí | — | Cuándo se dio de baja el dispositivo; nulo si está activo. |
+| `created_at` | `timestamp with time zone` | no | `now()` | Cuándo se registró la fila (UTC). |
+| `updated_at` | `timestamp with time zone` | no | `now()` | Última modificación de la fila (UTC); la actualiza cada consulta que la cambia. |
+| `created_by` | `uuid` | sí | — | Quién registró el dispositivo (users.id); nulo si lo hizo la semilla o el sistema. |
+| `pin_failures_window_start` | `timestamp with time zone` | sí | — | Cuándo empezó la ventana actual de PIN fallidos en este dispositivo (UTC); nula si no hay. La ventana dura 15 minutos (ADR-0026 §5). |
+| `pin_failures_count` | `integer` | no | `0` | PIN fallidos en la ventana actual, sumando a todas las personas. A los 20 se pausa el dispositivo. |
+| `paused_until` | `timestamp with time zone` | sí | — | Hasta cuándo el dispositivo no acepta PIN (UTC) por demasiados fallidos; nula si no está pausado. |
+
+**Restricciones:**
+
+- `devices_company_id_branch_id_fkey`: `FOREIGN KEY (company_id, branch_id) REFERENCES branches(company_id, id)`
+- `devices_company_id_branch_id_id_key`: `UNIQUE (company_id, branch_id, id)`
+- `devices_company_id_id_key`: `UNIQUE (company_id, id)`
+- `devices_created_by_fkey`: `FOREIGN KEY (created_by) REFERENCES users(id)`
+- `devices_kind_check`: `CHECK ((kind = ANY (ARRAY['tablet'::text, 'kitchen_screen'::text, 'register'::text, 'phone'::text])))`
+- `devices_name_check`: `CHECK ((name <> ''::text))`
+- `devices_pin_failures_count_check`: `CHECK ((pin_failures_count >= 0))`
+- `devices_pkey`: `PRIMARY KEY (id)`
+- `devices_token_hash_check`: `CHECK ((token_hash <> ''::text))`
+
+**Índices:**
+
+- `CREATE UNIQUE INDEX devices_token_hash_key ON public.devices USING btree (token_hash) WHERE (token_hash IS NOT NULL)`
+
+**Políticas de RLS:**
+
+- `auth_functions_write` (permissive, ALL, para umami_owner): usa `true`; al escribir, `true`
+- `company_isolation` (permissive, ALL, para public): usa `(company_id = current_company_id())`; al escribir, `(company_id = current_company_id())`
+
+**Dueño:** `umami_owner`. **Permisos:** `umami_app`: INSERT, SELECT, UPDATE.
+
+#### `public.login_attempts`
+
+Intentos fallidos seguidos de inicio de sesión por correo (ADR-0026 §9). Un acierto los pone en cero. RLS forzado solo para umami_owner; la API la toca por las funciones de auth.
+
+| Columna | Tipo | Nula | Por omisión | Qué guarda |
+|---|---|---|---|---|
+| `email_hash` | `text` | no | — | Huella SHA-256 (hexadecimal) del correo normalizado; existe la cuenta o no. |
+| `failed_count` | `integer` | no | `0` | Intentos fallidos seguidos desde el último acierto. |
+| `locked_until` | `timestamp with time zone` | sí | — | Hasta cuándo se rechazan los intentos de ese correo (UTC); nulo si no está bloqueado. Lo decide Go: 1 minuto a los 5 fallidos, el doble cada vez, hasta 15. |
+| `last_failed_at` | `timestamp with time zone` | sí | — | Último intento fallido (UTC). |
+| `updated_at` | `timestamp with time zone` | no | `now()` | Última modificación de la fila (UTC). |
+
+**Restricciones:**
+
+- `login_attempts_email_hash_check`: `CHECK ((email_hash ~ '^[0-9a-f]{64}$'::text))`
+- `login_attempts_failed_count_check`: `CHECK ((failed_count >= 0))`
+- `login_attempts_pkey`: `PRIMARY KEY (email_hash)`
+
+**Políticas de RLS:**
+
+- `auth_functions_only` (permissive, ALL, para umami_owner): usa `true`; al escribir, `true`
+
+**Dueño:** `umami_owner`. **Permisos:** ninguno además del dueño.
+
+#### `public.membership_roles`
+
+Los roles de una asignación. Una persona puede tener varios en la misma sucursal (CU-023) y roles distintos en sucursales distintas. RLS por empresa.
+
+| Columna | Tipo | Nula | Por omisión | Qué guarda |
+|---|---|---|---|---|
+| `company_id` | `uuid` | no | — | Empresa de la asignación (companies.id). |
+| `branch_id` | `uuid` | no | — | Sucursal de la asignación (branches.id). |
+| `membership_id` | `uuid` | no | — | La asignación a la que pertenece el rol (memberships.id). |
+| `role` | `text` | no | — | Clave del rol: ADM administrador, CAJ cajero, MES mesero, COC cocinero, BAR bartender, REP repartidor (glosario). SUP no va aquí: es users.is_platform_admin. |
+| `archived_at` | `timestamp with time zone` | sí | — | Cuándo se le quitó el rol; nulo si lo tiene. Volver a darlo lo reactiva (no se borra la fila). |
+| `created_at` | `timestamp with time zone` | no | `now()` | Cuándo se dio el rol por primera vez (UTC). |
+| `updated_at` | `timestamp with time zone` | no | `now()` | Última vez que se dio o se quitó el rol (UTC). |
+| `created_by` | `uuid` | sí | — | Quién dio el rol (users.id); nulo si lo dio la semilla o el sistema. |
+
+**Restricciones:**
+
+- `membership_roles_company_id_branch_id_membership_id_fkey`: `FOREIGN KEY (company_id, branch_id, membership_id) REFERENCES memberships(company_id, branch_id, id)`
+- `membership_roles_created_by_fkey`: `FOREIGN KEY (created_by) REFERENCES users(id)`
+- `membership_roles_pkey`: `PRIMARY KEY (membership_id, role)`
+- `membership_roles_role_check`: `CHECK ((role = ANY (ARRAY['ADM'::text, 'CAJ'::text, 'MES'::text, 'COC'::text, 'BAR'::text, 'REP'::text])))`
+
+**Políticas de RLS:**
+
+- `company_isolation` (permissive, ALL, para public): usa `(company_id = current_company_id())`; al escribir, `(company_id = current_company_id())`
+
+**Dueño:** `umami_owner`. **Permisos:** `umami_app`: INSERT, SELECT, UPDATE.
+
+#### `public.memberships`
+
+Asignación: una persona en una sucursal, con sus roles (membership_roles) y el permiso «Atender pedidos». Sin una asignación activa, la persona no ve nada de esa empresa. RLS por empresa.
+
+| Columna | Tipo | Nula | Por omisión | Qué guarda |
+|---|---|---|---|---|
+| `id` | `uuid` | no | `uuidv7()` | Identificador de la asignación (UUIDv7). |
+| `company_id` | `uuid` | no | — | Empresa de la sucursal (companies.id). |
+| `branch_id` | `uuid` | no | — | Sucursal en la que trabaja la persona (branches.id, de la misma empresa). |
+| `user_id` | `uuid` | no | — | La persona (users.id). |
+| `can_take_orders` | `boolean` | no | `false` | Permiso «Atender pedidos»: capturar y confirmar pedidos de WhatsApp, teléfono y web, sea cual sea su rol (CU-004, CU-005, CU-023; P-036). |
+| `archived_at` | `timestamp with time zone` | sí | — | Cuándo se dio de baja a la persona en esta sucursal; nulo si está activa. Dar de baja le quita la entrada pero no borra lo que hizo (CU-023). |
+| `created_at` | `timestamp with time zone` | no | `now()` | Cuándo se creó la fila (UTC). |
+| `updated_at` | `timestamp with time zone` | no | `now()` | Última modificación de la fila (UTC); la actualiza cada consulta que la cambia. |
+| `created_by` | `uuid` | sí | — | Quién dio de alta la asignación (users.id); nulo si la creó la semilla o el sistema. |
+
+**Restricciones:**
+
+- `memberships_company_id_branch_id_fkey`: `FOREIGN KEY (company_id, branch_id) REFERENCES branches(company_id, id)`
+- `memberships_company_id_branch_id_id_key`: `UNIQUE (company_id, branch_id, id)`
+- `memberships_created_by_fkey`: `FOREIGN KEY (created_by) REFERENCES users(id)`
+- `memberships_pkey`: `PRIMARY KEY (id)`
+- `memberships_user_id_branch_id_key`: `UNIQUE (user_id, branch_id)`
+- `memberships_user_id_fkey`: `FOREIGN KEY (user_id) REFERENCES users(id)`
+
+**Políticas de RLS:**
+
+- `auth_functions_read` (permissive, SELECT, para umami_owner): usa `true`
+- `company_isolation` (permissive, ALL, para public): usa `(company_id = current_company_id())`; al escribir, `(company_id = current_company_id())`
+
+**Dueño:** `umami_owner`. **Permisos:** `umami_app`: INSERT, SELECT, UPDATE.
+
+#### `public.menu_snapshots`
+
+Versión guardada del menú completo de una empresa y de los ajustes de cada sucursal. Cada «Guardar» del administrador crea una, que se puede consultar y restaurar (CU-022). RLS por empresa.
+
+| Columna | Tipo | Nula | Por omisión | Qué guarda |
+|---|---|---|---|---|
+| `id` | `uuid` | no | `uuidv7()` | Identificador de la versión (UUIDv7). |
+| `company_id` | `uuid` | no | — | Empresa dueña del menú (companies.id). |
+| `version` | `integer` | no | — | Número de versión, consecutivo por empresa: 1, 2, 3… |
+| `data` | `jsonb` | no | — | El menú y los ajustes por sucursal tal como quedaron al guardar (JSON). |
+| `label` | `text` | sí | — | Nota del administrador sobre el cambio («Precios de diciembre»); nula si no puso. |
+| `published_by` | `uuid` | sí | — | Quién guardó la versión (users.id); nulo si la creó la semilla o el sistema. |
+| `created_at` | `timestamp with time zone` | no | `now()` | Cuándo se guardó la versión (UTC). |
+
+**Restricciones:**
+
+- `menu_snapshots_company_id_fkey`: `FOREIGN KEY (company_id) REFERENCES companies(id)`
+- `menu_snapshots_company_id_version_key`: `UNIQUE (company_id, version)`
+- `menu_snapshots_label_check`: `CHECK ((label <> ''::text))`
+- `menu_snapshots_pkey`: `PRIMARY KEY (id)`
+- `menu_snapshots_published_by_fkey`: `FOREIGN KEY (published_by) REFERENCES users(id)`
+- `menu_snapshots_version_check`: `CHECK ((version > 0))`
+
+**Políticas de RLS:**
+
+- `company_isolation` (permissive, ALL, para public): usa `(company_id = current_company_id())`; al escribir, `(company_id = current_company_id())`
+
+**Dueño:** `umami_owner`. **Permisos:** `umami_app`: INSERT, SELECT.
+
+#### `public.option_group_variants`
+
+A qué presentaciones aplica un grupo (el camarón de la michelada solo en las que llevan camarón). Si un grupo no tiene filas activas aquí, aplica a todas. RLS por empresa.
+
+| Columna | Tipo | Nula | Por omisión | Qué guarda |
+|---|---|---|---|---|
+| `company_id` | `uuid` | no | — | Empresa dueña (companies.id). |
+| `product_id` | `uuid` | no | — | Producto del grupo y de la presentación: los dos tienen que ser del mismo producto. |
+| `group_id` | `uuid` | no | — | El grupo (option_groups.id). |
+| `variant_id` | `uuid` | no | — | Una presentación en la que se hace la pregunta (variants.id). |
+| `archived_at` | `timestamp with time zone` | sí | — | Cuándo dejó de aplicar el grupo a esta presentación; nula si aplica. Volver a aplicarlo la reactiva. |
+| `created_at` | `timestamp with time zone` | no | `now()` | Cuándo se creó la fila (UTC). |
+| `updated_at` | `timestamp with time zone` | no | `now()` | Última vez que se aplicó o se dejó de aplicar (UTC). |
+| `created_by` | `uuid` | sí | — | Quién la creó (users.id); nulo si la creó la semilla o el sistema. |
+
+**Restricciones:**
+
+- `option_group_variants_company_id_product_id_group_id_fkey`: `FOREIGN KEY (company_id, product_id, group_id) REFERENCES option_groups(company_id, product_id, id)`
+- `option_group_variants_company_id_product_id_variant_id_fkey`: `FOREIGN KEY (company_id, product_id, variant_id) REFERENCES variants(company_id, product_id, id)`
+- `option_group_variants_created_by_fkey`: `FOREIGN KEY (created_by) REFERENCES users(id)`
+- `option_group_variants_pkey`: `PRIMARY KEY (group_id, variant_id)`
+
+**Políticas de RLS:**
+
+- `company_isolation` (permissive, ALL, para public): usa `(company_id = current_company_id())`; al escribir, `(company_id = current_company_id())`
+
+**Dueño:** `umami_owner`. **Permisos:** `umami_app`: INSERT, SELECT, UPDATE.
+
+#### `public.option_groups`
+
+Una pregunta al pedir un producto (marisco, sabor, picor), con cuántas respuestas se piden como mínimo y como máximo. Los grupos son del producto (ADR-0022). RLS por empresa.
+
+| Columna | Tipo | Nula | Por omisión | Qué guarda |
+|---|---|---|---|---|
+| `id` | `uuid` | no | `uuidv7()` | Identificador del grupo (UUIDv7). |
+| `company_id` | `uuid` | no | — | Empresa dueña (companies.id). |
+| `product_id` | `uuid` | no | — | Producto que hace la pregunta (products.id, de la misma empresa). |
+| `name` | `text` | no | — | La pregunta como la ve el cliente («Marisco», «Picor»); única en el producto. |
+| `min` | `integer` | no | — | Cuántas respuestas hay que elegir como mínimo (0 = opcional). |
+| `max` | `integer` | no | — | Cuántas respuestas se pueden elegir como máximo (al menos 1, y no menos que min). |
+| `default_option_id` | `uuid` | sí | — | Respuesta que ya viene elegida si el cliente no elige ninguna («sin picante»); tiene que ser de este grupo. Nula si no hay. |
+| `allow_repeats` | `boolean` | no | `false` | Verdadero si la misma respuesta se puede elegir varias veces («3 tacos de pastor» en un combo). |
+| `sort` | `integer` | no | `0` | Orden en el que se hacen las preguntas: de menor a mayor. |
+| `archived_at` | `timestamp with time zone` | sí | — | Cuándo se archivó el grupo; nulo si existe. |
+| `created_at` | `timestamp with time zone` | no | `now()` | Cuándo se creó la fila (UTC). |
+| `updated_at` | `timestamp with time zone` | no | `now()` | Última modificación de la fila (UTC). |
+| `created_by` | `uuid` | sí | — | Quién creó el grupo (users.id); nulo si lo creó la semilla o el sistema. |
+
+**Restricciones:**
+
+- `option_groups_check`: `CHECK ((max >= min))`
+- `option_groups_company_id_id_key`: `UNIQUE (company_id, id)`
+- `option_groups_company_id_product_id_fkey`: `FOREIGN KEY (company_id, product_id) REFERENCES products(company_id, id)`
+- `option_groups_company_id_product_id_id_key`: `UNIQUE (company_id, product_id, id)`
+- `option_groups_created_by_fkey`: `FOREIGN KEY (created_by) REFERENCES users(id)`
+- `option_groups_default_option_fkey`: `FOREIGN KEY (company_id, id, default_option_id) REFERENCES options(company_id, group_id, id)`
+- `option_groups_max_check`: `CHECK ((max >= 1))`
+- `option_groups_min_check`: `CHECK ((min >= 0))`
+- `option_groups_name_check`: `CHECK ((name <> ''::text))`
+- `option_groups_pkey`: `PRIMARY KEY (id)`
+- `option_groups_product_id_name_key`: `UNIQUE (product_id, name)`
+
+**Políticas de RLS:**
+
+- `company_isolation` (permissive, ALL, para public): usa `(company_id = current_company_id())`; al escribir, `(company_id = current_company_id())`
+
+**Dueño:** `umami_owner`. **Permisos:** `umami_app`: INSERT, SELECT, UPDATE.
+
+#### `public.options`
+
+Una respuesta posible de un grupo (pescado, sabor rojo, picor 2), con su recargo si lo tiene. RLS por empresa.
+
+| Columna | Tipo | Nula | Por omisión | Qué guarda |
+|---|---|---|---|---|
+| `id` | `uuid` | no | `uuidv7()` | Identificador de la respuesta (UUIDv7). |
+| `company_id` | `uuid` | no | — | Empresa dueña (companies.id). |
+| `group_id` | `uuid` | no | — | Grupo al que pertenece (option_groups.id, de la misma empresa). |
+| `name` | `text` | no | — | La respuesta como la ve el cliente; única en el grupo. |
+| `price_delta_cents` | `bigint` | no | `0` | Recargo en centavos que suma al precio de la regla (guacamole +$15.00); 0 si no cambia el precio. Con IVA incluido. |
+| `sort` | `integer` | no | `0` | Orden en el que se muestran: de menor a mayor. |
+| `archived_at` | `timestamp with time zone` | sí | — | Cuándo se archivó la respuesta; nula si existe. |
+| `created_at` | `timestamp with time zone` | no | `now()` | Cuándo se creó la fila (UTC). |
+| `updated_at` | `timestamp with time zone` | no | `now()` | Última modificación de la fila (UTC). |
+| `created_by` | `uuid` | sí | — | Quién creó la respuesta (users.id); nulo si la creó la semilla o el sistema. |
+
+**Restricciones:**
+
+- `options_company_id_group_id_fkey`: `FOREIGN KEY (company_id, group_id) REFERENCES option_groups(company_id, id)`
+- `options_company_id_group_id_id_key`: `UNIQUE (company_id, group_id, id)`
+- `options_company_id_id_key`: `UNIQUE (company_id, id)`
+- `options_created_by_fkey`: `FOREIGN KEY (created_by) REFERENCES users(id)`
+- `options_group_id_name_key`: `UNIQUE (group_id, name)`
+- `options_name_check`: `CHECK ((name <> ''::text))`
+- `options_pkey`: `PRIMARY KEY (id)`
+- `options_price_delta_cents_check`: `CHECK ((price_delta_cents >= 0))`
+
+**Políticas de RLS:**
+
+- `company_isolation` (permissive, ALL, para public): usa `(company_id = current_company_id())`; al escribir, `(company_id = current_company_id())`
+
+**Dueño:** `umami_owner`. **Permisos:** `umami_app`: INSERT, SELECT, UPDATE.
+
+#### `public.price_rule_conditions`
+
+Una condición de una regla de precio. La regla coincide si se cumplen todas las suyas; una regla sin condiciones coincide siempre (para su presentación). No se modifican ni se borran: son parte de la regla. RLS por empresa.
+
+| Columna | Tipo | Nula | Por omisión | Qué guarda |
+|---|---|---|---|---|
+| `id` | `uuid` | no | `uuidv7()` | Identificador de la condición (UUIDv7). |
+| `company_id` | `uuid` | no | — | Empresa dueña (companies.id). |
+| `product_id` | `uuid` | no | — | Producto de la regla y del grupo: los dos tienen que ser del mismo producto. |
+| `rule_id` | `uuid` | no | — | La regla a la que pertenece (price_rules.id). |
+| `group_id` | `uuid` | no | — | El grupo que mira la condición (option_groups.id, del mismo producto). |
+| `kind` | `text` | no | — | includes = se eligió option_id; count = se eligieron exactamente n del grupo; count_at_least = se eligieron n o más. |
+| `option_id` | `uuid` | sí | — | La opción que debe estar elegida (options.id, del mismo grupo); solo con kind = includes. |
+| `n` | `integer` | sí | — | Cuántas opciones del grupo; solo con kind = count o count_at_least. |
+| `created_at` | `timestamp with time zone` | no | `now()` | Cuándo se creó la fila (UTC). |
+| `created_by` | `uuid` | sí | — | Quién la creó (users.id); nulo si la creó la semilla o el sistema. |
+
+**Restricciones:**
+
+- `price_rule_conditions_check`: `CHECK ((((kind = 'includes'::text) AND (option_id IS NOT NULL) AND (n IS NULL)) OR ((kind = ANY (ARRAY['count'::text, 'count_at_least'::text])) AND (option_id IS NULL) AND (n IS NOT NULL))))`
+- `price_rule_conditions_company_id_group_id_option_id_fkey`: `FOREIGN KEY (company_id, group_id, option_id) REFERENCES options(company_id, group_id, id)`
+- `price_rule_conditions_company_id_product_id_group_id_fkey`: `FOREIGN KEY (company_id, product_id, group_id) REFERENCES option_groups(company_id, product_id, id)`
+- `price_rule_conditions_company_id_product_id_rule_id_fkey`: `FOREIGN KEY (company_id, product_id, rule_id) REFERENCES price_rules(company_id, product_id, id)`
+- `price_rule_conditions_created_by_fkey`: `FOREIGN KEY (created_by) REFERENCES users(id)`
+- `price_rule_conditions_kind_check`: `CHECK ((kind = ANY (ARRAY['includes'::text, 'count'::text, 'count_at_least'::text])))`
+- `price_rule_conditions_n_check`: `CHECK ((n >= 0))`
+- `price_rule_conditions_pkey`: `PRIMARY KEY (id)`
+
+**Políticas de RLS:**
+
+- `company_isolation` (permissive, ALL, para public): usa `(company_id = current_company_id())`; al escribir, `(company_id = current_company_id())`
+
+**Dueño:** `umami_owner`. **Permisos:** `umami_app`: INSERT, SELECT.
+
+#### `public.price_rules`
+
+Cuánto cuesta una combinación de un producto: si se cumplen todas sus condiciones (price_rule_conditions), cuesta price_cents. Con cada combinación completa coincide exactamente una regla activa (ADR-0022). Sus condiciones no se editan: para cambiarlas se desactiva la regla y se crea otra, así un artículo ya pedido conserva la regla con la que se calculó. RLS por empresa.
+
+| Columna | Tipo | Nula | Por omisión | Qué guarda |
+|---|---|---|---|---|
+| `id` | `uuid` | no | `uuidv7()` | Identificador de la regla (UUIDv7). Los artículos de un pedido guardan con qué regla se calcularon. |
+| `company_id` | `uuid` | no | — | Empresa dueña (companies.id). |
+| `product_id` | `uuid` | no | — | Producto al que pone precio (products.id). |
+| `variant_id` | `uuid` | sí | — | Presentación a la que aplica (variants.id, del mismo producto); nula = cualquier presentación. |
+| `price_cents` | `bigint` | no | — | Precio en centavos con IVA incluido (ADR-0012), antes de recargos de opciones. Mayor que cero. |
+| `active` | `boolean` | no | `true` | Falso si la regla ya no se usa (se reemplazó o se quitó); una regla inactiva no se considera al calcular. El precio sí se puede cambiar en la misma regla. |
+| `created_at` | `timestamp with time zone` | no | `now()` | Cuándo se creó la fila (UTC). |
+| `updated_at` | `timestamp with time zone` | no | `now()` | Última modificación de la fila (UTC). |
+| `created_by` | `uuid` | sí | — | Quién creó la regla (users.id); nulo si la creó la semilla o el sistema. |
+
+**Restricciones:**
+
+- `price_rules_company_id_id_key`: `UNIQUE (company_id, id)`
+- `price_rules_company_id_product_id_fkey`: `FOREIGN KEY (company_id, product_id) REFERENCES products(company_id, id)`
+- `price_rules_company_id_product_id_id_key`: `UNIQUE (company_id, product_id, id)`
+- `price_rules_company_id_product_id_variant_id_fkey`: `FOREIGN KEY (company_id, product_id, variant_id) REFERENCES variants(company_id, product_id, id)`
+- `price_rules_created_by_fkey`: `FOREIGN KEY (created_by) REFERENCES users(id)`
+- `price_rules_pkey`: `PRIMARY KEY (id)`
+- `price_rules_price_cents_check`: `CHECK ((price_cents > 0))`
+
+**Políticas de RLS:**
+
+- `company_isolation` (permissive, ALL, para public): usa `(company_id = current_company_id())`; al escribir, `(company_id = current_company_id())`
+
+**Dueño:** `umami_owner`. **Permisos:** `umami_app`: INSERT, SELECT, UPDATE.
+
+#### `public.products`
+
+Lo que vende una empresa (ceviche, michelada, Coca Cola). El menú es de la empresa; cada sucursal solo lo ajusta (branch_products). RLS por empresa.
+
+| Columna | Tipo | Nula | Por omisión | Qué guarda |
+|---|---|---|---|---|
+| `id` | `uuid` | no | `uuidv7()` | Identificador del producto (UUIDv7). |
+| `company_id` | `uuid` | no | — | Empresa dueña del producto (companies.id). |
+| `category_id` | `uuid` | no | — | Sección del menú en la que aparece (categories.id, de la misma empresa). |
+| `name` | `text` | no | — | Nombre del producto como lo ve el cliente; único en la empresa. |
+| `description` | `text` | sí | — | Descripción para el cliente; nula si no tiene. |
+| `station_kind` | `text` | no | — | A qué tipo de estación va la comanda: cold (frío), hot (caliente) o bar (barra). La estación exacta de cada sucursal se elige en branch_products. |
+| `tax_profile_id` | `uuid` | no | — | Perfil de impuesto con el que se cobra y se factura (tax_profiles.id, de la misma empresa). |
+| `sort` | `integer` | no | `0` | Orden dentro de su sección: de menor a mayor. |
+| `image_url` | `text` | sí | — | Dirección de la foto del producto; nula si no tiene. |
+| `active` | `boolean` | no | `true` | Falso si el producto se quitó del menú por ahora (no se ofrece); para un agotado del día se usa availability_blocks. |
+| `archived_at` | `timestamp with time zone` | sí | — | Cuándo se archivó el producto; nulo si existe. Los pedidos viejos lo conservan en su instantánea. |
+| `created_at` | `timestamp with time zone` | no | `now()` | Cuándo se creó la fila (UTC). |
+| `updated_at` | `timestamp with time zone` | no | `now()` | Última modificación de la fila (UTC). |
+| `created_by` | `uuid` | sí | — | Quién creó el producto (users.id); nulo si lo creó la semilla o el sistema. |
+
+**Restricciones:**
+
+- `products_company_id_category_id_fkey`: `FOREIGN KEY (company_id, category_id) REFERENCES categories(company_id, id)`
+- `products_company_id_fkey`: `FOREIGN KEY (company_id) REFERENCES companies(id)`
+- `products_company_id_id_key`: `UNIQUE (company_id, id)`
+- `products_company_id_name_key`: `UNIQUE (company_id, name)`
+- `products_company_id_tax_profile_id_fkey`: `FOREIGN KEY (company_id, tax_profile_id) REFERENCES tax_profiles(company_id, id)`
+- `products_created_by_fkey`: `FOREIGN KEY (created_by) REFERENCES users(id)`
+- `products_description_check`: `CHECK ((description <> ''::text))`
+- `products_image_url_check`: `CHECK ((image_url <> ''::text))`
+- `products_name_check`: `CHECK ((name <> ''::text))`
+- `products_pkey`: `PRIMARY KEY (id)`
+- `products_station_kind_check`: `CHECK ((station_kind = ANY (ARRAY['cold'::text, 'hot'::text, 'bar'::text])))`
+
+**Políticas de RLS:**
+
+- `company_isolation` (permissive, ALL, para public): usa `(company_id = current_company_id())`; al escribir, `(company_id = current_company_id())`
+
+**Dueño:** `umami_owner`. **Permisos:** `umami_app`: INSERT, SELECT, UPDATE.
+
+#### `public.sessions`
+
+Sesión iniciada (ADR-0026 §1): se busca por la huella del token en cada petición. Se cierra marcando revoked_at; nunca se borra. RLS forzado solo para umami_owner; la API la toca por las funciones de auth.
+
+| Columna | Tipo | Nula | Por omisión | Qué guarda |
+|---|---|---|---|---|
+| `id` | `uuid` | no | `uuidv7()` | Identificador de la sesión (UUIDv7). No es el token. |
+| `token_hash` | `text` | no | — | Huella SHA-256 del token, en hexadecimal (64 caracteres). Con una copia de la base no se puede entrar. |
+| `kind` | `text` | no | — | Cómo se inició: password (correo y contraseña), pin (dispositivo emparejado, 1.2.3) o customer (código del cliente, P-062). |
+| `user_id` | `uuid` | no | — | La persona de la sesión (users.id). |
+| `company_id` | `uuid` | sí | — | La empresa elegida (companies.id); nula mientras la persona, con asignaciones en varias, no elige. |
+| `created_at` | `timestamp with time zone` | no | — | Cuándo se inició la sesión (UTC). |
+| `last_used_at` | `timestamp with time zone` | no | — | Último uso registrado (UTC); se actualiza como mucho una vez por minuto. Con idle_timeout dice cuándo vence por inactividad. |
+| `idle_timeout` | `interval` | sí | — | Tiempo sin uso tras el cual la sesión vence (1 hora con contraseña); nulo si no vence por inactividad. |
+| `expires_at` | `timestamp with time zone` | no | — | Caducidad absoluta (UTC; 12 horas con contraseña). No se recorre con el uso. |
+| `revoked_at` | `timestamp with time zone` | sí | — | Cuándo se cerró la sesión (UTC); nula si sigue abierta. |
+| `revoked_reason` | `text` | sí | — | Por qué se cerró: logged_out, logged_out_everywhere, password_changed, company_changed (se emitió otra), access_removed, device_revoked (se dio de baja o se volvió a emparejar el dispositivo), replaced_on_device (otra persona entró en el mismo dispositivo) o pin_changed. |
+| `ip` | `inet` | sí | — | IP desde la que se inició (dato personal: se informa en el aviso de privacidad, P-007). |
+| `user_agent` | `text` | sí | — | Navegador o app que la inició (hasta 512 caracteres), para que la persona reconozca sus sesiones. |
+| `device_id` | `uuid` | sí | — | En una sesión pin, el dispositivo al que está atada (devices.id, de la misma empresa); nula en las demás. |
+| `must_change_pin` | `boolean` | no | `false` | Verdadero en una sesión pin abierta con un PIN temporal: toda ruta responde PIN_CHANGE_REQUIRED hasta cambiarlo. Al cambiarlo se emite otra sesión sin la marca. |
+
+**Restricciones:**
+
+- `sessions_check`: `CHECK ((expires_at > created_at))`
+- `sessions_check1`: `CHECK (((revoked_at IS NULL) = (revoked_reason IS NULL)))`
+- `sessions_company_id_fkey`: `FOREIGN KEY (company_id) REFERENCES companies(id)`
+- `sessions_company_id_id_key`: `UNIQUE (company_id, id)`
+- `sessions_device_fkey`: `FOREIGN KEY (company_id, device_id) REFERENCES devices(company_id, id)`
+- `sessions_idle_timeout_check`: `CHECK ((idle_timeout > '00:00:00'::interval))`
+- `sessions_kind_check`: `CHECK ((kind = ANY (ARRAY['password'::text, 'pin'::text, 'customer'::text])))`
+- `sessions_pin_has_device`: `CHECK (((kind = 'pin'::text) = (device_id IS NOT NULL)))`
+- `sessions_pkey`: `PRIMARY KEY (id)`
+- `sessions_revoked_reason_check`: `CHECK ((revoked_reason = ANY (ARRAY['logged_out'::text, 'logged_out_everywhere'::text, 'password_changed'::text, 'company_changed'::text, 'access_removed'::text, 'device_revoked'::text, 'replaced_on_device'::text, 'pin_changed'::text])))`
+- `sessions_token_hash_check`: `CHECK ((token_hash ~ '^[0-9a-f]{64}$'::text))`
+- `sessions_token_hash_key`: `UNIQUE (token_hash)`
+- `sessions_user_agent_check`: `CHECK ((length(user_agent) <= 512))`
+- `sessions_user_id_fkey`: `FOREIGN KEY (user_id) REFERENCES users(id)`
+
+**Índices:**
+
+- `CREATE INDEX sessions_device_id_idx ON public.sessions USING btree (device_id) WHERE (revoked_at IS NULL)`
+- `CREATE INDEX sessions_user_id_idx ON public.sessions USING btree (user_id) WHERE (revoked_at IS NULL)`
+
+**Políticas de RLS:**
+
+- `auth_functions_only` (permissive, ALL, para umami_owner): usa `true`; al escribir, `true`
+
+**Dueño:** `umami_owner`. **Permisos:** ninguno además del dueño.
+
+#### `public.staff_pins`
+
+PIN de una persona en una empresa (CU-023, ADR-0026 §5): sirve en todas las sucursales de la empresa donde tenga asignación activa. RLS por empresa; umami_app lee todo menos pin_hash; el hash y las escrituras van por las funciones de auth.
+
+| Columna | Tipo | Nula | Por omisión | Qué guarda |
+|---|---|---|---|---|
+| `company_id` | `uuid` | no | — | Empresa del PIN (companies.id). |
+| `user_id` | `uuid` | no | — | La persona (users.id). |
+| `pin_hash` | `text` | no | — | Hash argon2id del PIN en formato PHC; nunca el PIN. La API no lo puede leer (permisos por columna). |
+| `is_temporary` | `boolean` | no | — | Verdadero si lo puso el administrador: la persona tiene que cambiarlo al entrar (PIN_CHANGE_REQUIRED). |
+| `failed_count` | `integer` | no | `0` | PIN fallidos seguidos desde el último acierto. A los 5 se bloquea y a los 10 se deshabilita. |
+| `locked_until` | `timestamp with time zone` | sí | — | Hasta cuándo no se acepta el PIN (UTC); nula si no está bloqueado. 5 minutos al quinto fallido, el doble en cada uno más. |
+| `disabled_at` | `timestamp with time zone` | sí | — | Cuándo se deshabilitó por 10 fallidos seguidos (UTC); nula si sirve. Solo un PIN temporal nuevo del administrador lo habilita. |
+| `changed_at` | `timestamp with time zone` | no | — | Cuándo se puso el PIN actual (UTC). |
+| `created_at` | `timestamp with time zone` | no | `now()` | Cuándo se creó la fila (UTC). |
+| `updated_at` | `timestamp with time zone` | no | `now()` | Última modificación de la fila (UTC). |
+
+**Restricciones:**
+
+- `staff_pins_company_id_fkey`: `FOREIGN KEY (company_id) REFERENCES companies(id)`
+- `staff_pins_failed_count_check`: `CHECK ((failed_count >= 0))`
+- `staff_pins_pin_hash_check`: `CHECK ((pin_hash ~~ '$argon2id$%'::text))`
+- `staff_pins_pkey`: `PRIMARY KEY (company_id, user_id)`
+- `staff_pins_user_id_fkey`: `FOREIGN KEY (user_id) REFERENCES users(id)`
+
+**Políticas de RLS:**
+
+- `auth_functions_only` (permissive, ALL, para umami_owner): usa `true`; al escribir, `true`
+- `company_isolation` (permissive, SELECT, para public): usa `(company_id = current_company_id())`
+
+**Dueño:** `umami_owner`. **Permisos:** `umami_app`: SELECT solo en (company_id, user_id, is_temporary, failed_count, locked_until, disabled_at, changed_at, created_at, updated_at).
+
+#### `public.stations`
+
+Lugar de una sucursal donde se prepara algo (barra fría, cocina caliente, barra de bebidas): recibe las comandas de su tipo. RLS por empresa.
+
+| Columna | Tipo | Nula | Por omisión | Qué guarda |
+|---|---|---|---|---|
+| `id` | `uuid` | no | `uuidv7()` | Identificador de la estación (UUIDv7). |
+| `company_id` | `uuid` | no | — | Empresa de la sucursal (companies.id). |
+| `branch_id` | `uuid` | no | — | Sucursal en la que está (branches.id, de la misma empresa). |
+| `name` | `text` | no | — | Nombre como lo ve el personal («Barra fría»); único en la sucursal. |
+| `kind` | `text` | no | — | Tipo: cold (frío), hot (caliente) o bar (barra). Un producto va a la estación de su products.station_kind, salvo que branch_products diga otra. |
+| `late_enabled` | `boolean` | no | `true` | Verdadero si la estación marca como retrasadas las comandas que pasan de late_after_minutes (condición «retrasado», estados.md). |
+| `late_after_minutes` | `integer` | no | — | Minutos después de los cuales una comanda se marca retrasada. De fábrica: frío 20, caliente 20, barra 10 (D4). |
+| `sort` | `integer` | no | `0` | Orden en el que se muestran: de menor a mayor. |
+| `archived_at` | `timestamp with time zone` | sí | — | Cuándo se archivó la estación; nula si está activa. |
+| `created_at` | `timestamp with time zone` | no | `now()` | Cuándo se creó la fila (UTC). |
+| `updated_at` | `timestamp with time zone` | no | `now()` | Última modificación de la fila (UTC). |
+| `created_by` | `uuid` | sí | — | Quién creó la estación (users.id); nulo si la creó la semilla o el sistema. |
+
+**Restricciones:**
+
+- `stations_branch_id_name_key`: `UNIQUE (branch_id, name)`
+- `stations_company_id_branch_id_fkey`: `FOREIGN KEY (company_id, branch_id) REFERENCES branches(company_id, id)`
+- `stations_company_id_branch_id_id_key`: `UNIQUE (company_id, branch_id, id)`
+- `stations_created_by_fkey`: `FOREIGN KEY (created_by) REFERENCES users(id)`
+- `stations_kind_check`: `CHECK ((kind = ANY (ARRAY['cold'::text, 'hot'::text, 'bar'::text])))`
+- `stations_late_after_minutes_check`: `CHECK ((late_after_minutes > 0))`
+- `stations_name_check`: `CHECK ((name <> ''::text))`
+- `stations_pkey`: `PRIMARY KEY (id)`
+
+**Políticas de RLS:**
+
+- `company_isolation` (permissive, ALL, para public): usa `(company_id = current_company_id())`; al escribir, `(company_id = current_company_id())`
+
+**Dueño:** `umami_owner`. **Permisos:** `umami_app`: INSERT, SELECT, UPDATE.
+
+#### `public.tax_factor_types`
+
+Catálogo c_TipoFactor del SAT (CFDI 4.0): cómo se calcula un impuesto: Tasa (un porcentaje del importe), Cuota (una cantidad por unidad) o Exento (no se cobra).
+
+| Columna | Tipo | Nula | Por omisión | Qué guarda |
+|---|---|---|---|---|
+| `code` | `text` | no | — | Clave del catálogo c_TipoFactor: Tasa, Cuota o Exento (así, con mayúscula inicial, va en el CFDI). |
+| `valid_from` | `date` | no | — | Fecha de inicio de vigencia en el catálogo del SAT. |
+| `valid_to` | `date` | sí | — | Fecha de fin de vigencia en el catálogo del SAT; nula mientras siga vigente. |
+
+**Restricciones:**
+
+- `tax_factor_types_check`: `CHECK (((valid_to IS NULL) OR (valid_to >= valid_from)))`
+- `tax_factor_types_code_check`: `CHECK ((code <> ''::text))`
+- `tax_factor_types_pkey`: `PRIMARY KEY (code)`
+
+**Dueño:** `umami_owner`. **Permisos:** `umami_app`: SELECT.
+
+#### `public.tax_objects`
+
+Catálogo c_ObjetoImp del SAT (CFDI 4.0): si un concepto de la factura es objeto de impuesto y cómo se desglosa.
+
+| Columna | Tipo | Nula | Por omisión | Qué guarda |
+|---|---|---|---|---|
+| `code` | `character(2)` | no | — | Clave del catálogo c_ObjetoImp, dos dígitos: 01 no objeto, 02 sí objeto de impuesto… |
+| `name` | `text` | no | — | Descripción tal como la publica el SAT. |
+| `valid_from` | `date` | no | — | Fecha de inicio de vigencia en el catálogo del SAT. |
+| `valid_to` | `date` | sí | — | Fecha de fin de vigencia en el catálogo del SAT; nula mientras siga vigente. |
+
+**Restricciones:**
+
+- `tax_objects_check`: `CHECK (((valid_to IS NULL) OR (valid_to >= valid_from)))`
+- `tax_objects_code_check`: `CHECK ((code ~ '^[0-9]{2}$'::text))`
+- `tax_objects_name_check`: `CHECK ((name <> ''::text))`
+- `tax_objects_pkey`: `PRIMARY KEY (code)`
+
+**Dueño:** `umami_owner`. **Permisos:** `umami_app`: SELECT.
+
+#### `public.tax_profile_lines`
+
+Los impuestos que traslada un perfil, uno por renglón (la cerveza: IEPS e IVA). Solo traslados: las retenciones dependen del receptor de la factura y se resuelven al facturar (sesión 3.1). El valor tiene que estar en el catálogo c_TasaOCuota (catalog.ValidateTaxProfile). RLS por empresa.
+
+| Columna | Tipo | Nula | Por omisión | Qué guarda |
+|---|---|---|---|---|
+| `id` | `uuid` | no | `uuidv7()` | Identificador del renglón (UUIDv7). |
+| `company_id` | `uuid` | no | — | Empresa dueña (companies.id). |
+| `profile_id` | `uuid` | no | — | Perfil al que pertenece (tax_profiles.id, de la misma empresa). |
+| `tax_code` | `character(3)` | no | — | Impuesto que se traslada: clave de c_Impuesto (taxes.code; 002 IVA, 003 IEPS). Uno por perfil. |
+| `factor_type` | `text` | no | — | Cómo se calcula: clave de c_TipoFactor (tax_factor_types.code): Tasa, Cuota o Exento. |
+| `tax_rate_id` | `integer` | sí | — | Renglón de c_TasaOCuota (tax_rates.id) que permite este valor, del mismo impuesto y factor y para traslado; nulo si es Exento. |
+| `is_transfer` | `boolean` | no | `true` | Siempre verdadero: el perfil solo traslada. Sirve para que la llave exija un renglón del catálogo que permita el traslado. |
+| `rate_micros` | `bigint` | sí | — | Tasa o cuota en millonésimas (0.160000 = 160000), igual al valor fijo del renglón o dentro de su rango; nula si es Exento. Entero, sin decimales (ADR-0012). |
+| `sort` | `integer` | no | `0` | Orden de cálculo: primero el IEPS y después el IVA (la base del IVA incluye el IEPS; se confirma en la sesión 3.1, P-041). |
+| `archived_at` | `timestamp with time zone` | sí | — | Cuándo se quitó el renglón; nulo si está vigente. |
+| `created_at` | `timestamp with time zone` | no | `now()` | Cuándo se creó la fila (UTC). |
+| `updated_at` | `timestamp with time zone` | no | `now()` | Última modificación de la fila (UTC). |
+| `created_by` | `uuid` | sí | — | Quién creó el renglón (users.id); nulo si lo creó la semilla o el sistema. |
+
+**Restricciones:**
+
+- `tax_profile_lines_check`: `CHECK (((factor_type = 'Exento'::text) = ((tax_rate_id IS NULL) AND (rate_micros IS NULL))))`
+- `tax_profile_lines_check1`: `CHECK (((tax_rate_id IS NULL) = (rate_micros IS NULL)))`
+- `tax_profile_lines_company_id_profile_id_fkey`: `FOREIGN KEY (company_id, profile_id) REFERENCES tax_profiles(company_id, id)`
+- `tax_profile_lines_created_by_fkey`: `FOREIGN KEY (created_by) REFERENCES users(id)`
+- `tax_profile_lines_factor_type_fkey`: `FOREIGN KEY (factor_type) REFERENCES tax_factor_types(code)`
+- `tax_profile_lines_is_transfer_check`: `CHECK (is_transfer)`
+- `tax_profile_lines_pkey`: `PRIMARY KEY (id)`
+- `tax_profile_lines_profile_id_tax_code_key`: `UNIQUE (profile_id, tax_code)`
+- `tax_profile_lines_rate_micros_check`: `CHECK ((rate_micros >= 0))`
+- `tax_profile_lines_tax_code_fkey`: `FOREIGN KEY (tax_code) REFERENCES taxes(code)`
+- `tax_profile_lines_tax_code_is_transfer_fkey`: `FOREIGN KEY (tax_code, is_transfer) REFERENCES taxes(code, allows_transfer)`
+- `tax_profile_lines_tax_rate_id_tax_code_factor_type_is_tran_fkey`: `FOREIGN KEY (tax_rate_id, tax_code, factor_type, is_transfer) REFERENCES tax_rates(id, tax_code, factor_type, allows_transfer)`
+
+**Políticas de RLS:**
+
+- `company_isolation` (permissive, ALL, para public): usa `(company_id = current_company_id())`; al escribir, `(company_id = current_company_id())`
+
+**Dueño:** `umami_owner`. **Permisos:** `umami_app`: INSERT, SELECT, UPDATE.
+
+#### `public.tax_profiles`
+
+Perfil de impuesto de los productos de una empresa («IVA 16 %», «Cerveza: IEPS 26.5 % e IVA 16 %»): si es objeto de impuesto y, en tax_profile_lines, qué impuestos se trasladan. RLS por empresa.
+
+| Columna | Tipo | Nula | Por omisión | Qué guarda |
+|---|---|---|---|---|
+| `id` | `uuid` | no | `uuidv7()` | Identificador del perfil (UUIDv7). |
+| `company_id` | `uuid` | no | — | Empresa dueña del perfil (companies.id). |
+| `name` | `text` | no | — | Nombre para el administrador («IVA 16 %», «Cerveza: IVA e IEPS»); único en la empresa. |
+| `tax_object_code` | `character(2)` | no | — | Si el concepto es objeto de impuesto: clave del catálogo c_ObjetoImp del SAT (tax_objects.code; 02 = sí objeto de impuesto). |
+| `included_in_price` | `boolean` | no | `true` | Verdadero si los precios del menú ya incluyen el impuesto (lo normal en México; ADR-0012). |
+| `archived_at` | `timestamp with time zone` | sí | — | Cuándo se archivó el perfil; nulo si está activo. Nada se borra. |
+| `created_at` | `timestamp with time zone` | no | `now()` | Cuándo se creó la fila (UTC). |
+| `updated_at` | `timestamp with time zone` | no | `now()` | Última modificación de la fila (UTC). |
+| `created_by` | `uuid` | sí | — | Quién creó el perfil (users.id); nulo si lo creó la semilla o el sistema. |
+
+**Restricciones:**
+
+- `tax_profiles_company_id_fkey`: `FOREIGN KEY (company_id) REFERENCES companies(id)`
+- `tax_profiles_company_id_id_key`: `UNIQUE (company_id, id)`
+- `tax_profiles_company_id_name_key`: `UNIQUE (company_id, name)`
+- `tax_profiles_created_by_fkey`: `FOREIGN KEY (created_by) REFERENCES users(id)`
+- `tax_profiles_name_check`: `CHECK ((name <> ''::text))`
+- `tax_profiles_pkey`: `PRIMARY KEY (id)`
+- `tax_profiles_tax_object_code_fkey`: `FOREIGN KEY (tax_object_code) REFERENCES tax_objects(code)`
+
+**Políticas de RLS:**
+
+- `company_isolation` (permissive, ALL, para public): usa `(company_id = current_company_id())`; al escribir, `(company_id = current_company_id())`
+
+**Dueño:** `umami_owner`. **Permisos:** `umami_app`: INSERT, SELECT, UPDATE.
+
+#### `public.tax_rates`
+
+Catálogo c_TasaOCuota del SAT (CFDI 4.0): los valores de tasa o cuota permitidos para cada impuesto y factor, fijos o en un rango, y si sirven para traslado o retención.
+
+| Columna | Tipo | Nula | Por omisión | Qué guarda |
+|---|---|---|---|---|
+| `id` | `integer` | no | — | Número del renglón, puesto por PostgreSQL (el catálogo del SAT no tiene una clave propia). |
+| `tax_code` | `character(3)` | no | — | Impuesto del renglón (taxes.code). «IVA Crédito aplicado del 50%» es IVA (002). |
+| `label` | `text` | no | — | El impuesto como lo escribe el SAT en este catálogo («IVA», «IEPS», «IVA Crédito aplicado del 50%»). |
+| `factor_type` | `text` | no | — | Tipo de factor del renglón (tax_factor_types.code): Tasa o Cuota. |
+| `is_range` | `boolean` | no | — | Verdadero si el renglón es un rango (cualquier valor de min_micros a max_micros); falso si es un valor fijo (max_micros). |
+| `min_micros` | `bigint` | sí | — | Valor mínimo del rango en millonésimas (0.000000 = 0); nulo en un valor fijo. |
+| `max_micros` | `bigint` | no | — | Valor fijo, o máximo del rango, en millonésimas: 0.160000 (16 %) = 160000; una cuota de 72.1605 = 72160500. Entero, sin decimales (ADR-0012). |
+| `allows_transfer` | `boolean` | no | — | Verdadero si este valor se puede usar para trasladar el impuesto. |
+| `allows_withholding` | `boolean` | no | — | Verdadero si este valor se puede usar para retener el impuesto (las retenciones se resuelven en la factura, sesión 3.1). |
+| `valid_from` | `date` | no | — | Fecha de inicio de vigencia en el catálogo del SAT. |
+| `valid_to` | `date` | sí | — | Fecha de fin de vigencia en el catálogo del SAT; nula mientras siga vigente. |
+
+**Restricciones:**
+
+- `tax_rates_check`: `CHECK (((valid_to IS NULL) OR (valid_to >= valid_from)))`
+- `tax_rates_check1`: `CHECK (((is_range AND (min_micros IS NOT NULL) AND (min_micros <= max_micros)) OR ((NOT is_range) AND (min_micros IS NULL))))`
+- `tax_rates_factor_type_fkey`: `FOREIGN KEY (factor_type) REFERENCES tax_factor_types(code)`
+- `tax_rates_id_tax_code_factor_type_allows_transfer_key`: `UNIQUE (id, tax_code, factor_type, allows_transfer)`
+- `tax_rates_label_check`: `CHECK ((label <> ''::text))`
+- `tax_rates_max_micros_check`: `CHECK ((max_micros >= 0))`
+- `tax_rates_min_micros_check`: `CHECK ((min_micros >= 0))`
+- `tax_rates_pkey`: `PRIMARY KEY (id)`
+- `tax_rates_tax_code_fkey`: `FOREIGN KEY (tax_code) REFERENCES taxes(code)`
+- `tax_rates_tax_code_label_factor_type_is_range_min_micros_ma_key`: `UNIQUE NULLS NOT DISTINCT (tax_code, label, factor_type, is_range, min_micros, max_micros)`
+
+**Dueño:** `umami_owner`. **Permisos:** `umami_app`: SELECT.
+
+#### `public.taxes`
+
+Catálogo c_Impuesto del SAT (CFDI 4.0): los impuestos que se pueden trasladar o retener en una factura.
+
+| Columna | Tipo | Nula | Por omisión | Qué guarda |
+|---|---|---|---|---|
+| `code` | `character(3)` | no | — | Clave del impuesto en el catálogo c_Impuesto, tres dígitos: 001 ISR, 002 IVA, 003 IEPS. |
+| `name` | `text` | no | — | Nombre del impuesto tal como lo publica el SAT. |
+| `allows_withholding` | `boolean` | no | — | Verdadero si el SAT permite retener este impuesto (columna «Retención»). |
+| `allows_transfer` | `boolean` | no | — | Verdadero si el SAT permite trasladar este impuesto (columna «Traslado»). El ISR solo se retiene. |
+| `scope` | `text` | no | — | federal o local, según el SAT. |
+| `valid_from` | `date` | no | — | Fecha de inicio de vigencia en el catálogo del SAT. |
+| `valid_to` | `date` | sí | — | Fecha de fin de vigencia en el catálogo del SAT; nula mientras siga vigente. |
+
+**Restricciones:**
+
+- `taxes_check`: `CHECK (((valid_to IS NULL) OR (valid_to >= valid_from)))`
+- `taxes_code_allows_transfer_key`: `UNIQUE (code, allows_transfer)`
+- `taxes_code_check`: `CHECK ((code ~ '^[0-9]{3}$'::text))`
+- `taxes_name_check`: `CHECK ((name <> ''::text))`
+- `taxes_pkey`: `PRIMARY KEY (code)`
+- `taxes_scope_check`: `CHECK ((scope = ANY (ARRAY['federal'::text, 'local'::text])))`
+
+**Dueño:** `umami_owner`. **Permisos:** `umami_app`: SELECT.
+
+#### `public.user_credentials`
+
+Contraseña de una persona (argon2id). Es de la persona, no de una empresa: no lleva company_id. RLS forzado solo para umami_owner; la API no tiene permisos y la toca por las funciones de auth (ADR-0026 §2 y §3).
+
+| Columna | Tipo | Nula | Por omisión | Qué guarda |
+|---|---|---|---|---|
+| `user_id` | `uuid` | no | — | La persona (users.id). Una fila por persona con contraseña; el personal que solo entra con PIN no tiene. |
+| `password_hash` | `text` | no | — | Hash argon2id en formato PHC ($argon2id$v=19$m=…,t=…,p=…$sal$hash). Nunca la contraseña en claro. |
+| `password_changed_at` | `timestamp with time zone` | no | — | Cuándo se puso la contraseña actual (UTC). |
+| `created_at` | `timestamp with time zone` | no | `now()` | Cuándo se creó la fila (UTC). |
+| `updated_at` | `timestamp with time zone` | no | `now()` | Última modificación de la fila (UTC). |
+
+**Restricciones:**
+
+- `user_credentials_password_hash_check`: `CHECK ((password_hash ~~ '$argon2id$%'::text))`
+- `user_credentials_pkey`: `PRIMARY KEY (user_id)`
+- `user_credentials_user_id_fkey`: `FOREIGN KEY (user_id) REFERENCES users(id)`
+
+**Políticas de RLS:**
+
+- `auth_functions_only` (permissive, ALL, para umami_owner): usa `true`; al escribir, `true`
+
+**Dueño:** `umami_owner`. **Permisos:** ninguno además del dueño.
+
+#### `public.users`
+
+Persona que entra a Umami. Identidad global: puede trabajar en varias empresas. RLS: solo se ven las personas con una asignación (memberships) en la empresa declarada.
+
+| Columna | Tipo | Nula | Por omisión | Qué guarda |
+|---|---|---|---|---|
+| `id` | `uuid` | no | `uuidv7()` | Identificador de la persona (UUIDv7, ADR-0013). Lo genera Go al crearla, porque la fila no se puede leer hasta tener su asignación. |
+| `name` | `text` | no | — | Nombre de la persona como lo ve el personal (en tickets, comandas y la auditoría). |
+| `email` | `text` | sí | — | Correo para entrar con contraseña (el administrador). Nulo para quien solo entra con PIN. Único sin importar mayúsculas. |
+| `phone` | `text` | sí | — | Teléfono de contacto de la persona; nulo si no se capturó. |
+| `is_platform_admin` | `boolean` | no | `false` | Verdadero para el superadministrador de Umami (SUP, fase 4): administra empresas y no tiene asignaciones. |
+| `archived_at` | `timestamp with time zone` | sí | — | Cuándo se archivó a la persona en todo Umami; nulo si está activa. Nada se borra. |
+| `created_at` | `timestamp with time zone` | no | `now()` | Cuándo se creó la fila (UTC). |
+| `updated_at` | `timestamp with time zone` | no | `now()` | Última modificación de la fila (UTC); la actualiza cada consulta que la cambia. |
+
+**Restricciones:**
+
+- `users_email_check`: `CHECK ((email ~ '^[^@\s]+@[^@\s]+$'::text))`
+- `users_name_check`: `CHECK ((name <> ''::text))`
+- `users_phone_check`: `CHECK ((phone <> ''::text))`
+- `users_pkey`: `PRIMARY KEY (id)`
+
+**Índices:**
+
+- `CREATE UNIQUE INDEX users_email_key ON public.users USING btree (lower(email)) WHERE (email IS NOT NULL)`
+
+**Políticas de RLS:**
+
+- `auth_functions_read` (permissive, SELECT, para umami_owner): usa `true`
+- `company_declared_insert` (permissive, INSERT, para public); al escribir, `(current_company_id() IS NOT NULL)`
+- `member_of_company_read` (permissive, SELECT, para public): usa `(EXISTS ( SELECT 1 FROM memberships m WHERE ((m.user_id = users.id) AND (m.company_id = current_company_id()))))`
+- `member_of_company_update` (permissive, UPDATE, para public): usa `(EXISTS ( SELECT 1 FROM memberships m WHERE ((m.user_id = users.id) AND (m.company_id = current_company_id()) AND (m.archived_at IS NULL))))`; al escribir, `(EXISTS ( SELECT 1 FROM memberships m WHERE ((m.user_id = users.id) AND (m.company_id = current_company_id()) AND (m.archived_at IS NULL))))`
+
+**Dueño:** `umami_owner`. **Permisos:** `umami_app`: INSERT, SELECT. `umami_app`: UPDATE solo en (name, phone, updated_at).
+
+#### `public.variants`
+
+Presentación de un producto con nombre propio (½ litro, litro, kilo, pieza, tipo de michelada). Todo producto tiene al menos una. RLS por empresa.
+
+| Columna | Tipo | Nula | Por omisión | Qué guarda |
+|---|---|---|---|---|
+| `id` | `uuid` | no | `uuidv7()` | Identificador de la presentación (UUIDv7). |
+| `company_id` | `uuid` | no | — | Empresa dueña (companies.id). |
+| `product_id` | `uuid` | no | — | Producto al que pertenece (products.id, de la misma empresa). |
+| `name` | `text` | no | — | Nombre de la presentación como lo ve el cliente; único en el producto. |
+| `unit` | `text` | no | — | Qué clase de presentación es: size (tamaño), piece (pieza) o unit (unidad, la de un producto sin presentaciones). |
+| `sort` | `integer` | no | `0` | Orden en el que se muestran: de menor a mayor. |
+| `archived_at` | `timestamp with time zone` | sí | — | Cuándo se archivó la presentación; nula si existe. |
+| `created_at` | `timestamp with time zone` | no | `now()` | Cuándo se creó la fila (UTC). |
+| `updated_at` | `timestamp with time zone` | no | `now()` | Última modificación de la fila (UTC). |
+| `created_by` | `uuid` | sí | — | Quién creó la presentación (users.id); nulo si la creó la semilla o el sistema. |
+
+**Restricciones:**
+
+- `variants_company_id_product_id_fkey`: `FOREIGN KEY (company_id, product_id) REFERENCES products(company_id, id)`
+- `variants_company_id_product_id_id_key`: `UNIQUE (company_id, product_id, id)`
+- `variants_created_by_fkey`: `FOREIGN KEY (created_by) REFERENCES users(id)`
+- `variants_name_check`: `CHECK ((name <> ''::text))`
+- `variants_pkey`: `PRIMARY KEY (id)`
+- `variants_product_id_name_key`: `UNIQUE (product_id, name)`
+- `variants_unit_check`: `CHECK ((unit = ANY (ARRAY['size'::text, 'piece'::text, 'unit'::text])))`
+
+**Políticas de RLS:**
+
+- `company_isolation` (permissive, ALL, para public): usa `(company_id = current_company_id())`; al escribir, `(company_id = current_company_id())`
+
+**Dueño:** `umami_owner`. **Permisos:** `umami_app`: INSERT, SELECT, UPDATE.
+
+**Funciones y procedimientos de `public`:**
+
+| Nombre | Recibe | Devuelve | Seguridad | La pueden llamar | Qué hace |
+|---|---|---|---|---|---|
+| `current_company_id` | — | `uuid` | invoker | `PUBLIC` | Empresa declarada en la transacción actual (app.company_id, con set_config local). Nula si no se declaró: las políticas de RLS no devuelven filas. ADR-0011. |
+
+### Vistas, triggers, tipos y secuencias
+
+- Secuencia `public.tax_rates_id_seq`
+
+<!-- esquema-actual:fin -->

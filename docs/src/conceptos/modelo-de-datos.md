@@ -96,6 +96,12 @@ y reglas de precio) y [ADR-0023](../adr/0023-convenciones-del-modelo-de-datos.md
 Al cerrar el sprint 1.2 (2026-12-02) hay 34 tablas en el esquema `public` (29 con RLS forzado; las 5 sin RLS son
 catálogos del SAT) y 30 funciones en el esquema `auth`. Lo demás de este documento es diseño y se crea en su sprint.
 
+Este documento es el **diseño**. **Cómo está la base hoy**, tabla por tabla y columna por columna (aunque varias
+migraciones la hayan alterado), con sus restricciones, índices, políticas de RLS, permisos y funciones, está en
+[«El esquema actual (generado)»](../desarrollo/entorno/base-de-datos.md#el-esquema-actual-generado) y en
+`backend/internal/store/schema/schema.sql`. Esos dos los genera una prueba desde el catálogo de PostgreSQL: si no
+coinciden con este documento, manda la base y se corrige aquí.
+
 | Migración | Sesión | Tablas que crea |
 |---|---|---|
 | `00001_currencies` | 1.1.1 | `currencies` |

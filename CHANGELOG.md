@@ -7,6 +7,11 @@ Todos los cambios importantes del proyecto se anotan aquí. Formato basado en
 
 ### Agregado
 
+- Espejo del esquema real de la base: `backend/internal/store/schema/schema.sql` y la sección «El esquema actual
+  (generado)» de `desarrollo/entorno/base-de-datos.md` (esquemas, tablas con sus columnas finales, restricciones,
+  índices, RLS, permisos y funciones). Los escribe `TestSchemaSnapshot` desde el catálogo de PostgreSQL con
+  `-update`; sin él, el CI falla si una migración no los regeneró. Regla nueva en `CLAUDE.md` y revisión en
+  `/cerrar-sesion`.
 - Sesión 1.2.3: permisos por rol en cada ruta (`identity.Permission`, `routeTable` exportada a
   `contracts/fixtures/routes.json` y `check-routes.mjs`: ninguna ruta sin permiso declarado); dispositivos emparejados,
   entrada con PIN, PIN temporal, bloqueos por persona y pausa por dispositivo, y alta del personal con PIN (migración
