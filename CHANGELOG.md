@@ -7,6 +7,12 @@ Todos los cambios importantes del proyecto se anotan aquí. Formato basado en
 
 ### Agregado
 
+- Sesión 1.3.2: las 29 rutas del menú del contrato 0.6.0 (50 de 58 operaciones implementadas): menú público con `ETag`
+  (mediana de 4.7 ms con El Machín) y cotización, editor del menú de la empresa (secciones, producto completo con
+  `If-Match`, archivar y regresar, historial y restaurar), ajustes de la sucursal, estaciones y agotados por día
+  (CU-011). `Idempotency-Key` en las escrituras (`internal/idempotency`, ADR-0013), permiso de empresa (`CanEverywhere`),
+  `internal/businessday`, agotados en el precio (`PRODUCT_UNAVAILABLE`, casos `sold-out`) y versiones del menú
+  `umami.menu/1` con candado por empresa. Migración `00011`. Escena `catalogo` de los datos ficticios. Pendiente P-080.
 - Sesión 1.3.1: contrato 0.6.0 del catálogo (58 operaciones, 29 nuevas): menú público de una sucursal con lo agotado del
   día, cotización de un carrito, administración del menú de la empresa (categorías, producto completo con validación,
   historial y restaurar), ajustes por sucursal, estaciones y agotados; `ETag`/`If-Match` para ediciones simultáneas.
@@ -83,6 +89,8 @@ Todos los cambios importantes del proyecto se anotan aquí. Formato basado en
 
 ### Corregido
 
+- `cmd/seed` guarda, además de la versión `seed` del menú, una `umami.menu/1` que sí se puede restaurar. El comentario
+  del esquema `public` está en español (`bootstrap/roles.sql`, P-075).
 - `cmd/sampledata`: todos los «navegadores» compartían una caja de cookies porque `httptest.Server.Client()` devuelve
   siempre el mismo cliente; ahora cada persona tiene el suyo.
 
