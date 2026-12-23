@@ -112,8 +112,19 @@ func TestSaveProductKeepsReplacesAndVersions(t *testing.T) {
 	}()); fc == nil || fc.Code != catalog.NameInUse || fc.Pointer != "/name" {
 		t.Errorf("nombre repetido: %+v", fc)
 	}
+	// Guardar un producto archivado no lo saca del archivo (para eso está …/unarchive).
+	if _, err := db.Store.SetProductArchived(ctx, a.company.ID, uuid.Nil(), m.michelada, true); err != nil {
+		t.Fatal(err)
+	}
+	mich, err := db.Store.LoadAdminProduct(ctx, a.company.ID, m.michelada)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if saved, err := db.Store.SaveProduct(ctx, catalog.SaveProductParams{CompanyID: a.company.ID, ProductID: m.michelada, Product: mich}); err != nil || saved.Product.ArchivedAt == nil {
+		t.Errorf("guardar un producto archivado: archivado = %v, %v", saved.Product.ArchivedAt, err)
+	}
 	versions, err := db.Store.ListMenuVersions(ctx, a.company.ID)
-	if err != nil || len(versions) != 1 || versions[0].Restorable {
+	if err != nil || len(versions) != 3 || versions[0].Restorable {
 		t.Errorf("historial = %+v (%v); se esperaba solo la versión 1, que es la actual", versions, err)
 	}
 }

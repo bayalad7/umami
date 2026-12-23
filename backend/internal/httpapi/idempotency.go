@@ -17,7 +17,7 @@ var idempotencyKeyRE = regexp.MustCompile(`^[A-Za-z0-9_-]{16,64}$`)
 
 // replayedHeaders son los encabezados de la respuesta que se guardan para repetirla. X-Request-Id no: el de la
 // repetición es el de la petición nueva.
-var replayedHeaders = []string{"Content-Type", "ETag"}
+var replayedHeaders = []string{"Content-Type", "Cache-Control", "ETag"}
 
 // capture es un http.ResponseWriter que pasa todo al de verdad y además copia el código y el cuerpo, para guardarlos
 // con la llave.
@@ -68,7 +68,7 @@ func (h *handlers) idempotent(next http.HandlerFunc) http.HandlerFunc {
 			return
 		}
 		// io.ReadAll lee hasta el final; MaxBytesReader corta si pasa del máximo (el mismo de decodeJSON).
-		body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxBodyBytes))
+		body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, bodyLimit(r)))
 		if err != nil {
 			h.badRequest(w, r, jsonFieldError(err))
 			return

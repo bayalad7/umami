@@ -1,0 +1,15 @@
+{
+  "method": "POST",
+  "path": "/v1/branches/{branch_id}/stations/{station_id}/archive",
+  "status": 409,
+  "content_type": "application/problem+json",
+  "body": {
+    "code": "STATION_IN_USE",
+    "detail": "Un producto la tiene elegida, una pantalla la muestra o es la única de su tipo con productos a la venta.",
+    "instance": "/v1/branches/019350a4-0000-7000-8000-000000000001/stations/019350a4-0000-7000-8000-000000000002/archive",
+    "request_id": "req_test",
+    "status": 409,
+    "title": "La estación todavía se usa",
+    "type": "/problems/station-in-use"
+  }
+}

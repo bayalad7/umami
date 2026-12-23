@@ -1,0 +1,21 @@
+{
+  "method": "POST",
+  "path": "/v1/branches/{branch_id}/availability-blocks/{block_id}/release",
+  "status": 200,
+  "content_type": "application/json; charset=utf-8",
+  "body": {
+    "archived_at": "2026-12-02T19:40:00Z",
+    "branch_id": "019350a4-0000-7000-8000-000000000001",
+    "created_at": "2026-12-02T19:40:00Z",
+    "created_by": {
+      "id": "019350a4-0000-7000-8000-000000000002",
+      "name": "gerente@taqueria.example"
+    },
+    "from_date": "2026-12-23",
+    "id": "019350a4-0000-7000-8000-000000000003",
+    "option_id": "019350a4-0000-7000-8000-000000000004",
+    "product_id": null,
+    "reason": "Se acabó el suadero",
+    "to_date": "2026-12-23"
+  }
+}

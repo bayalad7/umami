@@ -1,0 +1,15 @@
+{
+  "method": "GET",
+  "path": "/v1/branches/{branch_id}/menu/settings",
+  "status": 403,
+  "content_type": "application/problem+json",
+  "body": {
+    "code": "FORBIDDEN",
+    "detail": "Tu rol en esta sucursal no permite esta acción.",
+    "instance": "/v1/branches/019350a4-0000-7000-8000-000000000001/menu/settings",
+    "request_id": "req_test",
+    "status": 403,
+    "title": "No permitido",
+    "type": "/problems/forbidden"
+  }
+}

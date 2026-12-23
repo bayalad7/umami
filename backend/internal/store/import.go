@@ -200,6 +200,12 @@ func importBranches(ctx context.Context, q *sqlcgen.Queries, companyID uuid.UUID
 // importTaxProfile crea el perfil de impuesto del catálogo: IVA trasladado con la tasa del catálogo (tax_rate_bps),
 // buscada en c_TasaOCuota. Un catálogo de ejemplo tiene un solo impuesto para todo el menú.
 func importTaxProfile(ctx context.Context, q *sqlcgen.Queries, companyID uuid.UUID, f *catalogfile.File) (uuid.UUID, error) {
+	return createVATProfile(ctx, q, companyID, f.TaxRateBps, f.PricesIncludeTax)
+}
+
+// createVATProfile crea un perfil de impuestos que traslada solo IVA a la tasa rateBps (puntos base: 1600 = 16 %),
+// buscando su renglón en el catálogo c_TasaOCuota del SAT y validándolo (catalog.ValidateTaxProfile).
+func createVATProfile(ctx context.Context, q *sqlcgen.Queries, companyID uuid.UUID, rateBps int64, includedInPrice bool) (uuid.UUID, error) {
 	rows, err := q.ListTaxRates(ctx)
 	if err != nil {
 		return uuid.Nil(), err
@@ -210,17 +216,17 @@ func importTaxProfile(ctx context.Context, q *sqlcgen.Queries, companyID uuid.UU
 			IsRange: r.IsRange, MinMicros: r.MinMicros.Int64, MaxMicros: r.MaxMicros, AllowsTransfer: r.AllowsTransfer})
 	}
 	// Puntos base a millonésimas: 1600 (16 %) × 100 = 160000 (0.160000).
-	micros := f.TaxRateBps * 100
+	micros := rateBps * 100
 	line := catalog.TaxLine{TaxCode: catalog.TaxIVA, FactorType: catalog.FactorRate, RateMicros: micros}
 	if r, ok := catalog.FindTaxRate(rates, line.TaxCode, line.FactorType, micros); ok {
 		line.RateID = r.ID
 	}
 	if problems := catalog.ValidateTaxProfile(catalog.TaxObjectSubject, []catalog.TaxLine{line}, rates); len(problems) > 0 {
-		return uuid.Nil(), fmt.Errorf("el impuesto del catálogo no se puede cargar: %s", problems[0].Message)
+		return uuid.Nil(), fmt.Errorf("el impuesto no se puede cargar: %s", problems[0].Message)
 	}
 	name := "IVA " + catalog.FormatPercent(micros)
 	profile, err := q.CreateTaxProfile(ctx, sqlcgen.CreateTaxProfileParams{
-		CompanyID: companyID, Name: name, TaxObjectCode: catalog.TaxObjectSubject, IncludedInPrice: f.PricesIncludeTax,
+		CompanyID: companyID, Name: name, TaxObjectCode: catalog.TaxObjectSubject, IncludedInPrice: includedInPrice,
 	})
 	if err != nil {
 		return uuid.Nil(), err
@@ -230,6 +236,22 @@ func importTaxProfile(ctx context.Context, q *sqlcgen.Queries, companyID uuid.UU
 		TaxRateID: pgtype.Int4{Int32: line.RateID, Valid: true}, RateMicros: pgtype.Int8{Int64: micros, Valid: true},
 	})
 	return profile, err
+}
+
+// CreateVATProfile crea en la empresa un perfil de impuestos de solo IVA a la tasa rateBps, con precios que lo
+// incluyen. Mientras la API no edite perfiles (P-078), lo usan la semilla y los datos ficticios para preparar una
+// empresa antes de cargar su menú por la API.
+func (s *Store) CreateVATProfile(ctx context.Context, companyID uuid.UUID, rateBps int64) (uuid.UUID, error) {
+	var id uuid.UUID
+	err := s.InCompany(ctx, companyID, func(q *sqlcgen.Queries) error {
+		var err error
+		id, err = createVATProfile(ctx, q, companyID, rateBps, true)
+		return err
+	})
+	if err != nil {
+		return uuid.Nil(), fmt.Errorf("store: crear el perfil de IVA: %w", err)
+	}
+	return id, nil
 }
 
 // importMenu crea las secciones, los productos y todo lo de cada producto, registrando en report.Keys el id que la

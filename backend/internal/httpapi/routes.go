@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"context"  // El máximo del cuerpo de una ruta va en el contexto.
 	"net/http" // Handlers.
 
 	"github.com/bayalad7/umami/backend/internal/identity"
@@ -36,6 +37,9 @@ type routeSpec struct {
 	// no lo llevan: en un restaurante todas las tablets comparten la IP y cambian de usuario todo el día; las protegen
 	// los límites por persona y por dispositivo (revisión de la 1.2.3).
 	LimitByIP bool
+	// LargeBody acepta un cuerpo de hasta maxDocumentBytes en vez de maxBodyBytes: las rutas que reciben un producto
+	// completo.
+	LargeBody bool
 	// Idempotent pide Idempotency-Key (ADR-0013): toda escritura del contrato que la declara. El middleware idempotent
 	// guarda la respuesta para repetirla.
 	Idempotent bool
@@ -137,10 +141,10 @@ func routeTable() []routeSpec {
 		{Method: "PATCH", Path: "/v1/menu/categories/{category_id}", Access: accessPermission, Permission: identity.PermManageMenu, AllBranches: true, Idempotent: true, handler: withMenuEditor(func(h *handlers) http.HandlerFunc { return h.updateCategory })},
 		{Method: "POST", Path: "/v1/menu/categories/{category_id}/archive", Access: accessPermission, Permission: identity.PermManageMenu, AllBranches: true, Idempotent: true, handler: withMenuEditor(func(h *handlers) http.HandlerFunc { return h.setCategoryArchived(true) })},
 		{Method: "POST", Path: "/v1/menu/categories/{category_id}/unarchive", Access: accessPermission, Permission: identity.PermManageMenu, AllBranches: true, Idempotent: true, handler: withMenuEditor(func(h *handlers) http.HandlerFunc { return h.setCategoryArchived(false) })},
-		{Method: "POST", Path: "/v1/menu/products", Access: accessPermission, Permission: identity.PermManageMenu, AllBranches: true, Idempotent: true, handler: withMenuEditor(func(h *handlers) http.HandlerFunc { return h.createProduct })},
-		{Method: "POST", Path: "/v1/menu/products/validate", Access: accessPermission, Permission: identity.PermManageMenu, AllBranches: true, handler: withMenuEditor(func(h *handlers) http.HandlerFunc { return h.validateProduct })},
+		{Method: "POST", Path: "/v1/menu/products", LargeBody: true, Access: accessPermission, Permission: identity.PermManageMenu, AllBranches: true, Idempotent: true, handler: withMenuEditor(func(h *handlers) http.HandlerFunc { return h.createProduct })},
+		{Method: "POST", Path: "/v1/menu/products/validate", LargeBody: true, Access: accessPermission, Permission: identity.PermManageMenu, AllBranches: true, handler: withMenuEditor(func(h *handlers) http.HandlerFunc { return h.validateProduct })},
 		{Method: "GET", Path: "/v1/menu/products/{product_id}", Access: accessPermission, Permission: identity.PermManageMenu, AllBranches: true, handler: withMenuEditor(func(h *handlers) http.HandlerFunc { return h.getProduct })},
-		{Method: "PUT", Path: "/v1/menu/products/{product_id}", Access: accessPermission, Permission: identity.PermManageMenu, AllBranches: true, Idempotent: true, handler: withMenuEditor(func(h *handlers) http.HandlerFunc { return h.saveProduct })},
+		{Method: "PUT", Path: "/v1/menu/products/{product_id}", LargeBody: true, Access: accessPermission, Permission: identity.PermManageMenu, AllBranches: true, Idempotent: true, handler: withMenuEditor(func(h *handlers) http.HandlerFunc { return h.saveProduct })},
 		{Method: "POST", Path: "/v1/menu/products/{product_id}/archive", Access: accessPermission, Permission: identity.PermManageMenu, AllBranches: true, Idempotent: true, handler: withMenuEditor(func(h *handlers) http.HandlerFunc { return h.setProductArchived(true) })},
 		{Method: "POST", Path: "/v1/menu/products/{product_id}/unarchive", Access: accessPermission, Permission: identity.PermManageMenu, AllBranches: true, Idempotent: true, handler: withMenuEditor(func(h *handlers) http.HandlerFunc { return h.setProductArchived(false) })},
 		{Method: "GET", Path: "/v1/menu/tax-profiles", Access: accessPermission, Permission: identity.PermManageMenu, AllBranches: true, handler: withMenu(func(h *handlers) http.HandlerFunc { return h.listTaxProfiles })},
@@ -148,20 +152,20 @@ func routeTable() []routeSpec {
 		{Method: "GET", Path: "/v1/menu/versions/{version}", Access: accessPermission, Permission: identity.PermManageMenu, AllBranches: true, handler: withMenuEditor(func(h *handlers) http.HandlerFunc { return h.getMenuVersion })},
 		{Method: "POST", Path: "/v1/menu/versions/{version}/restore", Access: accessPermission, Permission: identity.PermManageMenu, AllBranches: true, Idempotent: true, handler: withMenuEditor(func(h *handlers) http.HandlerFunc { return h.restoreMenuVersion })},
 
-		// Menú de una sucursal: ManageMenu en la sucursal de la ruta.
-		{Method: "GET", Path: "/v1/branches/{branch_id}/menu/settings", Access: accessPermission, Permission: identity.PermManageMenu, Since: "1.3.2"},
-		{Method: "PUT", Path: "/v1/branches/{branch_id}/menu/products/{product_id}", Access: accessPermission, Permission: identity.PermManageMenu, Idempotent: true, Since: "1.3.2"},
-		{Method: "PUT", Path: "/v1/branches/{branch_id}/menu/price-overrides/{rule_id}", Access: accessPermission, Permission: identity.PermManageMenu, Idempotent: true, Since: "1.3.2"},
-		{Method: "DELETE", Path: "/v1/branches/{branch_id}/menu/price-overrides/{rule_id}", Access: accessPermission, Permission: identity.PermManageMenu, Idempotent: true, Since: "1.3.2"},
-		{Method: "GET", Path: "/v1/branches/{branch_id}/stations", Access: accessPermission, Permission: identity.PermManageMenu, Since: "1.3.2"},
-		{Method: "POST", Path: "/v1/branches/{branch_id}/stations", Access: accessPermission, Permission: identity.PermManageMenu, Idempotent: true, Since: "1.3.2"},
-		{Method: "PATCH", Path: "/v1/branches/{branch_id}/stations/{station_id}", Access: accessPermission, Permission: identity.PermManageMenu, Idempotent: true, Since: "1.3.2"},
-		{Method: "POST", Path: "/v1/branches/{branch_id}/stations/{station_id}/archive", Access: accessPermission, Permission: identity.PermManageMenu, Idempotent: true, Since: "1.3.2"},
+		// Menú de una sucursal (1.3.2): ManageMenu en la sucursal de la ruta.
+		{Method: "GET", Path: "/v1/branches/{branch_id}/menu/settings", Access: accessPermission, Permission: identity.PermManageMenu, handler: withBranchMenu(func(h *handlers) http.HandlerFunc { return h.getBranchMenuSettings })},
+		{Method: "PUT", Path: "/v1/branches/{branch_id}/menu/products/{product_id}", Access: accessPermission, Permission: identity.PermManageMenu, Idempotent: true, handler: withBranchMenu(func(h *handlers) http.HandlerFunc { return h.setBranchProduct })},
+		{Method: "PUT", Path: "/v1/branches/{branch_id}/menu/price-overrides/{rule_id}", Access: accessPermission, Permission: identity.PermManageMenu, Idempotent: true, handler: withBranchMenu(func(h *handlers) http.HandlerFunc { return h.setBranchPriceOverride })},
+		{Method: "DELETE", Path: "/v1/branches/{branch_id}/menu/price-overrides/{rule_id}", Access: accessPermission, Permission: identity.PermManageMenu, Idempotent: true, handler: withBranchMenu(func(h *handlers) http.HandlerFunc { return h.removeBranchPriceOverride })},
+		{Method: "GET", Path: "/v1/branches/{branch_id}/stations", Access: accessPermission, Permission: identity.PermManageMenu, handler: withBranchMenu(func(h *handlers) http.HandlerFunc { return h.listStations })},
+		{Method: "POST", Path: "/v1/branches/{branch_id}/stations", Access: accessPermission, Permission: identity.PermManageMenu, Idempotent: true, handler: withBranchMenu(func(h *handlers) http.HandlerFunc { return h.createStation })},
+		{Method: "PATCH", Path: "/v1/branches/{branch_id}/stations/{station_id}", Access: accessPermission, Permission: identity.PermManageMenu, Idempotent: true, handler: withBranchMenu(func(h *handlers) http.HandlerFunc { return h.updateStation })},
+		{Method: "POST", Path: "/v1/branches/{branch_id}/stations/{station_id}/archive", Access: accessPermission, Permission: identity.PermManageMenu, Idempotent: true, handler: withBranchMenu(func(h *handlers) http.HandlerFunc { return h.archiveStation })},
 
-		// Agotados (CU-011): MarkUnavailable en la sucursal de la ruta.
-		{Method: "GET", Path: "/v1/branches/{branch_id}/availability-blocks", Access: accessPermission, Permission: identity.PermMarkUnavailable, Since: "1.3.2"},
-		{Method: "POST", Path: "/v1/branches/{branch_id}/availability-blocks", Access: accessPermission, Permission: identity.PermMarkUnavailable, Idempotent: true, Since: "1.3.2"},
-		{Method: "POST", Path: "/v1/branches/{branch_id}/availability-blocks/{block_id}/release", Access: accessPermission, Permission: identity.PermMarkUnavailable, Idempotent: true, Since: "1.3.2"},
+		// Agotados (CU-011, 1.3.2): MarkUnavailable en la sucursal de la ruta.
+		{Method: "GET", Path: "/v1/branches/{branch_id}/availability-blocks", Access: accessPermission, Permission: identity.PermMarkUnavailable, handler: withBranchMenu(func(h *handlers) http.HandlerFunc { return h.listAvailabilityBlocks })},
+		{Method: "POST", Path: "/v1/branches/{branch_id}/availability-blocks", Access: accessPermission, Permission: identity.PermMarkUnavailable, Idempotent: true, handler: withBranchMenu(func(h *handlers) http.HandlerFunc { return h.createAvailabilityBlocks })},
+		{Method: "POST", Path: "/v1/branches/{branch_id}/availability-blocks/{block_id}/release", Access: accessPermission, Permission: identity.PermMarkUnavailable, Idempotent: true, handler: withBranchMenu(func(h *handlers) http.HandlerFunc { return h.releaseAvailabilityBlock })},
 
 		// Tiempo real (1.5.1).
 		{Method: "POST", Path: "/v1/realtime/tickets", Access: accessSession, Since: "1.5.1"},
@@ -190,6 +194,12 @@ func (h *handlers) wrap(spec routeSpec, f http.HandlerFunc) http.HandlerFunc {
 	}
 	if spec.LimitByIP {
 		f = h.limitByIP(f)
+	}
+	if spec.LargeBody {
+		inner := f
+		f = func(w http.ResponseWriter, r *http.Request) {
+			inner(w, r.WithContext(context.WithValue(r.Context(), bodyLimitKey{}, int64(maxDocumentBytes))))
+		}
 	}
 	return f
 }

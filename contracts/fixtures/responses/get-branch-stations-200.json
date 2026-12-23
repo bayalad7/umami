@@ -1,0 +1,44 @@
+{
+  "method": "GET",
+  "path": "/v1/branches/{branch_id}/stations",
+  "status": 200,
+  "content_type": "application/json; charset=utf-8",
+  "body": {
+    "data": [
+      {
+        "archived_at": null,
+        "branch_id": "019350a4-0000-7000-8000-000000000001",
+        "id": "019350a4-0000-7000-8000-000000000002",
+        "kind": "cold",
+        "late_after_minutes": 20,
+        "late_enabled": true,
+        "name": "Barra fría",
+        "sort": 0
+      },
+      {
+        "archived_at": null,
+        "branch_id": "019350a4-0000-7000-8000-000000000001",
+        "id": "019350a4-0000-7000-8000-000000000003",
+        "kind": "hot",
+        "late_after_minutes": 20,
+        "late_enabled": true,
+        "name": "Cocina caliente",
+        "sort": 1
+      },
+      {
+        "archived_at": null,
+        "branch_id": "019350a4-0000-7000-8000-000000000001",
+        "id": "019350a4-0000-7000-8000-000000000004",
+        "kind": "bar",
+        "late_after_minutes": 10,
+        "late_enabled": true,
+        "name": "Barra de bebidas",
+        "sort": 2
+      }
+    ],
+    "page": {
+      "has_more": false,
+      "next_cursor": null
+    }
+  }
+}

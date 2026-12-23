@@ -85,18 +85,16 @@ VALUES (sqlc.arg(id), sqlc.arg(company_id), sqlc.arg(category_id), sqlc.arg(name
 RETURNING updated_at;
 
 -- name: UpdateProduct :one
--- Cambia los datos de un producto y marca el guardado (updated_at, que es su ETag). Lo regresa si estaba archivado
--- (restaurar una versión).
+-- Cambia los datos de un producto y marca el guardado (updated_at, que es su ETag). Solo lo regresa si estaba
+-- archivado cuando unarchive es true (restaurar una versión): un guardado normal no saca a un producto del archivo,
+-- para eso está …/unarchive.
 UPDATE products
 SET category_id = sqlc.arg(category_id), name = sqlc.arg(name), description = sqlc.narg(description),
     station_kind = sqlc.arg(station_kind), tax_profile_id = sqlc.arg(tax_profile_id), image_url = sqlc.narg(image_url),
-    active = sqlc.arg(active), sort = sqlc.arg(sort), archived_at = NULL, updated_at = clock_timestamp()
+    active = sqlc.arg(active), sort = sqlc.arg(sort),
+    archived_at = CASE WHEN sqlc.arg(unarchive)::boolean THEN NULL ELSE archived_at END, updated_at = clock_timestamp()
 WHERE company_id = sqlc.arg(company_id) AND id = sqlc.arg(id)
 RETURNING updated_at;
-
--- name: TouchProduct :one
--- Marca un producto como guardado (su ETag cambia) sin cambiar sus datos.
-UPDATE products SET updated_at = clock_timestamp() WHERE company_id = $1 AND id = $2 RETURNING updated_at;
 
 -- name: SetProductArchived :one
 -- Archiva un producto (archived = true) o lo regresa. Solo cambia si estaba en el estado contrario: sin fila

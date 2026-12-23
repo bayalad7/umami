@@ -4381,7 +4381,8 @@ components:
         cada lista es el orden en que se muestra. Cada pieza lleva su id: el de una existente, o un UUIDv7 nuevo que
         genera el cliente. Las referencias (`variant_id`, `group_id`, `option_id`, `default_option_id`, `variant_ids`)
         apuntan a piezas de **este mismo documento**; una que apunte a otra parte es un problema de la validación
-        (`CONDITION_UNKNOWN_OPTION`, `GROUP_UNKNOWN_VARIANT`…).
+        (`CONDITION_UNKNOWN_OPTION`, `GROUP_UNKNOWN_VARIANT`…). El cuerpo puede medir hasta 1 MiB (el resto de la API,
+        64 KiB).
       required:
         [
           category_id,

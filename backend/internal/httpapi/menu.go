@@ -326,14 +326,16 @@ var pricingMessages = map[catalog.ErrorCode]string{
 	catalog.ErrAmbiguousRules:        "El menú tiene dos precios para esto; avisa al restaurante.",
 }
 
-// pricingFieldError convierte un problema de precio del artículo i en un dato inválido con su JSON Pointer.
+// pricingFieldError convierte un problema de precio del artículo i en un dato inválido con su JSON Pointer: el grupo
+// u opción si se sabe, el producto si no existe o está agotado, y el artículo completo si es la combinación la que no
+// tiene precio (NOT_OFFERED, AMBIGUOUS_RULES) o la sucursal no lo vende.
 func pricingFieldError(i int, perr *catalog.Error) FieldError {
 	item := "/items/" + strconv.Itoa(i)
 	pointer := item
 	switch {
 	case perr.GroupID != uuid.Nil():
 		pointer = item + "/options/" + perr.GroupID.String()
-	case perr.Code == catalog.ErrUnknownProduct || perr.Code == catalog.ErrProductUnavailable || perr.Code == catalog.ErrNotOffered:
+	case perr.Code == catalog.ErrUnknownProduct || perr.Code == catalog.ErrProductUnavailable:
 		pointer = item + "/product_id"
 	case perr.Code == catalog.ErrMissingVariant || perr.Code == catalog.ErrUnknownVariant:
 		pointer = item + "/variant_id"

@@ -1,0 +1,9 @@
+{
+  "method": "DELETE",
+  "path": "/v1/branches/{branch_id}/menu/price-overrides/{rule_id}",
+  "status": 200,
+  "content_type": "application/json; charset=utf-8",
+  "body": {
+    "menu_version": 5
+  }
+}

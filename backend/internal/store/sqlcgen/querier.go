@@ -20,6 +20,8 @@ type Querier interface {
 	// Hace que un grupo se pregunte en una presentación (si un grupo no tiene ninguna, aplica a todas). Si ya se había
 	// quitado, lo reactiva.
 	ApplyGroupToVariant(ctx context.Context, arg ApplyGroupToVariantParams) error
+	// Quita el precio propio de una regla en una sucursal; 0 filas si no tenía.
+	ArchiveBranchOverride(ctx context.Context, arg ArchiveBranchOverrideParams) (int64, error)
 	// Quita todos los precios propios de una sucursal, antes de poner los de la versión que se restaura.
 	ArchiveBranchOverrides(ctx context.Context, arg ArchiveBranchOverridesParams) error
 	// Da de baja un dispositivo (su token deja de servir porque auth.device_by_token lo devuelve archivado). 0 si no
@@ -37,6 +39,8 @@ type Querier interface {
 	ArchiveProductGroupVariants(ctx context.Context, arg ArchiveProductGroupVariantsParams) error
 	// Quita los precios propios de una regla (desactivada o reemplazada).
 	ArchiveRuleOverrides(ctx context.Context, arg ArchiveRuleOverridesParams) error
+	// Archiva una estación vigente; sin fila si no existe o ya estaba archivada.
+	ArchiveStation(ctx context.Context, arg ArchiveStationParams) (ArchiveStationRow, error)
 	// Archiva presentaciones de la empresa por id.
 	ArchiveVariants(ctx context.Context, arg ArchiveVariantsParams) error
 	// Hace que una pantalla muestre una estación de su misma sucursal (o lo reactiva).
@@ -100,10 +104,17 @@ type Querier interface {
 	CreateVariant(ctx context.Context, arg CreateVariantParams) (uuid.UUID, error)
 	// Desactiva una regla (deja de usarse al calcular). Los artículos ya pedidos con ella la conservan.
 	DeactivateRule(ctx context.Context, arg DeactivateRuleParams) (int64, error)
+	// Hace que un bloqueo dure hasta que alguien lo regrese.
+	ExtendBlock(ctx context.Context, arg ExtendBlockParams) error
 	// La petición respondió 5xx: la llave queda libre para que el reintento vuelva a correr.
 	FailIdempotencyKey(ctx context.Context, arg FailIdempotencyKeyParams) (int64, error)
+	// El bloqueo vigente que ya agota ese producto u opción el día de entrega pedido (para no repetirlo); pgx.ErrNoRows si
+	// no hay.
+	FindCoveringBlock(ctx context.Context, arg FindCoveringBlockParams) (FindCoveringBlockRow, error)
 	// Un producto de la empresa, archivado o no; pgx.ErrNoRows si no existe o es de otra empresa.
 	GetAdminProduct(ctx context.Context, arg GetAdminProductParams) (GetAdminProductRow, error)
+	// Un bloqueo de la sucursal, con quién lo puso; pgx.ErrNoRows si no existe o es de otra sucursal.
+	GetBlock(ctx context.Context, arg GetBlockParams) (GetBlockRow, error)
 	// Una sucursal de la empresa; pgx.ErrNoRows si no existe o es de otra empresa.
 	GetBranch(ctx context.Context, arg GetBranchParams) (Branch, error)
 	// Un dispositivo de la sucursal, activo o no. Sin fila si no existe o es de otra sucursal o empresa.
@@ -116,8 +127,17 @@ type Querier interface {
 	GetDeviceDetails(ctx context.Context, arg GetDeviceDetailsParams) (GetDeviceDetailsRow, error)
 	// La llave tal como está, para decidir: repetir la respuesta, 409 en curso o 422 con otro cuerpo.
 	GetIdempotencyKey(ctx context.Context, arg GetIdempotencyKeyParams) (GetIdempotencyKeyRow, error)
+	// Consultas de lo que es de una sucursal en el menú (sesión 1.3.2, contrato 0.6.0): sus ajustes (dentro del candado
+	// del menú: crean versión), sus estaciones y lo agotado por día (CU-011; no crean versión).
+	// ---------------------------------------------------------------------------------------------------------------
+	// Ajustes
+	// ---------------------------------------------------------------------------------------------------------------
+	// El tipo de estación de un producto no archivado de la empresa; pgx.ErrNoRows si no existe o está archivado.
+	GetMenuProductKind(ctx context.Context, arg GetMenuProductKindParams) (string, error)
 	// Una versión del menú con su contenido; pgx.ErrNoRows si no existe.
 	GetMenuVersion(ctx context.Context, arg GetMenuVersionParams) (GetMenuVersionRow, error)
+	// Una estación de la sucursal; pgx.ErrNoRows si no existe o es de otra sucursal o empresa.
+	GetStation(ctx context.Context, arg GetStationParams) (GetStationRow, error)
 	// Una persona por su id; pgx.ErrNoRows si no existe o no tiene asignación en la empresa declarada.
 	GetUser(ctx context.Context, id uuid.UUID) (User, error)
 	// Da un rol a una asignación. Si ya lo tuvo y se le quitó, lo reactiva (no crea otra fila).
@@ -161,6 +181,11 @@ type Querier interface {
 	ListApprovals(ctx context.Context, arg ListApprovalsParams) ([]ListApprovalsRow, error)
 	// Lo agotado en una sucursal un día de entrega: los bloqueos vigentes que cubren ese día (P-058, CU-011).
 	ListAvailabilityBlocksOn(ctx context.Context, arg ListAvailabilityBlocksOnParams) ([]ListAvailabilityBlocksOnRow, error)
+	// ---------------------------------------------------------------------------------------------------------------
+	// Agotados
+	// ---------------------------------------------------------------------------------------------------------------
+	// Los bloqueos vigentes de una sucursal que cubren un día de entrega, del más nuevo al más viejo, con quién los puso.
+	ListBlocksOn(ctx context.Context, arg ListBlocksOnParams) ([]ListBlocksOnRow, error)
 	// Todos los dispositivos de una sucursal, activos y dados de baja, del más nuevo al más viejo (GET …/devices, 1.2.3).
 	// paired dice si ya tiene token; el token nunca sale de aquí.
 	ListBranchDevices(ctx context.Context, arg ListBranchDevicesParams) ([]ListBranchDevicesRow, error)
@@ -213,6 +238,11 @@ type Querier interface {
 	// roles activos y el permiso «Atender pedidos». Es lo que responde la sesión (SessionBranch del contrato,
 	// ADR-0026). Una persona archivada en todo Umami no tiene ninguna.
 	ListSessionBranches(ctx context.Context, arg ListSessionBranchesParams) ([]ListSessionBranchesRow, error)
+	// ---------------------------------------------------------------------------------------------------------------
+	// Estaciones
+	// ---------------------------------------------------------------------------------------------------------------
+	// Las estaciones de una sucursal en su orden; con include_archived, también las archivadas (al final).
+	ListStations(ctx context.Context, arg ListStationsParams) ([]ListStationsRow, error)
 	// Los impuestos vigentes de los perfiles de la empresa, en su orden de cálculo.
 	ListTaxProfileLines(ctx context.Context, companyID uuid.UUID) ([]ListTaxProfileLinesRow, error)
 	// Los perfiles de impuestos vigentes de la empresa, por nombre.
@@ -233,14 +263,20 @@ type Querier interface {
 	LockCompanyMenu(ctx context.Context, companyID uuid.UUID) error
 	// Pasa los precios propios vigentes de cada sucursal de una regla reemplazada a la nueva.
 	MoveRuleOverrides(ctx context.Context, arg MoveRuleOverridesParams) error
+	// La posición que sigue a la última estación vigente de la sucursal.
+	NextStationSort(ctx context.Context, arg NextStationSortParams) (int32, error)
 	// La empresa de una sucursal que existe y no está archivada (función SECURITY DEFINER de la migración 00011); sin fila
 	// (pgx.ErrNoRows) si no. Es la única consulta sin empresa declarada que toca una tabla de negocio: la usan las rutas
 	// públicas del menú.
 	OpenBranchCompany(ctx context.Context, branchID uuid.UUID) (uuid.UUID, error)
+	// Si la opción existe en la empresa y no está archivada.
+	OptionExists(ctx context.Context, arg OptionExistsParams) (bool, error)
 	// Vuelve a dar de alta a quien se fue y regresa: reactiva su misma asignación (UNIQUE (user_id,
 	// branch_id) no deja crear otra). Los roles quedan como estaban; se revisan con GrantRole y RevokeRole.
 	// Devuelve 0 si no existe, ya estaba activa o es de otra empresa.
 	ReactivateMembership(ctx context.Context, arg ReactivateMembershipParams) (int64, error)
+	// Quita un bloqueo desde ya; 0 filas si ya se había quitado.
+	ReleaseBlock(ctx context.Context, arg ReleaseBlockParams) (int64, error)
 	// Cambia el nombre de la sucursal. Devuelve cuántas filas cambió: 0 si no existe o es de otra empresa.
 	RenameBranch(ctx context.Context, arg RenameBranchParams) (int64, error)
 	// Cambia el nombre de una sección; sin fila si no existe o es de otra empresa.
@@ -259,6 +295,8 @@ type Querier interface {
 	RestoreCategory(ctx context.Context, arg RestoreCategoryParams) (int64, error)
 	// Quita un rol (lo archiva). Devuelve 0 si la asignación no lo tenía o es de otra empresa.
 	RevokeRole(ctx context.Context, arg RevokeRoleParams) (int64, error)
+	// Si la regla existe en la empresa y está activa.
+	RuleIsActive(ctx context.Context, arg RuleIsActiveParams) (bool, error)
 	// Pone otro precio para una regla en una sucursal (o lo cambia, o lo reactiva si se había quitado).
 	SetBranchPriceOverride(ctx context.Context, arg SetBranchPriceOverrideParams) error
 	// Ajusta un producto en una sucursal: si lo vende y en qué estación se prepara (NULL = la de su tipo).
@@ -275,11 +313,15 @@ type Querier interface {
 	// Archiva un producto (archived = true) o lo regresa. Solo cambia si estaba en el estado contrario: sin fila
 	// (pgx.ErrNoRows) si no existe o ya estaba así.
 	SetProductArchived(ctx context.Context, arg SetProductArchivedParams) (pgtype.Timestamptz, error)
-	// Marca un producto como guardado (su ETag cambia) sin cambiar sus datos.
-	TouchProduct(ctx context.Context, arg TouchProductParams) (pgtype.Timestamptz, error)
-	// Cambia los datos de un producto y marca el guardado (updated_at, que es su ETag). Lo regresa si estaba archivado
-	// (restaurar una versión).
+	// Cuánto se usa una estación: productos que la tienen elegida en la sucursal y pantallas que la muestran; cuántas
+	// estaciones vigentes de su tipo hay y cuántos productos de ese tipo están a la venta en la sucursal.
+	StationUsage(ctx context.Context, arg StationUsageParams) (StationUsageRow, error)
+	// Cambia los datos de un producto y marca el guardado (updated_at, que es su ETag). Solo lo regresa si estaba
+	// archivado cuando unarchive es true (restaurar una versión): un guardado normal no saca a un producto del archivo,
+	// para eso está …/unarchive.
 	UpdateProduct(ctx context.Context, arg UpdateProductParams) (pgtype.Timestamptz, error)
+	// Cambia los datos de una estación (los que no cambian llegan con su valor actual).
+	UpdateStation(ctx context.Context, arg UpdateStationParams) (UpdateStationRow, error)
 	// Crea o actualiza una opción de este grupo. Sin fila si el id es de otro grupo (una opción no cambia de grupo:
 	// ID_IN_USE).
 	UpsertOption(ctx context.Context, arg UpsertOptionParams) (uuid.UUID, error)

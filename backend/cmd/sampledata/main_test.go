@@ -31,7 +31,7 @@ func TestSampleDataRunsEveryFlowAndReportsWhatWasStored(t *testing.T) {
 	}
 	for _, want := range []string{
 		"user_credentials: 3 personas",
-		"sessions:         2 abiertas", // La de Gerardo en El Faro y la de Ana que administra en la escena devices.
+		"sessions:         3 abiertas", // Gerardo en El Faro, y Ana en las escenas devices y catalogo.
 		"login_succeeded",
 		"login_failed",
 		"login_locked",
@@ -44,6 +44,13 @@ func TestSampleDataRunsEveryFlowAndReportsWhatWasStored(t *testing.T) {
 		"staff_pins:       temporales 2, definitivos 1", // Jefa y Mario siguen con el temporal; Lupe lo cambió.
 		"approvals:        1 concedidas",
 		"pin_succeeded", "pin_failed", "pin_changed", "device_paired", "device_revoked", "staff_created", "approval_granted",
+		// Escena catalogo (1.3.2): 9 secciones y 16 productos de El Machín, una versión por cambio, el pulpo agotado.
+		"categories:       9 secciones",
+		"products:         16 productos con 77 reglas",
+		// 9 secciones + 16 productos + el precio del ceviche + restaurar + el precio de Playa; las estaciones y lo
+		// agotado no crean versión.
+		"menu_snapshots:   28 versiones del menú (la última: \"Precio propio de una sucursal\")",
+		"availability_blocks: 5 agotados hoy en Centro",
 	} {
 		if !strings.Contains(report, want) {
 			t.Errorf("el reporte no dice %q:\n%s", want, report)

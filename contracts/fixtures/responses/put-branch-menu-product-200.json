@@ -1,0 +1,15 @@
+{
+  "method": "PUT",
+  "path": "/v1/branches/{branch_id}/menu/products/{product_id}",
+  "status": 200,
+  "content_type": "application/json; charset=utf-8",
+  "body": {
+    "menu_version": 3,
+    "product": {
+      "enabled": false,
+      "product_id": "019350a4-0000-7000-8000-000000000001",
+      "sort": null,
+      "station_id": null
+    }
+  }
+}

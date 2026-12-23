@@ -290,6 +290,9 @@ func (h *handlers) menuError(w http.ResponseWriter, r *http.Request, err error) 
 	case errors.Is(err, catalog.ErrCategoryNotEmpty):
 		writeProblem(w, r, h.logger, Problem{Status: http.StatusConflict, Code: CodeCategoryNotEmpty, Title: "La sección tiene productos",
 			Detail: "Mueve o archiva sus productos antes de archivar la sección."})
+	case errors.Is(err, catalog.ErrStationInUse):
+		writeProblem(w, r, h.logger, Problem{Status: http.StatusConflict, Code: CodeStationInUse, Title: "La estación todavía se usa",
+			Detail: "Un producto la tiene elegida, una pantalla la muestra o es la única de su tipo con productos a la venta."})
 	case errors.Is(err, catalog.ErrInvalidState):
 		writeProblem(w, r, h.logger, Problem{Status: http.StatusConflict, Code: CodeInvalidStateTransition, Title: "Ya estaba así",
 			Detail: "Esto ya está en el estado que pides."})

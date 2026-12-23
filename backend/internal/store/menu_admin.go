@@ -348,7 +348,7 @@ func (s *Store) SaveProduct(ctx context.Context, p catalog.SaveProductParams) (c
 			}
 		}
 		plan := catalog.PlanProductSave(history, input)
-		if err := applyProductPlan(ctx, q, p.CompanyID, p.ActorID, isNew, plan); err != nil {
+		if err := applyProductPlan(ctx, q, p.CompanyID, p.ActorID, isNew, false, plan); err != nil {
 			return "", err
 		}
 		saved, err := loadAdminProduct(ctx, q, p.CompanyID, productID)
@@ -371,7 +371,10 @@ func (s *Store) SaveProduct(ctx context.Context, p catalog.SaveProductParams) (c
 // applyProductPlan escribe un plan de guardado (dentro de la transacción del cambio). El orden importa: primero se
 // archiva lo que sale (libera los nombres), después se guardan las piezas, las opciones por omisión al final (cuando
 // sus opciones ya existen) y las reglas nuevas antes de pasarles los precios propios de las que reemplazan.
-func applyProductPlan(ctx context.Context, q *sqlcgen.Queries, companyID, actor uuid.UUID, isNew bool, plan catalog.SavePlan) error {
+//
+// restoring es true solo al restaurar una versión: entonces un producto archivado vuelve (un guardado normal no lo
+// saca del archivo).
+func applyProductPlan(ctx context.Context, q *sqlcgen.Queries, companyID, actor uuid.UUID, isNew, restoring bool, plan catalog.SavePlan) error {
 	p := plan.Product
 	by := idPtr(actor)
 	if isNew {
@@ -384,7 +387,7 @@ func applyProductPlan(ctx context.Context, q *sqlcgen.Queries, companyID, actor 
 	} else {
 		_, err := q.UpdateProduct(ctx, sqlcgen.UpdateProductParams{CategoryID: p.CategoryID, Name: p.Name,
 			Description: optText(p.Description), StationKind: p.StationKind, TaxProfileID: p.TaxProfileID,
-			ImageUrl: optText(p.ImageURL), Active: p.Active, Sort: int32(p.Sort), CompanyID: companyID, ID: p.ID})
+			ImageUrl: optText(p.ImageURL), Active: p.Active, Sort: int32(p.Sort), Unarchive: restoring, CompanyID: companyID, ID: p.ID})
 		if err != nil {
 			return productConflict(err)
 		}
@@ -811,7 +814,7 @@ func (s *Store) RestoreMenuVersion(ctx context.Context, companyID, actor uuid.UU
 			if err != nil {
 				return "", err
 			}
-			if err := applyProductPlan(ctx, q, companyID, actor, false, catalog.PlanProductSave(history, pd.Product())); err != nil {
+			if err := applyProductPlan(ctx, q, companyID, actor, false, true, catalog.PlanProductSave(history, pd.Product())); err != nil {
 				return "", err
 			}
 		}

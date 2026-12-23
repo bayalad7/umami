@@ -48,6 +48,7 @@ const (
 	CodeCategoryNotEmpty         ErrorCode = "CATEGORY_NOT_EMPTY"
 	CodeNameInUse                ErrorCode = "NAME_IN_USE"
 	CodeIDInUse                  ErrorCode = "ID_IN_USE"
+	CodeStationInUse             ErrorCode = "STATION_IN_USE"
 )
 
 // FieldError es un dato inválido de la petición (FieldError del contrato).

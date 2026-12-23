@@ -23,7 +23,7 @@ El script:
 3. imprime lo que respondió la API en cada paso y lo que quedó en cada tabla, con las consultas para pgAdmin.
 
 Para correr solo algunas escenas (más rápido mientras trabajas en una): `go run ./backend/cmd/sampledata --only
-devices` (o `--only auth,devices`; ver «Escenas»). Una escena que no existe se rechaza antes de tocar la base. Ojo: una
+devices` (o `--only auth,catalogo`; ver «Escenas»). Una escena que no existe se rechaza antes de tocar la base. Ojo: una
 escena puede necesitar lo que dejó otra, así que cada una arma lo suyo sobre el mundo de la corrida.
 
 Ejemplo de salida (corrida `1202-121740`):
@@ -51,7 +51,7 @@ correr las veces que quieras; para empezar de cero, ver «Borrar los datos ficti
 
 | Empresa | Sucursal (folio) | Personal |
 |---|---|---|
-| Mariscos La Ola (ficticia `<corrida>`) | Centro (`OLA`) | Ana (`ADM`), Carla (`CAJ`), Mario (`MES`, solo PIN); con la escena `devices`: Lupe (`MES`, solo PIN) y Jefa (`ADM`, solo PIN) y la tablet de sala |
+| Mariscos La Ola (ficticia `<corrida>`) | Centro (`OLA`) | Ana (`ADM`), Carla (`CAJ`), Mario (`MES`, solo PIN); con la escena `devices`: Lupe (`MES`, solo PIN) y Jefa (`ADM`, solo PIN) y la tablet de sala. La empresa trae el perfil «IVA 16 %» (lo crea el mundo por el store: la API todavía no edita perfiles, P-078); con la escena `catalogo`, el menú de El Machín |
 | | Playa (`PLY`) | Ana (`ADM`), Gerardo (`ADM`) |
 | Tacos El Faro (ficticia `<corrida>`) | Centro (`FAR`) | Gerardo (`ADM`, `CAJ`) |
 
@@ -127,7 +127,7 @@ escena es:
 |---|---|---|
 | 1.2.2 (`auth`) | Autenticación: entrar, contraseña mala, cambiar la contraseña, elegir empresa, cerrar sesión, cerrar en todos lados, correo desconocido, CSRF, bloqueo por intentos | `user_credentials`, `sessions`, `login_attempts`, `auth_events` |
 | 1.2.3 (`devices`) | Dispositivos, PIN y autorizaciones: registrar y emparejar una tablet (y un código inventado), dar de alta personal con PIN temporal, PIN equivocado, entrar con PIN, `PIN_CHANGE_REQUIRED`, cambiar el PIN, autorización del administrador (PIN malo y bueno), cambio de usuario en la tablet, dar de baja la tablet | `devices`, `device_pairing_codes`, `staff_pins`, `sessions` de PIN, `approvals`, `auth_events` |
-| 1.3 (planeada) | Catálogo: el menú público de El Machín cargado en la empresa ficticia y editado por la API | catálogo, versiones del menú |
+| 1.3.2 (`catalogo`) | El menú: Ana carga el menú público de El Machín en La Ola por la API (9 secciones y 16 productos completos), sube el ceviche de litro, otra pestaña guarda con el ETag viejo (`412`), ve el historial y restaura; pone en Playa un precio propio, crea una estación en Centro y agota el pulpo de los 5 productos que lo usan; un cliente sin sesión ve el menú público de Centro y cotiza (con pulpo, `422 PRODUCT_UNAVAILABLE`) | `categories`, `products` y sus piezas, `price_rules`, `menu_snapshots` (una versión por cambio), `branch_price_overrides`, `stations`, `availability_blocks`, `idempotency_keys` |
 | 1.4–1.5 (planeada) | Pedidos en línea de clientes ficticios (recoger y domicilio) y el panel que los confirma | pedidos, clientes, eventos |
 | 2.x (planeada) | Mesas, comandas, cuentas, pagos, turnos y cortes | sala, cocina y caja |
 | 3.x (planeada) | Facturas al RFC genérico y a RFC de prueba del SAT | CFDI de prueba |

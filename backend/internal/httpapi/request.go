@@ -16,6 +16,21 @@ import (
 // haría trabajar al servidor.
 const maxBodyBytes = 64 << 10 // 64 KiB: «<<» corre los bits; 64 << 10 es 64 × 1024.
 
+// maxDocumentBytes es el máximo de las rutas que reciben un documento grande (routeSpec.LargeBody): un producto
+// completo puede llevar hasta 500 reglas con sus condiciones (ProductInput del contrato), unos cientos de KiB.
+const maxDocumentBytes = 1 << 20 // 1 MiB.
+
+// bodyLimitKey es la llave del contexto para el máximo del cuerpo de una ruta (lo pone wrap).
+type bodyLimitKey struct{}
+
+// bodyLimit es el máximo del cuerpo de la petición: el de su ruta, o maxBodyBytes.
+func bodyLimit(r *http.Request) int64 {
+	if n, ok := r.Context().Value(bodyLimitKey{}).(int64); ok {
+		return n
+	}
+	return maxBodyBytes
+}
+
 // decodeJSON lee el cuerpo de la petición en dst y, si algo falla, responde 400 VALIDATION_FAILED y devuelve
 // false (quien llama solo hace return).
 //
@@ -31,7 +46,7 @@ func (h *handlers) decodeJSON(w http.ResponseWriter, r *http.Request, dst any) b
 			Message: "El cuerpo tiene que ser JSON (Content-Type: application/json)."})
 		return false
 	}
-	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxBodyBytes))
+	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, bodyLimit(r)))
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(dst); err != nil {
 		h.badRequest(w, r, jsonFieldError(err))

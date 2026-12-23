@@ -110,8 +110,7 @@
       "CAJ",
       "COC",
       "BAR"
-    ],
-    "since": "1.3.2"
+    ]
   },
   {
     "method": "POST",
@@ -124,8 +123,7 @@
       "COC",
       "BAR"
     ],
-    "idempotent": true,
-    "since": "1.3.2"
+    "idempotent": true
   },
   {
     "method": "POST",
@@ -138,8 +136,7 @@
       "COC",
       "BAR"
     ],
-    "idempotent": true,
-    "since": "1.3.2"
+    "idempotent": true
   },
   {
     "method": "GET",
@@ -200,8 +197,7 @@
     "roles": [
       "ADM"
     ],
-    "idempotent": true,
-    "since": "1.3.2"
+    "idempotent": true
   },
   {
     "method": "PUT",
@@ -211,8 +207,7 @@
     "roles": [
       "ADM"
     ],
-    "idempotent": true,
-    "since": "1.3.2"
+    "idempotent": true
   },
   {
     "method": "PUT",
@@ -222,8 +217,7 @@
     "roles": [
       "ADM"
     ],
-    "idempotent": true,
-    "since": "1.3.2"
+    "idempotent": true
   },
   {
     "method": "GET",
@@ -232,8 +226,7 @@
     "permission": "ManageMenu",
     "roles": [
       "ADM"
-    ],
-    "since": "1.3.2"
+    ]
   },
   {
     "method": "POST",
@@ -265,8 +258,7 @@
     "permission": "ManageMenu",
     "roles": [
       "ADM"
-    ],
-    "since": "1.3.2"
+    ]
   },
   {
     "method": "POST",
@@ -276,8 +268,7 @@
     "roles": [
       "ADM"
     ],
-    "idempotent": true,
-    "since": "1.3.2"
+    "idempotent": true
   },
   {
     "method": "PATCH",
@@ -287,8 +278,7 @@
     "roles": [
       "ADM"
     ],
-    "idempotent": true,
-    "since": "1.3.2"
+    "idempotent": true
   },
   {
     "method": "POST",
@@ -298,8 +288,7 @@
     "roles": [
       "ADM"
     ],
-    "idempotent": true,
-    "since": "1.3.2"
+    "idempotent": true
   },
   {
     "method": "GET",

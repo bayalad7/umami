@@ -1,0 +1,15 @@
+{
+  "method": "DELETE",
+  "path": "/v1/branches/{branch_id}/menu/price-overrides/{rule_id}",
+  "status": 404,
+  "content_type": "application/problem+json",
+  "body": {
+    "code": "NOT_FOUND",
+    "detail": "No existe o no tienes acceso.",
+    "instance": "/v1/branches/019350a4-0000-7000-8000-000000000001/menu/price-overrides/019350a4-0000-7000-8000-000000000002",
+    "request_id": "req_test",
+    "status": 404,
+    "title": "No encontrado",
+    "type": "/problems/not-found"
+  }
+}

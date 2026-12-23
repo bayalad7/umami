@@ -86,13 +86,14 @@ var scenes = []struct {
 }{
 	{"auth", "inicio de sesión con contraseña (1.2.2)", (*flows).sceneAuth},
 	{"devices", "dispositivos, PIN, personal y autorizaciones (1.2.3)", (*flows).sceneDevices},
+	{"catalogo", "el menú de El Machín cargado y editado por la API, agotados y menú público (1.3.2)", (*flows).sceneCatalog},
 }
 
 // run hace todo. Recibe los argumentos, las variables de entorno y la salida como parámetros para que la prueba los
 // dé a mano.
 func run(args []string, lookup config.LookupFunc, out io.Writer) error {
 	fs := flag.NewFlagSet("sampledata", flag.ContinueOnError)
-	only := fs.String("only", "", "escenas a correr, separadas por comas (auth,devices); vacío = todas")
+	only := fs.String("only", "", "escenas a correr, separadas por comas (auth,devices,catalogo); vacío = todas")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
@@ -108,7 +109,7 @@ func run(args []string, lookup config.LookupFunc, out io.Writer) error {
 			known = known || sc.name == name
 		}
 		if !known {
-			return fmt.Errorf("--only: no existe la escena %q (hay: auth, devices)", name)
+			return fmt.Errorf("--only: no existe la escena %q (hay: auth, devices, catalogo)", name)
 		}
 	}
 	cfg, err := config.Load(lookup)
@@ -151,6 +152,7 @@ func run(args []string, lookup config.LookupFunc, out io.Writer) error {
 	srv := httptest.NewTLSServer(httpapi.NewRouter(httpapi.Deps{
 		Version: "datos-ficticios", Logger: slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelWarn})),
 		DB: pool, Auth: svc, Devices: devices, Approvals: auth.NewApprovalService(devices, st), Access: st,
+		Menu: st, MenuEditor: st, BranchMenu: st, Idempotency: st,
 		Limiter: auth.NewIPLimiter(30, time.Minute, time.Now),
 	}))
 	defer srv.Close()
@@ -265,6 +267,11 @@ func createWorld(ctx context.Context, st *store.Store, now time.Time) (world, er
 			return world{}, fmt.Errorf("crear %s: %w", c.name, err)
 		}
 	}
+	// El perfil de IVA de La Ola, como lo pondría la semilla: la API todavía no edita perfiles de impuestos (P-078) y
+	// el menú (escena catalogo) lo necesita.
+	if _, err := st.CreateVATProfile(ctx, w.ola, 1600); err != nil {
+		return world{}, err
+	}
 	return w, nil
 }
 
@@ -280,6 +287,9 @@ type flows struct {
 	devicesRan bool
 	branchOla  uuid.UUID
 	extraUsers []uuid.UUID
+	// Lo que creó la escena catalogo (para el resumen).
+	catalogRan bool
+	olaCentro  uuid.UUID
 }
 
 // browser es un «navegador»: un cliente que confía en el certificado del servidor local y guarda cookies.
@@ -454,6 +464,11 @@ func summary(ctx context.Context, owner *pgxpool.Pool, f *flows, out io.Writer) 
 
 	if f.devicesRan {
 		if err := devicesSummary(ctx, owner, f, out); err != nil {
+			return err
+		}
+	}
+	if f.catalogRan {
+		if err := catalogSummary(ctx, f, out); err != nil {
 			return err
 		}
 	}

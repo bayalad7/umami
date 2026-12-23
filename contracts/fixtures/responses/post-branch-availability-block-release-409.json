@@ -1,0 +1,15 @@
+{
+  "method": "POST",
+  "path": "/v1/branches/{branch_id}/availability-blocks/{block_id}/release",
+  "status": 409,
+  "content_type": "application/problem+json",
+  "body": {
+    "code": "INVALID_STATE_TRANSITION",
+    "detail": "Esto ya está en el estado que pides.",
+    "instance": "/v1/branches/019350a4-0000-7000-8000-000000000001/availability-blocks/019350a4-0000-7000-8000-000000000002/release",
+    "request_id": "req_test",
+    "status": 409,
+    "title": "Ya estaba así",
+    "type": "/problems/invalid-state-transition"
+  }
+}

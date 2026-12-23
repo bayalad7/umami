@@ -1,0 +1,24 @@
+{
+  "method": "GET",
+  "path": "/v1/branches/{branch_id}/menu/settings",
+  "status": 200,
+  "content_type": "application/json; charset=utf-8",
+  "body": {
+    "branch_id": "019350a4-0000-7000-8000-000000000001",
+    "menu_version": 2,
+    "price_overrides": [
+      {
+        "price_cents": 2800,
+        "rule_id": "019350a4-0000-7000-8000-000000000002"
+      }
+    ],
+    "products": [
+      {
+        "enabled": false,
+        "product_id": "019350a4-0000-7000-8000-000000000003",
+        "sort": null,
+        "station_id": null
+      }
+    ]
+  }
+}

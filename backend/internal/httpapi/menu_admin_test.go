@@ -83,7 +83,7 @@ func newEditorEnv(t *testing.T) *editorEnv {
 		}
 	}
 	e := &editorEnv{report: report, authEnv: &authEnv{clock: clock, router: NewRouter(Deps{Version: "test", Logger: discardLogger(),
-		DB: db.App, Auth: svc, Access: db.Store, Menu: db.Store, MenuEditor: db.Store, Idempotency: db.Store,
+		DB: db.App, Auth: svc, Access: db.Store, Menu: db.Store, MenuEditor: db.Store, BranchMenu: db.Store, Idempotency: db.Store,
 		Limiter: auth.NewIPLimiter(1000, time.Minute, clock.Now), Now: clock.Now})}}
 	e.owner = e.login(t, "duena@taqueria.example")
 	return e
@@ -205,6 +205,21 @@ func TestMenuEditorOverHTTP(t *testing.T) {
 		t.Fatalf("revisar: %d %s", rec.Code, rec.Body)
 	}
 	checkContractNormalized(t, "post-menu-products-validate-200", http.MethodPost, "/v1/menu/products/validate", rec)
+	// Un producto con 500 reglas pasa de los 64 KiB del resto de la API: las rutas del producto completo aceptan hasta
+	// 1 MiB (LargeBody). Las reglas se traslapan (misma forma), así que revisarlo dice que no es válido, pero sí lo lee.
+	big := productInputOf(t, got.Body.Bytes(), func(p *catalog.ProductDoc) {
+		for len(p.PriceRules) < 500 {
+			r := p.PriceRules[0]
+			r.ID = uuid.NewV7()
+			p.PriceRules = append(p.PriceRules, r)
+		}
+	})
+	if len(big) <= maxBodyBytes {
+		t.Fatalf("el documento grande mide %d bytes; tiene que pasar de %d", len(big), maxBodyBytes)
+	}
+	if rec := e.call(http.MethodPost, "/v1/menu/products/validate", big, owner...); rec.Code != http.StatusOK {
+		t.Errorf("producto de %d bytes: %d %s", len(big), rec.Code, rec.Body.String()[:min(200, rec.Body.Len())])
+	}
 
 	cheaper := productInputOf(t, got.Body.Bytes(), func(p *catalog.ProductDoc) {
 		for i := range p.PriceRules {
@@ -296,4 +311,115 @@ func TestMenuEditorOverHTTP(t *testing.T) {
 			}
 		}
 	}
+}
+
+// TestBranchMenuOverHTTP recorre por HTTP, contra PostgreSQL real, lo de una sucursal y guarda cada respuesta para el
+// contrato: sus ajustes (dejar de vender un producto, ponerle y quitarle un precio propio a una regla), sus estaciones
+// (listar, crear, cambiar, no archivar la que se usa y archivar la que sobra) y lo agotado (CU-011: agotar, listar,
+// volver a ofrecer). El gerente, cajero en el norte, puede agotar ahí (MarkUnavailable) pero no ver los ajustes
+// (ManageMenu).
+func TestBranchMenuOverHTTP(t *testing.T) {
+	e := newEditorEnv(t)
+	owner := withCookie(e.owner)
+	k := e.report.Keys
+	norte := e.report.Branches["norte"]
+	base := "/v1/branches/" + norte.String()
+
+	rec := e.call(http.MethodGet, base+"/menu/settings", "", owner...)
+	settings := decode[branchMenuSettingsJSON](t, rec.Body.Bytes())
+	if rec.Code != http.StatusOK || len(settings.Products) != 1 || len(settings.PriceOverrides) != 1 {
+		t.Fatalf("ajustes del norte: %d %s", rec.Code, rec.Body)
+	}
+	checkContractNormalized(t, "get-branch-menu-settings-200", http.MethodGet, "/v1/branches/{branch_id}/menu/settings", rec)
+	manager := e.login(t, "gerente@taqueria.example")
+	rec = e.call(http.MethodGet, base+"/menu/settings", "", withCookie(manager)...)
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("el gerente (cajero en el norte) ve los ajustes: %d", rec.Code)
+	}
+	checkContractNormalized(t, "get-branch-menu-settings-403", http.MethodGet, "/v1/branches/{branch_id}/menu/settings", rec)
+
+	agua := k.ID(catalogfile.ProductKey("agua_fresca"))
+	rec = e.write(http.MethodPut, base+"/menu/products/"+agua.String(), `{"enabled":false,"station_id":null,"sort":null}`)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("dejar de vender el agua: %d %s", rec.Code, rec.Body)
+	}
+	checkContractNormalized(t, "put-branch-menu-product-200", http.MethodPut, "/v1/branches/{branch_id}/menu/products/{product_id}", rec)
+	bistec := k.ID(catalogfile.RuleKey("taco/unit/protein=bistec"))
+	rec = e.write(http.MethodPut, base+"/menu/price-overrides/"+bistec.String(), `{"price_cents":3700}`)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("precio propio: %d %s", rec.Code, rec.Body)
+	}
+	checkContractNormalized(t, "put-branch-price-override-200", http.MethodPut, "/v1/branches/{branch_id}/menu/price-overrides/{rule_id}", rec)
+	rec = e.write(http.MethodDelete, base+"/menu/price-overrides/"+bistec.String(), "")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("quitar el precio propio: %d %s", rec.Code, rec.Body)
+	}
+	checkContractNormalized(t, "delete-branch-price-override-200", http.MethodDelete, "/v1/branches/{branch_id}/menu/price-overrides/{rule_id}", rec)
+	rec = e.write(http.MethodDelete, base+"/menu/price-overrides/"+bistec.String(), "")
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("quitar otra vez: %d %s", rec.Code, rec.Body)
+	}
+	checkContractNormalized(t, "delete-branch-price-override-404", http.MethodDelete, "/v1/branches/{branch_id}/menu/price-overrides/{rule_id}", rec)
+
+	// Estaciones: la importación creó tres (fría, caliente y barra).
+	rec = e.call(http.MethodGet, base+"/stations", "", owner...)
+	stations := decode[listJSON[catalog.Station]](t, rec.Body.Bytes())
+	if rec.Code != http.StatusOK || len(stations.Data) != 3 {
+		t.Fatalf("estaciones: %d %s", rec.Code, rec.Body)
+	}
+	checkContractNormalized(t, "get-branch-stations-200", http.MethodGet, "/v1/branches/{branch_id}/stations", rec)
+	rec = e.write(http.MethodPost, base+"/stations", `{"name":"Comal","kind":"hot"}`)
+	comal := decode[catalog.Station](t, rec.Body.Bytes())
+	if rec.Code != http.StatusCreated || comal.LateAfterMinutes != 20 {
+		t.Fatalf("crear el comal: %d %s", rec.Code, rec.Body)
+	}
+	checkContractNormalized(t, "post-branch-stations-201", http.MethodPost, "/v1/branches/{branch_id}/stations", rec)
+	rec = e.write(http.MethodPatch, base+"/stations/"+comal.ID.String(), `{"late_after_minutes":25}`)
+	if rec.Code != http.StatusOK || decode[catalog.Station](t, rec.Body.Bytes()).LateAfterMinutes != 25 {
+		t.Fatalf("cambiar el comal: %d %s", rec.Code, rec.Body)
+	}
+	checkContractNormalized(t, "patch-branch-station-200", http.MethodPatch, "/v1/branches/{branch_id}/stations/{station_id}", rec)
+	// La barra es la única de su tipo y el refresco (de barra) sigue a la venta en el norte: no se archiva.
+	var bar catalog.Station
+	for _, s := range stations.Data {
+		if s.Kind == "bar" {
+			bar = s
+		}
+	}
+	rec = e.write(http.MethodPost, base+"/stations/"+bar.ID.String()+"/archive", "")
+	if rec.Code != http.StatusConflict || problemOf(t, rec).Code != CodeStationInUse {
+		t.Fatalf("archivar la única barra: %d %s", rec.Code, rec.Body)
+	}
+	checkContractNormalized(t, "post-branch-station-archive-409", http.MethodPost, "/v1/branches/{branch_id}/stations/{station_id}/archive", rec)
+	rec = e.write(http.MethodPost, base+"/stations/"+comal.ID.String()+"/archive", "")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("archivar el comal: %d %s", rec.Code, rec.Body)
+	}
+	checkContractNormalized(t, "post-branch-station-archive-200", http.MethodPost, "/v1/branches/{branch_id}/stations/{station_id}/archive", rec)
+
+	// Agotados: el gerente (cajero en el norte) agota el suadero por hoy.
+	suadero := k.ID(catalogfile.OptionKey("taco", "protein", "suadero"))
+	headers := append(withCookie(manager), "Idempotency-Key", "0193a1b2-suadero-0001")
+	rec = e.call(http.MethodPost, base+"/availability-blocks", `{"until":"end_of_day","option_ids":["`+suadero.String()+`"],"reason":"Se acabó el suadero"}`, headers...)
+	created := decode[listOnlyJSON[catalog.AvailabilityBlock]](t, rec.Body.Bytes())
+	if rec.Code != http.StatusCreated || len(created.Data) != 1 || created.Data[0].ToDate == nil {
+		t.Fatalf("agotar el suadero: %d %s", rec.Code, rec.Body)
+	}
+	checkContractNormalized(t, "post-branch-availability-blocks-201", http.MethodPost, "/v1/branches/{branch_id}/availability-blocks", rec)
+	rec = e.call(http.MethodGet, base+"/availability-blocks", "", withCookie(manager)...)
+	if rec.Code != http.StatusOK || len(decode[listJSON[catalog.AvailabilityBlock]](t, rec.Body.Bytes()).Data) != 1 {
+		t.Fatalf("lo agotado hoy: %d %s", rec.Code, rec.Body)
+	}
+	checkContractNormalized(t, "get-branch-availability-blocks-200", http.MethodGet, "/v1/branches/{branch_id}/availability-blocks", rec)
+	release := base + "/availability-blocks/" + created.Data[0].ID.String() + "/release"
+	rec = e.write(http.MethodPost, release, "")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("volver a ofrecer: %d %s", rec.Code, rec.Body)
+	}
+	checkContractNormalized(t, "post-branch-availability-block-release-200", http.MethodPost, "/v1/branches/{branch_id}/availability-blocks/{block_id}/release", rec)
+	rec = e.write(http.MethodPost, release, "")
+	if rec.Code != http.StatusConflict {
+		t.Fatalf("volver a ofrecer dos veces: %d %s", rec.Code, rec.Body)
+	}
+	checkContractNormalized(t, "post-branch-availability-block-release-409", http.MethodPost, "/v1/branches/{branch_id}/availability-blocks/{block_id}/release", rec)
 }

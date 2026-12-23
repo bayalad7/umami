@@ -963,29 +963,13 @@ func (q *Queries) SetProductArchived(ctx context.Context, arg SetProductArchived
 	return updated_at, err
 }
 
-const touchProduct = `-- name: TouchProduct :one
-UPDATE products SET updated_at = clock_timestamp() WHERE company_id = $1 AND id = $2 RETURNING updated_at
-`
-
-type TouchProductParams struct {
-	CompanyID uuid.UUID
-	ID        uuid.UUID
-}
-
-// Marca un producto como guardado (su ETag cambia) sin cambiar sus datos.
-func (q *Queries) TouchProduct(ctx context.Context, arg TouchProductParams) (pgtype.Timestamptz, error) {
-	row := q.db.QueryRow(ctx, touchProduct, arg.CompanyID, arg.ID)
-	var updated_at pgtype.Timestamptz
-	err := row.Scan(&updated_at)
-	return updated_at, err
-}
-
 const updateProduct = `-- name: UpdateProduct :one
 UPDATE products
 SET category_id = $1, name = $2, description = $3,
     station_kind = $4, tax_profile_id = $5, image_url = $6,
-    active = $7, sort = $8, archived_at = NULL, updated_at = clock_timestamp()
-WHERE company_id = $9 AND id = $10
+    active = $7, sort = $8,
+    archived_at = CASE WHEN $9::boolean THEN NULL ELSE archived_at END, updated_at = clock_timestamp()
+WHERE company_id = $10 AND id = $11
 RETURNING updated_at
 `
 
@@ -998,12 +982,14 @@ type UpdateProductParams struct {
 	ImageUrl     pgtype.Text
 	Active       bool
 	Sort         int32
+	Unarchive    bool
 	CompanyID    uuid.UUID
 	ID           uuid.UUID
 }
 
-// Cambia los datos de un producto y marca el guardado (updated_at, que es su ETag). Lo regresa si estaba archivado
-// (restaurar una versión).
+// Cambia los datos de un producto y marca el guardado (updated_at, que es su ETag). Solo lo regresa si estaba
+// archivado cuando unarchive es true (restaurar una versión): un guardado normal no saca a un producto del archivo,
+// para eso está …/unarchive.
 func (q *Queries) UpdateProduct(ctx context.Context, arg UpdateProductParams) (pgtype.Timestamptz, error) {
 	row := q.db.QueryRow(ctx, updateProduct,
 		arg.CategoryID,
@@ -1014,6 +1000,7 @@ func (q *Queries) UpdateProduct(ctx context.Context, arg UpdateProductParams) (p
 		arg.ImageUrl,
 		arg.Active,
 		arg.Sort,
+		arg.Unarchive,
 		arg.CompanyID,
 		arg.ID,
 	)

@@ -32,18 +32,19 @@ const (
 
 // handlers son las rutas de autenticación con lo que necesitan.
 type handlers struct {
-	logger    *slog.Logger
-	version   string
-	db        Pinger
-	auth      *auth.Service
-	devices   *auth.DeviceService
-	approvals *auth.ApprovalService
-	access    AccessLoader
-	limiter   *auth.IPLimiter
-	idem      idempotency.Store
-	menu      MenuStore
-	editor    MenuEditor
-	now       func() time.Time
+	logger     *slog.Logger
+	version    string
+	db         Pinger
+	auth       *auth.Service
+	devices    *auth.DeviceService
+	approvals  *auth.ApprovalService
+	access     AccessLoader
+	limiter    *auth.IPLimiter
+	idem       idempotency.Store
+	menu       MenuStore
+	editor     MenuEditor
+	branchMenu BranchMenuStore
+	now        func() time.Time
 }
 
 // principalKey es la llave del contexto para la persona de la sesión (ver requestIDKey en middleware.go).
