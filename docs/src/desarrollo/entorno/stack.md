@@ -125,10 +125,11 @@ v1.11.0, `golang.org/x/sync` v0.25.0 y `golang.org/x/sys` v0.50.0.
 
 ## Pantallas (TypeScript)
 
-Monorepo con **pnpm 12.23.0** (`packageManager` de la raíz) y **Turborepo 2.11.13**. Hoy hay cuatro paquetes con código:
+Monorepo con **pnpm 12.23.0** (`packageManager` de la raíz) y **Turborepo 2.11.13**. Hoy hay cinco paquetes con código:
 `packages/config` (`@umami/config`, la configuración compartida de TypeScript y ESLint), `packages/ui` (`@umami/ui`),
-`packages/api-client` (`@umami/api-client`, sesión 1.3.3) y `apps/bocetos` (`@umami/bocetos`). `apps/web`,
-`apps/pedidos`, `apps/desktop`, `apps/mobile` y `packages/domain` existen como carpetas vacías.
+`packages/api-client` (`@umami/api-client`) y `packages/domain` (`@umami/domain`), de la sesión 1.3.3, y
+`apps/bocetos` (`@umami/bocetos`). `apps/web`, `apps/pedidos`, `apps/desktop` y `apps/mobile` existen como carpetas
+vacías.
 
 | Paquete | Versión | Dónde | Para qué | ADR |
 |---|---|---|---|---|
@@ -138,7 +139,7 @@ Monorepo con **pnpm 12.23.0** (`packageManager` de la raíz) y **Turborepo 2.11.
 | Tailwind CSS / `@tailwindcss/vite` | **4.3.5** / **4.3.5** | `@umami/ui` (`peer ^4.3.0`), bocetos | Estilos a partir de los tokens | 0010, 0019 |
 | React Aria Components | **1.22.1** | `@umami/ui` | Componentes accesibles | 0010 |
 | `lucide-react` | **1.77.0** | `@umami/ui` | Íconos | 0010, 0020 |
-| Vitest | **5.1.2** | `@umami/ui`, `@umami/api-client` | Pruebas | 0020 |
+| Vitest | **5.1.2** | `@umami/ui`, `@umami/api-client`, `@umami/domain` | Pruebas | 0020 |
 | `openapi-typescript` | **7.13.0** | `@umami/api-client` (dev; peer `typescript ^5.x` aceptado para la 6) | Genera los tipos de la API desde el contrato | 0024 |
 | `openapi-fetch` | **0.17.0** | `@umami/api-client` | Cliente HTTP tipado | 0024 |
 | `uuid` | **14.0.3** | `@umami/api-client` | UUIDv7 en el navegador y en Node (P-011) | 0013 |

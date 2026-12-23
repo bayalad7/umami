@@ -5,7 +5,7 @@
 // convierte en elementos de la pantalla.
 
 import { cx } from './cx';
-import { formatMoney } from './format-money';
+import { formatMoney } from '@umami/domain';
 
 /**
  * Las props (propiedades) que recibe `Money`.

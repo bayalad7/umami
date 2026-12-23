@@ -20,7 +20,9 @@ export { Logo } from './Logo';
 export type { LogoProps, LogoVariant } from './Logo';
 export { Money } from './Money';
 export type { MoneyProps } from './Money';
-export { formatMoney } from './format-money';
+// formatMoney vive en @umami/domain desde la 1.3.3 (es lógica sin pantalla); se vuelve a exportar aquí para que nada
+// que ya lo importe de @umami/ui cambie.
+export { formatMoney } from '@umami/domain';
 export { StatusBadge, statusLabels } from './StatusBadge';
 export type { OperationStatus, StatusBadgeProps } from './StatusBadge';
 export { cx } from './cx';

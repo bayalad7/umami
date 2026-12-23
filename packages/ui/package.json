@@ -30,6 +30,7 @@
     "tailwindcss": "^4.3.0"
   },
   "dependencies": {
+    "@umami/domain": "workspace:*",
     "lucide-react": "1.77.0",
     "react-aria-components": "1.22.1"
   },

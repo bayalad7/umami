@@ -16,4 +16,4 @@ backend/
 # byte por byte, así que no se reformatean (P-046, ADR-0024).
 contracts/fixtures/
 # Tipos generados desde contracts/openapi.yaml (packages/api-client/scripts/generate.mjs): se comparan tal cual.
-packages/api-client/src/schema.d.ts
+packages/api-client/src/schema.ts

@@ -3,13 +3,14 @@
 Cómo ver en el navegador, compilar y revisar las partes de TypeScript del monorepo. El backend y la base de datos van
 aparte, en [Levantar y detener servicios](servicios.md).
 
-Hoy hay cuatro paquetes:
+Hoy hay cinco paquetes:
 
 | Paquete | Carpeta | Qué es |
 |---|---|---|
 | `@umami/config` | `packages/config` | La configuración compartida de TypeScript y ESLint (P-029): los demás heredan de aquí |
 | `@umami/ui` | `packages/ui` | El sistema de diseño: tokens, componentes y su vista previa |
 | `@umami/api-client` | `packages/api-client` | El cliente de la API y los tipos generados desde `contracts/openapi.yaml` (sesión 1.3.3) |
+| `@umami/domain` | `packages/domain` | La lógica sin pantalla: dinero (`formatMoney`, `taxBreakdown`) y la vista previa de precio, probada con los mismos casos que Go (sesión 1.3.3) |
 | `@umami/bocetos` | `apps/bocetos` | Los bocetos de las pantallas por rol ([Pantallas por rol](../../ux/pantallas.md)) |
 
 Las apps de verdad (`apps/web`, `apps/pedidos`) llegan en las fases 1 y 2 y se agregarán aquí.

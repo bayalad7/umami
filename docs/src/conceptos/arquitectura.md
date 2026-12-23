@@ -51,9 +51,10 @@ El diagrama de arriba es la **meta**. Lo que ya existe está en «Lo que existe 
 6. **El backend es un solo binario.** El mismo código corre en el VPS y, en la fase 3, dentro de la app de
    escritorio como servidor local del restaurante.
 
-## Lo que existe hoy (sesión 1.3.2)
+## Lo que existe hoy (sesión 1.3.3)
 
-Todavía no hay apps: existen el backend, la base de datos y los contratos. Lo marcado con línea punteada se diseñó y
+Todavía no hay apps: existen el backend, la base de datos, los contratos y los paquetes de TypeScript que usarán las
+apps (desde la 1.3.3, el cliente generado y la lógica sin pantalla). Lo marcado con línea punteada se diseñó y
 llega en el sprint indicado.
 
 ```mermaid
@@ -63,6 +64,13 @@ flowchart TB
         AA["asyncapi.yaml"]
         FX["fixtures/<br/>responses/ y routes.json"]
         EX["examples/pricing<br/>92 casos de precio"]
+    end
+
+    subgraph ts["packages/ (TypeScript)"]
+        CFG["config<br/>tsconfig y ESLint compartidos"]
+        APIC["api-client<br/>tipos generados + openapi-fetch"]
+        DOM["domain<br/>dinero y vista previa de precio"]
+        UI["ui<br/>Umami UI"]
     end
 
     subgraph backend["backend/ (un solo módulo de Go)"]
@@ -111,9 +119,17 @@ flowchart TB
     HTTP -. "pruebas guardan respuestas reales" .-> FX
     FX -. "check-responses y check-routes" .-> OA
     CAT -. "pasa los mismos casos" .-> EX
+    OA -->|"openapi-typescript"| APIC
+    DOM -->|"tipos del contrato"| APIC
+    DOM -. "pasa los mismos casos" .-> EX
+    UI -->|"formatMoney"| DOM
+    CFG -. "heredan" .-> UI
 
-    WEB["apps/web (1.3.4)"]:::futuro -.-> HTTP
-    PED["apps/pedidos (1.4)"]:::futuro -.-> HTTP
+    WEB["apps/web (1.3.4)"]:::futuro -.-> APIC
+    WEB -.-> DOM
+    WEB -.-> UI
+    APIC -. "HTTP" .-> HTTP
+    PED["apps/pedidos (1.4)"]:::futuro -.-> APIC
     RT["realtime, WebSocket (1.5.1)"]:::futuro -.-> AA
     classDef futuro stroke-dasharray: 5 5
 ```

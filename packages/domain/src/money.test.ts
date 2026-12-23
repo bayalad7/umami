@@ -2,7 +2,7 @@
 
 import { describe, expect, it } from 'vitest';
 
-import { formatMoney } from './format-money';
+import { formatMoney, taxBreakdown } from './money';
 
 /** El espacio que no se parte entre miles (U+00A0), para escribir los casos esperados de forma legible. */
 const S = ' ';
@@ -33,5 +33,23 @@ describe('formatMoney', () => {
     [2 ** 53, 'fuera del rango de enteros seguros'],
   ])('formatMoney(%s) lanza RangeError: %s', (cents) => {
     expect(() => formatMoney(cents)).toThrow(RangeError);
+  });
+});
+
+describe('taxBreakdown', () => {
+  it('base + impuesto es el total, también en los bordes de redondeo', () => {
+    for (let total = 0; total <= 5_000; total += 1) {
+      const { baseCents, taxCents } = taxBreakdown(total, 1600);
+      expect(baseCents + taxCents).toBe(total);
+    }
+  });
+
+  it.each([
+    [-1, 1600],
+    [10.5, 1600],
+    [100, -1],
+    [Number.MAX_SAFE_INTEGER, 1600],
+  ])('taxBreakdown(%s, %s) lanza RangeError', (total, rate) => {
+    expect(() => taxBreakdown(total, rate)).toThrow(RangeError);
   });
 });

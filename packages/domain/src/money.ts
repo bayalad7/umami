@@ -1,4 +1,6 @@
-// format-money.ts — formato de dinero para mostrar en pantalla (ADR-0012). No calcula precios: solo los escribe.
+// money.ts — dinero en centavos (ADR-0012): cómo se escribe en pantalla (formatMoney) y cómo se desglosa el IVA de un
+// importe con IVA incluido (taxBreakdown). Vivía en @umami/ui (sesión 0.2.4); desde la 1.3.3 está aquí porque es lógica
+// sin pantalla que también usará la app móvil, y @umami/ui lo vuelve a exportar.
 
 /**
  * Espacio que no se parte (U+00A0). Separa los miles: `$1 250.00`.
@@ -45,4 +47,46 @@ export function formatMoney(cents: number): string {
   // padStart(2, '0'): 5 centavos se escribe «05».
   const text = `$${grouped}.${String(centavos).padStart(2, '0')}`;
   return negative ? `${MINUS}${text}` : text;
+}
+
+/** El desglose de un importe con IVA incluido: base + impuesto = total, siempre. */
+export interface TaxBreakdown {
+  /** La base (el importe sin el impuesto), en centavos. */
+  readonly baseCents: number;
+  /** El impuesto trasladado, en centavos: lo que falta de la base al total. */
+  readonly taxCents: number;
+}
+
+/**
+ * Desglosa un importe con IVA incluido en base e impuesto (ADR-0012), con la misma regla que el servidor
+ * (`money.TaxBreakdown` en Go) y que la calculadora de referencia (`contracts/examples/pricing/price-calculator.mjs`):
+ *
+ *   base = total × 10 000 / (10 000 + tasa), redondeada al centavo con «mitad hacia arriba»;  impuesto = total − base.
+ *
+ * Por qué así: todo es aritmética de enteros (nada de `0.16 * total`, que en punto flotante da décimas de centavo) y la
+ * suma de las partes es siempre el total. La regla se confirma con el PAC en la sesión 3.1 (P-041).
+ *
+ * @param totalCents El importe con IVA incluido, en centavos (entero, cero o más).
+ * @param rateBps La tasa en puntos base: 1600 = 16 %.
+ * @throws {RangeError} Si los datos no son enteros, son negativos o el cálculo se sale de los enteros seguros.
+ */
+export function taxBreakdown(totalCents: number, rateBps: number): TaxBreakdown {
+  if (
+    !Number.isSafeInteger(totalCents) ||
+    totalCents < 0 ||
+    !Number.isSafeInteger(rateBps) ||
+    rateBps < 0
+  ) {
+    throw new RangeError(
+      `taxBreakdown espera centavos y puntos base enteros; recibió ${String(totalCents)} y ${String(rateBps)}`,
+    );
+  }
+  const numerator = totalCents * 10_000; // total × 10 000 (el «_» solo separa cifras para leerlas)
+  if (!Number.isSafeInteger(2 * numerator)) {
+    throw new RangeError(`taxBreakdown: el total ${String(totalCents)} es demasiado grande`);
+  }
+  const denominator = 10_000 + rateBps;
+  // Mitad hacia arriba con enteros: floor((2n + d) / 2d).
+  const baseCents = Math.floor((2 * numerator + denominator) / (2 * denominator));
+  return { baseCents, taxCents: totalCents - baseCents };
 }

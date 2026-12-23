@@ -3,7 +3,7 @@
  *
  * - `createUmamiClient` y `UmamiClient`: el cliente tipado (openapi-fetch).
  * - `Schemas`, `Problem`, `ErrorCode`: los tipos del contrato por nombre.
- * - `paths`, `components`, `operations`: los tipos generados tal cual (src/schema.d.ts).
+ * - `paths`, `components`, `operations`: los tipos generados tal cual (src/schema.ts).
  * - `newId` y `withIdempotencyKey`: un UUIDv7 nuevo y los encabezados de una escritura (ADR-0013).
  *
  * @packageDocumentation

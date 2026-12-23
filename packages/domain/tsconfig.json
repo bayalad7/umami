@@ -1,0 +1,9 @@
+// TypeScript de @umami/domain: la configuración estricta de todo Umami (@umami/config, P-029). Sin React.
+{
+  "extends": "@umami/config/tsconfig.base.json",
+  "compilerOptions": {
+    // Tipos de Node para las pruebas (Vitest corre en Node).
+    "types": ["node"]
+  },
+  "include": ["src", "vitest.config.ts"]
+}

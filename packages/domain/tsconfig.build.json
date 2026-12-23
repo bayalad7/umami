@@ -1,0 +1,15 @@
+// Compilación a dist/ (`pnpm --filter @umami/api-client build`): el JavaScript que usan las apps y sus .d.ts.
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "noEmit": false,
+    "declaration": true,
+    "declarationMap": true,
+    "rootDir": "src",
+    "outDir": "dist",
+    "types": []
+  },
+  "include": ["src"],
+  // Las pruebas y su adaptador de los casos compartidos (src/test/, usa Node) no se publican.
+  "exclude": ["src/**/*.test.ts", "src/test"]
+}

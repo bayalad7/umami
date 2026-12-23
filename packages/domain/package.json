@@ -1,0 +1,28 @@
+{
+  "name": "@umami/domain",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Lógica sin pantalla de Umami: dinero, vista previa de precio y opciones ofrecidas (mismos casos que Go)",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "lint": "eslint . && tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@umami/api-client": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.11",
+    "@umami/config": "workspace:*",
+    "eslint": "10.15.0",
+    "typescript": "6.0.3",
+    "vitest": "5.1.2"
+  }
+}

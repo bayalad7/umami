@@ -2,4 +2,4 @@
 // revisa: lo escribe openapi-typescript.
 import { umamiEslint } from '@umami/config/eslint';
 
-export default umamiEslint({ dirname: import.meta.dirname, ignores: ['src/schema.d.ts'] });
+export default umamiEslint({ dirname: import.meta.dirname, ignores: ['src/schema.ts'] });

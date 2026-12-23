@@ -98,7 +98,7 @@ Se probaron las herramientas candidatas en una carpeta aparte antes de decidir (
 
 ## Cómo quedó en la sesión 1.3.3
 
-- `packages/api-client` (`@umami/api-client`): `openapi-typescript` 7.13.0 genera `src/schema.d.ts` con su API
+- `packages/api-client` (`@umami/api-client`): `openapi-typescript` 7.13.0 genera `src/schema.ts` con su API
   (`openapiTS` y `astToString`, en `scripts/generate.mjs`), no con su comando: el mismo script escribe (`pnpm generate`) y
   comprueba (`--check`, dentro de `pnpm lint`). Así el CI (job de TypeScript, `pnpm turbo run lint`) falla si los tipos
   no están al día con el contrato, sin un paso aparte de `git diff`. El `turbo.json` del paquete declara

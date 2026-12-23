@@ -1,4 +1,4 @@
-// generate.mjs — genera src/schema.d.ts (los tipos de la API) desde contracts/openapi.yaml con openapi-typescript
+// generate.mjs — genera src/schema.ts (los tipos de la API) desde contracts/openapi.yaml con openapi-typescript
 // (ADR-0024).
 //
 // Uso:   node scripts/generate.mjs            (pnpm --filter @umami/api-client generate) escribe el archivo
@@ -16,7 +16,7 @@ import { fileURLToPath } from 'node:url';
 import openapiTS, { astToString } from 'openapi-typescript';
 
 const contract = new URL('../../../contracts/openapi.yaml', import.meta.url);
-const target = fileURLToPath(new URL('../src/schema.d.ts', import.meta.url));
+const target = fileURLToPath(new URL('../src/schema.ts', import.meta.url));
 
 const header = `// ARCHIVO GENERADO por packages/api-client/scripts/generate.mjs desde contracts/openapi.yaml. No se edita a mano:
 // cambia el contrato y corre \`pnpm --filter @umami/api-client generate\` (ADR-0024).
@@ -34,12 +34,12 @@ if (process.argv.includes('--check')) {
   }
   if (current !== text) {
     console.error(
-      'src/schema.d.ts no está al día con contracts/openapi.yaml: corre `pnpm --filter @umami/api-client generate`.',
+      'src/schema.ts no está al día con contracts/openapi.yaml: corre `pnpm --filter @umami/api-client generate`.',
     );
     process.exit(1);
   }
-  console.log('src/schema.d.ts está al día con contracts/openapi.yaml.');
+  console.log('src/schema.ts está al día con contracts/openapi.yaml.');
 } else {
   writeFileSync(target, text);
-  console.log('src/schema.d.ts generado desde contracts/openapi.yaml.');
+  console.log('src/schema.ts generado desde contracts/openapi.yaml.');
 }
