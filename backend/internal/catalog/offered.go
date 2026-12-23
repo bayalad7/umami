@@ -130,12 +130,29 @@ func completable(r *resolved, groupID uuid.UUID, next []uuid.UUID, budget *int) 
 //
 // Si un solo grupo tiene más de MaxCombinations formas, se detiene y devuelve ErrTooManyCombinations: generarlas
 // todas antes de contar ya sería demasiado trabajo (20 opciones repetibles hasta 10 veces son unos 20 millones).
+//
+// Ese límite cuenta RESULTADOS; para que también acote el trabajo, una rama se abandona en cuanto ya no puede llegar al
+// mínimo. Sin eso, un grupo de 30 opciones donde hay que elegir las 30 da un solo resultado, pero obliga
+// a recorrer 2³⁰ ramas: el servidor se quedaba calculando (revisión de la 1.3.3).
 func finishes(g OptionGroup, chosen []uuid.UUID) ([][]uuid.UUID, error) {
+	if g.Min > g.Max {
+		return nil, nil // Grupo mal armado (Validate lo reporta): ninguna cantidad de respuestas sirve.
+	}
+	// pool son las opciones que todavía se pueden agregar. Sin repetir, se quitan una sola vez las que ya eligió el
+	// cliente; como el recorrido solo avanza, ninguna otra puede salir dos veces.
+	pool := make([]uuid.UUID, 0, len(g.Options))
+	for _, o := range g.Options {
+		if g.AllowRepeats || !contains(chosen, o.ID) {
+			pool = append(pool, o.ID)
+		}
+	}
 	var out [][]uuid.UUID
 	tooMany := false
 	var extend func(start int, current []uuid.UUID)
 	extend = func(start int, current []uuid.UUID) {
-		if tooMany {
+		// Con lo que queda en pool ya no se llega al mínimo: esta rama no da ningún resultado. (Con AllowRepeats basta
+		// que quede una opción, porque se puede repetir, y siempre queda.)
+		if tooMany || (!g.AllowRepeats && len(current)+len(pool)-start < g.Min) {
 			return
 		}
 		if len(current) >= g.Min {
@@ -145,20 +162,16 @@ func finishes(g OptionGroup, chosen []uuid.UUID) ([][]uuid.UUID, error) {
 			}
 			out = append(out, current)
 		}
-		if len(current) == g.Max {
+		if len(current) >= g.Max {
 			return
 		}
-		for i := start; i < len(g.Options); i++ {
-			id := g.Options[i].ID
-			if !g.AllowRepeats && contains(current, id) {
-				continue
-			}
+		for i := start; i < len(pool); i++ {
 			nextStart := i + 1
 			if g.AllowRepeats {
 				nextStart = i
 			}
 			// Copia de current más la opción nueva: cada rama de la recursión tiene su propia lista.
-			extend(nextStart, append(append([]uuid.UUID(nil), current...), id))
+			extend(nextStart, append(append([]uuid.UUID(nil), current...), pool[i]))
 		}
 	}
 	extend(0, chosen)

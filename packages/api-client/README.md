@@ -12,7 +12,7 @@ nada de `fetch` suelto (CLAUDE.md).
 ## Uso
 
 ```ts
-import { createUmamiClient, isProblem, withIdempotencyKey } from '@umami/api-client';
+import { createUmamiClient, isProblem, newId, withIdempotencyKey } from '@umami/api-client';
 
 const api = createUmamiClient({ baseUrl: '' }); // Web: mismo origen, la sesión va en la cookie.
 const { data, error } = await api.GET('/v1/branches/{branch_id}/menu', { params: { path: { branch_id } } });

@@ -107,8 +107,9 @@ export interface ItemRequest {
 export const MAX_QUANTITY = 999;
 
 /**
- * Cuántas combinaciones completas se revisan como máximo al buscar qué se ofrece (`catalog.MaxCombinations` en Go).
- * Si un producto tiene más, la pantalla ofrece la opción y la cotización del servidor decide.
+ * Cuántas combinaciones completas se revisan como máximo al buscar qué se ofrece (`catalog.MaxCombinations` en Go), para
+ * que un producto enorme no congele la pantalla. Si un producto tiene más, no se puede saber qué tiene precio:
+ * `offeredOptions` ofrece TODAS las opciones que caben y la cotización del servidor decide.
  */
 export const MAX_COMBINATIONS = 200_000;
 
@@ -354,20 +355,32 @@ export function priceItem(menu: PricingMenu, req: ItemRequest): ItemPrice {
  * Las formas de terminar un grupo a partir de lo ya elegido, respetando su mínimo y su máximo: lo elegido más cero o
  * más opciones, sin volver atrás en la lista (así no sale dos veces la misma combinación). Un grupo que se queda vacío
  * toma su opción por omisión: «vacío» no es otra posibilidad.
+ *
+ * Devuelve `null` si hay más de MAX_COMBINATIONS. Ese límite cuenta resultados; para que también acote el trabajo, una
+ * rama se abandona en cuanto ya no puede llegar al mínimo (un grupo de 30 opciones donde hay que elegir las 30 da un
+ * solo resultado, pero sin esto obligaría a recorrer 2³⁰ ramas).
  */
-function finishes(group: OptionGroup, chosen: readonly Id[]): (readonly Id[])[] {
+function finishes(group: OptionGroup, chosen: readonly Id[]): (readonly Id[])[] | null {
+  if (group.min > group.max) return []; // Grupo mal armado: ninguna cantidad de respuestas sirve.
   const out: (readonly Id[])[] = [];
-  const ids = group.options.map((o) => o.id);
+  // Las opciones que todavía se pueden agregar. Sin repetir, se quitan una sola vez las ya elegidas; como el recorrido
+  // solo avanza, ninguna otra puede salir dos veces.
+  const pool = group.options
+    .map((o) => o.id)
+    .filter((id) => group.allowRepeats || !chosen.includes(id));
   const extend = (start: number, current: readonly Id[]): void => {
+    if (out.length > MAX_COMBINATIONS) return;
+    // Con lo que queda ya no se llega al mínimo. (Si se puede repetir, basta una opción, y siempre queda.)
+    if (!group.allowRepeats && current.length + pool.length - start < group.min) return;
     if (current.length >= group.min) out.push(current);
-    if (current.length === group.max) return;
-    for (let i = start; i < ids.length; i += 1) {
-      const id = ids[i];
-      if (id === undefined || (!group.allowRepeats && current.includes(id))) continue;
-      extend(group.allowRepeats ? i : i + 1, [...current, id]);
+    if (current.length >= group.max) return;
+    // `slice(start)` da las que quedan; `entries()`, cada una con su posición (0, 1, 2…).
+    for (const [i, id] of pool.slice(start).entries()) {
+      extend(group.allowRepeats ? start + i : start + i + 1, [...current, id]);
     }
   };
   extend(0, chosen);
+  if (out.length > MAX_COMBINATIONS) return null;
   if (chosen.length === 0 && group.defaultOptionId !== null) {
     return [...out.filter((f) => f.length > 0), [group.defaultOptionId]];
   }
@@ -379,7 +392,8 @@ function finishes(group: OptionGroup, chosen: readonly Id[]): (readonly Id[])[] 
  * ofrece si, al elegirla, todavía hay al menos una forma de completar el pedido que tenga precio. En un grupo de una
  * sola respuesta, elegir otra REEMPLAZA a la elegida; en uno de varias, se AGREGA si cabe. Lo agotado no se ofrece.
  *
- * Revisa la petición como `priceItem` (mismos códigos), salvo el mínimo de cada grupo y la cantidad.
+ * Revisa la petición como `priceItem` (mismos códigos), salvo el mínimo de cada grupo y la cantidad. Si el producto
+ * tiene demasiadas combinaciones para revisarlas (MAX_COMBINATIONS), ofrece todas las opciones que caben.
  */
 export function offeredOptions(menu: PricingMenu, req: ItemRequest): OfferedOptions {
   const r = check(menu, req, false);
@@ -388,23 +402,31 @@ export function offeredOptions(menu: PricingMenu, req: ItemRequest): OfferedOpti
   const priced = (selection: ReadonlyMap<Id, readonly Id[]>): boolean =>
     matchingRules(r.product, r.variantId, selection).length === 1;
 
+  // El presupuesto es uno para toda la consulta. Si se acaba (queda en negativo), la respuesta ya no usa lo revisado a
+  // medias: dependería del orden de las opciones (las primeras saldrían «sin precio» y las últimas no).
   let budget = MAX_COMBINATIONS;
   /** ¿Se puede completar la selección (con el grupo `groupId` cambiado a `next`) hasta tener precio? */
   const completable = (groupId: Id, next: readonly Id[]): boolean => {
-    const choices = r.groups.map((g) =>
-      finishes(g, g.id === groupId ? next : (r.asked[g.id] ?? [])),
-    );
+    const choices: (readonly Id[])[][] = [];
+    for (const g of r.groups) {
+      const ways = finishes(g, g.id === groupId ? next : (r.asked[g.id] ?? []));
+      if (ways === null) {
+        budget = -1;
+        return false;
+      }
+      choices.push(ways);
+    }
     const selection = new Map<Id, readonly Id[]>();
     const walk = (i: number): boolean => {
       const g = r.groups[i];
       if (g === undefined) {
         budget -= 1;
-        // Sin presupuesto: se ofrece y decide la cotización del servidor (ver MAX_COMBINATIONS).
-        return budget < 0 || priced(selection);
+        return budget >= 0 && priced(selection);
       }
       for (const finish of choices[i] ?? []) {
         selection.set(g.id, finish);
         if (walk(i + 1)) return true;
+        if (budget < 0) return false; // Ya no tiene caso seguir.
       }
       return false;
     };
@@ -412,18 +434,22 @@ export function offeredOptions(menu: PricingMenu, req: ItemRequest): OfferedOpti
   };
 
   const offered = new Map<Id, readonly Id[]>();
+  const fitting = new Map<Id, readonly Id[]>(); // Las que caben, tengan precio o no: la respuesta si se acaba el presupuesto.
   for (const g of r.groups) {
     const chosen = r.asked[g.id] ?? [];
     const ids: Id[] = [];
+    const fits: Id[] = [];
     for (const o of g.options) {
       let next: readonly Id[];
       if (chosen.includes(o.id) && !g.allowRepeats) next = chosen;
       else if (g.max === 1) next = [o.id];
       else if (chosen.length < g.max) next = [...chosen, o.id];
       else continue; // El grupo está lleno y no tiene esta opción.
-      if (completable(g.id, next)) ids.push(o.id);
+      fits.push(o.id);
+      if (budget >= 0 && completable(g.id, next)) ids.push(o.id);
     }
     offered.set(g.id, ids);
+    fitting.set(g.id, fits);
   }
 
   // ¿Lo elegido hasta ahora ya tiene precio? Con las mismas reglas que priceItem: mínimo y opción por omisión.
@@ -434,7 +460,11 @@ export function offeredOptions(menu: PricingMenu, req: ItemRequest): OfferedOpti
     if (chosen.length < g.min) complete = false;
     selection.set(g.id, chosen);
   }
-  return { ok: true, offered, complete: complete && priced(selection) };
+  return {
+    ok: true,
+    offered: budget < 0 ? fitting : offered,
+    complete: complete && priced(selection),
+  };
 }
 
 // ---------------------------------------------------------------------------------------------------------------

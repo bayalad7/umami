@@ -22,8 +22,8 @@ export type Problem = Schemas['Problem'];
 export type ErrorCode = Schemas['ErrorCode'];
 
 /**
- * El cliente tipado de la API: `client.GET('/v1/menu')`, `client.POST('/v1/menu/categories', { body })`… TypeScript
- * revisa la ruta, sus parámetros, el cuerpo y la respuesta contra el contrato.
+ * El cliente tipado de la API: `client.GET('/v1/menu')`, `client.POST('/v1/menu/categories', { params, body })`…
+ * TypeScript revisa la ruta, sus parámetros, el cuerpo y la respuesta contra el contrato.
  */
 export type UmamiClient = Client<paths>;
 
@@ -41,8 +41,8 @@ export interface UmamiClientOptions {
    */
   readonly bearerToken?: string;
   /**
-   * Si el navegador manda las cookies: `same-origin` (lo de fábrica, para la cookie de sesión) o `omit` (rutas
-   * públicas desde otra app).
+   * Si se mandan las cookies. De fábrica: `same-origin` (la sesión va en la cookie) o, si hay `bearerToken`, `omit`: el
+   * servidor rechaza una petición con las dos credenciales (`400 MULTIPLE_CREDENTIALS`, ADR-0026 §7).
    */
   readonly credentials?: RequestCredentials;
   /**
@@ -98,7 +98,7 @@ export function createUmamiClient(options: UmamiClientOptions): UmamiClient {
   // `??` usa lo de la derecha solo si lo de la izquierda es `undefined` o `null`.
   return createClient<paths>({
     baseUrl: options.baseUrl,
-    credentials: options.credentials ?? 'same-origin',
+    credentials: options.credentials ?? (options.bearerToken ? 'omit' : 'same-origin'),
     headers,
     // Se pasa una función (y no `fetch` directo) para que se use el fetch del momento.
     fetch: options.fetch ?? ((request: Request) => globalThis.fetch(request)),

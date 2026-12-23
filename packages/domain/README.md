@@ -16,7 +16,7 @@ cliente arma su platillo. Para que nunca diga otra cosa:
 
 - pasa **los mismos casos** de `contracts/examples/pricing/` que Go (`catalog.TestSharedPricingCases`) y que la
   calculadora de referencia: precio, opciones ofrecidas y desglose de IVA, en todos los negocios de ejemplo. La prueba
-  exige el mismo número de casos que la referencia;
+  cuenta aparte los casos que hay en la carpeta, para que ninguno se quede sin correr;
 - `fromPublicMenu` se prueba con la respuesta real del menú público que guardan las pruebas de Go
   (`contracts/fixtures/responses/get-branch-menu-200.json`), contra la cotización real del mismo carrito.
 

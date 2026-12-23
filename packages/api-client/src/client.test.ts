@@ -45,7 +45,7 @@ describe('createUmamiClient', () => {
     expect(other?.headers.get('Idempotency-Key')).not.toBe(key);
   });
 
-  it('manda el token Bearer (Expo) y por omisión las cookies del mismo origen (web)', async () => {
+  it('manda el token Bearer sin cookies (Expo) o las cookies del mismo origen (web), nunca las dos', async () => {
     const f = fakeFetch(200, {});
     await createUmamiClient({
       baseUrl: 'https://api.ejemplo.mx',
@@ -56,6 +56,7 @@ describe('createUmamiClient', () => {
       '/v1/auth/session',
     );
     expect(f.requests[0]?.headers.get('Authorization')).toBe('Bearer ums_abc');
+    expect(f.requests[0]?.credentials).toBe('omit');
     expect(f.requests[1]?.headers.has('Authorization')).toBe(false);
     expect(f.requests[1]?.credentials).toBe('same-origin');
   });

@@ -5,8 +5,9 @@ package catalog_test
 import (
 	"encoding/json" // json.Number para catalog.QuantityFromJSON.
 	"errors"        // errors.As.
-	"testing"       // Pruebas de Go.
-	"uuid"          // Ids.
+	"testing"
+	"time" // El límite de tiempo de un cálculo grande.       // Pruebas de Go.
+	"uuid" // Ids.
 
 	"github.com/bayalad7/umami/backend/internal/catalog"
 )
@@ -212,5 +213,42 @@ func TestOfferedOptionsStopsOnTooManyCombinations(t *testing.T) {
 	_, err := menu.OfferedOptions(catalog.QuoteRequest{ProductID: ids["product"], VariantID: ids["kilo"]})
 	if !errors.Is(err, catalog.ErrTooManyCombinations) {
 		t.Fatalf("err = %v, se esperaba ErrTooManyCombinations", err)
+	}
+}
+
+// TestChooseAllGroupIsNotAHang: un grupo donde hay que elegir TODAS las opciones tiene una sola forma de completarse,
+// pero sin abandonar las ramas que ya no llegan al mínimo obligaba a recorrer 2^n (con 50 opciones no terminaba nunca, y
+// lo llama el menú público con SoldOut). Se revisa también el mínimo de 49, donde sobra una.
+func TestChooseAllGroupIsNotAHang(t *testing.T) {
+	for _, tc := range []struct{ options, min int }{{50, 50}, {50, 49}} {
+		group := catalog.OptionGroup{ID: uuid.NewV7(), Name: "Todo", Min: tc.min, Max: 50}
+		for range tc.options {
+			group.Options = append(group.Options, catalog.Option{ID: uuid.NewV7()})
+		}
+		variant := catalog.Variant{ID: uuid.NewV7(), Name: "Única"}
+		p := catalog.Product{ID: uuid.NewV7(), Name: "Paquete", Active: true, Variants: []catalog.Variant{variant},
+			Groups: []catalog.OptionGroup{group}, Rules: []catalog.PriceRule{{ID: uuid.NewV7(), PriceCents: 10000}}}
+		menu := catalog.Menu{Products: []catalog.Product{p}}
+
+		// En otra goroutine y con límite de tiempo: si vuelve el error, la prueba falla en 10 segundos en vez de
+		// quedarse calculando. El canal lleva capacidad 1 para que la goroutine no se quede esperando a nadie.
+		type result struct {
+			offered int
+			err     error
+			soldOut bool
+		}
+		done := make(chan result, 1)
+		go func() {
+			o, err := menu.OfferedOptions(catalog.QuoteRequest{ProductID: p.ID})
+			done <- result{len(o.Options[group.ID]), err, menu.SoldOut(uuid.Nil(), p.ID)}
+		}()
+		select {
+		case r := <-done:
+			if r.err != nil || r.offered != tc.options || r.soldOut {
+				t.Errorf("elegir %d de %d: ofrecidas %d, agotado %v, err %v", tc.min, tc.options, r.offered, r.soldOut, r.err)
+			}
+		case <-time.After(10 * time.Second):
+			t.Fatalf("elegir %d de %d: sigue calculando después de 10 segundos", tc.min, tc.options)
+		}
 	}
 }
