@@ -170,8 +170,8 @@ const countProducts = `-- name: CountProducts :one
 SELECT count(*) FROM products WHERE company_id = $1
 `
 
-// Cuántos productos tiene la empresa, archivados incluidos. La importación se niega si hay alguno: un menú archivado
-// también chocaría con los nombres únicos.
+// Cuántos productos tiene la empresa, archivados incluidos. La importación se niega si hay alguno: importar sobre un
+// menú que ya existe lo duplicaría.
 func (q *Queries) CountProducts(ctx context.Context, companyID uuid.UUID) (int64, error) {
 	row := q.db.QueryRow(ctx, countProducts, companyID)
 	var count int64
@@ -206,13 +206,14 @@ func (q *Queries) CreateCategory(ctx context.Context, arg CreateCategoryParams) 
 }
 
 const createMenuSnapshot = `-- name: CreateMenuSnapshot :one
-INSERT INTO menu_snapshots (company_id, version, data, label, published_by)
-VALUES ($1, (SELECT coalesce(max(version), 0) + 1 FROM menu_snapshots WHERE company_id = $1), $2, $3, $4)
+INSERT INTO menu_snapshots (company_id, version, format, data, label, published_by)
+VALUES ($1, (SELECT coalesce(max(version), 0) + 1 FROM menu_snapshots WHERE company_id = $1), $2, $3, $4, $5)
 RETURNING id, version
 `
 
 type CreateMenuSnapshotParams struct {
 	CompanyID   uuid.UUID
+	Format      string
 	Data        []byte
 	Label       pgtype.Text
 	PublishedBy *uuid.UUID
@@ -223,10 +224,12 @@ type CreateMenuSnapshotRow struct {
 	Version int32
 }
 
-// Guarda una versión del menú completo. version es la siguiente de la empresa.
+// Guarda una versión del menú completo. version es la siguiente de la empresa: quien llama tiene que haber tomado antes
+// el candado del menú de la empresa (LockCompanyMenu), o dos guardados a la vez tomarían el mismo número (P-059).
 func (q *Queries) CreateMenuSnapshot(ctx context.Context, arg CreateMenuSnapshotParams) (CreateMenuSnapshotRow, error) {
 	row := q.db.QueryRow(ctx, createMenuSnapshot,
 		arg.CompanyID,
+		arg.Format,
 		arg.Data,
 		arg.Label,
 		arg.PublishedBy,
@@ -477,6 +480,59 @@ func (q *Queries) DeactivateRule(ctx context.Context, arg DeactivateRuleParams) 
 	return result.RowsAffected(), nil
 }
 
+const latestMenuVersion = `-- name: LatestMenuVersion :one
+SELECT coalesce(max(version), 0)::integer AS version
+FROM menu_snapshots
+WHERE company_id = $1
+`
+
+// El número de la versión más reciente del menú de la empresa; 0 si todavía no guarda ninguna.
+func (q *Queries) LatestMenuVersion(ctx context.Context, companyID uuid.UUID) (int32, error) {
+	row := q.db.QueryRow(ctx, latestMenuVersion, companyID)
+	var version int32
+	err := row.Scan(&version)
+	return version, err
+}
+
+const listAvailabilityBlocksOn = `-- name: ListAvailabilityBlocksOn :many
+SELECT product_id, option_id
+FROM availability_blocks
+WHERE company_id = $1 AND branch_id = $2 AND archived_at IS NULL
+  AND from_date <= $3::date AND (to_date IS NULL OR to_date >= $3::date)
+`
+
+type ListAvailabilityBlocksOnParams struct {
+	CompanyID uuid.UUID
+	BranchID  uuid.UUID
+	Day       pgtype.Date
+}
+
+type ListAvailabilityBlocksOnRow struct {
+	ProductID *uuid.UUID
+	OptionID  *uuid.UUID
+}
+
+// Lo agotado en una sucursal un día de entrega: los bloqueos vigentes que cubren ese día (P-058, CU-011).
+func (q *Queries) ListAvailabilityBlocksOn(ctx context.Context, arg ListAvailabilityBlocksOnParams) ([]ListAvailabilityBlocksOnRow, error) {
+	rows, err := q.db.Query(ctx, listAvailabilityBlocksOn, arg.CompanyID, arg.BranchID, arg.Day)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListAvailabilityBlocksOnRow{}
+	for rows.Next() {
+		var i ListAvailabilityBlocksOnRow
+		if err := rows.Scan(&i.ProductID, &i.OptionID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listBranchDisabledProducts = `-- name: ListBranchDisabledProducts :many
 SELECT product_id
 FROM branch_products
@@ -536,6 +592,76 @@ func (q *Queries) ListBranchPriceOverrides(ctx context.Context, arg ListBranchPr
 	for rows.Next() {
 		var i ListBranchPriceOverridesRow
 		if err := rows.Scan(&i.RuleID, &i.PriceCents); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listBranchProductSorts = `-- name: ListBranchProductSorts :many
+SELECT product_id, sort
+FROM branch_products
+WHERE company_id = $1 AND branch_id = $2 AND sort IS NOT NULL
+`
+
+type ListBranchProductSortsParams struct {
+	CompanyID uuid.UUID
+	BranchID  uuid.UUID
+}
+
+type ListBranchProductSortsRow struct {
+	ProductID uuid.UUID
+	Sort      pgtype.Int4
+}
+
+// El orden propio de los productos en una sucursal (los que lo tienen).
+func (q *Queries) ListBranchProductSorts(ctx context.Context, arg ListBranchProductSortsParams) ([]ListBranchProductSortsRow, error) {
+	rows, err := q.db.Query(ctx, listBranchProductSorts, arg.CompanyID, arg.BranchID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListBranchProductSortsRow{}
+	for rows.Next() {
+		var i ListBranchProductSortsRow
+		if err := rows.Scan(&i.ProductID, &i.Sort); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listMenuCategories = `-- name: ListMenuCategories :many
+SELECT id, name
+FROM categories
+WHERE company_id = $1 AND archived_at IS NULL
+ORDER BY sort, name
+`
+
+type ListMenuCategoriesRow struct {
+	ID   uuid.UUID
+	Name string
+}
+
+// Las secciones vigentes del menú de la empresa, en su orden.
+func (q *Queries) ListMenuCategories(ctx context.Context, companyID uuid.UUID) ([]ListMenuCategoriesRow, error) {
+	rows, err := q.db.Query(ctx, listMenuCategories, companyID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListMenuCategoriesRow{}
+	for rows.Next() {
+		var i ListMenuCategoriesRow
+		if err := rows.Scan(&i.ID, &i.Name); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -708,7 +834,7 @@ func (q *Queries) ListMenuOptions(ctx context.Context, companyID uuid.UUID) ([]L
 }
 
 const listMenuProducts = `-- name: ListMenuProducts :many
-SELECT p.id, p.name, p.active
+SELECT p.id, p.name, p.active, p.category_id, p.description, p.image_url, p.sort
 FROM products p
 JOIN categories c ON c.company_id = p.company_id AND c.id = p.category_id
 WHERE p.company_id = $1 AND p.archived_at IS NULL AND c.archived_at IS NULL
@@ -716,9 +842,13 @@ ORDER BY c.sort, c.name, p.sort, p.name
 `
 
 type ListMenuProductsRow struct {
-	ID     uuid.UUID
-	Name   string
-	Active bool
+	ID          uuid.UUID
+	Name        string
+	Active      bool
+	CategoryID  uuid.UUID
+	Description pgtype.Text
+	ImageUrl    pgtype.Text
+	Sort        int32
 }
 
 // Los productos vigentes del menú de la empresa, en el orden del menú. Un producto de una sección archivada tampoco
@@ -732,7 +862,15 @@ func (q *Queries) ListMenuProducts(ctx context.Context, companyID uuid.UUID) ([]
 	items := []ListMenuProductsRow{}
 	for rows.Next() {
 		var i ListMenuProductsRow
-		if err := rows.Scan(&i.ID, &i.Name, &i.Active); err != nil {
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.Active,
+			&i.CategoryID,
+			&i.Description,
+			&i.ImageUrl,
+			&i.Sort,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -784,7 +922,7 @@ func (q *Queries) ListMenuRules(ctx context.Context, companyID uuid.UUID) ([]Lis
 }
 
 const listMenuVariants = `-- name: ListMenuVariants :many
-SELECT id, product_id, name
+SELECT id, product_id, name, unit
 FROM variants
 WHERE company_id = $1 AND archived_at IS NULL
 ORDER BY product_id, sort, name
@@ -794,6 +932,7 @@ type ListMenuVariantsRow struct {
 	ID        uuid.UUID
 	ProductID uuid.UUID
 	Name      string
+	Unit      string
 }
 
 // Las presentaciones vigentes de todos los productos de la empresa.
@@ -806,7 +945,12 @@ func (q *Queries) ListMenuVariants(ctx context.Context, companyID uuid.UUID) ([]
 	items := []ListMenuVariantsRow{}
 	for rows.Next() {
 		var i ListMenuVariantsRow
-		if err := rows.Scan(&i.ID, &i.ProductID, &i.Name); err != nil {
+		if err := rows.Scan(
+			&i.ID,
+			&i.ProductID,
+			&i.Name,
+			&i.Unit,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -850,6 +994,46 @@ func (q *Queries) ListTaxProfileLines(ctx context.Context, companyID uuid.UUID) 
 			&i.TaxRateID,
 			&i.RateMicros,
 			&i.Sort,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listTaxProfiles = `-- name: ListTaxProfiles :many
+SELECT id, name, tax_object_code, included_in_price
+FROM tax_profiles
+WHERE company_id = $1 AND archived_at IS NULL
+ORDER BY name
+`
+
+type ListTaxProfilesRow struct {
+	ID              uuid.UUID
+	Name            string
+	TaxObjectCode   string
+	IncludedInPrice bool
+}
+
+// Los perfiles de impuestos vigentes de la empresa, por nombre.
+func (q *Queries) ListTaxProfiles(ctx context.Context, companyID uuid.UUID) ([]ListTaxProfilesRow, error) {
+	rows, err := q.db.Query(ctx, listTaxProfiles, companyID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListTaxProfilesRow{}
+	for rows.Next() {
+		var i ListTaxProfilesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.TaxObjectCode,
+			&i.IncludedInPrice,
 		); err != nil {
 			return nil, err
 		}
@@ -909,6 +1093,18 @@ func (q *Queries) ListTaxRates(ctx context.Context) ([]ListTaxRatesRow, error) {
 		return nil, err
 	}
 	return items, nil
+}
+
+const lockCompanyMenu = `-- name: LockCompanyMenu :exec
+SELECT pg_advisory_xact_lock(hashtextextended('menu:' || $1::uuid::text, 0))
+`
+
+// Candado de los cambios del menú de una empresa, hasta que termine la transacción (P-059): dos guardados a la vez se
+// forman en fila en vez de tomar el mismo número de versión. pg_advisory_xact_lock recibe un número; hashtextextended
+// convierte el texto «menu:<empresa>» en uno de 64 bits.
+func (q *Queries) LockCompanyMenu(ctx context.Context, companyID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, lockCompanyMenu, companyID)
+	return err
 }
 
 const setBranchPriceOverride = `-- name: SetBranchPriceOverride :exec

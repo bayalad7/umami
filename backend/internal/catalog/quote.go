@@ -72,6 +72,11 @@ func check(menu Menu, req QuoteRequest, complete bool) (*resolved, error) {
 	if !product.Active {
 		return nil, fail(ErrNotOffered, uuid.Nil(), uuid.Nil())
 	}
+	// Agotado ese día en la sucursal (P-058): después de «no se vende» y antes de la cantidad, como la referencia.
+	// Leer un mapa nil en Go no falla: devuelve el valor cero (false), así que una sucursal sin agotados pasa.
+	if r.branch.SoldOutProducts[product.ID] {
+		return nil, fail(ErrProductUnavailable, uuid.Nil(), uuid.Nil())
+	}
 
 	if complete && (req.Quantity < 1 || req.Quantity > MaxQuantity) {
 		return nil, fail(ErrInvalidQuantity, uuid.Nil(), uuid.Nil())
@@ -113,6 +118,14 @@ func check(menu Menu, req QuoteRequest, complete bool) (*resolved, error) {
 		if !g.AllowRepeats && hasDuplicates(asked) {
 			return nil, fail(ErrDuplicateOption, g.ID, uuid.Nil())
 		}
+		for _, o := range asked {
+			if r.branch.SoldOutOptions[o] {
+				return nil, fail(ErrProductUnavailable, g.ID, o)
+			}
+		}
+		// De aquí en adelante, el grupo sin lo agotado: no se ofrece, no sirve para completar y una opción por omisión
+		// agotada no se pone sola (así el mínimo se revisa con lo que de verdad se puede servir).
+		g = available(g, r.branch.SoldOutOptions)
 		if complete && len(effective(g, asked)) < g.Min {
 			return nil, fail(ErrMissingRequiredOption, g.ID, uuid.Nil())
 		}
@@ -184,6 +197,26 @@ func QuantityFromJSON(n json.Number) (int, error) {
 		return 0, fail(ErrInvalidQuantity, uuid.Nil(), uuid.Nil())
 	}
 	return q, nil
+}
+
+// available devuelve el grupo sin sus opciones agotadas. Si no hay nada agotado devuelve el mismo grupo; si no, una
+// copia con su propia lista de opciones (no toca el menú, que se comparte entre peticiones) y, si la opción por omisión
+// está agotada, sin opción por omisión.
+func available(g OptionGroup, soldOut map[uuid.UUID]bool) OptionGroup {
+	if len(soldOut) == 0 {
+		return g
+	}
+	kept := make([]Option, 0, len(g.Options))
+	for _, o := range g.Options {
+		if !soldOut[o.ID] {
+			kept = append(kept, o)
+		}
+	}
+	g.Options = kept // g es una copia (Go pasa los structs por valor): el grupo del menú no cambia.
+	if soldOut[g.DefaultOptionID] {
+		g.DefaultOptionID = uuid.Nil()
+	}
+	return g
 }
 
 // effective es la selección efectiva de un grupo: lo que eligió el cliente o, si no eligió nada, la opción por omisión.

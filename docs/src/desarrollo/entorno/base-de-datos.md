@@ -316,14 +316,14 @@ go test ./backend/internal/store -run TestSchemaSnapshot -update
 El SQL completo, con el código de cada función, está en `backend/internal/store/schema/schema.sql`. El **diseño**
 (lo que se quiere, también lo que falta) vive en [Modelo de datos](../../conceptos/modelo-de-datos.md).
 
-**Última migración aplicada:** `00010_pin_hardening.sql`. **Extensiones:** `plpgsql` 1.0.
+**Última migración aplicada:** `00011_menu_api.sql`. **Extensiones:** `plpgsql` 1.0.
 
 ### Resumen por esquema
 
 | Esquema | Dueño | Tablas | Funciones | Procedimientos | Para qué |
 |---|---|---|---|---|---|
 | `auth` | `umami_owner` | 0 | 30 | 0 | Funciones SECURITY DEFINER de la autenticación: la única puerta para leer credenciales y sesiones antes de saber la empresa (ADR-0026, ADR-0011). Cada función hace una sola cosa; la lógica está en Go. |
-| `public` | `pg_database_owner` | 34 | 1 | 0 | standard public schema |
+| `public` | `pg_database_owner` | 35 | 2 | 0 | Las tablas de negocio de Umami (empresas, sucursales, personal, catálogo…) con Row Level Security por empresa, y los catálogos del SAT. Las funciones de la autenticación viven en el esquema auth. |
 
 Vistas: ninguna. Triggers: ninguno. Tipos propios (enumerados o dominios): 0. Secuencias: 1 (los ids son UUIDv7).
 
@@ -382,6 +382,7 @@ Sin tablas.
 | `device_pairing_codes` | forzado | Códigos de emparejamiento de un solo uso (10 minutos, ADR-0026 §5). Solo su huella. RLS forzado con política solo para umami_owner: se canjean antes de saber la empresa, por las funciones de auth. |
 | `device_stations` | forzado | Qué estaciones muestra una pantalla de cocina o de barra; una pantalla puede mostrar varias (CU-009). RLS por empresa. |
 | `devices` | forzado | Dispositivo registrado en una sucursal (tablet, pantalla de cocina, caja, celular). El personal entra en él con su PIN (CU-023). RLS por empresa. |
+| `idempotency_keys` | forzado | Llaves de idempotencia de las escrituras (ADR-0013): la huella del cuerpo y la respuesta que se dio, para repetirla sin repetir el efecto. Por empresa y persona; caducan a las 24 horas. RLS por empresa. |
 | `login_attempts` | forzado | Intentos fallidos seguidos de inicio de sesión por correo (ADR-0026 §9). Un acierto los pone en cero. RLS forzado solo para umami_owner; la API la toca por las funciones de auth. |
 | `membership_roles` | forzado | Los roles de una asignación. Una persona puede tener varios en la misma sucursal (CU-023) y roles distintos en sucursales distintas. RLS por empresa. |
 | `memberships` | forzado | Asignación: una persona en una sucursal, con sus roles (membership_roles) y el permiso «Atender pedidos». Sin una asignación activa, la persona no ve nada de esa empresa. RLS por empresa. |
@@ -633,6 +634,7 @@ Sucursal de una empresa: donde se opera (pedidos, caja, cocina). RLS por empresa
 **Políticas de RLS:**
 
 - `company_isolation` (permissive, ALL, para public): usa `(company_id = current_company_id())`; al escribir, `(company_id = current_company_id())`
+- `definer_functions_read` (permissive, SELECT, para umami_owner): usa `true`
 
 **Dueño:** `umami_owner`. **Permisos:** `umami_app`: INSERT, SELECT, UPDATE.
 
@@ -655,10 +657,13 @@ Sección del menú de una empresa (Ceviches, Micheladas, Refrescos). RLS por emp
 
 - `categories_company_id_fkey`: `FOREIGN KEY (company_id) REFERENCES companies(id)`
 - `categories_company_id_id_key`: `UNIQUE (company_id, id)`
-- `categories_company_id_name_key`: `UNIQUE (company_id, name)`
 - `categories_created_by_fkey`: `FOREIGN KEY (created_by) REFERENCES users(id)`
 - `categories_name_check`: `CHECK ((name <> ''::text))`
 - `categories_pkey`: `PRIMARY KEY (id)`
+
+**Índices:**
+
+- `CREATE UNIQUE INDEX categories_company_id_name_key ON public.categories USING btree (company_id, name) WHERE (archived_at IS NULL)`
 
 **Políticas de RLS:**
 
@@ -822,6 +827,48 @@ Dispositivo registrado en una sucursal (tablet, pantalla de cocina, caja, celula
 
 **Dueño:** `umami_owner`. **Permisos:** `umami_app`: INSERT, SELECT, UPDATE.
 
+#### `public.idempotency_keys`
+
+Llaves de idempotencia de las escrituras (ADR-0013): la huella del cuerpo y la respuesta que se dio, para repetirla sin repetir el efecto. Por empresa y persona; caducan a las 24 horas. RLS por empresa.
+
+| Columna | Tipo | Nula | Por omisión | Qué guarda |
+|---|---|---|---|---|
+| `company_id` | `uuid` | no | — | Empresa de la sesión que hizo la petición (companies.id). |
+| `user_id` | `uuid` | no | — | Persona que hizo la petición (users.id): la llave de una persona no choca con la de otra. |
+| `key` | `text` | no | — | El valor del encabezado Idempotency-Key (16 a 64 letras, números, guion o guion bajo; se recomienda un UUIDv7). |
+| `method` | `text` | no | — | Método HTTP de la petición (POST, PUT, PATCH o DELETE). |
+| `path` | `text` | no | — | Ruta de la petición, sin la consulta (hasta 512 caracteres). |
+| `request_hash` | `text` | no | — | Huella SHA-256 (hexadecimal) del método, la ruta y el cuerpo: la misma llave con otra huella es IDEMPOTENCY_KEY_REUSED. |
+| `status` | `text` | no | — | in_progress (la primera petición sigue corriendo), completed (ya tiene respuesta guardada) o failed (respondió 5xx: un reintento con la misma llave vuelve a correr). |
+| `response_status` | `integer` | sí | — | Código HTTP de la respuesta guardada (200 a 499; un 5xx no se guarda). Nulo en curso. |
+| `response_headers` | `jsonb` | sí | — | Encabezados que se repiten con la respuesta (Content-Type, ETag), como objeto JSON. Nulo en curso. |
+| `response_body` | `bytea` | sí | — | Cuerpo de la respuesta guardada, tal cual se mandó (bytes). Nulo en curso o si no tenía cuerpo. |
+| `created_at` | `timestamp with time zone` | no | — | Cuándo llegó la primera petición (UTC). La llave caduca 24 horas después. |
+| `completed_at` | `timestamp with time zone` | sí | — | Cuándo se guardó la respuesta (UTC); nulo en curso o fallida. |
+
+**Restricciones:**
+
+- `idempotency_keys_check`: `CHECK (((status = 'completed'::text) = ((response_status IS NOT NULL) AND (completed_at IS NOT NULL))))`
+- `idempotency_keys_company_id_fkey`: `FOREIGN KEY (company_id) REFERENCES companies(id)`
+- `idempotency_keys_key_check`: `CHECK ((key ~ '^[A-Za-z0-9_-]{16,64}$'::text))`
+- `idempotency_keys_method_check`: `CHECK ((method = ANY (ARRAY['POST'::text, 'PUT'::text, 'PATCH'::text, 'DELETE'::text])))`
+- `idempotency_keys_path_check`: `CHECK (((path <> ''::text) AND (length(path) <= 512)))`
+- `idempotency_keys_pkey`: `PRIMARY KEY (company_id, user_id, key)`
+- `idempotency_keys_request_hash_check`: `CHECK ((request_hash ~ '^[0-9a-f]{64}$'::text))`
+- `idempotency_keys_response_status_check`: `CHECK (((response_status >= 200) AND (response_status <= 499)))`
+- `idempotency_keys_status_check`: `CHECK ((status = ANY (ARRAY['in_progress'::text, 'completed'::text, 'failed'::text])))`
+- `idempotency_keys_user_id_fkey`: `FOREIGN KEY (user_id) REFERENCES users(id)`
+
+**Índices:**
+
+- `CREATE INDEX idempotency_keys_created_at_idx ON public.idempotency_keys USING btree (created_at)`
+
+**Políticas de RLS:**
+
+- `company_isolation` (permissive, ALL, para public): usa `(company_id = current_company_id())`; al escribir, `(company_id = current_company_id())`
+
+**Dueño:** `umami_owner`. **Permisos:** `umami_app`: INSERT, SELECT, UPDATE.
+
 #### `public.login_attempts`
 
 Intentos fallidos seguidos de inicio de sesión por correo (ADR-0026 §9). Un acierto los pone en cero. RLS forzado solo para umami_owner; la API la toca por las funciones de auth.
@@ -919,11 +966,13 @@ Versión guardada del menú completo de una empresa y de los ajustes de cada suc
 | `label` | `text` | sí | — | Nota del administrador sobre el cambio («Precios de diciembre»); nula si no puso. |
 | `published_by` | `uuid` | sí | — | Quién guardó la versión (users.id); nulo si la creó la semilla o el sistema. |
 | `created_at` | `timestamp with time zone` | no | `now()` | Cuándo se guardó la versión (UTC). |
+| `format` | `text` | no | — | Con qué formato se guardó data: umami.menu/1 (el documento MenuVersionData del contrato, se puede restaurar) o seed (el catalog.json de la semilla, con llaves de texto; no se restaura). P-059. |
 
 **Restricciones:**
 
 - `menu_snapshots_company_id_fkey`: `FOREIGN KEY (company_id) REFERENCES companies(id)`
 - `menu_snapshots_company_id_version_key`: `UNIQUE (company_id, version)`
+- `menu_snapshots_format_check`: `CHECK ((format = ANY (ARRAY['seed'::text, 'umami.menu/1'::text])))`
 - `menu_snapshots_label_check`: `CHECK ((label <> ''::text))`
 - `menu_snapshots_pkey`: `PRIMARY KEY (id)`
 - `menu_snapshots_published_by_fkey`: `FOREIGN KEY (published_by) REFERENCES users(id)`
@@ -995,7 +1044,10 @@ Una pregunta al pedir un producto (marisco, sabor, picor), con cuántas respuest
 - `option_groups_min_check`: `CHECK ((min >= 0))`
 - `option_groups_name_check`: `CHECK ((name <> ''::text))`
 - `option_groups_pkey`: `PRIMARY KEY (id)`
-- `option_groups_product_id_name_key`: `UNIQUE (product_id, name)`
+
+**Índices:**
+
+- `CREATE UNIQUE INDEX option_groups_product_id_name_key ON public.option_groups USING btree (product_id, name) WHERE (archived_at IS NULL)`
 
 **Políticas de RLS:**
 
@@ -1026,10 +1078,13 @@ Una respuesta posible de un grupo (pescado, sabor rojo, picor 2), con su recargo
 - `options_company_id_group_id_id_key`: `UNIQUE (company_id, group_id, id)`
 - `options_company_id_id_key`: `UNIQUE (company_id, id)`
 - `options_created_by_fkey`: `FOREIGN KEY (created_by) REFERENCES users(id)`
-- `options_group_id_name_key`: `UNIQUE (group_id, name)`
 - `options_name_check`: `CHECK ((name <> ''::text))`
 - `options_pkey`: `PRIMARY KEY (id)`
 - `options_price_delta_cents_check`: `CHECK ((price_delta_cents >= 0))`
+
+**Índices:**
+
+- `CREATE UNIQUE INDEX options_group_id_name_key ON public.options USING btree (group_id, name) WHERE (archived_at IS NULL)`
 
 **Políticas de RLS:**
 
@@ -1129,7 +1184,6 @@ Lo que vende una empresa (ceviche, michelada, Coca Cola). El menú es de la empr
 - `products_company_id_category_id_fkey`: `FOREIGN KEY (company_id, category_id) REFERENCES categories(company_id, id)`
 - `products_company_id_fkey`: `FOREIGN KEY (company_id) REFERENCES companies(id)`
 - `products_company_id_id_key`: `UNIQUE (company_id, id)`
-- `products_company_id_name_key`: `UNIQUE (company_id, name)`
 - `products_company_id_tax_profile_id_fkey`: `FOREIGN KEY (company_id, tax_profile_id) REFERENCES tax_profiles(company_id, id)`
 - `products_created_by_fkey`: `FOREIGN KEY (created_by) REFERENCES users(id)`
 - `products_description_check`: `CHECK ((description <> ''::text))`
@@ -1137,6 +1191,10 @@ Lo que vende una empresa (ceviche, michelada, Coca Cola). El menú es de la empr
 - `products_name_check`: `CHECK ((name <> ''::text))`
 - `products_pkey`: `PRIMARY KEY (id)`
 - `products_station_kind_check`: `CHECK ((station_kind = ANY (ARRAY['cold'::text, 'hot'::text, 'bar'::text])))`
+
+**Índices:**
+
+- `CREATE UNIQUE INDEX products_company_id_name_key ON public.products USING btree (company_id, name) WHERE (archived_at IS NULL)`
 
 **Políticas de RLS:**
 
@@ -1247,7 +1305,6 @@ Lugar de una sucursal donde se prepara algo (barra fría, cocina caliente, barra
 
 **Restricciones:**
 
-- `stations_branch_id_name_key`: `UNIQUE (branch_id, name)`
 - `stations_company_id_branch_id_fkey`: `FOREIGN KEY (company_id, branch_id) REFERENCES branches(company_id, id)`
 - `stations_company_id_branch_id_id_key`: `UNIQUE (company_id, branch_id, id)`
 - `stations_created_by_fkey`: `FOREIGN KEY (created_by) REFERENCES users(id)`
@@ -1255,6 +1312,10 @@ Lugar de una sucursal donde se prepara algo (barra fría, cocina caliente, barra
 - `stations_late_after_minutes_check`: `CHECK ((late_after_minutes > 0))`
 - `stations_name_check`: `CHECK ((name <> ''::text))`
 - `stations_pkey`: `PRIMARY KEY (id)`
+
+**Índices:**
+
+- `CREATE UNIQUE INDEX stations_branch_id_name_key ON public.stations USING btree (branch_id, name) WHERE (archived_at IS NULL)`
 
 **Políticas de RLS:**
 
@@ -1514,8 +1575,11 @@ Presentación de un producto con nombre propio (½ litro, litro, kilo, pieza, ti
 - `variants_created_by_fkey`: `FOREIGN KEY (created_by) REFERENCES users(id)`
 - `variants_name_check`: `CHECK ((name <> ''::text))`
 - `variants_pkey`: `PRIMARY KEY (id)`
-- `variants_product_id_name_key`: `UNIQUE (product_id, name)`
 - `variants_unit_check`: `CHECK ((unit = ANY (ARRAY['size'::text, 'piece'::text, 'unit'::text])))`
+
+**Índices:**
+
+- `CREATE UNIQUE INDEX variants_product_id_name_key ON public.variants USING btree (product_id, name) WHERE (archived_at IS NULL)`
 
 **Políticas de RLS:**
 
@@ -1528,6 +1592,7 @@ Presentación de un producto con nombre propio (½ litro, litro, kilo, pieza, ti
 | Nombre | Recibe | Devuelve | Seguridad | La pueden llamar | Qué hace |
 |---|---|---|---|---|---|
 | `current_company_id` | — | `uuid` | invoker | `PUBLIC` | Empresa declarada en la transacción actual (app.company_id, con set_config local). Nula si no se declaró: las políticas de RLS no devuelven filas. ADR-0011. |
+| `open_branch_company` | `p_branch_id uuid` | `uuid` | definer, `search_path=pg_catalog, public, pg_temp` | `umami_app` | Empresa de una sucursal que existe y no está archivada; nulo si no. Para las rutas públicas del menú (sesión 1.3.2), que no tienen sesión de la que salga la empresa. |
 
 ### Vistas, triggers, tipos y secuencias
 

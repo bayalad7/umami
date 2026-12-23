@@ -176,3 +176,38 @@ func finishes(g OptionGroup, chosen []uuid.UUID) ([][]uuid.UUID, error) {
 	}
 	return out, nil
 }
+
+// SoldOut dice si un producto está agotado en la sucursal el día con que se cargó el menú (P-058, CU-011): si el
+// producto mismo está agotado, o si sus opciones agotadas no dejan ninguna combinación con precio en ninguna de sus
+// presentaciones («una opción agotada que deja un producto sin combinaciones con precio deja agotado el producto»).
+//
+// Cómo funciona: para cada presentación revisa la petición vacía como OfferedOptions (check, sin mínimo) y busca una
+// combinación completa con precio (completable), ya sin lo agotado. Basta una para que el producto se pueda pedir.
+//
+// Un producto que no existe, que la sucursal no vende o inactivo no está «agotado» (es otra cosa: el menú público ni
+// lo muestra), así que da false. Si un producto tiene demasiadas combinaciones para revisarlas (ErrTooManyCombinations),
+// también da false: mejor mostrarlo y que la cotización decida, que esconder algo que sí se vende.
+func (m Menu) SoldOut(branchID, productID uuid.UUID) bool {
+	p := m.product(productID)
+	if p == nil {
+		return false
+	}
+	budget := MaxCombinations
+	for _, v := range p.Variants {
+		r, err := check(m, QuoteRequest{ProductID: productID, BranchID: branchID, VariantID: v.ID}, false)
+		if err != nil {
+			// errors.As busca en la cadena de errores uno del tipo *Error y lo pone en perr.
+			var perr *Error
+			if errors.As(err, &perr) && perr.Code == ErrProductUnavailable {
+				return true // El producto completo está agotado.
+			}
+			return false // No se vende aquí por otra razón: no es «agotado».
+		}
+		// uuid.Nil() como grupo: no se cambia ninguno, se completa la selección vacía tal cual.
+		ok, err := completable(r, uuid.Nil(), nil, &budget)
+		if err != nil || ok {
+			return false
+		}
+	}
+	return true
+}

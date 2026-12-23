@@ -1400,7 +1400,8 @@ paths:
         cada uno con el `pointer` del artículo, el grupo o la opción (`/items/0/options/<group_id>`) y su código de las
         reglas de precio (`NOT_OFFERED`, `MISSING_REQUIRED_OPTION`, `UNKNOWN_OPTION`…). Un producto, presentación u
         opción de otra empresa se trata como desconocido (`UNKNOWN_PRODUCT`, `UNKNOWN_VARIANT`, `UNKNOWN_OPTION`). Lo
-        agotado el día `date` o lo que la sucursal no vende es `PRODUCT_UNAVAILABLE` (P-058).
+        agotado el día `date` es `PRODUCT_UNAVAILABLE` (P-058); lo que la sucursal no vende (o un producto inactivo) es
+        `NOT_OFFERED`, como en los casos de precio.
 
         Como todo `POST`, pasa por la protección contra CSRF (mismo origen y `application/json`): la web de pedidos se
         sirve desde el mismo origen que la API y las apps nativas no mandan esos encabezados. Puede responder

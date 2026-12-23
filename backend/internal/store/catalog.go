@@ -4,9 +4,11 @@ import (
 	"context" // Cancelación.
 	"errors"  // errors.Is para pgx.ErrNoRows.
 	"fmt"     // fmt.Errorf con %w.
+	"time"    // El día de entrega y la hora de inicio del día.
 	"uuid"    // Ids.
 
-	"github.com/jackc/pgx/v5" // pgx.ErrNoRows.
+	"github.com/jackc/pgx/v5"        // pgx.ErrNoRows.
+	"github.com/jackc/pgx/v5/pgtype" // El día de entrega como date de PostgreSQL.
 
 	"github.com/bayalad7/umami/backend/internal/catalog"
 	"github.com/bayalad7/umami/backend/internal/store/sqlcgen"
@@ -71,14 +73,28 @@ func loadMenu(ctx context.Context, q *sqlcgen.Queries, companyID, branchID uuid.
 	// mapas que dan la posición por id. Guardamos posiciones (índices) y no punteros: un puntero a un elemento de un
 	// slice deja de servir si el slice crece con append.
 	menu := catalog.Menu{Branches: map[uuid.UUID]catalog.BranchAdjustments{}}
+	categories, err := q.ListMenuCategories(ctx, companyID)
+	if err != nil {
+		return catalog.Menu{}, err
+	}
+	for _, c := range categories {
+		menu.Categories = append(menu.Categories, catalog.Category{ID: c.ID, Name: c.Name})
+	}
+	version, err := q.LatestMenuVersion(ctx, companyID)
+	if err != nil {
+		return catalog.Menu{}, err
+	}
+	menu.Version = int(version)
 	productAt := map[uuid.UUID]int{}
 	for _, p := range products {
 		productAt[p.ID] = len(menu.Products)
-		menu.Products = append(menu.Products, catalog.Product{ID: p.ID, Name: p.Name, Active: p.Active})
+		// .String de un pgtype.Text nulo es "": el producto sin descripción ni foto los deja vacíos.
+		menu.Products = append(menu.Products, catalog.Product{ID: p.ID, Name: p.Name, Active: p.Active,
+			CategoryID: p.CategoryID, Description: p.Description.String, ImageURL: p.ImageUrl.String, Sort: int(p.Sort)})
 	}
 	for _, v := range variants {
 		if i, ok := productAt[v.ProductID]; ok {
-			menu.Products[i].Variants = append(menu.Products[i].Variants, catalog.Variant{ID: v.ID, Name: v.Name})
+			menu.Products[i].Variants = append(menu.Products[i].Variants, catalog.Variant{ID: v.ID, Name: v.Name, Unit: v.Unit})
 		}
 	}
 	type at struct{ product, group int } // La posición de un grupo: su producto y su lugar en el producto.
@@ -166,7 +182,8 @@ func loadMenu(ctx context.Context, q *sqlcgen.Queries, companyID, branchID uuid.
 		case branch.ArchivedAt.Valid:
 			return menu, nil
 		}
-		adj := catalog.BranchAdjustments{DisabledProducts: map[uuid.UUID]bool{}, PriceOverrides: map[uuid.UUID]int64{}}
+		adj := catalog.BranchAdjustments{DisabledProducts: map[uuid.UUID]bool{}, PriceOverrides: map[uuid.UUID]int64{},
+			ProductSort: map[uuid.UUID]int{}}
 		disabled, err := q.ListBranchDisabledProducts(ctx, sqlcgen.ListBranchDisabledProductsParams{CompanyID: companyID, BranchID: branchID})
 		if err != nil {
 			return catalog.Menu{}, err
@@ -181,7 +198,125 @@ func loadMenu(ctx context.Context, q *sqlcgen.Queries, companyID, branchID uuid.
 		for _, o := range overrides {
 			adj.PriceOverrides[o.RuleID] = o.PriceCents
 		}
+		sorts, err := q.ListBranchProductSorts(ctx, sqlcgen.ListBranchProductSortsParams{CompanyID: companyID, BranchID: branchID})
+		if err != nil {
+			return catalog.Menu{}, err
+		}
+		for _, s := range sorts {
+			adj.ProductSort[s.ProductID] = int(s.Sort.Int32)
+		}
 		menu.Branches[branchID] = adj
 	}
 	return menu, nil
+}
+
+// LoadMenuOn es LoadMenu con lo agotado en la sucursal el día de entrega day (P-058, CU-011): los bloqueos vigentes que
+// cubren ese día quedan en Menu.Branches[branchID] (SoldOutProducts y SoldOutOptions). Lo usan el menú público y la
+// cotización. Si la sucursal no es de la empresa o está cerrada, el menú no la trae, igual que LoadMenu.
+func (s *Store) LoadMenuOn(ctx context.Context, companyID, branchID uuid.UUID, day time.Time) (catalog.Menu, error) {
+	var menu catalog.Menu
+	err := s.InCompany(ctx, companyID, func(q *sqlcgen.Queries) error {
+		var err error
+		menu, err = loadMenu(ctx, q, companyID, branchID)
+		if err != nil {
+			return err
+		}
+		adj, ok := menu.Branches[branchID]
+		if !ok {
+			return nil
+		}
+		blocks, err := q.ListAvailabilityBlocksOn(ctx, sqlcgen.ListAvailabilityBlocksOnParams{
+			CompanyID: companyID, BranchID: branchID, Day: pgtype.Date{Time: day, Valid: true}})
+		if err != nil {
+			return err
+		}
+		adj.SoldOutProducts, adj.SoldOutOptions = map[uuid.UUID]bool{}, map[uuid.UUID]bool{}
+		for _, b := range blocks {
+			// Un bloqueo trae uno de los dos (CHECK de la tabla): un producto o una opción.
+			if b.ProductID != nil {
+				adj.SoldOutProducts[*b.ProductID] = true
+			}
+			if b.OptionID != nil {
+				adj.SoldOutOptions[*b.OptionID] = true
+			}
+		}
+		menu.Branches[branchID] = adj
+		return nil
+	})
+	if err != nil {
+		return catalog.Menu{}, fmt.Errorf("store: no se pudo cargar el menú del día: %w", err)
+	}
+	return menu, nil
+}
+
+// FindOpenBranch busca una sucursal abierta sin saber de qué empresa es: para las rutas públicas del menú, que no
+// tienen sesión. Primero pregunta su empresa con la única función que lo permite (open_branch_company) y después lee
+// la sucursal dentro de esa empresa, con RLS. Devuelve catalog.ErrBranchNotFound si no existe o está cerrada.
+func (s *Store) FindOpenBranch(ctx context.Context, branchID uuid.UUID) (catalog.Branch, error) {
+	var companyID uuid.UUID
+	err := s.Global(func(q *sqlcgen.Queries) error {
+		var err error
+		companyID, err = q.OpenBranchCompany(ctx, branchID)
+		return err
+	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return catalog.Branch{}, catalog.ErrBranchNotFound
+	}
+	if err != nil {
+		return catalog.Branch{}, fmt.Errorf("store: buscar la sucursal: %w", err)
+	}
+	var b catalog.Branch
+	err = s.InCompany(ctx, companyID, func(q *sqlcgen.Queries) error {
+		row, err := q.GetBranch(ctx, sqlcgen.GetBranchParams{CompanyID: companyID, ID: branchID})
+		if err != nil {
+			return err
+		}
+		// business_day_starts_at es un time de PostgreSQL: microsegundos desde la medianoche.
+		b = catalog.Branch{ID: row.ID, CompanyID: row.CompanyID, Currency: row.Currency, Timezone: row.Timezone,
+			DayStart: time.Duration(row.BusinessDayStartsAt.Microseconds) * time.Microsecond}
+		return nil
+	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return catalog.Branch{}, catalog.ErrBranchNotFound // Se cerró entre las dos consultas.
+	}
+	if err != nil {
+		return catalog.Branch{}, fmt.Errorf("store: leer la sucursal: %w", err)
+	}
+	return b, nil
+}
+
+// ListTaxProfiles devuelve los perfiles de impuestos vigentes de la empresa, con sus impuestos en orden de cálculo.
+func (s *Store) ListTaxProfiles(ctx context.Context, companyID uuid.UUID) ([]catalog.TaxProfile, error) {
+	var out []catalog.TaxProfile
+	err := s.InCompany(ctx, companyID, func(q *sqlcgen.Queries) error {
+		profiles, err := q.ListTaxProfiles(ctx, companyID)
+		if err != nil {
+			return err
+		}
+		lines, err := q.ListTaxProfileLines(ctx, companyID)
+		if err != nil {
+			return err
+		}
+		at := map[uuid.UUID]int{}
+		for _, p := range profiles {
+			at[p.ID] = len(out)
+			out = append(out, catalog.TaxProfile{ID: p.ID, Name: p.Name, ObjectCode: p.TaxObjectCode, IncludedInPrice: p.IncludedInPrice})
+		}
+		for _, l := range lines {
+			i, ok := at[l.ProfileID]
+			if !ok {
+				continue // Línea de un perfil archivado.
+			}
+			line := catalog.TaxLine{TaxCode: l.TaxCode, FactorType: catalog.FactorType(l.FactorType), RateMicros: l.RateMicros.Int64}
+			if l.TaxRateID.Valid {
+				line.RateID = l.TaxRateID.Int32
+			}
+			out[i].Lines = append(out[i].Lines, line)
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, fmt.Errorf("store: no se pudieron leer los perfiles de impuestos: %w", err)
+	}
+	return out, nil
 }

@@ -28,6 +28,7 @@ type exportedRoute struct {
 	AllBranches bool     `json:"all_branches,omitempty"`
 	Roles       []string `json:"roles,omitempty"`
 	LimitByIP   bool     `json:"limit_by_ip,omitempty"`
+	Idempotent  bool     `json:"idempotent,omitempty"`
 	Since       string   `json:"since,omitempty"`
 }
 
@@ -54,13 +55,8 @@ func TestRouteTableIsExported(t *testing.T) {
 		if s.AllBranches && s.Access != accessPermission {
 			t.Errorf("%s: AllBranches solo tiene sentido en una ruta con permiso", key)
 		}
-		// Hasta que exista el middleware que revisa todas las sucursales (1.3.2), una ruta AllBranches no puede tener
-		// handler: wrap la revisaría como si fuera de una sola sucursal.
-		if s.AllBranches && s.handler != nil {
-			t.Errorf("%s: AllBranches todavía no tiene middleware (1.3.2); quita el handler o agrega el middleware a wrap", key)
-		}
 		row := exportedRoute{Method: s.Method, Path: s.Path, Access: string(s.Access), Permission: string(s.Permission),
-			AllBranches: s.AllBranches, LimitByIP: s.LimitByIP, Since: s.Since}
+			AllBranches: s.AllBranches, LimitByIP: s.LimitByIP, Idempotent: s.Idempotent, Since: s.Since}
 		for _, r := range identity.RolesFor(s.Permission) {
 			row.Roles = append(row.Roles, string(r))
 		}
@@ -140,6 +136,55 @@ func TestRequirePermissionChecksRoleInTheRouteBranch(t *testing.T) {
 			req = req.WithContext(contextWithPrincipal(req, auth.Principal{UserID: uuid.NewV7(), CompanyID: tc.company}))
 			rec := httptest.NewRecorder()
 			mux.ServeHTTP(rec, req)
+			if rec.Code != tc.want {
+				t.Fatalf("código = %d, se esperaba %d (%s)", rec.Code, tc.want, rec.Body)
+			}
+			if tc.code != "" && problemOf(t, rec).Code != tc.code {
+				t.Errorf("problema = %s", rec.Body)
+			}
+		})
+	}
+}
+
+// TestRequireCompanyPermissionNeedsItInEveryBranch comprueba el middleware de lo que es de la empresa (el menú,
+// AllBranches): administradora en sus dos sucursales, pasa; administradora en una y mesera en otra, 403; una sesión de
+// PIN, 403 aunque sea administradora (la tablet es de una sucursal); sin empresa elegida, 403 COMPANY_NOT_SELECTED; y
+// si la base falla, 500.
+func TestRequireCompanyPermissionNeedsItInEveryBranch(t *testing.T) {
+	company := uuid.NewV7()
+	centro, norte := uuid.NewV7(), uuid.NewV7()
+	owner := identity.NewAccess([]identity.Membership{
+		{CompanyID: company, BranchID: centro, Roles: []identity.Role{identity.RoleAdmin}},
+		{CompanyID: company, BranchID: norte, Roles: []identity.Role{identity.RoleAdmin}},
+	})
+	manager := identity.NewAccess([]identity.Membership{
+		{CompanyID: company, BranchID: centro, Roles: []identity.Role{identity.RoleAdmin}},
+		{CompanyID: company, BranchID: norte, Roles: []identity.Role{identity.RoleWaiter}},
+	})
+	cases := []struct {
+		name    string
+		company *uuid.UUID
+		branch  *uuid.UUID // La sucursal de una sesión de PIN; nil en una sesión con contraseña.
+		loader  AccessLoader
+		want    int
+		code    ErrorCode
+	}{
+		{"administradora en sus dos sucursales", &company, nil, fakeAccess{acc: owner}, http.StatusOK, ""},
+		{"administradora en una, mesera en otra", &company, nil, fakeAccess{acc: manager}, http.StatusForbidden, CodeForbidden},
+		{"sesión de PIN de la administradora", &company, &centro, fakeAccess{acc: owner}, http.StatusForbidden, CodeForbidden},
+		{"sin empresa elegida", nil, nil, fakeAccess{acc: owner}, http.StatusForbidden, CodeCompanyNotSelected},
+		{"la base falla", &company, nil, fakeAccess{err: errors.New("sin conexión")}, http.StatusInternalServerError, CodeInternalError},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			h := &handlers{logger: discardLogger(), access: tc.loader}
+			route := h.requireCompany(h.requireCompanyPermission(identity.PermManageMenu, func(w http.ResponseWriter, r *http.Request) {
+				w.WriteHeader(http.StatusOK)
+			}))
+			req := httptest.NewRequest(http.MethodGet, "/v1/menu", nil)
+			req = req.WithContext(contextWithPrincipal(req, auth.Principal{UserID: uuid.NewV7(), CompanyID: tc.company, BranchID: tc.branch}))
+			rec := httptest.NewRecorder()
+			route(rec, req)
 			if rec.Code != tc.want {
 				t.Fatalf("código = %d, se esperaba %d (%s)", rec.Code, tc.want, rec.Body)
 			}

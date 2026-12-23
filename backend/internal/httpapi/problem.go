@@ -36,6 +36,10 @@ const (
 	CodeInvalidPairingCode     ErrorCode = "INVALID_PAIRING_CODE"
 	CodeInvalidStateTransition ErrorCode = "INVALID_STATE_TRANSITION"
 	CodeApprovalInvalid        ErrorCode = "APPROVAL_INVALID"
+	// Desde la 1.3.2 (idempotencia, ADR-0013).
+	CodeIdempotencyKeyRequired ErrorCode = "IDEMPOTENCY_KEY_REQUIRED"
+	CodeIdempotencyKeyReused   ErrorCode = "IDEMPOTENCY_KEY_REUSED"
+	CodeIdempotencyInProgress  ErrorCode = "IDEMPOTENCY_IN_PROGRESS"
 )
 
 // FieldError es un dato inválido de la petición (FieldError del contrato).

@@ -13,6 +13,7 @@ import (
 	"uuid" // Ids en las respuestas.
 
 	"github.com/bayalad7/umami/backend/internal/auth"
+	"github.com/bayalad7/umami/backend/internal/idempotency"
 )
 
 // Los nombres de las cookies (ADR-0026 §7). El prefijo __Host- obliga al navegador a exigir Secure, Path=/ y sin
@@ -39,6 +40,8 @@ type handlers struct {
 	approvals *auth.ApprovalService
 	access    AccessLoader
 	limiter   *auth.IPLimiter
+	idem      idempotency.Store
+	menu      MenuStore
 	now       func() time.Time
 }
 

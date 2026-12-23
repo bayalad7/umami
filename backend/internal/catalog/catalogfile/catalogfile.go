@@ -34,9 +34,14 @@ type File struct {
 }
 
 // Branch son los ajustes de una sucursal en el catálogo: precios propios por llave de regla y productos que no vende.
+// SoldOutProducts y SoldOutOptions son lo agotado del día en los casos de ejemplo (P-058); la importación no los guarda
+// (lo agotado es operación del día, no menú).
 type Branch struct {
 	PriceOverrides   map[string]int64 `json:"price_overrides"`
 	DisabledProducts []string         `json:"disabled_products"`
+	SoldOutProducts  []string         `json:"sold_out_products"`
+	// SoldOutOptions: producto → grupo → opciones agotadas.
+	SoldOutOptions map[string]map[string][]string `json:"sold_out_options"`
 }
 
 // Product es un producto del catálogo.
@@ -108,6 +113,9 @@ func Read(path string) (*File, error) {
 // Las llaves de Keys llevan un prefijo por tipo, para no confundir, por ejemplo, la opción «pastor» del taco con la del
 // combo. Estas funciones arman cada una.
 
+// CategoryKey es la llave de una sección, por su nombre: "c:Tacos".
+func CategoryKey(name string) string { return "c:" + name }
+
 // ProductKey es la llave de un producto: "p:ceviche".
 func ProductKey(product string) string { return "p:" + product }
 
@@ -174,13 +182,18 @@ func plain(key string) string {
 }
 
 // Menu arma el catálogo como un catalog.Menu, con ids nuevos registrados en keys. Todos los productos quedan activos
-// y cada sucursal del archivo, con sus ajustes.
+// y cada sucursal del archivo, con sus ajustes. Las secciones salen del campo «category» de cada producto, en el orden
+// en que aparecen por primera vez.
 func (f *File) Menu(keys *Keys) catalog.Menu {
 	menu := catalog.Menu{Branches: map[uuid.UUID]catalog.BranchAdjustments{}}
-	for _, jp := range f.Products {
-		p := catalog.Product{ID: keys.ID(ProductKey(jp.Key)), Name: jp.Name, Active: true}
+	for i, jp := range f.Products {
+		cid := keys.ID(CategoryKey(jp.Category))
+		if !slices.ContainsFunc(menu.Categories, func(c catalog.Category) bool { return c.ID == cid }) {
+			menu.Categories = append(menu.Categories, catalog.Category{ID: cid, Name: jp.Category})
+		}
+		p := catalog.Product{ID: keys.ID(ProductKey(jp.Key)), Name: jp.Name, Active: true, CategoryID: cid, Sort: i}
 		for _, jv := range jp.Variants {
-			p.Variants = append(p.Variants, catalog.Variant{ID: keys.ID(VariantKey(jp.Key, jv.Key)), Name: jv.Name})
+			p.Variants = append(p.Variants, catalog.Variant{ID: keys.ID(VariantKey(jp.Key, jv.Key)), Name: jv.Name, Unit: jv.Unit})
 		}
 		for _, jg := range jp.OptionGroups {
 			g := catalog.OptionGroup{ID: keys.ID(GroupKey(jp.Key, jg.Key)), Name: jg.Name, Min: jg.Min, Max: jg.Max, AllowRepeats: jg.AllowRepeats}
@@ -251,7 +264,24 @@ func (b Branch) Adjustments(keys *Keys) catalog.BranchAdjustments {
 	for _, pk := range b.DisabledProducts {
 		adj.DisabledProducts[keys.ID(ProductKey(pk))] = true
 	}
+	adj.SoldOutProducts, adj.SoldOutOptions = b.SoldOut(keys)
 	return adj
+}
+
+// SoldOut convierte lo agotado de la sucursal en los mapas de catalog.BranchAdjustments.
+func (b Branch) SoldOut(keys *Keys) (products, options map[uuid.UUID]bool) {
+	products, options = map[uuid.UUID]bool{}, map[uuid.UUID]bool{}
+	for _, pk := range b.SoldOutProducts {
+		products[keys.ID(ProductKey(pk))] = true
+	}
+	for pk, groups := range b.SoldOutOptions {
+		for gk, opts := range groups {
+			for _, ok := range opts {
+				options[keys.ID(OptionKey(pk, gk, ok))] = true
+			}
+		}
+	}
+	return products, options
 }
 
 // CaseFile es un archivo de casos de un negocio: precio de un artículo ("price") u opciones ofrecidas

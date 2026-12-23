@@ -56,6 +56,37 @@ func (h *handlers) requirePermission(p identity.Permission, next http.HandlerFun
 	}
 }
 
+// requireCompanyPermission es el middleware de las rutas con permiso que son de la empresa y no llevan {branch_id}
+// (routeSpec.AllBranches; el menú, /v1/menu/…): deja pasar si la persona tiene el permiso en TODAS las sucursales de la
+// empresa donde trabaja (identity.Access.CanEverywhere), leído fresco en cada petición.
+//
+// Responde 403 FORBIDDEN si en alguna no lo tiene, y también a una sesión de PIN: una tablet es de una sucursal
+// (ADR-0026 §5) y lo que es de toda la empresa se hace desde una sesión con contraseña.
+//
+// Va DESPUÉS de requireSession y requireCompany (ver wrap en routes.go).
+func (h *handlers) requireCompanyPermission(p identity.Permission, next http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		principal, _ := principalFrom(r.Context()) // requireSession ya lo puso.
+		forbidden := Problem{Status: http.StatusForbidden, Code: CodeForbidden, Title: "No permitido",
+			Detail: "Esto cambia a todas las sucursales: hace falta el permiso en cada una de las tuyas."}
+		if principal.BranchID != nil {
+			forbidden.Detail = "Esto es de toda la empresa: entra con tu correo y contraseña, no con PIN."
+			writeProblem(w, r, h.logger, forbidden)
+			return
+		}
+		acc, err := h.access.LoadAccess(r.Context(), *principal.CompanyID, principal.UserID)
+		if err != nil {
+			h.internalError(w, r, err)
+			return
+		}
+		if !acc.CanEverywhere(*principal.CompanyID, p) {
+			writeProblem(w, r, h.logger, forbidden)
+			return
+		}
+		next(w, r)
+	}
+}
+
 // notFound responde 404 NOT_FOUND.
 func (h *handlers) notFound(w http.ResponseWriter, r *http.Request) {
 	writeProblem(w, r, h.logger, Problem{Status: http.StatusNotFound, Code: CodeNotFound, Title: "No encontrado",

@@ -91,6 +91,14 @@ func TestImportedCatalogsReproduceSharedCases(t *testing.T) {
 			}
 
 			menu := loadAllBranches(t, db.Store, report)
+			// Lo agotado del día (P-058) no es menú: la importación no lo guarda. Los casos lo traen en el catálogo, así
+			// que se agrega aquí, sobre el menú leído de la base, para repetirlos tal cual.
+			for key, jb := range f.Branches {
+				id := report.Branches[key]
+				adj := menu.Branches[id]
+				adj.SoldOutProducts, adj.SoldOutOptions = jb.SoldOut(report.Keys)
+				menu.Branches[id] = adj
+			}
 			files, err := catalogfile.ReadCases(dir)
 			if err != nil {
 				t.Fatal(err)

@@ -142,6 +142,22 @@ func (q *Queries) ListBranches(ctx context.Context, companyID uuid.UUID) ([]Bran
 	return items, nil
 }
 
+const openBranchCompany = `-- name: OpenBranchCompany :one
+SELECT b.company_id::uuid AS company_id
+FROM (SELECT open_branch_company($1::uuid) AS company_id) b
+WHERE b.company_id IS NOT NULL
+`
+
+// La empresa de una sucursal que existe y no está archivada (función SECURITY DEFINER de la migración 00011); sin fila
+// (pgx.ErrNoRows) si no. Es la única consulta sin empresa declarada que toca una tabla de negocio: la usan las rutas
+// públicas del menú.
+func (q *Queries) OpenBranchCompany(ctx context.Context, branchID uuid.UUID) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, openBranchCompany, branchID)
+	var company_id uuid.UUID
+	err := row.Scan(&company_id)
+	return company_id, err
+}
+
 const renameBranch = `-- name: RenameBranch :execrows
 UPDATE branches
 SET name = $3, updated_at = now()

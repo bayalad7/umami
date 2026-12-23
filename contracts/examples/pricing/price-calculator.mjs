@@ -8,7 +8,8 @@
 //   3. que los casos de precio no puedan estar equivocados: `verify.mjs` los corre todos.
 //
 // Cómo funciona `priceItem` (el orden importa; el primer error que se encuentra es el que se devuelve):
-//   producto → sucursal → cantidad → variante → opciones (conocidas, sin repetir, que apliquen a la variante, mínimo y máximo)
+//   producto → sucursal (no lo vende, o está agotado) → cantidad → variante → opciones (conocidas, sin repetir, no
+//   agotadas, que apliquen a la variante, mínimo y máximo)
 //   → regla de precio (exactamente UNA debe coincidir) → precio = regla + recargos de opciones, por la cantidad.
 //
 // Por qué «exactamente una regla»: así el precio no depende del orden en que se escribieron las reglas. Si dos reglas
@@ -36,6 +37,28 @@ function chosenOf(group, options) {
   const chosen = options[group.key] ?? [];
   if (chosen.length === 0 && group.default) return [group.default];
   return chosen;
+}
+
+/**
+ * Lo agotado ese día en la sucursal (P-058, sesión 1.3.2): `branches.<llave>.sold_out_products` (productos) y
+ * `branches.<llave>.sold_out_options` (`{ <producto>: { <grupo>: [opciones] } }`). Sin sucursal no hay nada agotado.
+ *
+ * Regla: lo agotado no se vende ni se ofrece. Un producto agotado o una opción agotada que se pidió es
+ * `PRODUCT_UNAVAILABLE`; una opción agotada que no se pidió desaparece del grupo (no se ofrece y, si era la opción por
+ * omisión, no se pone sola).
+ */
+function soldOutOptions(branch, product, group) {
+  return branch?.sold_out_options?.[product.key]?.[group.key] ?? [];
+}
+
+/** El grupo sin sus opciones agotadas; si la opción por omisión está agotada, el grupo se queda sin opción por omisión. */
+function availableGroup(group, soldOut) {
+  if (soldOut.length === 0) return group;
+  return {
+    ...group,
+    options: group.options.filter((o) => !soldOut.includes(o.key)),
+    default: group.default && soldOut.includes(group.default) ? null : group.default,
+  };
 }
 
 /** ¿Se cumple esta condición de una regla con las opciones elegidas? */
@@ -66,6 +89,7 @@ export function priceItem(catalog, input) {
     branch = catalog.branches?.[input.branch] ?? null;
     if (branch === null) return fail('UNKNOWN_BRANCH');
     if ((branch.disabled_products ?? []).includes(product.key)) return fail('NOT_OFFERED');
+    if ((branch.sold_out_products ?? []).includes(product.key)) return fail('PRODUCT_UNAVAILABLE');
   }
 
   const quantity = input.quantity ?? 1;
@@ -103,7 +127,11 @@ export function priceItem(catalog, input) {
     if (!group.allow_repeats && new Set(asked).size !== asked.length) {
       return fail('DUPLICATE_OPTION', { group: group.key });
     }
-    const chosen = chosenOf(group, given);
+    const soldOut = soldOutOptions(branch, product, group);
+    const unavailable = asked.find((option) => soldOut.includes(option));
+    if (unavailable !== undefined)
+      return fail('PRODUCT_UNAVAILABLE', { group: group.key, option: unavailable });
+    const chosen = chosenOf(availableGroup(group, soldOut), given);
     if (chosen.length < group.min) return fail('MISSING_REQUIRED_OPTION', { group: group.key });
     if (chosen.length > group.max) return fail('TOO_MANY_OPTIONS', { group: group.key });
     selection[group.key] = chosen;
@@ -172,10 +200,12 @@ export function taxBreakdown(totalCents, rateBps) {
 export function offeredOptions(catalog, input) {
   const product = catalog.products.find((p) => p.key === input.product);
   if (!product) return fail('UNKNOWN_PRODUCT');
+  let branch = null;
   if (input.branch !== undefined) {
-    const branch = catalog.branches?.[input.branch] ?? null;
+    branch = catalog.branches?.[input.branch] ?? null;
     if (branch === null) return fail('UNKNOWN_BRANCH');
     if ((branch.disabled_products ?? []).includes(product.key)) return fail('NOT_OFFERED');
+    if ((branch.sold_out_products ?? []).includes(product.key)) return fail('PRODUCT_UNAVAILABLE');
   }
   let variantKey = input.variant;
   if (variantKey === undefined && product.variants.length === 1)
@@ -203,8 +233,13 @@ export function offeredOptions(catalog, input) {
     }
     if (!group.allow_repeats && new Set(asked).size !== asked.length)
       return fail('DUPLICATE_OPTION', { group: group.key });
+    const soldOut = soldOutOptions(branch, product, group);
+    const unavailable = asked.find((option) => soldOut.includes(option));
+    if (unavailable !== undefined)
+      return fail('PRODUCT_UNAVAILABLE', { group: group.key, option: unavailable });
     if (asked.length > group.max) return fail('TOO_MANY_OPTIONS', { group: group.key });
-    groups.push(group);
+    // De aquí en adelante, el grupo sin lo agotado: no se ofrece ni sirve para completar.
+    groups.push(availableGroup(group, soldOut));
   }
 
   const rules = product.price_rules.filter((r) => r.variant === null || r.variant === variantKey);

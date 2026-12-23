@@ -1,6 +1,6 @@
 {
   "catalog": "taqueria-ejemplo",
-  "description": "Negocio FICTICIO de ejemplo (no es un cliente): una taquería con dos sucursales. Existe para probar que el modelo de catálogo no está hecho a la medida de El Machín: recargos por opción, una opción que solo se vende en un tamaño (la torta de milanesa, solo grande), combos con opciones repetidas y precios y productos distintos por sucursal. Escrito a mano.",
+  "description": "Negocio FICTICIO de ejemplo (no es un cliente): una taquería con dos sucursales. Existe para probar que el modelo de catálogo no está hecho a la medida de El Machín: recargos por opción, una opción que solo se vende en un tamaño (la torta de milanesa, solo grande), combos con opciones repetidas y precios y productos distintos por sucursal. Escrito a mano. En la sucursal norte, además, lo agotado del día: el refresco, el suadero del taco y la milanesa de la torta (P-058).",
   "currency": "MXN",
   "prices_include_tax": true,
   "tax_rate_bps": 1600,
@@ -10,7 +10,16 @@
       "price_overrides": {
         "taco/unit/protein=pastor": 2800
       },
-      "disabled_products": ["combo_taquero"]
+      "disabled_products": ["combo_taquero"],
+      "sold_out_products": ["refresco"],
+      "sold_out_options": {
+        "taco": {
+          "protein": ["suadero"]
+        },
+        "torta": {
+          "protein": ["milanesa"]
+        }
+      }
     }
   },
   "products": [

@@ -22,6 +22,7 @@ const (
 	ErrDuplicateOption       ErrorCode = "DUPLICATE_OPTION"        // Se repitió una opción en un grupo que no lo permite.
 	ErrMissingRequiredOption ErrorCode = "MISSING_REQUIRED_OPTION" // Faltan respuestas (menos que el mínimo).
 	ErrTooManyOptions        ErrorCode = "TOO_MANY_OPTIONS"        // Sobran respuestas (más que el máximo).
+	ErrProductUnavailable    ErrorCode = "PRODUCT_UNAVAILABLE"     // El producto o la opción está agotado ese día (P-058).
 	ErrNotOffered            ErrorCode = "NOT_OFFERED"             // Esa combinación no tiene precio, o no se vende ahí.
 	ErrAmbiguousRules        ErrorCode = "AMBIGUOUS_RULES"         // Dos reglas coinciden: el menú está mal armado.
 )

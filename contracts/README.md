@@ -209,6 +209,7 @@ El contrato va por delante del código. Desde la 1.2.2 el backend cumple `GET /h
 reales se comprueban contra este contrato: las pruebas de Go las guardan en `fixtures/responses/` y
 `scripts/check-responses.mjs` las valida con Ajv (ADR-0024).
 
-Todavía no: `Idempotency-Key` (ninguna ruta de hoy la pide; llega con la primera ruta que escribe, en la 1.3.2) y las
-demás rutas del contrato: el menú (1.3.2), las invitaciones (1.3.4), los boletos del WebSocket (1.5.1) y las
-autorizaciones remotas (2.2.3). `fixtures/routes.json` dice en `since` en qué sesión llega cada una.
+Desde la 1.3.2 también el menú público, la cotización y los perfiles de impuestos, y el middleware de
+`Idempotency-Key` para las escrituras que lo declaran. Todavía no: la administración del menú, los ajustes de la
+sucursal, las estaciones y los agotados (resto de la 1.3.2), las invitaciones (1.3.4), los boletos del WebSocket (1.5.1)
+y las autorizaciones remotas (2.2.3). `fixtures/routes.json` dice en `since` en qué sesión llega cada una.

@@ -58,3 +58,9 @@ $$;
 -- Desde PostgreSQL 15 nadie más que el dueño de la base puede crear en public, así que hay que darlo.
 GRANT USAGE, CREATE ON SCHEMA public TO umami_owner;
 GRANT USAGE ON SCHEMA public TO umami_app;
+
+-- P-075 (sesión 1.3.2): el esquema public traía el comentario de fábrica en inglés. Va aquí y no en una migración
+-- porque public es del dueño de la base (pg_database_owner), no de umami_owner, y comentarlo pide ser su dueño. Repetirlo
+-- no hace daño: COMMENT reemplaza el anterior.
+COMMENT ON SCHEMA public IS
+  'Las tablas de negocio de Umami (empresas, sucursales, personal, catálogo…) con Row Level Security por empresa, y los catálogos del SAT. Las funciones de la autenticación viven en el esquema auth.';

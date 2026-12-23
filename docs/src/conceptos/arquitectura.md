@@ -51,7 +51,7 @@ El diagrama de arriba es la **meta**. Lo que ya existe está en «Lo que existe 
 6. **El backend es un solo binario.** El mismo código corre en el VPS y, en la fase 3, dentro de la app de
    escritorio como servidor local del restaurante.
 
-## Lo que existe hoy (sprint 1.2 cerrado)
+## Lo que existe hoy (sesión 1.3.2, tramo A)
 
 Todavía no hay apps: existen el backend, la base de datos y los contratos. Lo marcado con línea punteada se diseñó y
 llega en el sprint indicado.
@@ -59,10 +59,10 @@ llega en el sprint indicado.
 ```mermaid
 flowchart TB
     subgraph contracts["contracts/"]
-        OA["openapi.yaml 0.5.0<br/>29 operaciones, 21 implementadas"]
+        OA["openapi.yaml 0.6.0<br/>58 operaciones, 24 implementadas"]
         AA["asyncapi.yaml"]
         FX["fixtures/<br/>responses/ y routes.json"]
-        EX["examples/pricing<br/>81 casos de precio"]
+        EX["examples/pricing<br/>92 casos de precio"]
     end
 
     subgraph backend["backend/ (un solo módulo de Go)"]
@@ -77,14 +77,16 @@ flowchart TB
             HTTP["httpapi<br/>routeTable, middleware,<br/>problem+json"]
             AUTH["auth<br/>contraseña, sesiones, PIN,<br/>dispositivos, autorizaciones"]
             ID["identity<br/>roles y permisos"]
-            CAT["catalog<br/>precio y validación del menú"]
+            CAT["catalog<br/>precio, agotados, menú de la sucursal<br/>y validación del menú"]
+            IDEM["idempotency<br/>Idempotency-Key"]
+            BDAY["businessday<br/>día de operación"]
             MONEY["money<br/>centavos e IVA"]
             STORE["store<br/>pgx + sqlc, InCompany"]
         end
     end
 
     subgraph pg["PostgreSQL 19 (umami-db-1)"]
-        PUB["esquema public<br/>34 tablas, RLS forzado"]
+        PUB["esquema public<br/>35 tablas, RLS forzado"]
         AUTHS["esquema auth<br/>30 funciones SECURITY DEFINER"]
     end
 
@@ -92,7 +94,12 @@ flowchart TB
     SAMPLE --> HTTP
     HTTP --> AUTH
     HTTP --> ID
+    HTTP --> CAT
+    HTTP --> IDEM
+    HTTP --> BDAY
     AUTH --> ID
+    IDEM -. "interfaz" .-> STORE
+    CAT -. "interfaz (MenuSource)" .-> STORE
     CAT --> MONEY
     AUTH -. "interfaces (repositorios)" .-> STORE
     SEED --> STORE
@@ -156,7 +163,23 @@ sequenceDiagram
 ```
 
 El orden del middleware lo arma `wrap` en `routes.go` a partir de lo que declara cada fila de `routeTable`: límite por
-IP (solo las rutas que revisan una contraseña o un código), sesión, empresa y permiso. Detalle en
+IP (solo las rutas que revisan una contraseña o un código), sesión, empresa, permiso (en la sucursal de la ruta, o en
+todas las de la persona si la ruta es de la empresa: `AllBranches`) y, desde la 1.3.2, la **idempotencia** de las
+escrituras que la declaran (`Idempotent`). La idempotencia va lo más adentro a propósito: una petición sin permiso no
+deja llave guardada.
+
+```mermaid
+flowchart LR
+    R["Escritura con<br/>Idempotency-Key"] --> K{"¿Llave válida?"}
+    K -->|"falta o mal formada"| E400["400"]
+    K -->|sí| C{"Tomar la llave<br/>(huella del cuerpo)"}
+    C -->|"la tomó"| H["Handler"]
+    H -->|"2xx a 4xx"| G["Guardar respuesta"]
+    H -->|"5xx"| F["Marcar fallida<br/>(el reintento corre)"]
+    C -->|"misma huella, terminada"| RP["Repetir respuesta<br/>Idempotency-Replayed: true"]
+    C -->|"misma huella, en curso"| E409["409 + Retry-After"]
+    C -->|"otra huella"| E422["422 IDEMPOTENCY_KEY_REUSED"]
+``` Detalle en
 [Permisos por rol](permisos.md) y [Autenticación](autenticacion.md).
 
 ## Cómo se comprueba que el backend cumple el contrato

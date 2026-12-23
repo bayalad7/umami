@@ -309,6 +309,34 @@ type DeviceStation struct {
 	CreatedBy *uuid.UUID
 }
 
+// Llaves de idempotencia de las escrituras (ADR-0013): la huella del cuerpo y la respuesta que se dio, para repetirla sin repetir el efecto. Por empresa y persona; caducan a las 24 horas. RLS por empresa.
+type IdempotencyKey struct {
+	// Empresa de la sesión que hizo la petición (companies.id).
+	CompanyID uuid.UUID
+	// Persona que hizo la petición (users.id): la llave de una persona no choca con la de otra.
+	UserID uuid.UUID
+	// El valor del encabezado Idempotency-Key (16 a 64 letras, números, guion o guion bajo; se recomienda un UUIDv7).
+	Key string
+	// Método HTTP de la petición (POST, PUT, PATCH o DELETE).
+	Method string
+	// Ruta de la petición, sin la consulta (hasta 512 caracteres).
+	Path string
+	// Huella SHA-256 (hexadecimal) del método, la ruta y el cuerpo: la misma llave con otra huella es IDEMPOTENCY_KEY_REUSED.
+	RequestHash string
+	// in_progress (la primera petición sigue corriendo), completed (ya tiene respuesta guardada) o failed (respondió 5xx: un reintento con la misma llave vuelve a correr).
+	Status string
+	// Código HTTP de la respuesta guardada (200 a 499; un 5xx no se guarda). Nulo en curso.
+	ResponseStatus pgtype.Int4
+	// Encabezados que se repiten con la respuesta (Content-Type, ETag), como objeto JSON. Nulo en curso.
+	ResponseHeaders []byte
+	// Cuerpo de la respuesta guardada, tal cual se mandó (bytes). Nulo en curso o si no tenía cuerpo.
+	ResponseBody []byte
+	// Cuándo llegó la primera petición (UTC). La llave caduca 24 horas después.
+	CreatedAt pgtype.Timestamptz
+	// Cuándo se guardó la respuesta (UTC); nulo en curso o fallida.
+	CompletedAt pgtype.Timestamptz
+}
+
 // Intentos fallidos seguidos de inicio de sesión por correo (ADR-0026 §9). Un acierto los pone en cero. RLS forzado solo para umami_owner; la API la toca por las funciones de auth.
 type LoginAttempt struct {
 	// Huella SHA-256 (hexadecimal) del correo normalizado; existe la cuenta o no.
@@ -381,6 +409,8 @@ type MenuSnapshot struct {
 	PublishedBy *uuid.UUID
 	// Cuándo se guardó la versión (UTC).
 	CreatedAt pgtype.Timestamptz
+	// Con qué formato se guardó data: umami.menu/1 (el documento MenuVersionData del contrato, se puede restaurar) o seed (el catalog.json de la semilla, con llaves de texto; no se restaura). P-059.
+	Format string
 }
 
 // Una respuesta posible de un grupo (pescado, sabor rojo, picor 2), con su recargo si lo tiene. RLS por empresa.

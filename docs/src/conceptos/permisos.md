@@ -77,12 +77,27 @@ Tres reglas más para las sesiones de PIN y el PIN (1.2.3):
   `ManageStaff` en **todas** las sucursales donde trabaja la persona (si no, `403 FORBIDDEN`). Así el gerente de una
   sucursal no puede ponerle PIN a alguien de otra y entrar como esa persona allá.
 
-**Lo que es de la empresa pide el permiso en todas las sucursales** (contrato 1.3.1; el middleware llega en la 1.3.2).
+**Lo que es de la empresa pide el permiso en todas las sucursales** (contrato 1.3.1; implementado en la 1.3.2,
+`requireCompanyPermission` e `identity.Access.CanEverywhere`).
 El menú no lleva `{branch_id}`: cambiarlo cambia lo que venden todas las sucursales. Por eso `/v1/menu/…` pide
 `ManageMenu` en **cada** sucursal donde trabaja la persona (`AllBranches` en `routeTable`); si en alguna no lo tiene,
 `403 FORBIDDEN`. Así el gerente de una sucursal no cambia el menú de las demás, con el mismo criterio que el reseteo del
 PIN. Los ajustes de una sucursal (`/v1/branches/{branch_id}/menu/…`, estaciones) piden `ManageMenu` solo ahí.
 `TestRouteTableIsExported` exige que toda ruta con permiso sin `{branch_id}` sea `AllBranches` y que solo esas lo sean.
+Una sesión de PIN recibe `403` en estas rutas: la tablet es de una sucursal y lo de toda la empresa se hace con correo y
+contraseña.
+
+```mermaid
+flowchart TD
+    A["Petición a /v1/menu/…"] --> B{"¿Sesión válida y<br/>empresa elegida?"}
+    B -->|no| R4["401 / 403 COMPANY_NOT_SELECTED"]
+    B -->|sí| P{"¿Sesión de PIN?"}
+    P -->|sí| R403P["403 FORBIDDEN<br/>(entra con contraseña)"]
+    P -->|no| E["LoadAccess: roles frescos"]
+    E --> C{"¿El permiso en CADA sucursal<br/>donde trabaja?"}
+    C -->|"no, o no trabaja en ninguna"| R403["403 FORBIDDEN"]
+    C -->|sí| OK["El handler hace la acción"]
+```
 
 ## Agregar un permiso o una ruta
 

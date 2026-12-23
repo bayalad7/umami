@@ -1,0 +1,27 @@
+{
+  "method": "POST",
+  "path": "/v1/branches/{branch_id}/quotes",
+  "status": 422,
+  "content_type": "application/problem+json",
+  "body": {
+    "code": "PRODUCT_UNAVAILABLE",
+    "detail": "Revisa los artículos marcados.",
+    "errors": [
+      {
+        "code": "PRODUCT_UNAVAILABLE",
+        "message": "Se acabó por hoy.",
+        "pointer": "/items/0/options/019350a4-0000-7000-8000-000000000001"
+      },
+      {
+        "code": "UNKNOWN_OPTION",
+        "message": "Esa opción no es de esta pregunta.",
+        "pointer": "/items/1/options/019350a4-0000-7000-8000-000000000001"
+      }
+    ],
+    "instance": "/v1/branches/019350a4-0000-7000-8000-000000000002/quotes",
+    "request_id": "req_test",
+    "status": 422,
+    "title": "Hay artículos que no se pueden vender así",
+    "type": "/problems/product-unavailable"
+  }
+}

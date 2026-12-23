@@ -77,3 +77,23 @@ func (a Access) Can(branchID uuid.UUID, p Permission) bool {
 	// ContainsFunc recorre los roles de la persona y devuelve true si alguno está entre los permitidos.
 	return slices.ContainsFunc(m.Roles, func(r Role) bool { return slices.Contains(allowed, r) })
 }
+
+// CanEverywhere dice si la persona tiene ese permiso en TODAS las sucursales de la empresa donde trabaja (y trabaja en
+// al menos una). Es lo que piden las rutas de lo que es de la empresa, como el menú (routeSpec.AllBranches): cambiarlo
+// cambia lo que venden todas sus sucursales, así que el administrador de una sola no puede.
+//
+// Por qué «donde trabaja» y no «todas las de la empresa»: una sucursal donde la persona no tiene asignación no es suya
+// para opinar; la dueña que administra Centro y Norte puede editar el menú aunque la empresa abra una tercera sucursal
+// mañana, mientras no le den ahí un rol sin el permiso.
+func (a Access) CanEverywhere(companyID uuid.UUID, p Permission) bool {
+	branches := a.Branches(companyID)
+	if len(branches) == 0 {
+		return false
+	}
+	for _, b := range branches {
+		if !a.Can(b, p) {
+			return false
+		}
+	}
+	return true
+}

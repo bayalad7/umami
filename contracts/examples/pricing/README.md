@@ -12,7 +12,7 @@ Hay **más de un negocio de ejemplo a propósito**: un modelo probado con un sol
 | Carpeta o archivo      | Qué es                                                                                                                                                                                                                                                                                                      |
 | ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `el-machin/`           | El menú **real** de Mariscos El Machín: `catalog.json` (16 productos, 77 reglas; semilla de la sesión 1.1.4) y los casos `ceviche`, `aguachile`, `by-piece`, `michelada`, `extras`, `errors` y `offered`                                                                                                    |
-| `taqueria/`            | Una taquería **ficticia** de dos sucursales, escrita a mano: recargos por extras, un combo con tacos repetidos, aguas por tamaño, una torta de milanesa que solo se vende grande y, en la sucursal norte, otro precio y un producto que no se vende. Casos `taco`, `torta`, `combo`, `branches` y `offered` |
+| `taqueria/`            | Una taquería **ficticia** de dos sucursales, escrita a mano: recargos por extras, un combo con tacos repetidos, aguas por tamaño, una torta de milanesa que solo se vende grande y, en la sucursal norte, otro precio, un producto que no se vende y lo agotado del día. Casos `taco`, `torta`, `combo`, `branches`, `offered`, `sold-out` y `sold-out-offered` |
 | `tax-breakdown.json`   | Desglose de IVA de un importe con IVA incluido (regla del ADR-0022; se confirma en la sesión 3.1). No depende de un negocio                                                                                                                                                                                 |
 | `build-catalog.mjs`    | Convierte `menu-default.json` de El Machín a `el-machin/catalog.json`                                                                                                                                                                                                                                       |
 | `price-calculator.mjs` | Calculadora **de referencia** (no es producción): fija las reglas con código. `priceItem` (precio) y `offeredOptions` (qué opciones se ofrecen con una selección a medias)                                                                                                                                  |
@@ -45,13 +45,19 @@ Para agregar un negocio de ejemplo: una carpeta con su `catalog.json` y sus caso
 - `input.product`, `variant` y las llaves de `options` son las llaves de `catalog.json`. `variant` se puede omitir si el
   producto tiene una sola; `options` y `quantity` (1 por omisión) también. `branch` (opcional) elige una sucursal del
   catálogo (`branches` en `catalog.json`): puede cambiar el precio de una regla (`price_overrides`) o quitar un producto
-  (`disabled_products`).
+  (`disabled_products`, `NOT_OFFERED`).
+- Lo **agotado del día** en una sucursal (P-058, sesión 1.3.2) va en `sold_out_products` (productos) y
+  `sold_out_options` (`{ <producto>: { <grupo>: [opciones] } }`). Un producto agotado o una opción agotada que se pide
+  es `PRODUCT_UNAVAILABLE` (con `group` y `option` si es una opción); una opción agotada que no se pide desaparece de su
+  grupo: no se ofrece y, si era la opción por omisión, no se pone sola. Se revisa después de `disabled_products`. En la
+  API, lo agotado sale de los bloqueos del día de entrega (`availability_blocks`); la importación de un catálogo no lo
+  guarda.
 - `quantity` es un entero de 1 a 999 (`MAX_QUANTITY`); fuera de eso, `INVALID_QUANTITY`.
 - `expected` es el precio **en centavos enteros** (ADR-0012) y la regla que se aplicó, o un error:
   `{ "error": { "code": "NOT_OFFERED" } }`.
 - Los códigos de error son estables y los repite el contrato de la API (0.3.4): `UNKNOWN_PRODUCT`, `INVALID_QUANTITY`,
   `UNKNOWN_BRANCH`, `MISSING_VARIANT`, `UNKNOWN_VARIANT`, `UNKNOWN_GROUP`, `UNKNOWN_OPTION`, `DUPLICATE_OPTION`, `OPTION_NOT_APPLICABLE`,
-  `MISSING_REQUIRED_OPTION`, `TOO_MANY_OPTIONS`, `NOT_OFFERED` y `AMBIGUOUS_RULES` (el catálogo está mal; no se puede
+  `MISSING_REQUIRED_OPTION`, `TOO_MANY_OPTIONS`, `NOT_OFFERED`, `PRODUCT_UNAVAILABLE` y `AMBIGUOUS_RULES` (el catálogo está mal; no se puede
   guardar). El orden en que se revisan está en `price-calculator.mjs`.
 - Un archivo con `"kind": "offered_options"` trae casos de **qué opciones se ofrecen** con una selección a medias
   (`input` igual que el de precio, sin cantidad): `expected` es `{ "offered": { "<grupo>": ["<opción>", …] }, "complete":

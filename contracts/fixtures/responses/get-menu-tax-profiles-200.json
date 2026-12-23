@@ -1,0 +1,23 @@
+{
+  "method": "GET",
+  "path": "/v1/menu/tax-profiles",
+  "status": 200,
+  "content_type": "application/json; charset=utf-8",
+  "body": {
+    "data": [
+      {
+        "id": "019350a4-0000-7000-8000-000000000001",
+        "included_in_price": true,
+        "lines": [
+          {
+            "factor_type": "Tasa",
+            "rate_micros": 160000,
+            "tax_code": "002"
+          }
+        ],
+        "name": "IVA 16 %",
+        "tax_object_code": "02"
+      }
+    ]
+  }
+}

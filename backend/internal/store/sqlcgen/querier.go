@@ -30,12 +30,20 @@ type Querier interface {
 	// Marca un producto o una opción como agotados en una sucursal desde un día de entrega (to_date nulo = hasta que se
 	// reactive). Exactamente uno de product_id y option_id.
 	BlockAvailability(ctx context.Context, arg BlockAvailabilityParams) (uuid.UUID, error)
+	// Llaves de idempotencia (ADR-0013, sesión 1.3.2). La lógica (qué responder en cada caso) está en Go, en httpapi; aquí
+	// solo se toma, se lee, se completa o se marca fallida una llave, siempre dentro de InCompany.
+	// Toma la llave «en curso». Si ya existe, solo la vuelve a tomar si quedó libre: fallida (respondió 5xx), caducada
+	// (más de 24 horas) o abandonada en curso (el servidor se cayó a la mitad; stale_before). Devuelve true si la tomó;
+	// si la llave existe y no estaba libre, no devuelve fila (pgx.ErrNoRows) y quien llama la lee con GetIdempotencyKey.
+	ClaimIdempotencyKey(ctx context.Context, arg ClaimIdempotencyKeyParams) (bool, error)
+	// Guarda la respuesta final (200 a 499) de una llave en curso.
+	CompleteIdempotencyKey(ctx context.Context, arg CompleteIdempotencyKeyParams) (int64, error)
 	// Usa el token de una autorización: solo cambia la fila si es de esa acción, ese objetivo, esa sucursal y esa sesión,
 	// el importe no pasa del autorizado, no venció y no se usó. Una sola sentencia: dos peticiones a la vez no lo usan dos
 	// veces. Las acciones delicadas (fase 2) la llaman dentro de su propia transacción. Sin fila si el token no sirve.
 	ConsumeApproval(ctx context.Context, arg ConsumeApprovalParams) (uuid.UUID, error)
-	// Cuántos productos tiene la empresa, archivados incluidos. La importación se niega si hay alguno: un menú archivado
-	// también chocaría con los nombres únicos.
+	// Cuántos productos tiene la empresa, archivados incluidos. La importación se niega si hay alguno: importar sobre un
+	// menú que ya existe lo duplicaría.
 	CountProducts(ctx context.Context, companyID uuid.UUID) (int64, error)
 	// Todas las consultas de sucursales filtran por company_id además de RLS (ADR-0011: doble candado).
 	CreateBranch(ctx context.Context, arg CreateBranchParams) (Branch, error)
@@ -49,7 +57,8 @@ type Querier interface {
 	CreateGrantedApproval(ctx context.Context, arg CreateGrantedApprovalParams) (uuid.UUID, error)
 	// Asigna a una persona a una sucursal de la empresa, con o sin el permiso «Atender pedidos».
 	CreateMembership(ctx context.Context, arg CreateMembershipParams) (Membership, error)
-	// Guarda una versión del menú completo. version es la siguiente de la empresa.
+	// Guarda una versión del menú completo. version es la siguiente de la empresa: quien llama tiene que haber tomado antes
+	// el candado del menú de la empresa (LockCompanyMenu), o dos guardados a la vez tomarían el mismo número (P-059).
 	CreateMenuSnapshot(ctx context.Context, arg CreateMenuSnapshotParams) (CreateMenuSnapshotRow, error)
 	// Agrega una respuesta a un grupo, con su recargo (0 si no cambia el precio).
 	CreateOption(ctx context.Context, arg CreateOptionParams) (uuid.UUID, error)
@@ -73,6 +82,8 @@ type Querier interface {
 	CreateVariant(ctx context.Context, arg CreateVariantParams) (uuid.UUID, error)
 	// Desactiva una regla (deja de usarse al calcular). Los artículos ya pedidos con ella la conservan.
 	DeactivateRule(ctx context.Context, arg DeactivateRuleParams) (int64, error)
+	// La petición respondió 5xx: la llave queda libre para que el reintento vuelva a correr.
+	FailIdempotencyKey(ctx context.Context, arg FailIdempotencyKeyParams) (int64, error)
 	// Una sucursal de la empresa; pgx.ErrNoRows si no existe o es de otra empresa.
 	GetBranch(ctx context.Context, arg GetBranchParams) (Branch, error)
 	// Un dispositivo de la sucursal, activo o no. Sin fila si no existe o es de otra sucursal o empresa.
@@ -83,16 +94,22 @@ type Querier interface {
 	GetCurrency(ctx context.Context, code string) (Currency, error)
 	// Un dispositivo con el nombre de su sucursal y de su empresa (GET /v1/device y emparejar).
 	GetDeviceDetails(ctx context.Context, arg GetDeviceDetailsParams) (GetDeviceDetailsRow, error)
+	// La llave tal como está, para decidir: repetir la respuesta, 409 en curso o 422 con otro cuerpo.
+	GetIdempotencyKey(ctx context.Context, arg GetIdempotencyKeyParams) (GetIdempotencyKeyRow, error)
 	// Una persona por su id; pgx.ErrNoRows si no existe o no tiene asignación en la empresa declarada.
 	GetUser(ctx context.Context, id uuid.UUID) (User, error)
 	// Da un rol a una asignación. Si ya lo tuvo y se le quitó, lo reactiva (no crea otra fila).
 	GrantRole(ctx context.Context, arg GrantRoleParams) error
 	// Si la persona tiene una asignación activa en la sucursal (y no está archivada en todo Umami).
 	IsActiveMember(ctx context.Context, arg IsActiveMemberParams) (bool, error)
+	// El número de la versión más reciente del menú de la empresa; 0 si todavía no guarda ninguna.
+	LatestMenuVersion(ctx context.Context, companyID uuid.UUID) (int32, error)
 	// Las autorizaciones de una sucursal con ese estado, de la más antigua a la más nueva, con los nombres de quién pidió y
 	// quién decidió (GET …/approvals). El vencimiento se calcula al leer (AU5 y AU7 de estados.md): una aprobada cuyo token
 	// pasó sus 2 minutos, o una pendiente que pasó su caducidad, se ve como expired aunque la columna no haya cambiado.
 	ListApprovals(ctx context.Context, arg ListApprovalsParams) ([]ListApprovalsRow, error)
+	// Lo agotado en una sucursal un día de entrega: los bloqueos vigentes que cubren ese día (P-058, CU-011).
+	ListAvailabilityBlocksOn(ctx context.Context, arg ListAvailabilityBlocksOnParams) ([]ListAvailabilityBlocksOnRow, error)
 	// Todos los dispositivos de una sucursal, activos y dados de baja, del más nuevo al más viejo (GET …/devices, 1.2.3).
 	// paired dice si ya tiene token; el token nunca sale de aquí.
 	ListBranchDevices(ctx context.Context, arg ListBranchDevicesParams) ([]ListBranchDevicesRow, error)
@@ -100,6 +117,8 @@ type Querier interface {
 	ListBranchDisabledProducts(ctx context.Context, arg ListBranchDisabledProductsParams) ([]uuid.UUID, error)
 	// Los precios propios vigentes de una sucursal, por regla.
 	ListBranchPriceOverrides(ctx context.Context, arg ListBranchPriceOverridesParams) ([]ListBranchPriceOverridesRow, error)
+	// El orden propio de los productos en una sucursal (los que lo tienen).
+	ListBranchProductSorts(ctx context.Context, arg ListBranchProductSortsParams) ([]ListBranchProductSortsRow, error)
 	// El personal activo de una sucursal con sus roles activos, por nombre. roles es un arreglo de claves
 	// (ADM, CAJ…); vacío si la persona no tiene ninguno. El FILTER descarta también la fila vacía que deja
 	// el LEFT JOIN cuando no hay roles (si no, saldría {NULL} en lugar de {}).
@@ -111,6 +130,8 @@ type Querier interface {
 	ListDeviceStaff(ctx context.Context, arg ListDeviceStaffParams) ([]ListDeviceStaffRow, error)
 	// Los dispositivos activos de una sucursal, por nombre.
 	ListDevices(ctx context.Context, arg ListDevicesParams) ([]ListDevicesRow, error)
+	// Las secciones vigentes del menú de la empresa, en su orden.
+	ListMenuCategories(ctx context.Context, companyID uuid.UUID) ([]ListMenuCategoriesRow, error)
 	// Las condiciones de las reglas activas de la empresa.
 	ListMenuConditions(ctx context.Context, companyID uuid.UUID) ([]ListMenuConditionsRow, error)
 	// A qué presentaciones aplica cada grupo (solo las vigentes).
@@ -132,6 +153,8 @@ type Querier interface {
 	ListSessionBranches(ctx context.Context, arg ListSessionBranchesParams) ([]ListSessionBranchesRow, error)
 	// Los impuestos vigentes de los perfiles de la empresa, en su orden de cálculo.
 	ListTaxProfileLines(ctx context.Context, companyID uuid.UUID) ([]ListTaxProfileLinesRow, error)
+	// Los perfiles de impuestos vigentes de la empresa, por nombre.
+	ListTaxProfiles(ctx context.Context, companyID uuid.UUID) ([]ListTaxProfilesRow, error)
 	// El catálogo c_TasaOCuota vigente (global, sin empresa).
 	ListTaxRates(ctx context.Context) ([]ListTaxRatesRow, error)
 	// Todas las asignaciones de una persona en la empresa declarada (activas y archivadas), con sus roles
@@ -139,6 +162,14 @@ type Querier interface {
 	// verdadero si se dio de baja la asignación O si se archivó a la persona en todo Umami: en los dos
 	// casos no debe poder nada.
 	ListUserMemberships(ctx context.Context, arg ListUserMembershipsParams) ([]ListUserMembershipsRow, error)
+	// Candado de los cambios del menú de una empresa, hasta que termine la transacción (P-059): dos guardados a la vez se
+	// forman en fila en vez de tomar el mismo número de versión. pg_advisory_xact_lock recibe un número; hashtextextended
+	// convierte el texto «menu:<empresa>» en uno de 64 bits.
+	LockCompanyMenu(ctx context.Context, companyID uuid.UUID) error
+	// La empresa de una sucursal que existe y no está archivada (función SECURITY DEFINER de la migración 00011); sin fila
+	// (pgx.ErrNoRows) si no. Es la única consulta sin empresa declarada que toca una tabla de negocio: la usan las rutas
+	// públicas del menú.
+	OpenBranchCompany(ctx context.Context, branchID uuid.UUID) (uuid.UUID, error)
 	// Vuelve a dar de alta a quien se fue y regresa: reactiva su misma asignación (UNIQUE (user_id,
 	// branch_id) no deja crear otra). Los roles quedan como estaban; se revisan con GrantRole y RevokeRole.
 	// Devuelve 0 si no existe, ya estaba activa o es de otra empresa.

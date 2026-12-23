@@ -25,3 +25,11 @@ ORDER BY name;
 UPDATE branches
 SET name = $3, updated_at = now()
 WHERE company_id = $1 AND id = $2;
+
+-- name: OpenBranchCompany :one
+-- La empresa de una sucursal que existe y no está archivada (función SECURITY DEFINER de la migración 00011); sin fila
+-- (pgx.ErrNoRows) si no. Es la única consulta sin empresa declarada que toca una tabla de negocio: la usan las rutas
+-- públicas del menú.
+SELECT b.company_id::uuid AS company_id
+FROM (SELECT open_branch_company(sqlc.arg(branch_id)::uuid) AS company_id) b
+WHERE b.company_id IS NOT NULL;

@@ -2,7 +2,7 @@
 -- GENERADO por TestSchemaSnapshot (backend/internal/store/schema_snapshot_test.go). No se edita a mano:
 --   go test ./backend/internal/store -run TestSchemaSnapshot -update
 -- Es para leer y comparar; la base se crea con las migraciones (cmd/migrate), no con este archivo.
--- Última migración: 00010_pin_hardening.sql
+-- Última migración: 00011_menu_api.sql
 
 -- ==================================================================================================
 -- Esquemas
@@ -11,7 +11,7 @@ CREATE SCHEMA auth AUTHORIZATION umami_owner;
 COMMENT ON SCHEMA auth IS 'Funciones SECURITY DEFINER de la autenticación: la única puerta para leer credenciales y sesiones antes de saber la empresa (ADR-0026, ADR-0011). Cada función hace una sola cosa; la lógica está en Go.';
 
 CREATE SCHEMA public AUTHORIZATION pg_database_owner;
-COMMENT ON SCHEMA public IS 'standard public schema';
+COMMENT ON SCHEMA public IS 'Las tablas de negocio de Umami (empresas, sucursales, personal, catálogo…) con Row Level Security por empresa, y los catálogos del SAT. Las funciones de la autenticación viven en el esquema auth.';
 
 -- Extensiones: plpgsql 1.0 (pg_catalog);
 
@@ -260,6 +260,7 @@ ALTER TABLE public.branches ADD CONSTRAINT branches_timezone_check CHECK ((timez
 ALTER TABLE public.branches ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.branches FORCE ROW LEVEL SECURITY;
 CREATE POLICY company_isolation ON public.branches AS PERMISSIVE FOR ALL TO public USING ((company_id = current_company_id())) WITH CHECK ((company_id = current_company_id()));
+CREATE POLICY definer_functions_read ON public.branches AS PERMISSIVE FOR SELECT TO umami_owner USING (true);
 GRANT INSERT, SELECT, UPDATE ON public.branches TO umami_app;
 COMMENT ON TABLE public.branches IS 'Sucursal de una empresa: donde se opera (pedidos, caja, cocina). RLS por empresa; la sucursal la filtran las consultas (ADR-0011).';
 COMMENT ON COLUMN public.branches.id IS 'Identificador de la sucursal (UUIDv7, ADR-0013). Es el branch_id de las tablas de sucursal.';
@@ -292,10 +293,10 @@ CREATE TABLE public.categories (
 ALTER TABLE public.categories OWNER TO umami_owner;
 ALTER TABLE public.categories ADD CONSTRAINT categories_company_id_fkey FOREIGN KEY (company_id) REFERENCES companies(id);
 ALTER TABLE public.categories ADD CONSTRAINT categories_company_id_id_key UNIQUE (company_id, id);
-ALTER TABLE public.categories ADD CONSTRAINT categories_company_id_name_key UNIQUE (company_id, name);
 ALTER TABLE public.categories ADD CONSTRAINT categories_created_by_fkey FOREIGN KEY (created_by) REFERENCES users(id);
 ALTER TABLE public.categories ADD CONSTRAINT categories_name_check CHECK ((name <> ''::text));
 ALTER TABLE public.categories ADD CONSTRAINT categories_pkey PRIMARY KEY (id);
+CREATE UNIQUE INDEX categories_company_id_name_key ON public.categories USING btree (company_id, name) WHERE (archived_at IS NULL);
 ALTER TABLE public.categories ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.categories FORCE ROW LEVEL SECURITY;
 CREATE POLICY company_isolation ON public.categories AS PERMISSIVE FOR ALL TO public USING ((company_id = current_company_id())) WITH CHECK ((company_id = current_company_id()));
@@ -478,6 +479,51 @@ COMMENT ON COLUMN public.devices.pin_failures_window_start IS 'Cuándo empezó l
 COMMENT ON COLUMN public.devices.pin_failures_count IS 'PIN fallidos en la ventana actual, sumando a todas las personas. A los 20 se pausa el dispositivo.';
 COMMENT ON COLUMN public.devices.paused_until IS 'Hasta cuándo el dispositivo no acepta PIN (UTC) por demasiados fallidos; nula si no está pausado.';
 
+-- public.idempotency_keys
+CREATE TABLE public.idempotency_keys (
+    company_id uuid NOT NULL,
+    user_id uuid NOT NULL,
+    key text NOT NULL,
+    method text NOT NULL,
+    path text NOT NULL,
+    request_hash text NOT NULL,
+    status text NOT NULL,
+    response_status integer,
+    response_headers jsonb,
+    response_body bytea,
+    created_at timestamp with time zone NOT NULL,
+    completed_at timestamp with time zone
+);
+ALTER TABLE public.idempotency_keys OWNER TO umami_owner;
+ALTER TABLE public.idempotency_keys ADD CONSTRAINT idempotency_keys_check CHECK (((status = 'completed'::text) = ((response_status IS NOT NULL) AND (completed_at IS NOT NULL))));
+ALTER TABLE public.idempotency_keys ADD CONSTRAINT idempotency_keys_company_id_fkey FOREIGN KEY (company_id) REFERENCES companies(id);
+ALTER TABLE public.idempotency_keys ADD CONSTRAINT idempotency_keys_key_check CHECK ((key ~ '^[A-Za-z0-9_-]{16,64}$'::text));
+ALTER TABLE public.idempotency_keys ADD CONSTRAINT idempotency_keys_method_check CHECK ((method = ANY (ARRAY['POST'::text, 'PUT'::text, 'PATCH'::text, 'DELETE'::text])));
+ALTER TABLE public.idempotency_keys ADD CONSTRAINT idempotency_keys_path_check CHECK (((path <> ''::text) AND (length(path) <= 512)));
+ALTER TABLE public.idempotency_keys ADD CONSTRAINT idempotency_keys_pkey PRIMARY KEY (company_id, user_id, key);
+ALTER TABLE public.idempotency_keys ADD CONSTRAINT idempotency_keys_request_hash_check CHECK ((request_hash ~ '^[0-9a-f]{64}$'::text));
+ALTER TABLE public.idempotency_keys ADD CONSTRAINT idempotency_keys_response_status_check CHECK (((response_status >= 200) AND (response_status <= 499)));
+ALTER TABLE public.idempotency_keys ADD CONSTRAINT idempotency_keys_status_check CHECK ((status = ANY (ARRAY['in_progress'::text, 'completed'::text, 'failed'::text])));
+ALTER TABLE public.idempotency_keys ADD CONSTRAINT idempotency_keys_user_id_fkey FOREIGN KEY (user_id) REFERENCES users(id);
+CREATE INDEX idempotency_keys_created_at_idx ON public.idempotency_keys USING btree (created_at);
+ALTER TABLE public.idempotency_keys ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.idempotency_keys FORCE ROW LEVEL SECURITY;
+CREATE POLICY company_isolation ON public.idempotency_keys AS PERMISSIVE FOR ALL TO public USING ((company_id = current_company_id())) WITH CHECK ((company_id = current_company_id()));
+GRANT INSERT, SELECT, UPDATE ON public.idempotency_keys TO umami_app;
+COMMENT ON TABLE public.idempotency_keys IS 'Llaves de idempotencia de las escrituras (ADR-0013): la huella del cuerpo y la respuesta que se dio, para repetirla sin repetir el efecto. Por empresa y persona; caducan a las 24 horas. RLS por empresa.';
+COMMENT ON COLUMN public.idempotency_keys.company_id IS 'Empresa de la sesión que hizo la petición (companies.id).';
+COMMENT ON COLUMN public.idempotency_keys.user_id IS 'Persona que hizo la petición (users.id): la llave de una persona no choca con la de otra.';
+COMMENT ON COLUMN public.idempotency_keys.key IS 'El valor del encabezado Idempotency-Key (16 a 64 letras, números, guion o guion bajo; se recomienda un UUIDv7).';
+COMMENT ON COLUMN public.idempotency_keys.method IS 'Método HTTP de la petición (POST, PUT, PATCH o DELETE).';
+COMMENT ON COLUMN public.idempotency_keys.path IS 'Ruta de la petición, sin la consulta (hasta 512 caracteres).';
+COMMENT ON COLUMN public.idempotency_keys.request_hash IS 'Huella SHA-256 (hexadecimal) del método, la ruta y el cuerpo: la misma llave con otra huella es IDEMPOTENCY_KEY_REUSED.';
+COMMENT ON COLUMN public.idempotency_keys.status IS 'in_progress (la primera petición sigue corriendo), completed (ya tiene respuesta guardada) o failed (respondió 5xx: un reintento con la misma llave vuelve a correr).';
+COMMENT ON COLUMN public.idempotency_keys.response_status IS 'Código HTTP de la respuesta guardada (200 a 499; un 5xx no se guarda). Nulo en curso.';
+COMMENT ON COLUMN public.idempotency_keys.response_headers IS 'Encabezados que se repiten con la respuesta (Content-Type, ETag), como objeto JSON. Nulo en curso.';
+COMMENT ON COLUMN public.idempotency_keys.response_body IS 'Cuerpo de la respuesta guardada, tal cual se mandó (bytes). Nulo en curso o si no tenía cuerpo.';
+COMMENT ON COLUMN public.idempotency_keys.created_at IS 'Cuándo llegó la primera petición (UTC). La llave caduca 24 horas después.';
+COMMENT ON COLUMN public.idempotency_keys.completed_at IS 'Cuándo se guardó la respuesta (UTC); nulo en curso o fallida.';
+
 -- public.login_attempts
 CREATE TABLE public.login_attempts (
     email_hash text NOT NULL,
@@ -573,11 +619,13 @@ CREATE TABLE public.menu_snapshots (
     data jsonb NOT NULL,
     label text,
     published_by uuid,
-    created_at timestamp with time zone DEFAULT now() NOT NULL
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    format text NOT NULL
 );
 ALTER TABLE public.menu_snapshots OWNER TO umami_owner;
 ALTER TABLE public.menu_snapshots ADD CONSTRAINT menu_snapshots_company_id_fkey FOREIGN KEY (company_id) REFERENCES companies(id);
 ALTER TABLE public.menu_snapshots ADD CONSTRAINT menu_snapshots_company_id_version_key UNIQUE (company_id, version);
+ALTER TABLE public.menu_snapshots ADD CONSTRAINT menu_snapshots_format_check CHECK ((format = ANY (ARRAY['seed'::text, 'umami.menu/1'::text])));
 ALTER TABLE public.menu_snapshots ADD CONSTRAINT menu_snapshots_label_check CHECK ((label <> ''::text));
 ALTER TABLE public.menu_snapshots ADD CONSTRAINT menu_snapshots_pkey PRIMARY KEY (id);
 ALTER TABLE public.menu_snapshots ADD CONSTRAINT menu_snapshots_published_by_fkey FOREIGN KEY (published_by) REFERENCES users(id);
@@ -594,6 +642,7 @@ COMMENT ON COLUMN public.menu_snapshots.data IS 'El menú y los ajustes por sucu
 COMMENT ON COLUMN public.menu_snapshots.label IS 'Nota del administrador sobre el cambio («Precios de diciembre»); nula si no puso.';
 COMMENT ON COLUMN public.menu_snapshots.published_by IS 'Quién guardó la versión (users.id); nulo si la creó la semilla o el sistema.';
 COMMENT ON COLUMN public.menu_snapshots.created_at IS 'Cuándo se guardó la versión (UTC).';
+COMMENT ON COLUMN public.menu_snapshots.format IS 'Con qué formato se guardó data: umami.menu/1 (el documento MenuVersionData del contrato, se puede restaurar) o seed (el catalog.json de la semilla, con llaves de texto; no se restaura). P-059.';
 
 -- public.option_group_variants
 CREATE TABLE public.option_group_variants (
@@ -652,7 +701,7 @@ ALTER TABLE public.option_groups ADD CONSTRAINT option_groups_max_check CHECK ((
 ALTER TABLE public.option_groups ADD CONSTRAINT option_groups_min_check CHECK ((min >= 0));
 ALTER TABLE public.option_groups ADD CONSTRAINT option_groups_name_check CHECK ((name <> ''::text));
 ALTER TABLE public.option_groups ADD CONSTRAINT option_groups_pkey PRIMARY KEY (id);
-ALTER TABLE public.option_groups ADD CONSTRAINT option_groups_product_id_name_key UNIQUE (product_id, name);
+CREATE UNIQUE INDEX option_groups_product_id_name_key ON public.option_groups USING btree (product_id, name) WHERE (archived_at IS NULL);
 ALTER TABLE public.option_groups ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.option_groups FORCE ROW LEVEL SECURITY;
 CREATE POLICY company_isolation ON public.option_groups AS PERMISSIVE FOR ALL TO public USING ((company_id = current_company_id())) WITH CHECK ((company_id = current_company_id()));
@@ -690,10 +739,10 @@ ALTER TABLE public.options ADD CONSTRAINT options_company_id_group_id_fkey FOREI
 ALTER TABLE public.options ADD CONSTRAINT options_company_id_group_id_id_key UNIQUE (company_id, group_id, id);
 ALTER TABLE public.options ADD CONSTRAINT options_company_id_id_key UNIQUE (company_id, id);
 ALTER TABLE public.options ADD CONSTRAINT options_created_by_fkey FOREIGN KEY (created_by) REFERENCES users(id);
-ALTER TABLE public.options ADD CONSTRAINT options_group_id_name_key UNIQUE (group_id, name);
 ALTER TABLE public.options ADD CONSTRAINT options_name_check CHECK ((name <> ''::text));
 ALTER TABLE public.options ADD CONSTRAINT options_pkey PRIMARY KEY (id);
 ALTER TABLE public.options ADD CONSTRAINT options_price_delta_cents_check CHECK ((price_delta_cents >= 0));
+CREATE UNIQUE INDEX options_group_id_name_key ON public.options USING btree (group_id, name) WHERE (archived_at IS NULL);
 ALTER TABLE public.options ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.options FORCE ROW LEVEL SECURITY;
 CREATE POLICY company_isolation ON public.options AS PERMISSIVE FOR ALL TO public USING ((company_id = current_company_id())) WITH CHECK ((company_id = current_company_id()));
@@ -804,7 +853,6 @@ ALTER TABLE public.products OWNER TO umami_owner;
 ALTER TABLE public.products ADD CONSTRAINT products_company_id_category_id_fkey FOREIGN KEY (company_id, category_id) REFERENCES categories(company_id, id);
 ALTER TABLE public.products ADD CONSTRAINT products_company_id_fkey FOREIGN KEY (company_id) REFERENCES companies(id);
 ALTER TABLE public.products ADD CONSTRAINT products_company_id_id_key UNIQUE (company_id, id);
-ALTER TABLE public.products ADD CONSTRAINT products_company_id_name_key UNIQUE (company_id, name);
 ALTER TABLE public.products ADD CONSTRAINT products_company_id_tax_profile_id_fkey FOREIGN KEY (company_id, tax_profile_id) REFERENCES tax_profiles(company_id, id);
 ALTER TABLE public.products ADD CONSTRAINT products_created_by_fkey FOREIGN KEY (created_by) REFERENCES users(id);
 ALTER TABLE public.products ADD CONSTRAINT products_description_check CHECK ((description <> ''::text));
@@ -812,6 +860,7 @@ ALTER TABLE public.products ADD CONSTRAINT products_image_url_check CHECK ((imag
 ALTER TABLE public.products ADD CONSTRAINT products_name_check CHECK ((name <> ''::text));
 ALTER TABLE public.products ADD CONSTRAINT products_pkey PRIMARY KEY (id);
 ALTER TABLE public.products ADD CONSTRAINT products_station_kind_check CHECK ((station_kind = ANY (ARRAY['cold'::text, 'hot'::text, 'bar'::text])));
+CREATE UNIQUE INDEX products_company_id_name_key ON public.products USING btree (company_id, name) WHERE (archived_at IS NULL);
 ALTER TABLE public.products ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.products FORCE ROW LEVEL SECURITY;
 CREATE POLICY company_isolation ON public.products AS PERMISSIVE FOR ALL TO public USING ((company_id = current_company_id())) WITH CHECK ((company_id = current_company_id()));
@@ -939,7 +988,6 @@ CREATE TABLE public.stations (
     created_by uuid
 );
 ALTER TABLE public.stations OWNER TO umami_owner;
-ALTER TABLE public.stations ADD CONSTRAINT stations_branch_id_name_key UNIQUE (branch_id, name);
 ALTER TABLE public.stations ADD CONSTRAINT stations_company_id_branch_id_fkey FOREIGN KEY (company_id, branch_id) REFERENCES branches(company_id, id);
 ALTER TABLE public.stations ADD CONSTRAINT stations_company_id_branch_id_id_key UNIQUE (company_id, branch_id, id);
 ALTER TABLE public.stations ADD CONSTRAINT stations_created_by_fkey FOREIGN KEY (created_by) REFERENCES users(id);
@@ -947,6 +995,7 @@ ALTER TABLE public.stations ADD CONSTRAINT stations_kind_check CHECK ((kind = AN
 ALTER TABLE public.stations ADD CONSTRAINT stations_late_after_minutes_check CHECK ((late_after_minutes > 0));
 ALTER TABLE public.stations ADD CONSTRAINT stations_name_check CHECK ((name <> ''::text));
 ALTER TABLE public.stations ADD CONSTRAINT stations_pkey PRIMARY KEY (id);
+CREATE UNIQUE INDEX stations_branch_id_name_key ON public.stations USING btree (branch_id, name) WHERE (archived_at IS NULL);
 ALTER TABLE public.stations ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.stations FORCE ROW LEVEL SECURITY;
 CREATE POLICY company_isolation ON public.stations AS PERMISSIVE FOR ALL TO public USING ((company_id = current_company_id())) WITH CHECK ((company_id = current_company_id()));
@@ -1231,8 +1280,8 @@ ALTER TABLE public.variants ADD CONSTRAINT variants_company_id_product_id_id_key
 ALTER TABLE public.variants ADD CONSTRAINT variants_created_by_fkey FOREIGN KEY (created_by) REFERENCES users(id);
 ALTER TABLE public.variants ADD CONSTRAINT variants_name_check CHECK ((name <> ''::text));
 ALTER TABLE public.variants ADD CONSTRAINT variants_pkey PRIMARY KEY (id);
-ALTER TABLE public.variants ADD CONSTRAINT variants_product_id_name_key UNIQUE (product_id, name);
 ALTER TABLE public.variants ADD CONSTRAINT variants_unit_check CHECK ((unit = ANY (ARRAY['size'::text, 'piece'::text, 'unit'::text])));
+CREATE UNIQUE INDEX variants_product_id_name_key ON public.variants USING btree (product_id, name) WHERE (archived_at IS NULL);
 ALTER TABLE public.variants ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.variants FORCE ROW LEVEL SECURITY;
 CREATE POLICY company_isolation ON public.variants AS PERMISSIVE FOR ALL TO public USING ((company_id = current_company_id())) WITH CHECK ((company_id = current_company_id()));
@@ -1714,6 +1763,16 @@ CREATE OR REPLACE FUNCTION public.current_company_id()
 AS $function$ SELECT nullif(current_setting('app.company_id', true), '')::uuid $function$;
 -- La pueden ejecutar (además de su dueño): PUBLIC.
 COMMENT ON FUNCTION public.current_company_id() IS 'Empresa declarada en la transacción actual (app.company_id, con set_config local). Nula si no se declaró: las políticas de RLS no devuelven filas. ADR-0011.';
+
+-- public.open_branch_company(p_branch_id uuid)
+CREATE OR REPLACE FUNCTION public.open_branch_company(p_branch_id uuid)
+ RETURNS uuid
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'pg_catalog', 'public', 'pg_temp'
+AS $function$ SELECT b.company_id FROM public.branches b WHERE b.id = p_branch_id AND b.archived_at IS NULL $function$;
+-- La pueden ejecutar (además de su dueño): umami_app.
+COMMENT ON FUNCTION public.open_branch_company(p_branch_id uuid) IS 'Empresa de una sucursal que existe y no está archivada; nulo si no. Para las rutas públicas del menú (sesión 1.3.2), que no tienen sesión de la que salga la empresa.';
 
 -- ==================================================================================================
 -- Vistas

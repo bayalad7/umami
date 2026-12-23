@@ -122,20 +122,27 @@ VALUES ($1, $2, $3, $4, $5)
 ON CONFLICT (device_id, station_id) DO UPDATE SET archived_at = NULL, updated_at = now();
 
 -- name: CreateMenuSnapshot :one
--- Guarda una versión del menú completo. version es la siguiente de la empresa.
-INSERT INTO menu_snapshots (company_id, version, data, label, published_by)
-VALUES ($1, (SELECT coalesce(max(version), 0) + 1 FROM menu_snapshots WHERE company_id = $1), $2, $3, $4)
+-- Guarda una versión del menú completo. version es la siguiente de la empresa: quien llama tiene que haber tomado antes
+-- el candado del menú de la empresa (LockCompanyMenu), o dos guardados a la vez tomarían el mismo número (P-059).
+INSERT INTO menu_snapshots (company_id, version, format, data, label, published_by)
+VALUES ($1, (SELECT coalesce(max(version), 0) + 1 FROM menu_snapshots WHERE company_id = $1), $2, $3, $4, $5)
 RETURNING id, version;
 
+-- name: LockCompanyMenu :exec
+-- Candado de los cambios del menú de una empresa, hasta que termine la transacción (P-059): dos guardados a la vez se
+-- forman en fila en vez de tomar el mismo número de versión. pg_advisory_xact_lock recibe un número; hashtextextended
+-- convierte el texto «menu:<empresa>» en uno de 64 bits.
+SELECT pg_advisory_xact_lock(hashtextextended('menu:' || sqlc.arg(company_id)::uuid::text, 0));
+
 -- name: CountProducts :one
--- Cuántos productos tiene la empresa, archivados incluidos. La importación se niega si hay alguno: un menú archivado
--- también chocaría con los nombres únicos.
+-- Cuántos productos tiene la empresa, archivados incluidos. La importación se niega si hay alguno: importar sobre un
+-- menú que ya existe lo duplicaría.
 SELECT count(*) FROM products WHERE company_id = $1;
 
 -- name: ListMenuProducts :many
 -- Los productos vigentes del menú de la empresa, en el orden del menú. Un producto de una sección archivada tampoco
 -- está vigente: archivar «Micheladas» quita todas las micheladas.
-SELECT p.id, p.name, p.active
+SELECT p.id, p.name, p.active, p.category_id, p.description, p.image_url, p.sort
 FROM products p
 JOIN categories c ON c.company_id = p.company_id AND c.id = p.category_id
 WHERE p.company_id = $1 AND p.archived_at IS NULL AND c.archived_at IS NULL
@@ -143,7 +150,7 @@ ORDER BY c.sort, c.name, p.sort, p.name;
 
 -- name: ListMenuVariants :many
 -- Las presentaciones vigentes de todos los productos de la empresa.
-SELECT id, product_id, name
+SELECT id, product_id, name, unit
 FROM variants
 WHERE company_id = $1 AND archived_at IS NULL
 ORDER BY product_id, sort, name;
@@ -194,3 +201,36 @@ WHERE company_id = $1 AND branch_id = $2 AND NOT enabled;
 SELECT rule_id, price_cents
 FROM branch_price_overrides
 WHERE company_id = $1 AND branch_id = $2 AND archived_at IS NULL;
+
+-- name: ListMenuCategories :many
+-- Las secciones vigentes del menú de la empresa, en su orden.
+SELECT id, name
+FROM categories
+WHERE company_id = $1 AND archived_at IS NULL
+ORDER BY sort, name;
+
+-- name: ListBranchProductSorts :many
+-- El orden propio de los productos en una sucursal (los que lo tienen).
+SELECT product_id, sort
+FROM branch_products
+WHERE company_id = $1 AND branch_id = $2 AND sort IS NOT NULL;
+
+-- name: ListAvailabilityBlocksOn :many
+-- Lo agotado en una sucursal un día de entrega: los bloqueos vigentes que cubren ese día (P-058, CU-011).
+SELECT product_id, option_id
+FROM availability_blocks
+WHERE company_id = sqlc.arg(company_id) AND branch_id = sqlc.arg(branch_id) AND archived_at IS NULL
+  AND from_date <= sqlc.arg(day)::date AND (to_date IS NULL OR to_date >= sqlc.arg(day)::date);
+
+-- name: LatestMenuVersion :one
+-- El número de la versión más reciente del menú de la empresa; 0 si todavía no guarda ninguna.
+SELECT coalesce(max(version), 0)::integer AS version
+FROM menu_snapshots
+WHERE company_id = $1;
+
+-- name: ListTaxProfiles :many
+-- Los perfiles de impuestos vigentes de la empresa, por nombre.
+SELECT id, name, tax_object_code, included_in_price
+FROM tax_profiles
+WHERE company_id = $1 AND archived_at IS NULL
+ORDER BY name;

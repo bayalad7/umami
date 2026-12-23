@@ -3,6 +3,7 @@ package catalog
 import (
 	"fmt"     // fmt.Sprintf para los mensajes.
 	"strings" // strings.TrimRight para quitar los ceros de más de un porcentaje.
+	"uuid"    // El id de un perfil.
 )
 
 // FactorType es el tipo de factor de un impuesto: clave del catálogo c_TipoFactor del SAT.
@@ -60,6 +61,16 @@ type TaxLine struct {
 	RateID int32
 	// RateMicros es la tasa o cuota en millonésimas (0 si es Exento).
 	RateMicros int64
+}
+
+// TaxProfile es un perfil de impuestos de la empresa (tax_profiles): si es objeto de impuesto (c_ObjetoImp) y qué
+// impuestos traslada, en su orden de cálculo.
+type TaxProfile struct {
+	ID              uuid.UUID
+	Name            string
+	ObjectCode      string // Clave de c_ObjetoImp: 01, 02…
+	IncludedInPrice bool
+	Lines           []TaxLine
 }
 
 // FindTaxRate busca en el catálogo el renglón que permite trasladar ese impuesto, con ese factor y ese valor: primero

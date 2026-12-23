@@ -10,9 +10,11 @@
 // 3. Comprueba que lo que pide cada ruta cuadre con su `security` en el contrato: `security: []` o con `{}` es pública;
 //    `deviceCookie`/`deviceHeader` es de dispositivo; las demás piden sesión (con o sin permiso).
 // 4. Comprueba que cada permiso esté en la tabla de `docs/src/conceptos/permisos.md` con los mismos roles que en Go.
-// 5. Comprueba que lo que es de la empresa (una ruta con permiso sin `{branch_id}`, como `/v1/menu`) pida el permiso en
+// 5. Comprueba que una ruta pida `Idempotency-Key` en Go (`idempotent`) si y solo si su operación lo declara en el
+//    contrato (el parámetro `IdempotencyKey`; sesión 1.3.2).
+// 6. Comprueba que lo que es de la empresa (una ruta con permiso sin `{branch_id}`, como `/v1/menu`) pida el permiso en
 //    todas las sucursales de la persona (`all_branches`), y que solo esas lo hagan (sesión 1.3.1).
-// 6. Comprueba que el validador sí detecta errores (casos inválidos): un validador que deja pasar todo no prueba nada.
+// 7. Comprueba que el validador sí detecta errores (casos inválidos): un validador que deja pasar todo no prueba nada.
 //
 // Por qué así: la prueba de que «ninguna ruta queda sin permiso declarado» no puede vivir solo en Go (Go no lee el
 // contrato YAML sin una dependencia nueva), y tampoco solo aquí (aquí no se ve el router). La tabla exportada es el
@@ -84,6 +86,15 @@ function check(routeRows, ops, documented) {
         `${key} pide «${r.access}» pero su security en el contrato dice ${allowed.join(' o ')}`,
       );
     }
+    const declaresKey = (op.parameters ?? []).some(
+      (p) => p.$ref === '#/components/parameters/IdempotencyKey',
+    );
+    if (declaresKey !== Boolean(r.idempotent))
+      problems.push(
+        declaresKey
+          ? `${key}: el contrato pide Idempotency-Key y Go no la revisa (falta Idempotent en routeTable)`
+          : `${key}: Go pide Idempotency-Key y el contrato no la declara`,
+      );
     if (r.all_branches && r.access !== 'permission')
       problems.push(`${key}: all_branches solo tiene sentido en una ruta con permiso`);
     if (r.access === 'permission') {
@@ -122,6 +133,7 @@ if (Object.keys(documented).length === 0)
 const login = routes.find((r) => r.path === '/v1/auth/login');
 const withPermission = routes.find((r) => r.access === 'permission');
 const ofCompany = routes.find((r) => r.all_branches);
+const withKey = routes.find((r) => r.idempotent);
 const invalid = [
   { name: 'falta una operación', rows: routes.slice(1) },
   {
@@ -139,6 +151,10 @@ const invalid = [
   {
     name: 'una ruta de sucursal pidiendo el permiso en todas',
     rows: routes.map((r) => (r === withPermission ? { ...r, all_branches: true } : r)),
+  },
+  {
+    name: 'una escritura sin Idempotency-Key en Go',
+    rows: routes.map((r) => (r === withKey ? { ...r, idempotent: undefined } : r)),
   },
   {
     name: 'una ruta que no existe',

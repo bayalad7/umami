@@ -384,8 +384,13 @@ func validateImported(ctx context.Context, q *sqlcgen.Queries, companyID uuid.UU
 	if err != nil {
 		return err
 	}
+	// El candado del menú de la empresa (P-059): la versión se numera con max + 1 y nadie más puede guardar a la vez.
+	if err := q.LockCompanyMenu(ctx, companyID); err != nil {
+		return fmt.Errorf("tomar el candado del menú: %w", err)
+	}
+	// La versión de la semilla guarda el catálogo tal cual (formato «seed», con llaves de texto): no se restaura.
 	snapshot, err := q.CreateMenuSnapshot(ctx, sqlcgen.CreateMenuSnapshotParams{
-		CompanyID: companyID, Data: data, Label: pgtype.Text{String: "Semilla: " + f.Catalog, Valid: true},
+		CompanyID: companyID, Format: "seed", Data: data, Label: pgtype.Text{String: "Semilla: " + f.Catalog, Valid: true},
 	})
 	if err != nil {
 		return fmt.Errorf("guardar la versión del menú: %w", err)

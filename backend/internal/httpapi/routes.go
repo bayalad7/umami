@@ -30,12 +30,15 @@ type routeSpec struct {
 	Permission identity.Permission
 	// AllBranches pide el permiso en TODAS las sucursales donde trabaja la persona, no en la de la ruta: es para lo
 	// que es de la empresa y no lleva {branch_id} (el menú, /v1/menu/…). Así el gerente de una sucursal no cambia lo
-	// que venden las demás. Solo con accessPermission; el middleware llega en la 1.3.2 con las primeras rutas.
+	// que venden las demás. Solo con accessPermission; lo revisa requireCompanyPermission.
 	AllBranches bool
 	// LimitByIP pone el límite por IP: solo las que comprueban una contraseña o un código (ADR-0026 §9). Las del PIN
 	// no lo llevan: en un restaurante todas las tablets comparten la IP y cambian de usuario todo el día; las protegen
 	// los límites por persona y por dispositivo (revisión de la 1.2.3).
 	LimitByIP bool
+	// Idempotent pide Idempotency-Key (ADR-0013): toda escritura del contrato que la declara. El middleware idempotent
+	// guarda la respuesta para repetirla.
+	Idempotent bool
 	// Since es la sesión en que se implementa; vacío si ya está implementada.
 	Since string
 	// AllowTemporaryPIN deja pasar una sesión pin con PIN temporal (ver su sesión, cambiar el PIN, salir).
@@ -123,42 +126,42 @@ func routeTable() []routeSpec {
 		{Method: "POST", Path: "/v1/branches/{branch_id}/approvals/{approval_id}/deny", Access: accessPermission, Permission: identity.PermDecideApprovals, Since: "2.2.3"},
 		{Method: "POST", Path: "/v1/branches/{branch_id}/approvals/{approval_id}/claim", Access: accessPermission, Permission: identity.PermRequestApproval, Since: "2.2.3"},
 
-		// Menú público y cotización (contrato 1.3.1; se implementan en la 1.3.2).
-		{Method: "GET", Path: "/v1/branches/{branch_id}/menu", Access: accessPublic, Since: "1.3.2"},
-		{Method: "POST", Path: "/v1/branches/{branch_id}/quotes", Access: accessPublic, Since: "1.3.2"},
+		// Menú público y cotización (contrato 1.3.1, implementadas en la 1.3.2).
+		{Method: "GET", Path: "/v1/branches/{branch_id}/menu", Access: accessPublic, handler: withMenu(func(h *handlers) http.HandlerFunc { return h.getPublicMenu })},
+		{Method: "POST", Path: "/v1/branches/{branch_id}/quotes", Access: accessPublic, handler: withMenu(func(h *handlers) http.HandlerFunc { return h.createQuote })},
 
 		// Administración del menú de la empresa: ManageMenu en todas las sucursales de la persona.
 		{Method: "GET", Path: "/v1/menu", Access: accessPermission, Permission: identity.PermManageMenu, AllBranches: true, Since: "1.3.2"},
-		{Method: "POST", Path: "/v1/menu/categories", Access: accessPermission, Permission: identity.PermManageMenu, AllBranches: true, Since: "1.3.2"},
-		{Method: "PUT", Path: "/v1/menu/categories/order", Access: accessPermission, Permission: identity.PermManageMenu, AllBranches: true, Since: "1.3.2"},
-		{Method: "PATCH", Path: "/v1/menu/categories/{category_id}", Access: accessPermission, Permission: identity.PermManageMenu, AllBranches: true, Since: "1.3.2"},
-		{Method: "POST", Path: "/v1/menu/categories/{category_id}/archive", Access: accessPermission, Permission: identity.PermManageMenu, AllBranches: true, Since: "1.3.2"},
-		{Method: "POST", Path: "/v1/menu/categories/{category_id}/unarchive", Access: accessPermission, Permission: identity.PermManageMenu, AllBranches: true, Since: "1.3.2"},
-		{Method: "POST", Path: "/v1/menu/products", Access: accessPermission, Permission: identity.PermManageMenu, AllBranches: true, Since: "1.3.2"},
+		{Method: "POST", Path: "/v1/menu/categories", Access: accessPermission, Permission: identity.PermManageMenu, AllBranches: true, Idempotent: true, Since: "1.3.2"},
+		{Method: "PUT", Path: "/v1/menu/categories/order", Access: accessPermission, Permission: identity.PermManageMenu, AllBranches: true, Idempotent: true, Since: "1.3.2"},
+		{Method: "PATCH", Path: "/v1/menu/categories/{category_id}", Access: accessPermission, Permission: identity.PermManageMenu, AllBranches: true, Idempotent: true, Since: "1.3.2"},
+		{Method: "POST", Path: "/v1/menu/categories/{category_id}/archive", Access: accessPermission, Permission: identity.PermManageMenu, AllBranches: true, Idempotent: true, Since: "1.3.2"},
+		{Method: "POST", Path: "/v1/menu/categories/{category_id}/unarchive", Access: accessPermission, Permission: identity.PermManageMenu, AllBranches: true, Idempotent: true, Since: "1.3.2"},
+		{Method: "POST", Path: "/v1/menu/products", Access: accessPermission, Permission: identity.PermManageMenu, AllBranches: true, Idempotent: true, Since: "1.3.2"},
 		{Method: "POST", Path: "/v1/menu/products/validate", Access: accessPermission, Permission: identity.PermManageMenu, AllBranches: true, Since: "1.3.2"},
 		{Method: "GET", Path: "/v1/menu/products/{product_id}", Access: accessPermission, Permission: identity.PermManageMenu, AllBranches: true, Since: "1.3.2"},
-		{Method: "PUT", Path: "/v1/menu/products/{product_id}", Access: accessPermission, Permission: identity.PermManageMenu, AllBranches: true, Since: "1.3.2"},
-		{Method: "POST", Path: "/v1/menu/products/{product_id}/archive", Access: accessPermission, Permission: identity.PermManageMenu, AllBranches: true, Since: "1.3.2"},
-		{Method: "POST", Path: "/v1/menu/products/{product_id}/unarchive", Access: accessPermission, Permission: identity.PermManageMenu, AllBranches: true, Since: "1.3.2"},
-		{Method: "GET", Path: "/v1/menu/tax-profiles", Access: accessPermission, Permission: identity.PermManageMenu, AllBranches: true, Since: "1.3.2"},
+		{Method: "PUT", Path: "/v1/menu/products/{product_id}", Access: accessPermission, Permission: identity.PermManageMenu, AllBranches: true, Idempotent: true, Since: "1.3.2"},
+		{Method: "POST", Path: "/v1/menu/products/{product_id}/archive", Access: accessPermission, Permission: identity.PermManageMenu, AllBranches: true, Idempotent: true, Since: "1.3.2"},
+		{Method: "POST", Path: "/v1/menu/products/{product_id}/unarchive", Access: accessPermission, Permission: identity.PermManageMenu, AllBranches: true, Idempotent: true, Since: "1.3.2"},
+		{Method: "GET", Path: "/v1/menu/tax-profiles", Access: accessPermission, Permission: identity.PermManageMenu, AllBranches: true, handler: withMenu(func(h *handlers) http.HandlerFunc { return h.listTaxProfiles })},
 		{Method: "GET", Path: "/v1/menu/versions", Access: accessPermission, Permission: identity.PermManageMenu, AllBranches: true, Since: "1.3.2"},
 		{Method: "GET", Path: "/v1/menu/versions/{version}", Access: accessPermission, Permission: identity.PermManageMenu, AllBranches: true, Since: "1.3.2"},
-		{Method: "POST", Path: "/v1/menu/versions/{version}/restore", Access: accessPermission, Permission: identity.PermManageMenu, AllBranches: true, Since: "1.3.2"},
+		{Method: "POST", Path: "/v1/menu/versions/{version}/restore", Access: accessPermission, Permission: identity.PermManageMenu, AllBranches: true, Idempotent: true, Since: "1.3.2"},
 
 		// Menú de una sucursal: ManageMenu en la sucursal de la ruta.
 		{Method: "GET", Path: "/v1/branches/{branch_id}/menu/settings", Access: accessPermission, Permission: identity.PermManageMenu, Since: "1.3.2"},
-		{Method: "PUT", Path: "/v1/branches/{branch_id}/menu/products/{product_id}", Access: accessPermission, Permission: identity.PermManageMenu, Since: "1.3.2"},
-		{Method: "PUT", Path: "/v1/branches/{branch_id}/menu/price-overrides/{rule_id}", Access: accessPermission, Permission: identity.PermManageMenu, Since: "1.3.2"},
-		{Method: "DELETE", Path: "/v1/branches/{branch_id}/menu/price-overrides/{rule_id}", Access: accessPermission, Permission: identity.PermManageMenu, Since: "1.3.2"},
+		{Method: "PUT", Path: "/v1/branches/{branch_id}/menu/products/{product_id}", Access: accessPermission, Permission: identity.PermManageMenu, Idempotent: true, Since: "1.3.2"},
+		{Method: "PUT", Path: "/v1/branches/{branch_id}/menu/price-overrides/{rule_id}", Access: accessPermission, Permission: identity.PermManageMenu, Idempotent: true, Since: "1.3.2"},
+		{Method: "DELETE", Path: "/v1/branches/{branch_id}/menu/price-overrides/{rule_id}", Access: accessPermission, Permission: identity.PermManageMenu, Idempotent: true, Since: "1.3.2"},
 		{Method: "GET", Path: "/v1/branches/{branch_id}/stations", Access: accessPermission, Permission: identity.PermManageMenu, Since: "1.3.2"},
-		{Method: "POST", Path: "/v1/branches/{branch_id}/stations", Access: accessPermission, Permission: identity.PermManageMenu, Since: "1.3.2"},
-		{Method: "PATCH", Path: "/v1/branches/{branch_id}/stations/{station_id}", Access: accessPermission, Permission: identity.PermManageMenu, Since: "1.3.2"},
-		{Method: "POST", Path: "/v1/branches/{branch_id}/stations/{station_id}/archive", Access: accessPermission, Permission: identity.PermManageMenu, Since: "1.3.2"},
+		{Method: "POST", Path: "/v1/branches/{branch_id}/stations", Access: accessPermission, Permission: identity.PermManageMenu, Idempotent: true, Since: "1.3.2"},
+		{Method: "PATCH", Path: "/v1/branches/{branch_id}/stations/{station_id}", Access: accessPermission, Permission: identity.PermManageMenu, Idempotent: true, Since: "1.3.2"},
+		{Method: "POST", Path: "/v1/branches/{branch_id}/stations/{station_id}/archive", Access: accessPermission, Permission: identity.PermManageMenu, Idempotent: true, Since: "1.3.2"},
 
 		// Agotados (CU-011): MarkUnavailable en la sucursal de la ruta.
 		{Method: "GET", Path: "/v1/branches/{branch_id}/availability-blocks", Access: accessPermission, Permission: identity.PermMarkUnavailable, Since: "1.3.2"},
-		{Method: "POST", Path: "/v1/branches/{branch_id}/availability-blocks", Access: accessPermission, Permission: identity.PermMarkUnavailable, Since: "1.3.2"},
-		{Method: "POST", Path: "/v1/branches/{branch_id}/availability-blocks/{block_id}/release", Access: accessPermission, Permission: identity.PermMarkUnavailable, Since: "1.3.2"},
+		{Method: "POST", Path: "/v1/branches/{branch_id}/availability-blocks", Access: accessPermission, Permission: identity.PermMarkUnavailable, Idempotent: true, Since: "1.3.2"},
+		{Method: "POST", Path: "/v1/branches/{branch_id}/availability-blocks/{block_id}/release", Access: accessPermission, Permission: identity.PermMarkUnavailable, Idempotent: true, Since: "1.3.2"},
 
 		// Tiempo real (1.5.1).
 		{Method: "POST", Path: "/v1/realtime/tickets", Access: accessSession, Since: "1.5.1"},
@@ -169,11 +172,19 @@ func routeTable() []routeSpec {
 // wrap envuelve la función de una ruta con el middleware que corresponde a lo que pide. El orden de afuera hacia
 // adentro: límite por IP (frena una ráfaga antes de tocar la base), sesión, empresa y permiso.
 func (h *handlers) wrap(spec routeSpec, f http.HandlerFunc) http.HandlerFunc {
+	// La idempotencia va lo más adentro: solo guarda llave una petición que ya pasó sesión, empresa y permiso.
+	if spec.Idempotent {
+		f = h.idempotent(f)
+	}
 	switch spec.Access {
 	case accessSession:
 		f = h.requireSessionAllowing(spec.AllowTemporaryPIN, f)
 	case accessPermission:
-		f = h.requireSession(h.requireCompany(h.requirePermission(spec.Permission, f)))
+		if spec.AllBranches {
+			f = h.requireSession(h.requireCompany(h.requireCompanyPermission(spec.Permission, f)))
+		} else {
+			f = h.requireSession(h.requireCompany(h.requirePermission(spec.Permission, f)))
+		}
 	case accessDevice:
 		f = h.requireDevice(f)
 	}

@@ -11,14 +11,35 @@
 package catalog
 
 import (
-	"uuid" // uuid.UUID: los ids de productos, presentaciones, grupos, opciones y reglas.
+	"errors" // errors.New para ErrBranchNotFound.
+	"time"   // La hora de inicio del día de operación de una sucursal.
+	"uuid"   // uuid.UUID: los ids de productos, presentaciones, grupos, opciones y reglas.
 )
+
+// ErrBranchNotFound es el error de quien busca una sucursal abierta (store.FindOpenBranch) y no la encuentra: no
+// existe, está cerrada (archivada) o, dentro de una empresa, es de otra. Las tres se ven igual desde fuera.
+var ErrBranchNotFound = errors.New("catalog: la sucursal no existe o está cerrada")
+
+// Branch es lo que el menú necesita saber de una sucursal abierta: de qué empresa es, su moneda y su reloj (para saber
+// qué día de operación es hoy, businessday).
+type Branch struct {
+	ID, CompanyID uuid.UUID
+	Currency      string
+	Timezone      string
+	// DayStart es la hora local a la que empieza su día de operación, desde la medianoche.
+	DayStart time.Duration
+}
 
 // Menu es el menú vigente de una empresa con los ajustes de sus sucursales.
 //
 // «Vigente» quiere decir que quien lo arma ya dejó fuera lo archivado y las reglas inactivas: aquí solo está lo que
 // se puede vender.
 type Menu struct {
+	// Version es la versión guardada del menú de la que sale (menu_snapshots.version); 0 si la empresa todavía no
+	// guarda ninguna.
+	Version int
+	// Categories son las secciones vigentes del menú, en su orden.
+	Categories []Category
 	// Products son los productos del menú de la empresa, en el orden del menú.
 	Products []Product
 	// Branches son los ajustes de cada sucursal, por id de sucursal. Una sucursal sin ajustes está con un
@@ -26,10 +47,22 @@ type Menu struct {
 	Branches map[uuid.UUID]BranchAdjustments
 }
 
+// Category es una sección del menú (Ceviches, Micheladas…).
+type Category struct {
+	ID   uuid.UUID
+	Name string
+}
+
 // Product es algo que se vende: ceviche, michelada, Coca Cola.
 type Product struct {
 	ID   uuid.UUID
 	Name string
+	// CategoryID es su sección del menú; Description e ImageURL, lo que ve el cliente ("" si no hay).
+	CategoryID  uuid.UUID
+	Description string
+	ImageURL    string
+	// Sort es su posición dentro de su sección (products.sort).
+	Sort int
 	// Active es falso si el producto se quitó del menú por ahora: no se ofrece (NOT_OFFERED).
 	Active bool
 	// Variants son sus presentaciones (½ litro, litro…). Todo producto tiene al menos una.
@@ -44,6 +77,8 @@ type Product struct {
 type Variant struct {
 	ID   uuid.UUID
 	Name string
+	// Unit es cómo se vende: "size" (un tamaño), "piece" (una pieza) o "unit" (de uno en uno).
+	Unit string
 }
 
 // OptionGroup es una pregunta al pedir: cuántas respuestas pide (Min a Max) y cuáles hay.
@@ -107,11 +142,22 @@ type Condition struct {
 
 // BranchAdjustments son los ajustes del menú en una sucursal (ADR-0022): qué productos no vende y qué reglas tienen
 // otro precio. Las condiciones de las reglas no cambian: sigue coincidiendo exactamente una.
+//
+// También trae lo agotado del día de entrega para el que se cargó el menú (P-058, CU-011). Eso no es menú sino
+// operación del día: quien carga el menú decide de qué día (store.LoadMenuOn); sin día, no hay nada agotado.
 type BranchAdjustments struct {
 	// DisabledProducts son los productos que la sucursal no vende (el valor true marca que está deshabilitado).
 	DisabledProducts map[uuid.UUID]bool
 	// PriceOverrides son los precios propios de la sucursal, por id de regla.
 	PriceOverrides map[uuid.UUID]int64
+	// ProductSort es otra posición de un producto en el menú de la sucursal (branch_products.sort); un producto sin
+	// entrada va en la posición del menú de la empresa.
+	ProductSort map[uuid.UUID]int
+	// SoldOutProducts son los productos agotados ese día: no se venden (PRODUCT_UNAVAILABLE).
+	SoldOutProducts map[uuid.UUID]bool
+	// SoldOutOptions son las opciones agotadas ese día, por id (cada opción es de un solo grupo): pedirlas es
+	// PRODUCT_UNAVAILABLE y no se ofrecen; si una es la opción por omisión de su grupo, no se pone sola.
+	SoldOutOptions map[uuid.UUID]bool
 }
 
 // product busca un producto por id. Devuelve un puntero (para no copiar el producto entero) o nil si no existe.

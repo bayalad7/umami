@@ -2,7 +2,7 @@
 
 El modelo **lógico** de Umami: qué se guarda, con qué campos, cómo se relaciona y qué pertenece a cada empresa y
 sucursal. **No es SQL**: las migraciones se escriben a partir de este documento, desde la sesión 1.1.1, en
-`backend/internal/store/migrations/` (hoy, de la `00001` a la `00010`: ver «Qué existe hoy en la base»). Si una
+`backend/internal/store/migrations/` (hoy, de la `00001` a la `00011`: ver «Qué existe hoy en la base»). Si una
 migración y este documento no coinciden, se corrige el que esté mal en el mismo cambio. Sale de los casos de
 uso ([Casos de uso](../casos/README.md)), de los estados ([Estados y transiciones](estados.md)), de los ADR 0011, 0012
 y 0013 y del menú real de El Machín.
@@ -93,8 +93,9 @@ y reglas de precio) y [ADR-0023](../adr/0023-convenciones-del-modelo-de-datos.md
 
 ## Qué existe hoy en la base
 
-Al cerrar el sprint 1.2 (2026-12-02) hay 34 tablas en el esquema `public` (29 con RLS forzado; las 5 sin RLS son
-catálogos del SAT) y 30 funciones en el esquema `auth`. Lo demás de este documento es diseño y se crea en su sprint.
+Desde la sesión 1.3.2 hay 35 tablas en el esquema `public` (30 con RLS forzado; las 5 sin RLS son catálogos del SAT),
+30 funciones en el esquema `auth` y una en `public` (`open_branch_company`). Lo demás de este documento es diseño y se
+crea en su sprint.
 
 Este documento es el **diseño**. **Cómo está la base hoy**, tabla por tabla y columna por columna (aunque varias
 migraciones la hayan alterado), con sus restricciones, índices, políticas de RLS, permisos y funciones, está en
@@ -114,6 +115,10 @@ coinciden con este documento, manda la base y se corrige aquí.
 | `00008_devices_and_pins` | 1.2.3 | `staff_pins`, `device_pairing_codes` (y columnas nuevas en `devices`, `sessions` y `auth_events`) |
 | `00009_approvals` | 1.2.3 | `approvals` |
 | `00010_pin_hardening` | 1.2.3 | Ninguna: `auth.set_pin` revisa la asignación y `auth.revoke_user_pin_sessions` |
+| `00011_menu_api` | 1.3.2 | `idempotency_keys`; `menu_snapshots.format`; la función `open_branch_company` (con su política de lectura en `branches`); nombres únicos solo entre lo no archivado en categorías, productos, presentaciones, grupos, opciones y estaciones |
+
+El comentario en español del esquema `public` (P-075) no está en una migración sino en `bootstrap/roles.sql`: el
+esquema es del dueño de la base y solo el bootstrap, que corre como superusuario, lo puede comentar.
 
 ### Identidad y autenticación, como están hoy
 
@@ -399,7 +404,8 @@ erDiagram
 
 **`products`:** `category_id → categories`, `name text`, `description text`, `station_kind text CHECK (cold|hot|bar)`
 (a qué tipo de estación va), `tax_profile_id → tax_profiles`, `sort int`, `image_url text null`, `active bool`,
-`archived_at`. `UNIQUE (company_id, name)`.
+`archived_at`. Nombre único entre los productos no archivados de la empresa (índice parcial desde la `00011`: archivar
+un producto libera su nombre; lo mismo vale para categorías, presentaciones, grupos, opciones y estaciones).
 
 **`branch_products`:** `product_id → products`, `enabled bool = true` (una sucursal puede **no vender** un producto),
 `station_id → stations null` (si es nulo, se usa la estación de la sucursal del tipo `station_kind`; si la sucursal
@@ -466,8 +472,9 @@ station_id)`.
 
 **`menu_snapshots`:** `version int`, `data jsonb` (el menú de la empresa **y** los ajustes de cada sucursal), `label
 text`, `published_by`. La API solo inserta y lee: una versión guardada no cambia. `UNIQUE (company_id, version)`. Cada «Guardar» del administrador crea una versión que se puede consultar y restaurar
-(CU-022). **Formato de `data` (diseñado en el contrato 0.6.0, sesión 1.3.1; se implementa en la 1.3.2, P-059):** un
-campo `format` dice cómo se guardó. `umami.menu/1` es el documento de `MenuVersionData` (categorías, productos con sus
+(CU-022). **Formato de `data` (diseñado en el contrato 0.6.0, sesión 1.3.1; la columna `format` existe desde la `00011`, y
+guardar y restaurar versiones `umami.menu/1` llega en el tramo B de la 1.3.2, P-059):** el campo `format` dice cómo se
+guardó. `umami.menu/1` es el documento de `MenuVersionData` (categorías, productos con sus
 ids y solo sus reglas activas, y los ajustes de cada sucursal) y se puede restaurar; `seed` es el `catalog.json` que
 guarda la semilla de la 1.1.4 (llaves de texto, sin ids de la base) y no se restaura. Restaurar no reescribe la
 historia: crea una versión nueva.
@@ -814,9 +821,13 @@ lo hace WebSocket con `LISTEN/NOTIFY` (que manda el `seq`, no el objeto, ADR-000
 
 El rol de la API (`umami_app`) tiene **solo `INSERT` y `SELECT`** sobre `audit_log`: ni `UPDATE` ni `DELETE`.
 
-**`idempotency_keys`** (sin RLS): `company_id`, `key text`, `endpoint text`, `request_hash text`, `status_code int`,
-`response jsonb`, `created_at`, `expires_at`. `UNIQUE (company_id, key, endpoint)`. Si la misma llave llega con otro
-`request_hash`, es un error (no una repetición).
+**`idempotency_keys`** [E] (implementada en la 1.3.2, migración `00011`; ADR-0013): `company_id`, `user_id` (la llave
+es de una persona: la de otra no choca), `key text`, `method`, `path`, `request_hash` (SHA-256 del método, la ruta y el
+cuerpo), `status` (`in_progress`, `completed` o `failed`), `response_status`, `response_headers jsonb` (`Content-Type`,
+`ETag`), `response_body bytea`, `created_at` y `completed_at`. `PK (company_id, user_id, key)`, RLS por empresa. Si la
+misma llave llega con otra huella, es un error (`422 IDEMPOTENCY_KEY_REUSED`), no una repetición. La API nunca borra:
+una llave fallida (5xx), caducada (24 horas) o abandonada en curso (60 segundos) se vuelve a tomar con
+`INSERT … ON CONFLICT DO UPDATE`; borrar las viejas queda para el trabajo diario de River (P-068).
 
 ## Estados como columnas
 

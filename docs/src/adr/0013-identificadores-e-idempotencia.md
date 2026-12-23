@@ -33,3 +33,21 @@ en `localStorage`.
 - **Positivas:** el sistema tolera redes malas desde el día uno.
 - **Negativas:** guardar llaves de idempotencia (tabla con caducidad).
 - **Revertir:** no aplica; es base del diseño.
+
+## Cómo quedó en la sesión 1.3.2
+
+- **Tabla `idempotency_keys`** (migración `00011`, RLS por empresa): la llave es de una **persona** en una empresa
+  (`PK (company_id, user_id, key)`) y guarda la huella SHA-256 del método, la ruta y el cuerpo, y la respuesta final
+  (código, `Content-Type`, `ETag` y cuerpo). Caduca a las 24 horas.
+- **Middleware `idempotent`** en `httpapi`, solo en las rutas marcadas `Idempotent` en `routeTable` (las escrituras que
+  declaran `Idempotency-Key` en el contrato; `check-routes.mjs` comprueba que coincidan). Va dentro de la sesión, la
+  empresa y el permiso. Las reglas (repetir, en curso, otra petición) viven en el paquete `internal/idempotency`.
+- **La API nunca borra llaves:** una respuesta 5xx deja la llave `failed` y el reintento la vuelve a tomar
+  (`INSERT … ON CONFLICT DO UPDATE`), igual que una caducada o una abandonada. Borrar las viejas queda para el trabajo
+  diario de River (P-068).
+- **Limitación aceptada (decisión de Benjamín):** la llave se guarda en una transacción aparte de la acción. Si el
+  servidor se cae entre las dos, la llave queda «en curso»: durante 60 segundos el reintento recibe `409` con
+  `Retry-After`, y después la acción vuelve a correr. Meterla en la transacción de cada acción complicaría todos los
+  handlers.
+- **El alta de personal con PIN sigue sin llave** (cierra P-046): su cuerpo lleva un PIN de 4 a 6 dígitos y la huella
+  de un cuerpo así se adivina probando todos los PIN. La pantalla desactiva el botón mientras espera.

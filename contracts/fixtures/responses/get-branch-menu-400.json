@@ -1,0 +1,22 @@
+{
+  "method": "GET",
+  "path": "/v1/branches/{branch_id}/menu",
+  "status": 400,
+  "content_type": "application/problem+json",
+  "body": {
+    "code": "VALIDATION_FAILED",
+    "detail": "Revisa los datos marcados.",
+    "errors": [
+      {
+        "code": "VALIDATION_FAILED",
+        "message": "La fecha de entrega no puede ser anterior a hoy (2026-12-23).",
+        "pointer": "date"
+      }
+    ],
+    "instance": "/v1/branches/019350a4-0000-7000-8000-000000000001/menu",
+    "request_id": "req_test",
+    "status": 400,
+    "title": "Datos inválidos",
+    "type": "/problems/validation-failed"
+  }
+}
