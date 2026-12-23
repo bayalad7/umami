@@ -15,3 +15,5 @@ backend/
 # Respuestas reales del backend que guardan las pruebas de Go (`go test ./internal/httpapi -update`); Go las compara
 # byte por byte, así que no se reformatean (P-046, ADR-0024).
 contracts/fixtures/
+# Tipos generados desde contracts/openapi.yaml (packages/api-client/scripts/generate.mjs): se comparan tal cual.
+packages/api-client/src/schema.d.ts

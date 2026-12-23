@@ -1,0 +1,10 @@
+// La base de TypeScript (tsconfig.base.json) más JSX, para los paquetes y apps con React (@umami/ui, los bocetos,
+// apps/web…). `extends` hereda todo y aquí solo se agrega lo de React.
+{
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    // JSX: la sintaxis tipo HTML dentro de TypeScript (<Button />). "react-jsx" la traduce a llamadas de React sin
+    // tener que importar React en cada archivo.
+    "jsx": "react-jsx"
+  }
+}

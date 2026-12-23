@@ -1,0 +1,4731 @@
+// ARCHIVO GENERADO por packages/api-client/scripts/generate.mjs desde contracts/openapi.yaml. No se edita a mano:
+// cambia el contrato y corre `pnpm --filter @umami/api-client generate` (ADR-0024).
+
+export interface paths {
+    "/health": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Estado del servicio
+         * @description Responde `200` si el servidor está en pie. No requiere autenticación ni `Idempotency-Key` y no toca la base
+         *     de datos. Lo usan Docker Compose, el balanceador y los monitores.
+         */
+        get: operations["getHealth"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ready": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Si el servicio puede atender
+         * @description Responde `200` si el servidor puede atender peticiones: hoy, si PostgreSQL contesta (un `ping` con tiempo
+         *     máximo de 2 segundos). Si no contesta, `503 SERVICE_UNAVAILABLE`. No requiere autenticación.
+         *
+         *     **Diferencia con `/health`:** `/health` dice que el proceso está vivo y nunca toca la base; Docker lo usa para
+         *     decidir si reinicia el contenedor (reiniciar la API no arregla una base caída). `/ready` lo usan el balanceador
+         *     y los monitores para saber si mandarle tráfico.
+         */
+        get: operations["getReady"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/auth/login": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Iniciar sesión con correo y contraseña
+         * @description Para quien entra desde un equipo que **no** está emparejado (en uno emparejado se entra con PIN). Si la persona
+         *     tiene asignaciones en una sola empresa, la sesión sale con ella; si tiene en varias, sale sin empresa y con la
+         *     lista en `companies` para elegir con `PUT /v1/auth/session/company`.
+         *
+         *     **No revela si el correo existe:** un correo desconocido y una contraseña incorrecta dan el mismo
+         *     `401 INVALID_CREDENTIALS` y tardan lo mismo. Tras 5 fallidos seguidos del mismo correo (exista o no), responde
+         *     `429 RATE_LIMITED` con `Retry-After`, que se duplica hasta 15 minutos.
+         *
+         *     Con `delivery = cookie` (web y escritorio), el token llega solo en `Set-Cookie` y **no** en el cuerpo. Con
+         *     `delivery = bearer` (Expo), llega en `token` y no hay cookie.
+         */
+        post: operations["login"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/auth/logout": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cerrar esta sesión
+         * @description Cierra la sesión con la que se hace la petición y vence su cookie. En una sesión `pin` es «Cambiar de usuario»:
+         *     solo vence la cookie de sesión, el dispositivo sigue emparejado y vuelve a la lista del personal. En una sesión
+         *     `password` la respuesta lleva además `Clear-Site-Data: "cookies"`.
+         */
+        post: operations["logout"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/auth/logout-all": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cerrar sesión en todos lados
+         * @description Cierra **todas** las sesiones de la persona, en cualquier equipo, incluida esta. Las conexiones de WebSocket de
+         *     esas sesiones reciben `session_ended` y se cierran.
+         */
+        post: operations["logoutAll"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/auth/session": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * La sesión actual
+         * @description Quién está dentro, de qué empresa, en qué sucursales y con qué roles, y cuándo vence la sesión. Sirve para
+         *     cualquier tipo de sesión (`password` o `pin`). Nunca devuelve el token. Los roles se leen frescos en cada
+         *     petición: si el administrador quita uno, aquí ya no aparece.
+         */
+        get: operations["getSession"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/auth/session/company": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Elegir o cambiar la empresa de la sesión
+         * @description Para quien tiene asignaciones en varias empresas. Emite un **token nuevo** (ADR-0026 §1: renovar al cambiar de
+         *     privilegios) y cierra el anterior. Una empresa en la que la persona no tiene asignación activa responde
+         *     `404 NOT_FOUND`, igual que una que no existe.
+         */
+        put: operations["selectCompany"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/auth/password": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Cambiar la contraseña
+         * @description Pide la contraseña actual (OWASP: volver a autenticarse antes de cambiar una credencial). La nueva tiene de 15 a
+         *     128 caracteres, sin reglas de composición, y no puede ser una de la lista de contraseñas comunes. Cierra las
+         *     **demás** sesiones de la persona y emite un token nuevo para esta (con `delivery = bearer`, en `token`; con
+         *     cookie, en `Set-Cookie`). Solo para sesiones `password`.
+         *
+         *     Errores: contraseña actual incorrecta, `401 INVALID_CREDENTIALS`; nueva inválida, `400 VALIDATION_FAILED` con
+         *     `PASSWORD_TOO_SHORT`, `PASSWORD_TOO_LONG` o `PASSWORD_TOO_COMMON` en `errors`.
+         */
+        put: operations["changePassword"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/branches/{branch_id}/invitations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Sucursal. Todo lo que es de una sucursal (órdenes, caja, cocina) va bajo `/v1/branches/{branch_id}`. */
+                branch_id: components["parameters"]["BranchId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Invitar a una persona con correo
+         * @description Rol: `ADM` de la sucursal. Esta respuesta es **igual** exista o no una cuenta con ese correo. La asignación se
+         *     crea solo cuando la persona acepta. El enlace (`invite_url`) es de un solo uso y dura 7 días; mientras no haya
+         *     envío de correo (P-063), el administrador lo comparte a mano (por WhatsApp) y solo aparece en esta respuesta.
+         *
+         *     **Límite conocido (ADR-0026 §4):** mientras el administrador tenga el enlace, podría abrirlo él mismo e intentar
+         *     crear la cuenta; la respuesta le diría si el correo ya existe. Cuando haya envío de correo, el enlace irá solo
+         *     al correo de la persona y `invite_url` dejará de aparecer aquí.
+         *
+         *     Para el personal que solo entra con PIN (sin correo) no hay invitación: lo da de alta el administrador (CU-023,
+         *     sesión 1.2.3).
+         */
+        post: operations["createInvitation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/invitations/{invitation_token}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description El token del enlace de la invitación. No se puede adivinar; el servidor solo guarda su huella. */
+                invitation_token: components["parameters"]["InvitationToken"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Ver una invitación
+         * @description Lo que ve quien abre el enlace: qué empresa y sucursal lo invitan y quién. **No** dice si el correo ya tiene
+         *     cuenta; la pantalla ofrece las dos opciones («Ya tengo cuenta» y «Crear mi contraseña»). Un enlace que no existe,
+         *     ya se usó o venció es `404 NOT_FOUND`.
+         */
+        get: operations["getInvitation"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/invitations/{invitation_token}/accept": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description El token del enlace de la invitación. No se puede adivinar; el servidor solo guarda su huella. */
+                invitation_token: components["parameters"]["InvitationToken"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Aceptar una invitación
+         * @description Dos formas:
+         *
+         *     - **Ya tiene cuenta:** con su sesión (inició sesión antes con el correo de la invitación). El cuerpo va vacío
+         *       (`{}`). Si el correo de la sesión no es el de la invitación, `403 FORBIDDEN`.
+         *     - **No tiene cuenta:** sin sesión, con `name` y `password` (15 a 128 caracteres). Si resulta que el correo ya
+         *       tiene cuenta, responde `401 INVALID_CREDENTIALS`, igual que un inicio de sesión fallido: hay que entrar con
+         *       la contraseña de siempre.
+         *
+         *     Al aceptar se crea la asignación con los roles de la invitación y responde una sesión ya en esa empresa.
+         */
+        post: operations["acceptInvitation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/branches/{branch_id}/staff": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Sucursal. Todo lo que es de una sucursal (órdenes, caja, cocina) va bajo `/v1/branches/{branch_id}`. */
+                branch_id: components["parameters"]["BranchId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Dar de alta a una persona que entra con PIN
+         * @description Permiso `ManageStaff` (rol `ADM` de la sucursal). Crea a la persona (sin correo: solo entra con PIN en los
+         *     dispositivos de la sucursal), su asignación con sus roles y el permiso «Atender pedidos», y su **PIN temporal**:
+         *     la primera vez que entre, Umami le pide cambiarlo por uno que solo ella conozca (CU-023).
+         *
+         *     El PIN tiene de 4 a 6 dígitos y no puede ser trivial (`0000`, `1234`…): si no cumple, `400 VALIDATION_FAILED`
+         *     con `PIN_INVALID_FORMAT` o `PIN_TOO_SIMPLE`. No tiene que ser único: en el dispositivo primero se elige el nombre.
+         *
+         *     Sin `Idempotency-Key` (el cuerpo lleva un PIN): un doble toque crea dos personas, así que la pantalla desactiva
+         *     el botón mientras espera. Cuando exista la infraestructura de idempotencia (1.3.2) se revisa (P-046).
+         */
+        post: operations["createStaff"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/branches/{branch_id}/staff/{user_id}/pin": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Sucursal. Todo lo que es de una sucursal (órdenes, caja, cocina) va bajo `/v1/branches/{branch_id}`. */
+                branch_id: components["parameters"]["BranchId"];
+                /** @description La persona (users.id). */
+                user_id: components["parameters"]["UserId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Poner un PIN temporal nuevo
+         * @description Permiso `ManageStaff` (rol `ADM` de la sucursal). Para quien olvidó su PIN o lo tiene deshabilitado por 10
+         *     intentos fallidos: el PIN nuevo es temporal (se cambia al entrar), y pone en cero los intentos y quita el bloqueo.
+         *     La persona tiene que tener asignación activa en la sucursal; si no, `404 NOT_FOUND`.
+         */
+        put: operations["resetStaffPin"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/branches/{branch_id}/devices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Sucursal. Todo lo que es de una sucursal (órdenes, caja, cocina) va bajo `/v1/branches/{branch_id}`. */
+                branch_id: components["parameters"]["BranchId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Los dispositivos de la sucursal
+         * @description Permiso `ManageDevices` (rol `ADM` de la sucursal). Todos, emparejados o no, activos y dados de baja (con
+         *     `archived_at`), del más nuevo al más viejo. Nunca trae tokens ni códigos.
+         */
+        get: operations["listDevices"];
+        put?: never;
+        /**
+         * Registrar un dispositivo
+         * @description Rol: `ADM` de la sucursal. Registra la tablet, pantalla, caja o celular y devuelve su **código de
+         *     emparejamiento**: 8 caracteres (Crockford base32, sin letras que se confundan), de un solo uso, válido 10
+         *     minutos. La pantalla lo muestra también como QR. Solo aparece en esta respuesta.
+         *
+         *     No lleva `Idempotency-Key` (la respuesta tiene un secreto): un doble toque registra dos dispositivos. Es
+         *     inofensivo, porque el que no se empareje se da de baja con `…/revoke`, y la pantalla desactiva el botón
+         *     mientras espera.
+         */
+        post: operations["createDevice"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/branches/{branch_id}/devices/{device_id}/pairing-code": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Sucursal. Todo lo que es de una sucursal (órdenes, caja, cocina) va bajo `/v1/branches/{branch_id}`. */
+                branch_id: components["parameters"]["BranchId"];
+                /** @description Dispositivo de la sucursal. */
+                device_id: components["parameters"]["DeviceId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Volver a emparejar un dispositivo
+         * @description Rol: `ADM`. Emite un código nuevo (anula el anterior que no se haya usado). Cuando el código se canjea, el token
+         *     anterior del dispositivo deja de servir y se cierran sus sesiones: sirve para un equipo que se reinstaló o se
+         *     cambió. Un dispositivo dado de baja responde `409 INVALID_STATE_TRANSITION`.
+         */
+        post: operations["createPairingCode"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/branches/{branch_id}/devices/{device_id}/revoke": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Sucursal. Todo lo que es de una sucursal (órdenes, caja, cocina) va bajo `/v1/branches/{branch_id}`. */
+                branch_id: components["parameters"]["BranchId"];
+                /** @description Dispositivo de la sucursal. */
+                device_id: components["parameters"]["DeviceId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Dar de baja un dispositivo
+         * @description Rol: `ADM`. El token del dispositivo deja de servir, se cierran sus sesiones de PIN y sus conexiones de
+         *     WebSocket reciben `session_ended`. No se borra nada: lo que se hizo en él sigue con su nombre. Repetirla no
+         *     cambia nada.
+         */
+        post: operations["revokeDevice"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/devices/pair": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Emparejar este dispositivo con un código
+         * @description Se llama desde el equipo nuevo, sin sesión. Canjea el código y entrega el **token del dispositivo**: con
+         *     `delivery = cookie`, en la cookie `__Host-umami_device` (dura 400 días, el máximo de los navegadores, y se
+         *     renueva al usarse); con `delivery = bearer`, en `device_token`, para mandarlo después en `X-Device-Token`.
+         *
+         *     Un código incorrecto, usado o vencido da el mismo `401 INVALID_PAIRING_CODE`. Los intentos se limitan por IP
+         *     (`429 RATE_LIMITED`).
+         */
+        post: operations["pairDevice"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/device": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Este dispositivo
+         * @description Qué dispositivo es, de qué sucursal y de qué empresa. Sin `device_token`.
+         */
+        get: operations["getCurrentDevice"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/device/staff": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * El personal que puede entrar en este dispositivo
+         * @description Las personas con asignación activa en la sucursal del dispositivo y con PIN, para la pantalla «¿Quién eres?».
+         *     La persona toca su nombre y escribe su PIN (`POST /v1/device/sessions`). Muestra si un PIN está bloqueado y
+         *     hasta cuándo, para que la pantalla lo diga en vez de dejar intentar.
+         */
+        get: operations["listDeviceStaff"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/device/sessions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Entrar con PIN en este dispositivo
+         * @description Con el token del dispositivo, la persona elegida y su PIN. Crea una sesión `pin` atada a este dispositivo y
+         *     **reemplaza** la que hubiera (cambio rápido de usuario).
+         *
+         *     - PIN incorrecto: `401 INVALID_PIN`.
+         *     - 5 fallidos seguidos de la persona: `429 PIN_LOCKED` con `Retry-After` (5 minutos, y se duplica).
+         *     - 10 fallidos seguidos: `403 PIN_DISABLED`; el administrador tiene que poner uno nuevo.
+         *     - 20 fallidos en 15 minutos en el dispositivo, sumando a todos: `429 RATE_LIMITED` (5 minutos).
+         *     - PIN temporal (lo puso el administrador): la sesión sale con `must_change_pin = true` y toda otra ruta responde
+         *       `403 PIN_CHANGE_REQUIRED` hasta cambiarlo con `PUT /v1/device/session/pin`.
+         */
+        post: operations["pinLogin"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/device/session/pin": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Cambiar mi PIN
+         * @description Con la sesión `pin`, el PIN actual y el nuevo (4 a 6 dígitos; no se aceptan los triviales como `0000` o
+         *     `1234`). Es obligatorio la primera vez, cuando el PIN lo puso el administrador, para que nadie más lo conozca.
+         *
+         *     Errores: PIN actual incorrecto, `401 INVALID_PIN` (cuenta para el bloqueo); nuevo inválido,
+         *     `400 VALIDATION_FAILED` con `PIN_INVALID_FORMAT` o `PIN_TOO_SIMPLE` en `errors`.
+         *
+         *     Emite una **sesión nueva** sin `must_change_pin` y cierra la anterior (con `delivery = bearer`, el token
+         *     nuevo viene en `token`; con cookie, en `Set-Cookie`).
+         */
+        put: operations["changePin"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/branches/{branch_id}/approvals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Sucursal. Todo lo que es de una sucursal (órdenes, caja, cocina) va bajo `/v1/branches/{branch_id}`. */
+                branch_id: components["parameters"]["BranchId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Solicitudes de autorización de la sucursal
+         * @description Rol `ADM`. Para la pantalla del administrador, de la más antigua a la más nueva.
+         */
+        get: operations["listApprovals"];
+        put?: never;
+        /**
+         * Pedir la autorización del administrador
+         * @description Cualquier sesión de la sucursal. Se llama después de que una acción delicada respondió
+         *     `403 AUTHORIZATION_REQUIRED`.
+         *
+         *     - **`mode = local`:** el administrador está ahí. Elige su nombre (`approver_id`) y escribe su PIN. Si tiene `ADM`
+         *       en la sucursal y el PIN es correcto, responde `201` con el `approval_token`: de un solo uso, dura 2 minutos y
+         *       solo sirve para esta acción, este `subject`, este importe, esta sucursal y esta sesión. Se repite la petición
+         *       original con `X-Approval-Token`. Los PIN fallidos cuentan para el bloqueo del administrador (`INVALID_PIN`,
+         *       `PIN_LOCKED`, `PIN_DISABLED`). Si `approver_id` no tiene `ADM` en la sucursal, `403 FORBIDDEN`.
+         *     - **`mode = remote`:** el administrador está en otro lado. Responde `202` con la solicitud `pending` y le llega
+         *       `approval.requested` (canal `branch.{branch_id}.approvals`). Vence a los 5 minutos. Cuando la aprueban, a quien
+         *       la pidió le llega `approval.granted` (canal `user.{user_id}`) y recoge el token con `…/claim`. Se programa
+         *       con CU-024 en el sprint 2.2 (2.2.3); **hasta entonces el servidor responde `400 VALIDATION_FAILED` con el
+         *       campo `/mode`**.
+         */
+        post: operations["requestApproval"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/branches/{branch_id}/approvals/{approval_id}/grant": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Sucursal. Todo lo que es de una sucursal (órdenes, caja, cocina) va bajo `/v1/branches/{branch_id}`. */
+                branch_id: components["parameters"]["BranchId"];
+                /** @description Solicitud de autorización. */
+                approval_id: components["parameters"]["ApprovalId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Aprobar una solicitud desde otro dispositivo
+         * @description Rol `ADM` de la sucursal, con su propia sesión, confirmando con su PIN (sesión `pin`) o su contraseña (sesión
+         *     `password`). Una solicitud que ya no está `pending` (aprobada, negada o vencida) responde
+         *     `409 INVALID_STATE_TRANSITION`. Publica `approval.granted`.
+         */
+        post: operations["grantApproval"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/branches/{branch_id}/approvals/{approval_id}/deny": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Sucursal. Todo lo que es de una sucursal (órdenes, caja, cocina) va bajo `/v1/branches/{branch_id}`. */
+                branch_id: components["parameters"]["BranchId"];
+                /** @description Solicitud de autorización. */
+                approval_id: components["parameters"]["ApprovalId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Negar una solicitud
+         * @description Rol `ADM` de la sucursal. No pide PIN: negar no cambia nada. Una solicitud que ya no está `pending` responde
+         *     `409 INVALID_STATE_TRANSITION`. Publica `approval.denied`.
+         */
+        post: operations["denyApproval"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/branches/{branch_id}/approvals/{approval_id}/claim": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Sucursal. Todo lo que es de una sucursal (órdenes, caja, cocina) va bajo `/v1/branches/{branch_id}`. */
+                branch_id: components["parameters"]["BranchId"];
+                /** @description Solicitud de autorización. */
+                approval_id: components["parameters"]["ApprovalId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Recoger el token de una solicitud aprobada
+         * @description Solo la sesión que pidió la autorización, una sola vez y antes de que venza. El token tiene las mismas reglas
+         *     que en `mode = local` (2 minutos, un solo uso). Si la solicitud no está `granted` o el token ya se recogió,
+         *     `409 INVALID_STATE_TRANSITION`; desde otra sesión, `404 NOT_FOUND`.
+         */
+        post: operations["claimApproval"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/realtime/tickets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Boleto para abrir el WebSocket
+         * @description Con la sesión del personal. El boleto es de un solo uso, dura 30 segundos y queda atado a la sesión: se manda en
+         *     `?ticket=` al abrir `/v1/realtime` (los navegadores no permiten `Authorization` en un WebSocket). Si la sesión se
+         *     cierra, el servidor manda `session_ended` y cierra la conexión. Los canales permitidos salen del rol.
+         */
+        post: operations["createRealtimeTicket"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/tracking/{tracking_token}/realtime-tickets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description El token del enlace de seguimiento del pedido (no es el folio). El servidor solo guarda su huella. */
+                tracking_token: components["parameters"]["TrackingToken"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Boleto del cliente para seguir su pedido
+         * @description Sin sesión: el cliente solo tiene el enlace de su pedido. El boleto abre **solo** el canal
+         *     `tracking.{tracking_token}`. Un enlace que no existe o ya venció (7 días después de entregado) es
+         *     `404 NOT_FOUND`.
+         */
+        post: operations["createTrackingRealtimeTicket"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/branches/{branch_id}/menu": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Sucursal. Todo lo que es de una sucursal (órdenes, caja, cocina) va bajo `/v1/branches/{branch_id}`. */
+                branch_id: components["parameters"]["BranchId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * El menú de una sucursal, como lo ve el cliente
+         * @description Público. Lo que vende la sucursal el día de entrega `date` (el día de operación de hoy si se omite): las
+         *     categorías con sus productos, presentaciones, grupos de opciones, opciones y **reglas de precio**, con el precio
+         *     de la sucursal ya aplicado (`branch_price_overrides`). Trae todo lo que necesita la vista previa de precio de
+         *     `packages/domain` para armar un platillo sin preguntarle al servidor en cada toque; el precio que vale es el de
+         *     `POST …/quotes` y el del pedido (ADR-0004).
+         *
+         *     **Qué entra:** solo lo activo y no archivado. Un producto que la sucursal no vende (`branch_products.enabled =
+         *     false`) no aparece. Lo **agotado** ese día sí aparece, con `sold_out: true`, para que la pantalla diga «Agotado
+         *     por hoy» (CU-011); un producto cuyas opciones agotadas lo dejan sin ninguna combinación con precio también sale
+         *     `sold_out`. Las reglas inactivas no aparecen.
+         *
+         *     **Por qué `date`:** lo agotado se mide por día de entrega; un pedido programado para el viernes puede llevar lo
+         *     que hoy se acabó (H6 de `estados.md`). Un `date` anterior al día de operación de hoy es `400 VALIDATION_FAILED`.
+         *
+         *     **Caché:** responde `ETag` (cambia con la versión del menú, lo agotado y el día); con `If-None-Match` igual,
+         *     `304` sin cuerpo. Una sucursal que no existe, archivada o de otra empresa es `404 NOT_FOUND`.
+         */
+        get: operations["getPublicMenu"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/branches/{branch_id}/quotes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Sucursal. Todo lo que es de una sucursal (órdenes, caja, cocina) va bajo `/v1/branches/{branch_id}`. */
+                branch_id: components["parameters"]["BranchId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cotizar un carrito
+         * @description Público. Calcula el precio de cada artículo del carrito con las reglas del servidor (`catalog.Quote`, los mismos
+         *     casos de `contracts/examples/pricing/`) y el precio de la sucursal, **sin guardar nada**. Lo usan la web de
+         *     pedidos antes de pagar y las pantallas del personal para confirmar la vista previa.
+         *
+         *     **Sin `Idempotency-Key`:** no escribe nada; repetirla da lo mismo mientras el menú no cambie. Es `POST` solo
+         *     porque el carrito va en el cuerpo.
+         *
+         *     **Errores de precio:** `422` con `code` del primer problema y, en `errors`, **todos** los problemas del carrito,
+         *     cada uno con el `pointer` del artículo, el grupo o la opción (`/items/0/options/<group_id>`) y su código de las
+         *     reglas de precio (`NOT_OFFERED`, `MISSING_REQUIRED_OPTION`, `UNKNOWN_OPTION`…). Un producto, presentación u
+         *     opción de otra empresa se trata como desconocido (`UNKNOWN_PRODUCT`, `UNKNOWN_VARIANT`, `UNKNOWN_OPTION`). Lo
+         *     agotado el día `date` es `PRODUCT_UNAVAILABLE` (P-058); lo que la sucursal no vende (o un producto inactivo) es
+         *     `NOT_OFFERED`, como en los casos de precio.
+         *
+         *     Como todo `POST`, pasa por la protección contra CSRF (mismo origen y `application/json`): la web de pedidos se
+         *     sirve desde el mismo origen que la API y las apps nativas no mandan esos encabezados. Puede responder
+         *     `429 RATE_LIMITED` si una misma IP manda demasiadas cotizaciones (P-079).
+         */
+        post: operations["createQuote"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/menu": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * El menú completo de la empresa, para editarlo
+         * @description Permiso `ManageMenu` en todas las sucursales de la persona. Las categorías y los productos completos (con sus
+         *     presentaciones, grupos, opciones y reglas **activas**), en el orden en que se muestran. Con
+         *     `include_archived=true` trae también lo archivado. Los ajustes de cada sucursal están en
+         *     `GET /v1/branches/{branch_id}/menu/settings`.
+         */
+        get: operations["getMenu"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/menu/categories": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Crear una categoría
+         * @description Permiso `ManageMenu` en todas las sucursales de la persona. La categoría nueva va al final. Un nombre que ya
+         *     usa otra categoría activa es `400 VALIDATION_FAILED` con `NAME_IN_USE`. Crea una versión del menú.
+         */
+        post: operations["createCategory"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/menu/categories/order": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Cambiar el orden de las categorías
+         * @description Permiso `ManageMenu` en todas las sucursales de la persona. Recibe **todas** las categorías activas en el orden
+         *     nuevo; si falta o sobra alguna (o es de otra empresa), `400 VALIDATION_FAILED`. Crea una versión del menú.
+         */
+        put: operations["reorderCategories"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/menu/categories/{category_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Categoría del menú de la empresa. */
+                category_id: components["parameters"]["CategoryId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Cambiar el nombre de una categoría
+         * @description Permiso `ManageMenu` en todas las sucursales de la persona. Crea una versión del menú. Un nombre que ya usa otra
+         *     categoría activa es `400 VALIDATION_FAILED` con `NAME_IN_USE`.
+         */
+        patch: operations["updateCategory"];
+        trace?: never;
+    };
+    "/v1/menu/categories/{category_id}/archive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Categoría del menú de la empresa. */
+                category_id: components["parameters"]["CategoryId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Archivar una categoría
+         * @description Permiso `ManageMenu` en todas las sucursales de la persona. Solo una categoría sin productos activos: si tiene,
+         *     `409 CATEGORY_NOT_EMPTY` (primero se mueven o archivan). Archivar una ya archivada es
+         *     `409 INVALID_STATE_TRANSITION`. Crea una versión del menú.
+         */
+        post: operations["archiveCategory"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/menu/categories/{category_id}/unarchive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Categoría del menú de la empresa. */
+                category_id: components["parameters"]["CategoryId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Regresar una categoría archivada
+         * @description Permiso `ManageMenu` en todas las sucursales de la persona. Vuelve al final del orden. Si no estaba archivada,
+         *     `409 INVALID_STATE_TRANSITION`; si su nombre ya lo usa otra categoría activa, `400 VALIDATION_FAILED` con
+         *     `NAME_IN_USE`. Crea una versión del menú.
+         */
+        post: operations["unarchiveCategory"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/menu/products": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Crear un producto completo
+         * @description Permiso `ManageMenu` en todas las sucursales de la persona. Recibe el producto **completo** (presentaciones,
+         *     grupos, opciones y reglas de precio) y lo guarda en una sola transacción, después de validarlo con las mismas
+         *     reglas que `POST /v1/menu/products/validate`:
+         *
+         *     - Con algún problema de gravedad `error` (`AMBIGUOUS_RULES`, `PRODUCT_NOT_OFFERED`…), no guarda nada:
+         *       `422 MENU_INVALID` con la lista en `problems`.
+         *     - Los avisos (`UNPRICED_COMBINATIONS`, `RULE_NEVER_MATCHES`…) no impiden guardar: vuelven en `problems` de la
+         *       respuesta.
+         *
+         *     **Ids:** el cliente genera el UUIDv7 de cada presentación, grupo, opción y regla (así una regla puede apuntar a
+         *     una opción nueva en el mismo documento). Un id que ya usa otra cosa es `400 VALIDATION_FAILED` con `ID_IN_USE`.
+         *     El id del producto lo pone el servidor. **Guardar es publicar:** aplica de inmediato y crea una versión del
+         *     menú (CU-022).
+         */
+        post: operations["createProduct"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/menu/products/validate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Revisar un producto sin guardarlo
+         * @description Permiso `ManageMenu` en todas las sucursales de la persona. Corre las reglas de `catalog.Validate` sobre el
+         *     producto **como está en el editor** y devuelve todos los problemas, errores y avisos, sin guardar nada. Con esto
+         *     el editor muestra mientras se edita qué combinaciones no tienen precio y qué reglas se traslapan (P-042).
+         *
+         *     **Qué no revisa:** solo mira el producto que recibe, no la base. Lo que depende del resto del menú (un nombre o
+         *     un id que ya usa otra cosa, `NAME_IN_USE` e `ID_IN_USE`) se revisa al guardar. Por eso `product_id` de cada
+         *     problema sale nulo: el documento no lleva el id del producto.
+         *
+         *     Responde `200` aunque haya errores (`valid: false`): revisar no falla. Sin `Idempotency-Key`, porque no escribe.
+         */
+        post: operations["validateProduct"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/menu/products/{product_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Producto del menú de la empresa. */
+                product_id: components["parameters"]["ProductId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Un producto completo, para editarlo
+         * @description Permiso `ManageMenu` en todas las sucursales de la persona. El producto con sus piezas activas, archivado o no.
+         *     El `ETag` de la respuesta va en `If-Match` al guardarlo.
+         */
+        get: operations["getProduct"];
+        /**
+         * Guardar un producto completo
+         * @description Permiso `ManageMenu` en todas las sucursales de la persona. Reemplaza el producto por el documento que manda el
+         *     editor, con la misma validación que `createProduct` (`422 MENU_INVALID` si hay errores; los avisos vuelven en
+         *     `problems`). Aplica de inmediato y crea una versión del menú (CU-022).
+         *
+         *     **Qué hace con cada pieza:** una pieza con un id que el producto ya tiene se actualiza; una con un id nuevo se
+         *     crea; una presentación, grupo u opción que el producto tenía y no viene en el documento se **archiva**, y una
+         *     regla que no viene se **desactiva** (no se borran: un artículo ya pedido las sigue nombrando). Una pieza no
+         *     cambia de dueño: una opción no pasa a otro grupo ni un grupo a otro producto; un id que ya es de otra parte del
+         *     menú es `400 VALIDATION_FAILED` con `ID_IN_USE`.
+         *
+         *     **Reglas:** una regla cuyas condiciones o presentación cambian no se edita: el servidor la desactiva y crea otra
+         *     con un id nuevo (así un artículo ya pedido conserva la regla con la que se cobró), y pasa a la nueva el precio
+         *     propio que tuviera en cada sucursal. Si solo cambia el precio, la regla conserva su id. Una regla que se quita
+         *     se lleva su precio propio de cada sucursal (queda en la versión anterior, por si se restaura). La respuesta trae
+         *     los ids finales.
+         *
+         *     **Dos personas a la vez:** `If-Match` lleva el `ETag` del `GET` (o del último guardado). Si alguien guardó el
+         *     producto después, `412 EDIT_CONFLICT` y no se guarda nada: el editor vuelve a leerlo. Sin `If-Match`,
+         *     `428 IF_MATCH_REQUIRED`.
+         */
+        put: operations["saveProduct"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/menu/products/{product_id}/archive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Producto del menú de la empresa. */
+                product_id: components["parameters"]["ProductId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Archivar un producto
+         * @description Permiso `ManageMenu` en todas las sucursales de la persona. Deja de venderse en todas las sucursales y deja de
+         *     aparecer en el menú; los pedidos que ya lo tienen no cambian. Si ya estaba archivado,
+         *     `409 INVALID_STATE_TRANSITION`. Crea una versión del menú.
+         */
+        post: operations["archiveProduct"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/menu/products/{product_id}/unarchive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Producto del menú de la empresa. */
+                product_id: components["parameters"]["ProductId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Regresar un producto archivado
+         * @description Permiso `ManageMenu` en todas las sucursales de la persona. El producto se valida otra vez como al guardarlo
+         *     (`422 MENU_INVALID` si ya no está bien armado). Si su nombre ya lo usa otro producto vigente,
+         *     `400 VALIDATION_FAILED` con `NAME_IN_USE`. Si no estaba archivado, `409 INVALID_STATE_TRANSITION`. Crea una
+         *     versión del menú.
+         */
+        post: operations["unarchiveProduct"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/menu/tax-profiles": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Los perfiles de impuestos de la empresa
+         * @description Permiso `ManageMenu` en todas las sucursales de la persona. Solo lectura: para elegir el perfil de un producto
+         *     en el editor. Los perfiles se crean con la semilla; editarlos llega cuando haga falta (pendientes).
+         */
+        get: operations["listTaxProfiles"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/menu/versions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * El historial de versiones del menú
+         * @description Permiso `ManageMenu` en todas las sucursales de la persona. Cada guardado del menú, de la más nueva a la más
+         *     vieja, sin su contenido (CU-022).
+         */
+        get: operations["listMenuVersions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/menu/versions/{version}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Número de la versión del menú (1, 2, 3…; crece con cada guardado de la empresa). */
+                version: components["parameters"]["MenuVersionNumber"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Una versión guardada del menú
+         * @description Permiso `ManageMenu` en todas las sucursales de la persona. El menú y los ajustes de cada sucursal como
+         *     quedaron en esa versión. Una versión de la semilla (`format: seed`) trae `data: null`: se guardó con otro
+         *     formato y no se puede restaurar (P-059).
+         */
+        get: operations["getMenuVersion"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/menu/versions/{version}/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Número de la versión del menú (1, 2, 3…; crece con cada guardado de la empresa). */
+                version: components["parameters"]["MenuVersionNumber"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Restaurar una versión del menú
+         * @description Permiso `ManageMenu` en todas las sucursales de la persona. El menú y los ajustes de cada sucursal vuelven a
+         *     quedar como en esa versión, con los mismos ids: lo que se creó después se archiva, lo que se archivó después
+         *     vuelve, y las reglas cambiadas se reemplazan como en `saveProduct`. **No reescribe la historia:** crea una
+         *     versión nueva («Restaurada de la versión 4»). Los pedidos ya hechos no cambian.
+         *
+         *     Una versión de la semilla o la versión actual (no hay nada que restaurar) es
+         *     `422 MENU_VERSION_NOT_RESTORABLE`. Los ajustes de una sucursal que cerró después de esa versión se saltan (no
+         *     vende nada). Si el menú que resulta no pasa la validación, `422 MENU_INVALID` y no se restaura nada.
+         */
+        post: operations["restoreMenuVersion"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/branches/{branch_id}/menu/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Sucursal. Todo lo que es de una sucursal (órdenes, caja, cocina) va bajo `/v1/branches/{branch_id}`. */
+                branch_id: components["parameters"]["BranchId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Los ajustes del menú en la sucursal
+         * @description Permiso `ManageMenu` en la sucursal. Qué productos tienen un ajuste (no se venden, otra estación u otro orden) y
+         *     qué reglas tienen otro precio aquí. Un producto sin ajuste se vende en la estación por omisión de su tipo.
+         */
+        get: operations["getBranchMenuSettings"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/branches/{branch_id}/menu/products/{product_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Sucursal. Todo lo que es de una sucursal (órdenes, caja, cocina) va bajo `/v1/branches/{branch_id}`. */
+                branch_id: components["parameters"]["BranchId"];
+                /** @description Producto del menú de la empresa. */
+                product_id: components["parameters"]["ProductId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Si la sucursal vende un producto, y dónde se prepara
+         * @description Permiso `ManageMenu` en la sucursal. `enabled: false` deja de venderlo aquí; `station_id` elige la estación
+         *     (de esta sucursal y del tipo del producto; si no, `400 VALIDATION_FAILED`); nulo usa la estación por omisión.
+         *     Crea una versión del menú.
+         */
+        put: operations["setBranchProduct"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/branches/{branch_id}/menu/price-overrides/{rule_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Sucursal. Todo lo que es de una sucursal (órdenes, caja, cocina) va bajo `/v1/branches/{branch_id}`. */
+                branch_id: components["parameters"]["BranchId"];
+                /** @description Regla de precio activa del menú de la empresa. */
+                rule_id: components["parameters"]["RuleId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Otro precio para una regla en esta sucursal
+         * @description Permiso `ManageMenu` en la sucursal. Cambia **solo el importe** de una regla activa aquí; sus condiciones son las
+         *     de la empresa. Un precio de cero o negativo es `400 VALIDATION_FAILED`. Crea una versión del menú.
+         */
+        put: operations["setBranchPriceOverride"];
+        post?: never;
+        /**
+         * Quitar el precio propio de la sucursal
+         * @description Permiso `ManageMenu` en la sucursal. La regla vuelve al precio de la empresa. Si no tenía precio propio,
+         *     `404 NOT_FOUND`. Crea una versión del menú.
+         */
+        delete: operations["removeBranchPriceOverride"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/branches/{branch_id}/stations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Sucursal. Todo lo que es de una sucursal (órdenes, caja, cocina) va bajo `/v1/branches/{branch_id}`. */
+                branch_id: components["parameters"]["BranchId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Las estaciones de la sucursal
+         * @description Permiso `ManageMenu` en la sucursal. Dónde se prepara (frío, caliente, barra), en su orden. Con
+         *     `include_archived=true`, también las archivadas.
+         */
+        get: operations["listStations"];
+        put?: never;
+        /**
+         * Crear una estación
+         * @description Permiso `ManageMenu` en la sucursal. Las estaciones no crean versión del menú: son de la operación de la
+         *     sucursal, no del menú.
+         */
+        post: operations["createStation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/branches/{branch_id}/stations/{station_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Sucursal. Todo lo que es de una sucursal (órdenes, caja, cocina) va bajo `/v1/branches/{branch_id}`. */
+                branch_id: components["parameters"]["BranchId"];
+                /** @description Estación de la sucursal. */
+                station_id: components["parameters"]["StationId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Cambiar una estación
+         * @description Permiso `ManageMenu` en la sucursal. Solo cambia los campos que vienen. El tipo (`kind`) no cambia: una estación
+         *     fría no se vuelve barra (los productos la eligen por su tipo); para eso se crea otra.
+         */
+        patch: operations["updateStation"];
+        trace?: never;
+    };
+    "/v1/branches/{branch_id}/stations/{station_id}/archive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Sucursal. Todo lo que es de una sucursal (órdenes, caja, cocina) va bajo `/v1/branches/{branch_id}`. */
+                branch_id: components["parameters"]["BranchId"];
+                /** @description Estación de la sucursal. */
+                station_id: components["parameters"]["StationId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Archivar una estación
+         * @description Permiso `ManageMenu` en la sucursal. Si un producto la tiene elegida o una pantalla la muestra,
+         *     `409 STATION_IN_USE`; si es la única activa de su tipo y hay productos de ese tipo a la venta, también. Si ya
+         *     estaba archivada, `409 INVALID_STATE_TRANSITION`.
+         */
+        post: operations["archiveStation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/branches/{branch_id}/availability-blocks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Sucursal. Todo lo que es de una sucursal (órdenes, caja, cocina) va bajo `/v1/branches/{branch_id}`. */
+                branch_id: components["parameters"]["BranchId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Lo agotado en la sucursal un día
+         * @description Permiso `MarkUnavailable` en la sucursal. Los bloqueos vigentes el día de entrega `date` (hoy si se omite), del
+         *     más nuevo al más viejo.
+         */
+        get: operations["listAvailabilityBlocks"];
+        put?: never;
+        /**
+         * Marcar productos u opciones como agotados
+         * @description Permiso `MarkUnavailable` en la sucursal. Un solo toque puede agotar varias cosas: por ejemplo, la opción
+         *     «Pulpo» de **todos** los productos que la usan (cada producto tiene su propia opción, así que van todos sus
+         *     ids). Crea un bloqueo por producto u opción, en una sola transacción (CU-011).
+         *
+         *     `until: end_of_day` agota solo el día `date`; `until_reactivated`, hasta que alguien lo regrese con
+         *     `…/release`. Aplica en todos los canales de la sucursal al mismo tiempo. No crea versión del menú: lo agotado
+         *     es operación del día.
+         *
+         *     **Lo que ya estaba agotado** desde `date` no se repite: vuelve el bloqueo que ya existía. Si el nuevo llega más
+         *     lejos (`until_reactivated` sobre uno que era solo de ese día), el bloqueo existente se extiende hasta que alguien
+         *     lo regrese; nunca se acorta (para eso está `…/release`).
+         */
+        post: operations["createAvailabilityBlocks"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/branches/{branch_id}/availability-blocks/{block_id}/release": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Sucursal. Todo lo que es de una sucursal (órdenes, caja, cocina) va bajo `/v1/branches/{branch_id}`. */
+                branch_id: components["parameters"]["BranchId"];
+                /** @description Bloqueo de algo agotado en la sucursal. */
+                block_id: components["parameters"]["BlockId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Volver a ofrecer algo agotado
+         * @description Permiso `MarkUnavailable` en la sucursal. Quita el bloqueo desde ya (`archived_at`). Si ya se había quitado,
+         *     `409 INVALID_STATE_TRANSITION`.
+         */
+        post: operations["releaseAvailabilityBlock"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+}
+export type webhooks = Record<string, never>;
+export interface components {
+    schemas: {
+        /**
+         * Format: uuid
+         * @description Identificador UUIDv7 en minúsculas (ADR-0013). Los ids se ordenan por el momento de su creación.
+         * @example 019350a4-6c1e-7b3a-9d2f-4e8a1c5b7f60
+         */
+        Uuid: string;
+        /**
+         * Format: int64
+         * @description Importe en **centavos** de la moneda de la orden (ADR-0012). `23000` es $230.00.
+         * @example 23000
+         */
+        Cents: number;
+        /**
+         * Format: int64
+         * @description Importe en centavos que puede ser negativo (diferencias de corte). Solo cuando el signo es parte del dato.
+         * @example -15000
+         */
+        SignedCents: number;
+        /**
+         * @description Moneda ISO 4217. Hoy solo pesos mexicanos.
+         * @enum {string}
+         */
+        Currency: "MXN";
+        /**
+         * Format: date-time
+         * @description Instante en RFC 3339, siempre en UTC (`Z`).
+         * @example 2026-11-28T19:40:00Z
+         */
+        Timestamp: string;
+        /**
+         * Format: date
+         * @description Día de operación de la sucursal. No es el del calendario, porque la operación pasa de la medianoche.
+         * @example 2026-11-28
+         */
+        BusinessDate: string;
+        /**
+         * @description Estado de la orden. «Confirmada» no es un estado, es `open` con `confirmed_at`.
+         * @enum {string}
+         */
+        OrderStatus: "received" | "open" | "closed" | "rejected" | "cancelled";
+        /**
+         * @description Estado de un artículo de la orden.
+         * @enum {string}
+         */
+        OrderItemStatus: "draft" | "pending" | "preparing" | "ready" | "delivered" | "cancelled";
+        /**
+         * @description Estado de una comanda (se deriva de sus artículos).
+         * @enum {string}
+         */
+        TicketStatus: "scheduled" | "pending" | "preparing" | "ready" | "completed" | "cancelled";
+        /**
+         * @description Estado de una cuenta.
+         * @enum {string}
+         */
+        CheckStatus: "open" | "paid" | "void";
+        /**
+         * @description Estado de un pago.
+         * @enum {string}
+         */
+        PaymentStatus: "pending" | "confirmed" | "cancelled" | "voided";
+        /**
+         * @description Estado de una entrega a domicilio.
+         * @enum {string}
+         */
+        DeliveryStatus: "pending" | "requested" | "out" | "delivered" | "failed" | "cancelled";
+        /**
+         * @description Estado de un turno de caja.
+         * @enum {string}
+         */
+        ShiftStatus: "open" | "closed";
+        /**
+         * @description Estado de una solicitud de autorización del administrador (CU-024).
+         * @enum {string}
+         */
+        ApprovalStatus: "pending" | "granted" | "denied" | "expired" | "used";
+        /**
+         * @description Lo que ve el cliente en el seguimiento de su pedido. Se calcula de la orden, sus comandas y la entrega
+         *     («La orden hacia el cliente» en `estados.md`).
+         * @enum {string}
+         */
+        TrackingStatus: "received" | "rejected" | "awaiting_transfer" | "confirmed" | "preparing" | "ready_for_pickup" | "ready_awaiting_courier" | "on_the_way" | "delivered" | "cancelled";
+        /**
+         * @description Todos los roles de Umami, incluido el superadministrador (`SUP`, que no es de una sucursal). Para los roles de
+         *     una asignación se usa `BranchRole`.
+         * @enum {string}
+         */
+        Role: "SUP" | "ADM" | "CAJ" | "MES" | "COC" | "BAR" | "REP";
+        /**
+         * @description Rol de una persona en una sucursal (`membership_roles.role`, mismo `CHECK`). Sin `SUP`.
+         * @enum {string}
+         */
+        BranchRole: "ADM" | "CAJ" | "MES" | "COC" | "BAR" | "REP";
+        /**
+         * @description De dónde vino la orden.
+         * @enum {string}
+         */
+        Channel: "floor" | "counter" | "web" | "whatsapp" | "phone" | "rappi" | "uber_eats" | "didi_food";
+        /**
+         * @description Comer aquí, para recoger o a domicilio.
+         * @enum {string}
+         */
+        ServiceMode: "dine_in" | "pickup" | "delivery";
+        /** @description Cuerpo de `GET /ready` cuando todo responde. */
+        Readiness: {
+            /** @constant */
+            status: "ready";
+            /**
+             * @description PostgreSQL contestó el `ping`.
+             * @constant
+             */
+            database: "ok";
+        };
+        /** @description Cuerpo de `GET /health`. */
+        Health: {
+            /**
+             * @description Siempre `ok` si el servidor responde.
+             * @constant
+             */
+            status: "ok";
+            /** @description Versión del binario, inyectada al compilar (`dev` en desarrollo). */
+            version: string;
+        };
+        /**
+         * @description Token opaco: un prefijo y 32 bytes al azar en base64url (43 caracteres). El prefijo dice qué es: `ums_` sesión,
+         *     `umd_` dispositivo, `uma_` autorización, `umt_` boleto del WebSocket, `umi_` invitación y `umr_` enlace de
+         *     seguimiento. Las apps no lo interpretan; solo lo guardan y lo devuelven.
+         * @example ums_q3J9x0bVQe1m4kZpW8rT2yN6aH5cL7dF0gS1uE3iO9w
+         */
+        OpaqueToken: string;
+        /**
+         * @description Cómo entregar el token: `cookie` (web y escritorio; el token no viene en el cuerpo) o `bearer` (Expo, o el
+         *     escritorio con llavero; viene en el cuerpo y no hay cookie).
+         * @default cookie
+         * @enum {string}
+         */
+        TokenDelivery: "cookie" | "bearer";
+        /**
+         * @description Cómo se inició la sesión: `password` (correo y contraseña, en un equipo no emparejado) o `pin` (en un
+         *     dispositivo emparejado). La del cliente (`customer`) llega con el código por WhatsApp o SMS.
+         * @enum {string}
+         */
+        SessionKind: "password" | "pin";
+        /**
+         * Format: email
+         * @description Correo electrónico. Se compara sin importar mayúsculas.
+         * @example admin@ejemplo.mx
+         */
+        Email: string;
+        /**
+         * @description PIN de 4 a 6 dígitos (CU-023). Siempre como texto, para no perder los ceros a la izquierda.
+         * @example 4826
+         */
+        Pin: string;
+        /** @description Una persona, con lo mínimo para mostrarla. */
+        PersonRef: {
+            id: components["schemas"]["Uuid"];
+            name: string;
+        };
+        /** @description Una empresa, con lo mínimo para mostrarla. */
+        CompanyRef: {
+            id: components["schemas"]["Uuid"];
+            name: string;
+        };
+        /** @description La persona de la sesión. */
+        SessionUser: {
+            id: components["schemas"]["Uuid"];
+            name: string;
+            /** @description Su correo; nulo para quien solo entra con PIN. */
+            email: components["schemas"]["Email"] | null;
+        };
+        /** @description Una sucursal de la empresa de la sesión donde la persona tiene asignación activa, con sus roles. */
+        SessionBranch: {
+            id: components["schemas"]["Uuid"];
+            name: string;
+            roles: components["schemas"]["BranchRole"][];
+            /** @description Permiso «Atender pedidos» (CU-023). */
+            can_take_orders: boolean;
+        };
+        /**
+         * @description Una sesión iniciada. Los roles se leen frescos en cada petición. En una sesión `pin`, `branches` tiene solo la
+         *     sucursal del dispositivo.
+         */
+        Session: {
+            kind: components["schemas"]["SessionKind"];
+            user: components["schemas"]["SessionUser"];
+            /** @description La empresa elegida; nula si la persona tiene asignaciones en varias y todavía no elige. */
+            company: components["schemas"]["CompanyRef"] | null;
+            /**
+             * @description Todas las empresas donde la persona tiene asignación activa, incluida la elegida, para elegir o cambiar de
+             *     empresa. En una sesión `pin`, solo la del dispositivo.
+             */
+            companies: components["schemas"]["CompanyRef"][];
+            /** @description Las sucursales de la empresa elegida donde tiene asignación activa. Vacía si no hay empresa. */
+            branches: components["schemas"]["SessionBranch"][];
+            /** @description En una sesión `pin`, el dispositivo al que está atada; si no, nulo. */
+            device_id: components["schemas"]["Uuid"] | null;
+            /** @description Verdadero si el PIN lo puso el administrador y hay que cambiarlo antes de cualquier otra cosa. */
+            must_change_pin: boolean;
+            /**
+             * @description Cuándo vence por inactividad si no se usa; se recorre con cada petición. Nulo donde no hay límite de
+             *     inactividad (pantalla de cocina o barra, ADR-0026 §1).
+             */
+            idle_expires_at: components["schemas"]["Timestamp"] | null;
+            /** @description Caducidad absoluta; no se recorre. */
+            expires_at: components["schemas"]["Timestamp"];
+            /** @description Solo con `delivery = bearer` y solo al emitir una sesión nueva. Nunca en `GET /v1/auth/session`. */
+            token?: components["schemas"]["OpaqueToken"];
+        };
+        LoginRequest: {
+            email: components["schemas"]["Email"];
+            /** @description La contraseña tal cual; el servidor la normaliza a NFC antes de compararla. */
+            password: string;
+            delivery?: components["schemas"]["TokenDelivery"];
+        };
+        CompanySelection: {
+            company_id: components["schemas"]["Uuid"];
+            delivery?: components["schemas"]["TokenDelivery"];
+        };
+        /**
+         * @description Contraseña nueva: 15 a 128 caracteres, cualquier carácter (también espacios y acentos), sin reglas de
+         *     composición. Una frase sirve: «mariscos de la costa 2026». Se rechazan las de la lista de contraseñas comunes.
+         */
+        NewPassword: string;
+        PasswordChange: {
+            current_password: string;
+            new_password: components["schemas"]["NewPassword"];
+            delivery?: components["schemas"]["TokenDelivery"];
+        };
+        InvitationRequest: {
+            email: components["schemas"]["Email"];
+            /** @description Cómo se llamará en esta empresa mientras acepta. Si ya tiene cuenta, se queda el nombre que ella puso. */
+            name: string;
+            /** @description Roles en la sucursal. */
+            roles: components["schemas"]["BranchRole"][];
+            /**
+             * @description Permiso «Atender pedidos».
+             * @default false
+             */
+            can_take_orders: boolean;
+        };
+        InvitationCreated: {
+            invitation_id: components["schemas"]["Uuid"];
+            /**
+             * Format: uri
+             * @description El enlace de un solo uso para compartir. Solo aparece aquí.
+             */
+            invite_url: string;
+            expires_at: components["schemas"]["Timestamp"];
+        };
+        /** @description Lo que ve quien abre el enlace. No dice si el correo ya tiene cuenta. */
+        InvitationPreview: {
+            email: components["schemas"]["Email"];
+            company: components["schemas"]["CompanyRef"];
+            branch_name: string;
+            invited_by: components["schemas"]["PersonRef"];
+            roles: components["schemas"]["BranchRole"][];
+            expires_at: components["schemas"]["Timestamp"];
+        };
+        /**
+         * @description Vacío (`{}`) si se acepta con una sesión de la cuenta que ya existe. Sin sesión, `name` y `password` crean la
+         *     cuenta.
+         */
+        InvitationAccept: {
+            name?: string;
+            password?: components["schemas"]["NewPassword"];
+            delivery?: components["schemas"]["TokenDelivery"];
+        };
+        /**
+         * @description Tablet (mesero), pantalla de cocina o barra, caja, celular. Es el `CHECK` de `devices.kind`.
+         * @enum {string}
+         */
+        DeviceKind: "tablet" | "kitchen_screen" | "register" | "phone";
+        /** @description Un dispositivo de la sucursal. */
+        Device: {
+            id: components["schemas"]["Uuid"];
+            branch_id: components["schemas"]["Uuid"];
+            /** @description Para reconocerlo («Tablet de sala», «Pantalla caliente»). */
+            name: string;
+            kind: components["schemas"]["DeviceKind"];
+            /** @description Si ya se canjeó un código y tiene token. */
+            paired: boolean;
+            last_seen_at: components["schemas"]["Timestamp"] | null;
+            /** @description Cuándo se dio de baja; nulo si está activo. */
+            archived_at: components["schemas"]["Timestamp"] | null;
+            created_at: components["schemas"]["Timestamp"];
+        };
+        DeviceRequest: {
+            name: string;
+            kind: components["schemas"]["DeviceKind"];
+        };
+        /**
+         * @description Código de emparejamiento: 8 caracteres de Crockford base32 (sin I, L, O ni U). El guion es opcional al
+         *     escribirlo; el servidor también acepta minúsculas y confunde a propósito O con 0 e I/L con 1.
+         * @example K7QX-3M9P
+         */
+        PairingCode: string;
+        DevicePairing: {
+            device: components["schemas"]["Device"];
+            pairing_code: components["schemas"]["PairingCode"];
+            /** @description El código vence 10 minutos después de emitirse. */
+            expires_at: components["schemas"]["Timestamp"];
+        };
+        PairRequest: {
+            /** @description El código tal como lo escribió la persona (ver `PairingCode`); el servidor lo normaliza. */
+            pairing_code: string;
+            delivery?: components["schemas"]["TokenDelivery"];
+        };
+        /** @description El dispositivo emparejado, su sucursal y su empresa. */
+        PairedDevice: {
+            device: components["schemas"]["Device"];
+            branch: {
+                id: components["schemas"]["Uuid"];
+                name: string;
+            };
+            company: components["schemas"]["CompanyRef"];
+            /** @description Solo al emparejar con `delivery = bearer`. */
+            device_token?: components["schemas"]["OpaqueToken"];
+        };
+        /** @description Una persona que puede entrar con PIN en el dispositivo. */
+        DeviceStaffMember: {
+            user_id: components["schemas"]["Uuid"];
+            name: string;
+            roles: components["schemas"]["BranchRole"][];
+            /** @description Si su PIN está bloqueado por intentos, hasta cuándo; si no, nulo. */
+            locked_until: components["schemas"]["Timestamp"] | null;
+            /** @description Verdadero tras 10 fallidos seguidos; el administrador tiene que poner un PIN nuevo. */
+            pin_disabled: boolean;
+        };
+        /** @description Una persona que solo entra con PIN, con sus roles en la sucursal y su PIN temporal (CU-023). */
+        StaffRequest: {
+            /** @description Como la verá el personal en la lista del dispositivo, en las comandas y en el registro. */
+            name: string;
+            roles: components["schemas"]["BranchRole"][];
+            /**
+             * @description Permiso «Atender pedidos».
+             * @default false
+             */
+            can_take_orders: boolean;
+            /**
+             * @description PIN temporal de 4 a 6 dígitos, no trivial. Se valida en el servidor (`PIN_INVALID_FORMAT`,
+             *     `PIN_TOO_SIMPLE`) para responder un mensaje claro; la persona lo cambia al entrar.
+             */
+            pin: string;
+        };
+        /** @description Una persona del personal de la sucursal. Nunca trae su PIN. */
+        StaffMember: {
+            user_id: components["schemas"]["Uuid"];
+            name: string;
+            roles: components["schemas"]["BranchRole"][];
+            can_take_orders: boolean;
+            /** @description Verdadero hasta que la persona cambie el PIN que le puso el administrador. */
+            pin_is_temporary: boolean;
+        };
+        PinReset: {
+            /** @description El PIN temporal nuevo (4 a 6 dígitos, no trivial); se valida en el servidor. */
+            pin: string;
+        };
+        PinLoginRequest: {
+            user_id: components["schemas"]["Uuid"];
+            pin: components["schemas"]["Pin"];
+            delivery?: components["schemas"]["TokenDelivery"];
+        };
+        PinChange: {
+            current_pin: components["schemas"]["Pin"];
+            /**
+             * @description El PIN nuevo: 4 a 6 dígitos y no trivial. Se valida en el servidor para responder `PIN_INVALID_FORMAT` o
+             *     `PIN_TOO_SIMPLE` con un mensaje claro, por eso aquí no lleva patrón.
+             */
+            new_pin: string;
+            delivery?: components["schemas"]["TokenDelivery"];
+        };
+        /**
+         * @description Las acciones delicadas que necesitan la autorización del administrador (CU-024).
+         * @enum {string}
+         */
+        ApprovalAction: "cancel_prepared_item" | "apply_discount" | "reopen_paid_check" | "cash_out" | "close_shift_with_difference" | "reopen_shift" | "prepare_before_transfer_confirmed" | "void_failed_delivery" | "move_sent_item" | "refund";
+        /** @description Lo que la acción va a tocar. La autorización solo sirve para eso. */
+        ApprovalSubject: {
+            /** @enum {string} */
+            type: "order" | "order_item" | "check" | "payment" | "delivery" | "shift";
+            id: components["schemas"]["Uuid"];
+        };
+        /**
+         * @description Una de dos formas, según `mode`: `local` (el administrador escribe su PIN aquí, con `approver_id` y `pin`) o
+         *     `remote` (se le pide desde otro dispositivo; sin `approver_id` ni `pin`).
+         */
+        ApprovalRequest: components["schemas"]["LocalApprovalRequest"] | components["schemas"]["RemoteApprovalRequest"];
+        /** @description El administrador está ahí y escribe su PIN en este dispositivo. */
+        LocalApprovalRequest: {
+            action: components["schemas"]["ApprovalAction"];
+            /** @description Lo que se va a tocar; se omite cuando la acción crea algo nuevo (una salida de caja). */
+            subject?: components["schemas"]["ApprovalSubject"];
+            /** @description Para acciones con importe (descuento, salida, devolución); la acción no puede usar uno mayor. */
+            amount_cents?: components["schemas"]["Cents"];
+            /** @description Por qué se pide; queda en el registro. */
+            reason?: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            mode: "local";
+            /** @description El administrador que autoriza. */
+            approver_id: components["schemas"]["Uuid"];
+            /** @description El PIN del administrador. */
+            pin: components["schemas"]["Pin"];
+        };
+        /** @description El administrador está en otro lado; se le pide desde su dispositivo. */
+        RemoteApprovalRequest: {
+            action: components["schemas"]["ApprovalAction"];
+            /** @description Lo que se va a tocar; se omite cuando la acción crea algo nuevo (una salida de caja). */
+            subject?: components["schemas"]["ApprovalSubject"];
+            /** @description Para acciones con importe (descuento, salida, devolución); la acción no puede usar uno mayor. */
+            amount_cents?: components["schemas"]["Cents"];
+            /** @description Por qué se pide; lo ve el administrador en su dispositivo. */
+            reason?: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            mode: "remote";
+        };
+        /** @description Una solicitud de autorización; también es el registro de quién pidió y quién autorizó (CU-024). */
+        Approval: {
+            id: components["schemas"]["Uuid"];
+            branch_id: components["schemas"]["Uuid"];
+            action: components["schemas"]["ApprovalAction"];
+            subject: components["schemas"]["ApprovalSubject"] | null;
+            amount_cents: components["schemas"]["Cents"] | null;
+            status: components["schemas"]["ApprovalStatus"];
+            requested_by: components["schemas"]["PersonRef"];
+            /** @description El administrador que aprobó o negó; nulo mientras está pendiente o si venció. */
+            decided_by: components["schemas"]["PersonRef"] | null;
+            reason: string | null;
+            created_at: components["schemas"]["Timestamp"];
+            /**
+             * @description Cuándo vence la solicitud si nadie responde (5 minutos después de pedirla con `remote`). Nulo en `local`, que
+             *     nace aprobada. La caducidad del token es otra: `token_expires_at` de `ApprovalGranted`.
+             */
+            expires_at: components["schemas"]["Timestamp"] | null;
+            decided_at: components["schemas"]["Timestamp"] | null;
+            /** @description Cuándo se hizo la acción con su token; nulo si todavía no. */
+            used_at: components["schemas"]["Timestamp"] | null;
+        };
+        ApprovalGranted: {
+            approval: components["schemas"]["Approval"];
+            /** @description Va en `X-Approval-Token` al repetir la petición original. Un solo uso. */
+            approval_token: components["schemas"]["OpaqueToken"];
+            token_expires_at: components["schemas"]["Timestamp"];
+        };
+        /** @description El administrador confirma que es él con su PIN (sesión `pin`) o su contraseña (sesión `password`). */
+        ApprovalConfirmation: {
+            pin?: components["schemas"]["Pin"];
+            password?: string;
+        };
+        RealtimeTicket: {
+            /** @description Va en `?ticket=` al abrir el WebSocket. Un solo uso. */
+            ticket: components["schemas"]["OpaqueToken"];
+            /** @description 30 segundos después de emitirse. */
+            expires_at: components["schemas"]["Timestamp"];
+        };
+        /**
+         * @description Tipo de estación (`products.station_kind`, `stations.kind`): frío, caliente o barra.
+         * @enum {string}
+         */
+        StationKind: "cold" | "hot" | "bar";
+        /**
+         * @description Cómo se vende una presentación (`variants.unit`): un tamaño, una pieza o de uno en uno.
+         * @enum {string}
+         */
+        VariantUnit: "size" | "piece" | "unit";
+        /** @description Una presentación del producto (½ litro, litro, pieza…). Todo producto tiene al menos una. */
+        MenuVariant: {
+            id: components["schemas"]["Uuid"];
+            name: string;
+            unit: components["schemas"]["VariantUnit"];
+        };
+        /**
+         * @description Una condición de una regla de precio, sobre un grupo de opciones del mismo producto (ADR-0022):
+         *     `includes` (se eligió esa opción), `count` (se eligieron exactamente `n` opciones del grupo) o `count_at_least`
+         *     (se eligieron `n` o más). Una regla coincide cuando se cumplen **todas** sus condiciones. Las condiciones no
+         *     tienen id: no se editan (cambiar una regla crea otra).
+         */
+        PriceCondition: {
+            group_id: components["schemas"]["Uuid"];
+            /** @constant */
+            kind: "includes";
+            option_id: components["schemas"]["Uuid"];
+        } | {
+            group_id: components["schemas"]["Uuid"];
+            /** @enum {string} */
+            kind: "count" | "count_at_least";
+            n: number;
+        };
+        /**
+         * @description Cuánto cuesta una combinación: la presentación (`variant_id`; nulo = cualquiera) y las condiciones sobre las
+         *     opciones. Exactamente una regla activa coincide con cada combinación completa que se vende. `price_cents` es con
+         *     IVA incluido; en el menú público ya trae el precio de la sucursal.
+         */
+        PriceRule: {
+            id: components["schemas"]["Uuid"];
+            variant_id: components["schemas"]["Uuid"] | null;
+            price_cents: components["schemas"]["Cents"];
+            conditions: components["schemas"]["PriceCondition"][];
+        };
+        /** @description El menú de una sucursal un día de entrega, como lo ve el cliente (`GET /v1/branches/{branch_id}/menu`). */
+        PublicMenu: {
+            branch_id: components["schemas"]["Uuid"];
+            currency: components["schemas"]["Currency"];
+            /** @description El día de entrega para el que se armó (lo agotado depende de él). */
+            business_date: components["schemas"]["BusinessDate"];
+            /**
+             * @description La versión del menú de la empresa de la que sale; nula si la empresa todavía no guarda ninguna (entonces
+             *     `categories` viene vacío). Una cotización dice con qué versión se calculó.
+             */
+            menu_version: number | null;
+            /** @description En el orden en que se muestran; solo las que tienen algún producto a la venta. */
+            categories: components["schemas"]["PublicCategory"][];
+        };
+        PublicCategory: {
+            id: components["schemas"]["Uuid"];
+            name: string;
+            products: components["schemas"]["PublicProduct"][];
+        };
+        /** @description Un producto a la venta en la sucursal, con todo lo necesario para armarlo y calcular su precio. */
+        PublicProduct: {
+            id: components["schemas"]["Uuid"];
+            name: string;
+            description: string | null;
+            image_url: string | null;
+            /**
+             * @description Agotado ese día: el producto está bloqueado, o sus opciones agotadas no dejan ninguna combinación con precio
+             *     (CU-011). Se muestra como «Agotado por hoy» y no se puede pedir.
+             */
+            sold_out: boolean;
+            variants: components["schemas"]["MenuVariant"][];
+            option_groups: components["schemas"]["PublicOptionGroup"][];
+            price_rules: components["schemas"]["PriceRule"][];
+        };
+        /** @description Una pregunta al pedir (marisco, sabor, picor), con cuántas respuestas acepta. */
+        PublicOptionGroup: {
+            id: components["schemas"]["Uuid"];
+            name: string;
+            /** @description Cuántas respuestas hay que elegir como mínimo (0 = opcional). */
+            min: number;
+            /** @description Cuántas como máximo. */
+            max: number;
+            /** @description La opción que ya viene elegida si no se elige otra («sin picante»); nula si no hay. */
+            default_option_id: components["schemas"]["Uuid"] | null;
+            /** @description Si la misma opción se puede elegir varias veces («3 de pastor» en un combo). */
+            allow_repeats: boolean;
+            /** @description Las presentaciones a las que aplica; nulo = a todas. */
+            variant_ids: components["schemas"]["Uuid"][] | null;
+            options: components["schemas"]["PublicOption"][];
+        };
+        PublicOption: {
+            id: components["schemas"]["Uuid"];
+            name: string;
+            /** @description Recargo de la opción, con IVA incluido (0 si no tiene). */
+            price_delta_cents: components["schemas"]["Cents"];
+            /** @description Agotada ese día: no se ofrece (CU-011). */
+            sold_out: boolean;
+        };
+        /** @description Un carrito para cotizar (`POST /v1/branches/{branch_id}/quotes`). */
+        QuoteRequest: {
+            /** @description Día de entrega; hoy si se omite. No puede ser anterior al de hoy. */
+            date?: components["schemas"]["BusinessDate"];
+            items: components["schemas"]["QuoteItem"][];
+        };
+        /**
+         * @description Un artículo del carrito. Es la misma entrada que los casos de `contracts/examples/pricing/`, con ids en vez de
+         *     llaves: `variant_id` se puede omitir si el producto tiene una sola presentación; `options` lleva, por cada grupo,
+         *     las opciones elegidas (repetidas solo si el grupo lo permite); un grupo que se omite toma su opción por omisión.
+         */
+        QuoteItem: {
+            product_id: components["schemas"]["Uuid"];
+            variant_id?: components["schemas"]["Uuid"];
+            /** @description `{ "<group_id>": ["<option_id>", …] }`. */
+            options?: {
+                [key: string]: components["schemas"]["Uuid"][];
+            };
+            /**
+             * @description De 1 a 999 (`MAX_QUANTITY`); fuera de eso, `INVALID_QUANTITY`.
+             * @default 1
+             */
+            quantity: number;
+        };
+        /** @description El precio de un carrito, calculado por el servidor. No guarda nada ni aparta precio. */
+        Quote: {
+            currency: components["schemas"]["Currency"];
+            business_date: components["schemas"]["BusinessDate"];
+            menu_version: number;
+            /** @description La suma de los artículos, con IVA incluido. Sin envío ni propina (llegan en la 1.4). */
+            subtotal_cents: components["schemas"]["Cents"];
+            /** @description Un renglón por artículo, en el mismo orden del carrito. */
+            items: components["schemas"]["QuotedItem"][];
+        };
+        QuotedItem: {
+            /** @description El precio de una unidad (la regla más los recargos de las opciones). */
+            unit_price_cents: components["schemas"]["Cents"];
+            /** @description `unit_price_cents × quantity`. */
+            line_total_cents: components["schemas"]["Cents"];
+            /** @description La regla que se aplicó. */
+            price_rule_id: components["schemas"]["Uuid"];
+        };
+        /** @description El menú completo de la empresa para editarlo (`GET /v1/menu`). */
+        AdminMenu: {
+            /** @description La versión actual; nula si la empresa todavía no guarda ninguna. */
+            menu_version: number | null;
+            /** @description En el orden en que se muestran. */
+            categories: components["schemas"]["MenuCategory"][];
+            /** @description Todos los productos, ordenados por categoría y por `sort`. */
+            products: components["schemas"]["MenuProduct"][];
+        };
+        /** @description Una sección del menú (Ceviches, Micheladas…). */
+        MenuCategory: {
+            id: components["schemas"]["Uuid"];
+            name: string;
+            /** @description Posición en el menú (se cambia con `PUT /v1/menu/categories/order`). */
+            sort: number;
+            archived_at: components["schemas"]["Timestamp"] | null;
+        };
+        CategoryInput: {
+            name: string;
+        };
+        CategoryOrder: {
+            /** @description Todas las categorías activas, en el orden nuevo. */
+            category_ids: components["schemas"]["Uuid"][];
+        };
+        CategoryList: {
+            /** @description La versión que creó el cambio. */
+            menu_version: number;
+            data: components["schemas"]["MenuCategory"][];
+        };
+        CategorySaved: {
+            /** @description La versión que creó el cambio. */
+            menu_version: number;
+            category: components["schemas"]["MenuCategory"];
+        };
+        /** @description Un producto completo, como lo edita el administrador. Solo trae las piezas activas. */
+        MenuProduct: {
+            id: components["schemas"]["Uuid"];
+            category_id: components["schemas"]["Uuid"];
+            name: string;
+            description: string | null;
+            station_kind: components["schemas"]["StationKind"];
+            tax_profile_id: components["schemas"]["Uuid"];
+            image_url: string | null;
+            /** @description Si está a la venta. Un producto inactivo no se ofrece en ninguna sucursal, pero sigue en el editor. */
+            active: boolean;
+            /** @description Posición dentro de su categoría. */
+            sort: number;
+            archived_at: components["schemas"]["Timestamp"] | null;
+            updated_at: components["schemas"]["Timestamp"];
+            /** @description En el orden en que se muestran. */
+            variants: components["schemas"]["MenuVariant"][];
+            /** @description En el orden en que se preguntan. */
+            option_groups: components["schemas"]["MenuOptionGroup"][];
+            /** @description Solo las reglas activas. */
+            price_rules: components["schemas"]["PriceRule"][];
+        };
+        MenuOptionGroup: {
+            id: components["schemas"]["Uuid"];
+            name: string;
+            min: number;
+            max: number;
+            default_option_id: components["schemas"]["Uuid"] | null;
+            allow_repeats: boolean;
+            /** @description Las presentaciones a las que aplica; nulo = a todas. */
+            variant_ids: components["schemas"]["Uuid"][] | null;
+            /** @description En el orden en que se muestran. */
+            options: components["schemas"]["MenuOption"][];
+        };
+        MenuOption: {
+            id: components["schemas"]["Uuid"];
+            name: string;
+            price_delta_cents: components["schemas"]["Cents"];
+        };
+        /**
+         * @description Un producto completo, como lo manda el editor (`createProduct`, `saveProduct`, `validateProduct`). El orden de
+         *     cada lista es el orden en que se muestra. Cada pieza lleva su id: el de una existente, o un UUIDv7 nuevo que
+         *     genera el cliente. Las referencias (`variant_id`, `group_id`, `option_id`, `default_option_id`, `variant_ids`)
+         *     apuntan a piezas de **este mismo documento**; una que apunte a otra parte es un problema de la validación
+         *     (`CONDITION_UNKNOWN_OPTION`, `GROUP_UNKNOWN_VARIANT`…). El cuerpo puede medir hasta 1 MiB (el resto de la API,
+         *     64 KiB).
+         */
+        ProductInput: {
+            category_id: components["schemas"]["Uuid"];
+            /** @description Único entre los productos de la empresa; si no, `400 VALIDATION_FAILED` con `NAME_IN_USE`. */
+            name: string;
+            description: string | null;
+            station_kind: components["schemas"]["StationKind"];
+            tax_profile_id: components["schemas"]["Uuid"];
+            /** @description Dirección `https` de la foto; subir fotos llega en la 1.3.5. */
+            image_url: string | null;
+            active: boolean;
+            sort: number;
+            variants: components["schemas"]["MenuVariant"][];
+            option_groups: components["schemas"]["OptionGroupInput"][];
+            price_rules: components["schemas"]["PriceRule"][];
+        };
+        /** @description Un grupo de opciones dentro de `ProductInput`. `min` y `max` se revisan en la validación. */
+        OptionGroupInput: {
+            id: components["schemas"]["Uuid"];
+            name: string;
+            min: number;
+            max: number;
+            default_option_id: components["schemas"]["Uuid"] | null;
+            allow_repeats: boolean;
+            variant_ids: components["schemas"]["Uuid"][] | null;
+            options: {
+                id: components["schemas"]["Uuid"];
+                name: string;
+                price_delta_cents: components["schemas"]["Cents"];
+            }[];
+        };
+        /** @description El producto como quedó guardado, con los ids finales, y los avisos que no impidieron guardarlo. */
+        ProductSaved: {
+            /** @description La versión que creó el cambio. */
+            menu_version: number;
+            product: components["schemas"]["MenuProduct"];
+            /** @description Solo avisos (`severity: warning`); con un error no se habría guardado. */
+            problems: components["schemas"]["MenuProblem"][];
+        };
+        /**
+         * @description `error`: el menú no se puede guardar así. `warning`: se puede, pero el administrador debe saberlo.
+         * @enum {string}
+         */
+        MenuProblemSeverity: "error" | "warning";
+        /**
+         * @description Qué encontró la validación del menú (`catalog.Validate`, `backend/internal/catalog/validate.go`; la prueba del
+         *     contrato comprueba que sean los mismos). El editor decide por el código y marca la pieza con los ids del problema.
+         * @enum {string}
+         */
+        MenuProblemCode: "PRODUCT_WITHOUT_VARIANTS" | "GROUP_INVALID_RANGE" | "GROUP_WITHOUT_OPTIONS" | "GROUP_NOT_ENOUGH_OPTIONS" | "DEFAULT_OPTION_NOT_IN_GROUP" | "GROUP_UNKNOWN_VARIANT" | "RULE_INVALID_PRICE" | "RULE_UNKNOWN_VARIANT" | "CONDITION_UNKNOWN_GROUP" | "CONDITION_UNKNOWN_OPTION" | "CONDITION_INVALID" | "AMBIGUOUS_RULES" | "PRODUCT_NOT_OFFERED" | "VARIANT_NOT_OFFERED" | "UNPRICED_COMBINATIONS" | "RULE_NEVER_MATCHES" | "TOO_MANY_COMBINATIONS" | "BRANCH_UNKNOWN_PRODUCT" | "BRANCH_OVERRIDE_UNKNOWN_RULE" | "BRANCH_OVERRIDE_INVALID_PRICE";
+        /** @description Un problema del menú, con los ids de lo que hay que corregir (nulos si no aplican). */
+        MenuProblem: {
+            severity: components["schemas"]["MenuProblemSeverity"];
+            code: components["schemas"]["MenuProblemCode"];
+            /** @description Qué pasa y qué hacer, en español, para el administrador. */
+            message: string;
+            /** @description Nulo si el producto todavía no existe (revisar o crear) o el problema es de una sucursal. */
+            product_id: components["schemas"]["Uuid"] | null;
+            variant_id: components["schemas"]["Uuid"] | null;
+            group_id: components["schemas"]["Uuid"] | null;
+            option_id: components["schemas"]["Uuid"] | null;
+            branch_id: components["schemas"]["Uuid"] | null;
+            /** @description Las reglas involucradas (las que se traslapan, la que nunca coincide…). */
+            rule_ids: components["schemas"]["Uuid"][];
+        };
+        MenuValidation: {
+            /** @description `true` si no hay ningún error (puede haber avisos). */
+            valid: boolean;
+            problems: components["schemas"]["MenuProblem"][];
+        };
+        /**
+         * @description Perfil de impuestos de un producto (`tax_profiles`): si es objeto de impuesto (`c_ObjetoImp`) y qué impuestos
+         *     traslada, en orden de cálculo.
+         */
+        TaxProfile: {
+            id: components["schemas"]["Uuid"];
+            name: string;
+            /** @description Clave de `c_ObjetoImp` (01 no objeto de impuesto, 02 sí objeto…). */
+            tax_object_code: string;
+            /** @description Si los precios ya incluyen los impuestos (ADR-0012). */
+            included_in_price: boolean;
+            lines: components["schemas"]["TaxProfileLine"][];
+        };
+        /** @description Un impuesto que traslada el perfil (`tax_profile_lines`). */
+        TaxProfileLine: {
+            /** @description Clave de `c_Impuesto` (002 IVA, 003 IEPS). */
+            tax_code: string;
+            /**
+             * @description Clave de `c_TipoFactor`.
+             * @enum {string}
+             */
+            factor_type: "Tasa" | "Cuota" | "Exento";
+            /** @description La tasa o cuota en millonésimas (0.160000 = 160000); nula si es Exento. */
+            rate_micros: number | null;
+        };
+        /**
+         * @description Con qué formato se guardó la versión (P-059). `umami.menu/1`: el documento de `MenuVersionData`, que se puede
+         *     restaurar. `seed`: la que guardó la semilla de la 1.1.4 (el `catalog.json` tal cual, con llaves de texto); no se
+         *     puede restaurar.
+         * @enum {string}
+         */
+        MenuVersionFormat: "umami.menu/1" | "seed";
+        /** @description Una versión del historial del menú, sin su contenido. */
+        MenuVersionSummary: {
+            version: number;
+            /** @description Qué cambió («Se guardó Ceviche», «Restaurada de la versión 4»); lo escribe el servidor. */
+            label: string | null;
+            format: components["schemas"]["MenuVersionFormat"];
+            /** @description Si se puede restaurar (hoy, si su formato es `umami.menu/1` y no es la versión actual). */
+            restorable: boolean;
+            /** @description Quién guardó; nulo si fue la semilla o el sistema. */
+            published_by: components["schemas"]["PersonRef"] | null;
+            created_at: components["schemas"]["Timestamp"];
+        };
+        /** @description Una versión del menú con su contenido (los mismos campos que `MenuVersionSummary`, más `data`). */
+        MenuVersion: {
+            version: number;
+            label: string | null;
+            format: components["schemas"]["MenuVersionFormat"];
+            restorable: boolean;
+            published_by: components["schemas"]["PersonRef"] | null;
+            created_at: components["schemas"]["Timestamp"];
+            /** @description El contenido; nulo en una versión de la semilla. */
+            data: components["schemas"]["MenuVersionData"] | null;
+        };
+        /**
+         * @description Lo que guarda una versión en formato `umami.menu/1` (`menu_snapshots.data`): el menú de la empresa (todo lo no
+         *     archivado, también los productos inactivos, con sus ids y solo sus reglas activas) y los ajustes de cada
+         *     sucursal. Restaurarla deja todo como aquí.
+         */
+        MenuVersionData: {
+            /** @constant */
+            format: "umami.menu/1";
+            categories: components["schemas"]["MenuCategory"][];
+            products: components["schemas"]["MenuProduct"][];
+            branches: components["schemas"]["BranchMenuSnapshot"][];
+        };
+        MenuRestored: {
+            /** @description La versión nueva que creó la restauración. */
+            menu_version: number;
+            /** @description La versión que se restauró. */
+            restored_from: number;
+            /** @description Los avisos del menú restaurado. */
+            problems: components["schemas"]["MenuProblem"][];
+        };
+        /** @description La respuesta de un cambio que no devuelve otra cosa. */
+        MenuChange: {
+            /** @description La versión que creó el cambio. */
+            menu_version: number;
+        };
+        /** @description El ajuste de un producto en una sucursal (`branch_products`). */
+        BranchProduct: {
+            product_id: components["schemas"]["Uuid"];
+            /** @description `false` si la sucursal no lo vende. */
+            enabled: boolean;
+            /** @description Dónde se prepara aquí; nulo = la estación por omisión de su tipo. */
+            station_id: components["schemas"]["Uuid"] | null;
+            /** @description Otra posición en el menú de esta sucursal; nula = la de la empresa. */
+            sort: number | null;
+        };
+        /** @description Otro precio para una regla en una sucursal (`branch_price_overrides`). */
+        PriceOverride: {
+            rule_id: components["schemas"]["Uuid"];
+            price_cents: components["schemas"]["Cents"];
+        };
+        /** @description Los ajustes del menú de una sucursal. */
+        BranchMenuSnapshot: {
+            branch_id: components["schemas"]["Uuid"];
+            /** @description Solo los productos con algún ajuste. */
+            products: components["schemas"]["BranchProduct"][];
+            price_overrides: components["schemas"]["PriceOverride"][];
+        };
+        /** @description Los ajustes del menú de la sucursal (como `BranchMenuSnapshot`) y la versión actual del menú. */
+        BranchMenuSettings: {
+            branch_id: components["schemas"]["Uuid"];
+            menu_version: number | null;
+            /** @description Solo los productos con algún ajuste. */
+            products: components["schemas"]["BranchProduct"][];
+            price_overrides: components["schemas"]["PriceOverride"][];
+        };
+        BranchProductInput: {
+            enabled: boolean;
+            station_id: components["schemas"]["Uuid"] | null;
+            sort: number | null;
+        };
+        BranchProductSaved: {
+            menu_version: number;
+            product: components["schemas"]["BranchProduct"];
+        };
+        PriceOverrideInput: {
+            price_cents: components["schemas"]["Cents"];
+        };
+        PriceOverrideSaved: {
+            menu_version: number;
+            price_override: components["schemas"]["PriceOverride"];
+        };
+        /** @description Dónde se prepara en la sucursal (`stations`). */
+        Station: {
+            id: components["schemas"]["Uuid"];
+            branch_id: components["schemas"]["Uuid"];
+            name: string;
+            kind: components["schemas"]["StationKind"];
+            /** @description Si sus comandas se marcan retrasadas. */
+            late_enabled: boolean;
+            /** @description A los cuántos minutos una comanda se considera retrasada (de fábrica, frío y caliente 20, barra 10). */
+            late_after_minutes: number;
+            sort: number;
+            archived_at: components["schemas"]["Timestamp"] | null;
+        };
+        StationInput: {
+            name: string;
+            kind: components["schemas"]["StationKind"];
+            /** @default true */
+            late_enabled: boolean;
+            /** @description Si se omite, el valor de fábrica de su tipo. */
+            late_after_minutes?: number;
+            /** @description Si se omite, al final. */
+            sort?: number;
+        };
+        /** @description Solo los campos que cambian; al menos uno. */
+        StationUpdate: {
+            name?: string;
+            late_enabled?: boolean;
+            late_after_minutes?: number;
+            sort?: number;
+        };
+        /** @description Un producto o una opción agotada en la sucursal (`availability_blocks`), por día de entrega. Trae uno de los dos. */
+        AvailabilityBlock: {
+            id: components["schemas"]["Uuid"];
+            branch_id: components["schemas"]["Uuid"];
+            product_id: components["schemas"]["Uuid"] | null;
+            option_id: components["schemas"]["Uuid"] | null;
+            /** @description Primer día de entrega en que está agotado. */
+            from_date: components["schemas"]["BusinessDate"];
+            /** @description Último día de entrega en que está agotado; nulo = hasta que alguien lo regrese. */
+            to_date: components["schemas"]["BusinessDate"] | null;
+            reason: string | null;
+            created_by: components["schemas"]["PersonRef"] | null;
+            created_at: components["schemas"]["Timestamp"];
+            /** @description Cuándo se regresó antes de tiempo; nulo si sigue. */
+            archived_at: components["schemas"]["Timestamp"] | null;
+        };
+        /** @description Qué se agota y hasta cuándo. Al menos un producto o una opción. */
+        AvailabilityBlockRequest: {
+            /** @description Desde qué día de entrega; hoy si se omite. No puede ser anterior al de hoy. */
+            date?: components["schemas"]["BusinessDate"];
+            /**
+             * @description `end_of_day`: solo ese día (se reactiva solo al día siguiente). `until_reactivated`: hasta que alguien lo regrese.
+             * @enum {string}
+             */
+            until: "end_of_day" | "until_reactivated";
+            product_ids?: components["schemas"]["Uuid"][];
+            option_ids?: components["schemas"]["Uuid"][];
+            /** @description Por qué («se acabó el pulpo»). */
+            reason?: string;
+        } | {
+            product_ids: unknown;
+        } | {
+            option_ids: unknown;
+        };
+        /** @description Metadatos de una lista paginada por cursor. Toda lista responde `{ "data": [...], "page": {...} }`. */
+        Page: {
+            /** @description Cursor para pedir la página siguiente; `null` en la última. */
+            next_cursor: string | null;
+            /** @description Si hay más elementos después de esta página. */
+            has_more: boolean;
+        };
+        /**
+         * @description Código estable del error. **Los clientes deciden por el código, no por el texto** (`title` y `detail` están
+         *     en español y pueden cambiar). Cada endpoint nuevo agrega los suyos aquí.
+         * @enum {string}
+         */
+        ErrorCode: "VALIDATION_FAILED" | "INVALID_CURSOR" | "UNAUTHENTICATED" | "FORBIDDEN" | "AUTHORIZATION_REQUIRED" | "NOT_FOUND" | "METHOD_NOT_ALLOWED" | "INVALID_STATE_TRANSITION" | "IDEMPOTENCY_KEY_REQUIRED" | "IDEMPOTENCY_KEY_REUSED" | "IDEMPOTENCY_IN_PROGRESS" | "RATE_LIMITED" | "INTERNAL_ERROR" | "SERVICE_UNAVAILABLE" | "INVALID_CREDENTIALS" | "MULTIPLE_CREDENTIALS" | "COMPANY_NOT_SELECTED" | "INVALID_PAIRING_CODE" | "INVALID_PIN" | "PIN_LOCKED" | "PIN_DISABLED" | "PIN_CHANGE_REQUIRED" | "APPROVAL_INVALID" | "PASSWORD_TOO_SHORT" | "PASSWORD_TOO_LONG" | "PASSWORD_TOO_COMMON" | "PIN_INVALID_FORMAT" | "PIN_TOO_SIMPLE" | "UNKNOWN_PRODUCT" | "UNKNOWN_BRANCH" | "INVALID_QUANTITY" | "MISSING_VARIANT" | "UNKNOWN_VARIANT" | "UNKNOWN_GROUP" | "UNKNOWN_OPTION" | "DUPLICATE_OPTION" | "OPTION_NOT_APPLICABLE" | "MISSING_REQUIRED_OPTION" | "TOO_MANY_OPTIONS" | "NOT_OFFERED" | "AMBIGUOUS_RULES" | "ONLINE_ORDERS_PAUSED" | "OUTSIDE_SERVICE_HOURS" | "PRODUCT_UNAVAILABLE" | "MENU_INVALID" | "MENU_VERSION_NOT_RESTORABLE" | "EDIT_CONFLICT" | "IF_MATCH_REQUIRED" | "CATEGORY_NOT_EMPTY" | "STATION_IN_USE" | "NAME_IN_USE" | "ID_IN_USE";
+        /** @description Un dato inválido de una petición, con la ruta exacta del campo. */
+        FieldError: {
+            /**
+             * @description Ruta JSON Pointer (RFC 6901) del campo en el cuerpo, o el nombre del parámetro.
+             * @example /items/0/quantity
+             */
+            pointer: string;
+            code: components["schemas"]["ErrorCode"];
+            /** @description Qué pasó y qué hacer, en español, con la guía de voz de `ux/sistema-diseno.md`. */
+            message: string;
+        };
+        /**
+         * @description Datos de apoyo del error. Los errores de las reglas de precio lo usan para decir de qué grupo u opción se trata
+         *     (en `contracts/examples/pricing/` van dentro de `error`).
+         */
+        ProblemContext: {
+            /** @description Llave del grupo de opciones involucrado. */
+            group?: string;
+            /** @description Llave de la opción involucrada. */
+            option?: string;
+            /** @description Llaves de las reglas que coincidieron a la vez (`AMBIGUOUS_RULES`). */
+            rules?: string[];
+        };
+        /**
+         * @description Error en formato *Problem Details* (RFC 9457) con las extensiones de Umami. Se responde como
+         *     `application/problem+json`.
+         * @example {
+         *       "type": "/problems/invalid-state-transition",
+         *       "title": "La acción no se puede hacer en el estado actual",
+         *       "status": 409,
+         *       "detail": "Este pedido ya lo confirmó otra persona.",
+         *       "instance": "/v1/branches/019350a4-6c1e-7b3a-9d2f-4e8a1c5b7f60/orders/019350a4-8f00-7c11-a2b3-5d6e7f809a1b/confirm",
+         *       "code": "INVALID_STATE_TRANSITION",
+         *       "request_id": "req_01HZ"
+         *     }
+         */
+        Problem: {
+            /**
+             * Format: uri-reference
+             * @description Referencia que identifica el tipo de problema, relativa (por ejemplo `/problems/invalid-state-transition`).
+             * @example /problems/invalid-state-transition
+             */
+            type: string;
+            /** @description Resumen corto y estable del tipo de problema, en español. */
+            title: string;
+            /** @description El código HTTP de la respuesta. */
+            status: number;
+            /** @description Qué pasó en esta petición y qué hacer, en español. */
+            detail?: string;
+            /**
+             * Format: uri-reference
+             * @description Ruta de la petición que falló.
+             */
+            instance?: string;
+            code: components["schemas"]["ErrorCode"];
+            /** @description El mismo valor del encabezado `X-Request-Id`. */
+            request_id?: string;
+            /**
+             * @description Los datos inválidos, cuando el error es `VALIDATION_FAILED`; en una cotización (`createQuote`, `422`), los
+             *     problemas de precio de cada artículo.
+             */
+            errors?: components["schemas"]["FieldError"][];
+            context?: components["schemas"]["ProblemContext"];
+            /** @description Con `MENU_INVALID`, todos los problemas del menú (errores y avisos) con los ids de lo que hay que corregir. */
+            problems?: components["schemas"]["MenuProblem"][];
+            /** @description Con `AUTHORIZATION_REQUIRED`, el rol que tiene que autorizar la acción (siempre `ADM`, CU-024). */
+            required_role?: components["schemas"]["Role"];
+        };
+    };
+    responses: {
+        /**
+         * @description La petición está mal formada o un dato no es válido (`VALIDATION_FAILED`, `INVALID_CURSOR`…), o trae dos
+         *     credenciales de sesión a la vez (`MULTIPLE_CREDENTIALS`).
+         */
+        BadRequest: {
+            headers: {
+                "X-Request-Id": components["headers"]["RequestId"];
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["Problem"];
+            };
+        };
+        /**
+         * @description Falta la sesión o no es válida, venció o se cerró (`UNAUTHENTICATED`), o la credencial que se mandó no es
+         *     correcta (`INVALID_CREDENTIALS`, `INVALID_PIN`, `INVALID_PAIRING_CODE`).
+         */
+        Unauthorized: {
+            headers: {
+                "X-Request-Id": components["headers"]["RequestId"];
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["Problem"];
+            };
+        };
+        /**
+         * @description El rol del usuario no permite esta acción (`FORBIDDEN`), hace falta la autorización del administrador
+         *     (`AUTHORIZATION_REQUIRED`, con `required_role`) o la que se mandó no sirve para esta acción (`APPROVAL_INVALID`),
+         *     falta elegir la empresa (`COMPANY_NOT_SELECTED`), o el PIN está deshabilitado (`PIN_DISABLED`) o es temporal y
+         *     hay que cambiarlo (`PIN_CHANGE_REQUIRED`).
+         */
+        Forbidden: {
+            headers: {
+                "X-Request-Id": components["headers"]["RequestId"];
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["Problem"];
+            };
+        };
+        /** @description El recurso no existe o es de otra empresa (`NOT_FOUND`). Nunca se distingue una cosa de la otra. */
+        NotFound: {
+            headers: {
+                "X-Request-Id": components["headers"]["RequestId"];
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["Problem"];
+            };
+        };
+        /** @description El método no está permitido en esta ruta (`METHOD_NOT_ALLOWED`). */
+        MethodNotAllowed: {
+            headers: {
+                "X-Request-Id": components["headers"]["RequestId"];
+                /** @description Los métodos que sí acepta la ruta. */
+                Allow?: string;
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["Problem"];
+            };
+        };
+        /**
+         * @description El estado actual no permite la acción (`INVALID_STATE_TRANSITION`: otra persona ya confirmó el pedido, la cuenta
+         *     ya estaba pagada…), algo que todavía se usa (`CATEGORY_NOT_EMPTY`, `STATION_IN_USE`) o la llave de idempotencia sigue en uso (`IDEMPOTENCY_IN_PROGRESS`, con `Retry-After`).
+         */
+        Conflict: {
+            headers: {
+                "X-Request-Id": components["headers"]["RequestId"];
+                "Retry-After": components["headers"]["RetryAfter"];
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["Problem"];
+            };
+        };
+        /**
+         * @description La petición es válida pero el negocio no la acepta: una regla de precio (`NOT_OFFERED`, `MISSING_REQUIRED_OPTION`…),
+         *     un horario sin servicio (`OUTSIDE_SERVICE_HOURS`), algo agotado (`PRODUCT_UNAVAILABLE`) o una llave de idempotencia reutilizada con otro cuerpo
+         *     (`IDEMPOTENCY_KEY_REUSED`).
+         */
+        UnprocessableEntity: {
+            headers: {
+                "X-Request-Id": components["headers"]["RequestId"];
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["Problem"];
+            };
+        };
+        /**
+         * @description Demasiados intentos (`RATE_LIMITED`) o PIN bloqueado por intentos fallidos (`PIN_LOCKED`). Reintentar después
+         *     de `Retry-After` segundos.
+         */
+        TooManyRequests: {
+            headers: {
+                "X-Request-Id": components["headers"]["RequestId"];
+                "Retry-After": components["headers"]["RetryAfter"];
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["Problem"];
+            };
+        };
+        /**
+         * @description El menú no se puede guardar así (`MENU_INVALID`): `problems` trae todos los problemas, errores y avisos, con lo
+         *     que hay que corregir. También una versión que no se puede restaurar (`MENU_VERSION_NOT_RESTORABLE`) o una llave
+         *     de idempotencia reutilizada con otro cuerpo (`IDEMPOTENCY_KEY_REUSED`).
+         */
+        MenuInvalid: {
+            headers: {
+                "X-Request-Id": components["headers"]["RequestId"];
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["Problem"];
+            };
+        };
+        /**
+         * @description Alguien guardó lo mismo después de que se leyó (`EDIT_CONFLICT`): el `If-Match` ya no coincide. No se guardó
+         *     nada; hay que volver a leerlo.
+         */
+        PreconditionFailed: {
+            headers: {
+                "X-Request-Id": components["headers"]["RequestId"];
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["Problem"];
+            };
+        };
+        /** @description Falta el encabezado `If-Match` (`IF_MATCH_REQUIRED`). */
+        PreconditionRequired: {
+            headers: {
+                "X-Request-Id": components["headers"]["RequestId"];
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["Problem"];
+            };
+        };
+        /** @description Una pieza de la que depende el servidor no responde (`SERVICE_UNAVAILABLE`), por ejemplo PostgreSQL. */
+        ServiceUnavailable: {
+            headers: {
+                "X-Request-Id": components["headers"]["RequestId"];
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["Problem"];
+            };
+        };
+        /** @description Falla inesperada del servidor (`INTERNAL_ERROR`). El `request_id` sirve para encontrarla en los registros. */
+        InternalError: {
+            headers: {
+                "X-Request-Id": components["headers"]["RequestId"];
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["Problem"];
+            };
+        };
+    };
+    parameters: {
+        /** @description Sucursal. Todo lo que es de una sucursal (órdenes, caja, cocina) va bajo `/v1/branches/{branch_id}`. */
+        BranchId: components["schemas"]["Uuid"];
+        /** @description Cuántos elementos devolver como máximo. */
+        Limit: number;
+        /**
+         * @description Cursor opaco de la respuesta anterior (`page.next_cursor`). No se interpreta ni se construye: solo se devuelve
+         *     tal cual. Un cursor caducado o inválido responde `400` con `code = INVALID_CURSOR`.
+         */
+        Cursor: string;
+        /** @description Dispositivo de la sucursal. */
+        DeviceId: components["schemas"]["Uuid"];
+        /** @description La persona (users.id). */
+        UserId: components["schemas"]["Uuid"];
+        /** @description Solicitud de autorización. */
+        ApprovalId: components["schemas"]["Uuid"];
+        /** @description El token del enlace de la invitación. No se puede adivinar; el servidor solo guarda su huella. */
+        InvitationToken: components["schemas"]["OpaqueToken"];
+        /** @description El token del enlace de seguimiento del pedido (no es el folio). El servidor solo guarda su huella. */
+        TrackingToken: components["schemas"]["OpaqueToken"];
+        /**
+         * @description Llave que el cliente genera por cada intento de escritura (se recomienda un UUIDv7). Repetir la petición con la
+         *     misma llave y el mismo cuerpo devuelve la misma respuesta (con `Idempotency-Replayed: true`) sin repetir el
+         *     efecto; la misma llave con otro cuerpo es un error (`IDEMPOTENCY_KEY_REUSED`). Caduca a las 24 horas (ADR-0013).
+         */
+        IdempotencyKey: string;
+        /**
+         * @description Autorización de un solo uso del administrador para una acción delicada (CU-024), `uma_…`. Se obtiene con
+         *     `POST /v1/branches/{branch_id}/approvals` (o `…/claim` si se aprobó desde otro dispositivo), dura 2 minutos y
+         *     solo sirve para esa acción, lo que toca, su importe, su sucursal y la sesión que la pidió. Si la acción lo exige
+         *     y falta, la respuesta es `403 AUTHORIZATION_REQUIRED` con `required_role`; si no sirve (otra acción, usada o
+         *     vencida), `403 APPROVAL_INVALID`.
+         */
+        ApprovalToken: components["schemas"]["OpaqueToken"];
+        /** @description Categoría del menú de la empresa. */
+        CategoryId: components["schemas"]["Uuid"];
+        /** @description Producto del menú de la empresa. */
+        ProductId: components["schemas"]["Uuid"];
+        /** @description Regla de precio activa del menú de la empresa. */
+        RuleId: components["schemas"]["Uuid"];
+        /** @description Estación de la sucursal. */
+        StationId: components["schemas"]["Uuid"];
+        /** @description Bloqueo de algo agotado en la sucursal. */
+        BlockId: components["schemas"]["Uuid"];
+        /** @description Número de la versión del menú (1, 2, 3…; crece con cada guardado de la empresa). */
+        MenuVersionNumber: number;
+        /**
+         * @description Día de entrega (día de operación de la sucursal). Si se omite, el de hoy en la zona horaria de la sucursal. No
+         *     puede ser anterior al de hoy.
+         */
+        DeliveryDate: components["schemas"]["BusinessDate"];
+        /** @description Si es `true`, trae también lo archivado. */
+        IncludeArchived: boolean;
+        /**
+         * @description El `ETag` del producto como lo leyó el editor. Si alguien lo guardó después, la respuesta es
+         *     `412 EDIT_CONFLICT` y no se guarda nada.
+         */
+        IfMatch: string;
+        /** @description El `ETag` de una respuesta anterior; si nada cambió, la respuesta es `304` sin cuerpo. */
+        IfNoneMatch: string;
+    };
+    requestBodies: never;
+    headers: {
+        /** @description Identificador de la petición, para buscarla en los registros. Viene en toda respuesta. */
+        RequestId: string;
+        /** @description `true` si la respuesta es la guardada de un intento anterior con la misma `Idempotency-Key`. */
+        IdempotencyReplayed: boolean;
+        /**
+         * @description Solo con `delivery = cookie`: `__Host-umami_session=ums_…; Path=/; Secure; HttpOnly; SameSite=Strict`, con
+         *     `Max-Age` igual a la caducidad absoluta de la sesión.
+         */
+        SetSessionCookie: string;
+        /**
+         * @description Vence la cookie de sesión (`Max-Age=0`). En sesiones `password` la respuesta lleva también
+         *     `Clear-Site-Data: "cookies"`; en las `pin` no, porque borraría también la cookie del dispositivo.
+         */
+        ClearSessionCookie: string;
+        /**
+         * @description Solo con `delivery = cookie`: `__Host-umami_device=umd_…; Path=/; Secure; HttpOnly; SameSite=Strict;
+         *     Max-Age=34560000` (400 días; se renueva al usarse).
+         */
+        SetDeviceCookie: string;
+        /**
+         * @description Versión de lo que se devolvió (`"…"`, opaca). Va en `If-Match` al guardar (`saveProduct`) o en `If-None-Match`
+         *     al volver a pedir el menú público.
+         */
+        ETag: string;
+        /** @description Segundos que hay que esperar antes de reintentar. */
+        RetryAfter: number;
+    };
+    pathItems: never;
+}
+export type $defs = Record<string, never>;
+export interface operations {
+    getHealth: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description El servidor responde. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Health"];
+                };
+            };
+            405: components["responses"]["MethodNotAllowed"];
+        };
+    };
+    getReady: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Listo para atender. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Readiness"];
+                };
+            };
+            405: components["responses"]["MethodNotAllowed"];
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    login: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LoginRequest"];
+            };
+        };
+        responses: {
+            /** @description Sesión iniciada. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["SetSessionCookie"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Session"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    logout: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Sesión cerrada. */
+            204: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["ClearSessionCookie"];
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    logoutAll: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Todas las sesiones de la persona quedaron cerradas. */
+            204: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["ClearSessionCookie"];
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    getSession: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description La sesión. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Session"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    selectCompany: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CompanySelection"];
+            };
+        };
+        responses: {
+            /** @description La sesión nueva, ya con la empresa. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["SetSessionCookie"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Session"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    changePassword: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PasswordChange"];
+            };
+        };
+        responses: {
+            /** @description Contraseña cambiada; las demás sesiones quedaron cerradas y esta tiene un token nuevo. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["SetSessionCookie"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Session"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    createInvitation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Sucursal. Todo lo que es de una sucursal (órdenes, caja, cocina) va bajo `/v1/branches/{branch_id}`. */
+                branch_id: components["parameters"]["BranchId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InvitationRequest"];
+            };
+        };
+        responses: {
+            /** @description Invitación creada. */
+            201: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvitationCreated"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    getInvitation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description El token del enlace de la invitación. No se puede adivinar; el servidor solo guarda su huella. */
+                invitation_token: components["parameters"]["InvitationToken"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description La invitación. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvitationPreview"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    acceptInvitation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description El token del enlace de la invitación. No se puede adivinar; el servidor solo guarda su huella. */
+                invitation_token: components["parameters"]["InvitationToken"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InvitationAccept"];
+            };
+        };
+        responses: {
+            /** @description Invitación aceptada; sesión en la empresa que invitó. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["SetSessionCookie"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Session"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    createStaff: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Sucursal. Todo lo que es de una sucursal (órdenes, caja, cocina) va bajo `/v1/branches/{branch_id}`. */
+                branch_id: components["parameters"]["BranchId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StaffRequest"];
+            };
+        };
+        responses: {
+            /** @description Persona dada de alta. */
+            201: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StaffMember"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    resetStaffPin: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Sucursal. Todo lo que es de una sucursal (órdenes, caja, cocina) va bajo `/v1/branches/{branch_id}`. */
+                branch_id: components["parameters"]["BranchId"];
+                /** @description La persona (users.id). */
+                user_id: components["parameters"]["UserId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PinReset"];
+            };
+        };
+        responses: {
+            /** @description PIN temporal puesto. */
+            204: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    listDevices: {
+        parameters: {
+            query?: {
+                /** @description Cuántos elementos devolver como máximo. */
+                limit?: components["parameters"]["Limit"];
+                /**
+                 * @description Cursor opaco de la respuesta anterior (`page.next_cursor`). No se interpreta ni se construye: solo se devuelve
+                 *     tal cual. Un cursor caducado o inválido responde `400` con `code = INVALID_CURSOR`.
+                 */
+                cursor?: components["parameters"]["Cursor"];
+            };
+            header?: never;
+            path: {
+                /** @description Sucursal. Todo lo que es de una sucursal (órdenes, caja, cocina) va bajo `/v1/branches/{branch_id}`. */
+                branch_id: components["parameters"]["BranchId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Los dispositivos. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["Device"][];
+                        page: components["schemas"]["Page"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    createDevice: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Sucursal. Todo lo que es de una sucursal (órdenes, caja, cocina) va bajo `/v1/branches/{branch_id}`. */
+                branch_id: components["parameters"]["BranchId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DeviceRequest"];
+            };
+        };
+        responses: {
+            /** @description Dispositivo registrado, todavía sin emparejar. */
+            201: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DevicePairing"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    createPairingCode: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Sucursal. Todo lo que es de una sucursal (órdenes, caja, cocina) va bajo `/v1/branches/{branch_id}`. */
+                branch_id: components["parameters"]["BranchId"];
+                /** @description Dispositivo de la sucursal. */
+                device_id: components["parameters"]["DeviceId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Código nuevo. */
+            201: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DevicePairing"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    revokeDevice: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Sucursal. Todo lo que es de una sucursal (órdenes, caja, cocina) va bajo `/v1/branches/{branch_id}`. */
+                branch_id: components["parameters"]["BranchId"];
+                /** @description Dispositivo de la sucursal. */
+                device_id: components["parameters"]["DeviceId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Dispositivo dado de baja. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Device"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    pairDevice: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PairRequest"];
+            };
+        };
+        responses: {
+            /** @description Dispositivo emparejado. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["SetDeviceCookie"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PairedDevice"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    getCurrentDevice: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description El dispositivo. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PairedDevice"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    listDeviceStaff: {
+        parameters: {
+            query?: {
+                /** @description Cuántos elementos devolver como máximo. */
+                limit?: components["parameters"]["Limit"];
+                /**
+                 * @description Cursor opaco de la respuesta anterior (`page.next_cursor`). No se interpreta ni se construye: solo se devuelve
+                 *     tal cual. Un cursor caducado o inválido responde `400` con `code = INVALID_CURSOR`.
+                 */
+                cursor?: components["parameters"]["Cursor"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description El personal, ordenado por nombre. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["DeviceStaffMember"][];
+                        page: components["schemas"]["Page"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    pinLogin: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PinLoginRequest"];
+            };
+        };
+        responses: {
+            /** @description Sesión de PIN iniciada. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["SetSessionCookie"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Session"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    changePin: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PinChange"];
+            };
+        };
+        responses: {
+            /** @description PIN cambiado; la sesión nueva ya no pide cambiarlo (la anterior se cerró). */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["SetSessionCookie"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Session"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    listApprovals: {
+        parameters: {
+            query?: {
+                /** @description Filtrar por estado. Si se omite, `pending`. */
+                status?: components["schemas"]["ApprovalStatus"];
+                /** @description Cuántos elementos devolver como máximo. */
+                limit?: components["parameters"]["Limit"];
+                /**
+                 * @description Cursor opaco de la respuesta anterior (`page.next_cursor`). No se interpreta ni se construye: solo se devuelve
+                 *     tal cual. Un cursor caducado o inválido responde `400` con `code = INVALID_CURSOR`.
+                 */
+                cursor?: components["parameters"]["Cursor"];
+            };
+            header?: never;
+            path: {
+                /** @description Sucursal. Todo lo que es de una sucursal (órdenes, caja, cocina) va bajo `/v1/branches/{branch_id}`. */
+                branch_id: components["parameters"]["BranchId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Las solicitudes. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["Approval"][];
+                        page: components["schemas"]["Page"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    requestApproval: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Sucursal. Todo lo que es de una sucursal (órdenes, caja, cocina) va bajo `/v1/branches/{branch_id}`. */
+                branch_id: components["parameters"]["BranchId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ApprovalRequest"];
+            };
+        };
+        responses: {
+            /** @description Autorización concedida (`mode = local`). */
+            201: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApprovalGranted"];
+                };
+            };
+            /** @description Solicitud creada; espera al administrador (`mode = remote`). */
+            202: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Approval"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    grantApproval: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Sucursal. Todo lo que es de una sucursal (órdenes, caja, cocina) va bajo `/v1/branches/{branch_id}`. */
+                branch_id: components["parameters"]["BranchId"];
+                /** @description Solicitud de autorización. */
+                approval_id: components["parameters"]["ApprovalId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ApprovalConfirmation"];
+            };
+        };
+        responses: {
+            /** @description Solicitud aprobada. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Approval"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    denyApproval: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Sucursal. Todo lo que es de una sucursal (órdenes, caja, cocina) va bajo `/v1/branches/{branch_id}`. */
+                branch_id: components["parameters"]["BranchId"];
+                /** @description Solicitud de autorización. */
+                approval_id: components["parameters"]["ApprovalId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Solicitud negada. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Approval"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    claimApproval: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Sucursal. Todo lo que es de una sucursal (órdenes, caja, cocina) va bajo `/v1/branches/{branch_id}`. */
+                branch_id: components["parameters"]["BranchId"];
+                /** @description Solicitud de autorización. */
+                approval_id: components["parameters"]["ApprovalId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description El token de autorización. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApprovalGranted"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    createRealtimeTicket: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description El boleto. */
+            201: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RealtimeTicket"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    createTrackingRealtimeTicket: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description El token del enlace de seguimiento del pedido (no es el folio). El servidor solo guarda su huella. */
+                tracking_token: components["parameters"]["TrackingToken"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description El boleto. */
+            201: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RealtimeTicket"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    getPublicMenu: {
+        parameters: {
+            query?: {
+                /**
+                 * @description Día de entrega (día de operación de la sucursal). Si se omite, el de hoy en la zona horaria de la sucursal. No
+                 *     puede ser anterior al de hoy.
+                 */
+                date?: components["parameters"]["DeliveryDate"];
+            };
+            header?: {
+                /** @description El `ETag` de una respuesta anterior; si nada cambió, la respuesta es `304` sin cuerpo. */
+                "If-None-Match"?: components["parameters"]["IfNoneMatch"];
+            };
+            path: {
+                /** @description Sucursal. Todo lo que es de una sucursal (órdenes, caja, cocina) va bajo `/v1/branches/{branch_id}`. */
+                branch_id: components["parameters"]["BranchId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description El menú de la sucursal ese día. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicMenu"];
+                };
+            };
+            /** @description El menú no cambió desde el `ETag` de `If-None-Match`. */
+            304: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    createQuote: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Sucursal. Todo lo que es de una sucursal (órdenes, caja, cocina) va bajo `/v1/branches/{branch_id}`. */
+                branch_id: components["parameters"]["BranchId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["QuoteRequest"];
+            };
+        };
+        responses: {
+            /** @description El precio de cada artículo y el subtotal. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Quote"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            404: components["responses"]["NotFound"];
+            /** @description Algún artículo no tiene precio o no se puede vender ese día. */
+            422: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    getMenu: {
+        parameters: {
+            query?: {
+                /** @description Si es `true`, trae también lo archivado. */
+                include_archived?: components["parameters"]["IncludeArchived"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description El menú de la empresa. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminMenu"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    createCategory: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Llave que el cliente genera por cada intento de escritura (se recomienda un UUIDv7). Repetir la petición con la
+                 *     misma llave y el mismo cuerpo devuelve la misma respuesta (con `Idempotency-Replayed: true`) sin repetir el
+                 *     efecto; la misma llave con otro cuerpo es un error (`IDEMPOTENCY_KEY_REUSED`). Caduca a las 24 horas (ADR-0013).
+                 */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CategoryInput"];
+            };
+        };
+        responses: {
+            /** @description Categoría creada. */
+            201: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Idempotency-Replayed": components["headers"]["IdempotencyReplayed"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CategorySaved"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["UnprocessableEntity"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    reorderCategories: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Llave que el cliente genera por cada intento de escritura (se recomienda un UUIDv7). Repetir la petición con la
+                 *     misma llave y el mismo cuerpo devuelve la misma respuesta (con `Idempotency-Replayed: true`) sin repetir el
+                 *     efecto; la misma llave con otro cuerpo es un error (`IDEMPOTENCY_KEY_REUSED`). Caduca a las 24 horas (ADR-0013).
+                 */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CategoryOrder"];
+            };
+        };
+        responses: {
+            /** @description El orden nuevo. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Idempotency-Replayed": components["headers"]["IdempotencyReplayed"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CategoryList"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["UnprocessableEntity"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    updateCategory: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Llave que el cliente genera por cada intento de escritura (se recomienda un UUIDv7). Repetir la petición con la
+                 *     misma llave y el mismo cuerpo devuelve la misma respuesta (con `Idempotency-Replayed: true`) sin repetir el
+                 *     efecto; la misma llave con otro cuerpo es un error (`IDEMPOTENCY_KEY_REUSED`). Caduca a las 24 horas (ADR-0013).
+                 */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                /** @description Categoría del menú de la empresa. */
+                category_id: components["parameters"]["CategoryId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CategoryInput"];
+            };
+        };
+        responses: {
+            /** @description Categoría cambiada. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Idempotency-Replayed": components["headers"]["IdempotencyReplayed"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CategorySaved"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["UnprocessableEntity"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    archiveCategory: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Llave que el cliente genera por cada intento de escritura (se recomienda un UUIDv7). Repetir la petición con la
+                 *     misma llave y el mismo cuerpo devuelve la misma respuesta (con `Idempotency-Replayed: true`) sin repetir el
+                 *     efecto; la misma llave con otro cuerpo es un error (`IDEMPOTENCY_KEY_REUSED`). Caduca a las 24 horas (ADR-0013).
+                 */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                /** @description Categoría del menú de la empresa. */
+                category_id: components["parameters"]["CategoryId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Categoría archivada. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Idempotency-Replayed": components["headers"]["IdempotencyReplayed"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CategorySaved"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["UnprocessableEntity"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    unarchiveCategory: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Llave que el cliente genera por cada intento de escritura (se recomienda un UUIDv7). Repetir la petición con la
+                 *     misma llave y el mismo cuerpo devuelve la misma respuesta (con `Idempotency-Replayed: true`) sin repetir el
+                 *     efecto; la misma llave con otro cuerpo es un error (`IDEMPOTENCY_KEY_REUSED`). Caduca a las 24 horas (ADR-0013).
+                 */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                /** @description Categoría del menú de la empresa. */
+                category_id: components["parameters"]["CategoryId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Categoría activa otra vez. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Idempotency-Replayed": components["headers"]["IdempotencyReplayed"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CategorySaved"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["UnprocessableEntity"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    createProduct: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Llave que el cliente genera por cada intento de escritura (se recomienda un UUIDv7). Repetir la petición con la
+                 *     misma llave y el mismo cuerpo devuelve la misma respuesta (con `Idempotency-Replayed: true`) sin repetir el
+                 *     efecto; la misma llave con otro cuerpo es un error (`IDEMPOTENCY_KEY_REUSED`). Caduca a las 24 horas (ADR-0013).
+                 */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProductInput"];
+            };
+        };
+        responses: {
+            /** @description Producto creado. */
+            201: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Idempotency-Replayed": components["headers"]["IdempotencyReplayed"];
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProductSaved"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["MenuInvalid"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    validateProduct: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProductInput"];
+            };
+        };
+        responses: {
+            /** @description El resultado de la revisión. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MenuValidation"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    getProduct: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Producto del menú de la empresa. */
+                product_id: components["parameters"]["ProductId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description El producto. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MenuProduct"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    saveProduct: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Llave que el cliente genera por cada intento de escritura (se recomienda un UUIDv7). Repetir la petición con la
+                 *     misma llave y el mismo cuerpo devuelve la misma respuesta (con `Idempotency-Replayed: true`) sin repetir el
+                 *     efecto; la misma llave con otro cuerpo es un error (`IDEMPOTENCY_KEY_REUSED`). Caduca a las 24 horas (ADR-0013).
+                 */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+                /**
+                 * @description El `ETag` del producto como lo leyó el editor. Si alguien lo guardó después, la respuesta es
+                 *     `412 EDIT_CONFLICT` y no se guarda nada.
+                 */
+                "If-Match": components["parameters"]["IfMatch"];
+            };
+            path: {
+                /** @description Producto del menú de la empresa. */
+                product_id: components["parameters"]["ProductId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProductInput"];
+            };
+        };
+        responses: {
+            /** @description Producto guardado. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Idempotency-Replayed": components["headers"]["IdempotencyReplayed"];
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProductSaved"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            412: components["responses"]["PreconditionFailed"];
+            422: components["responses"]["MenuInvalid"];
+            428: components["responses"]["PreconditionRequired"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    archiveProduct: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Llave que el cliente genera por cada intento de escritura (se recomienda un UUIDv7). Repetir la petición con la
+                 *     misma llave y el mismo cuerpo devuelve la misma respuesta (con `Idempotency-Replayed: true`) sin repetir el
+                 *     efecto; la misma llave con otro cuerpo es un error (`IDEMPOTENCY_KEY_REUSED`). Caduca a las 24 horas (ADR-0013).
+                 */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                /** @description Producto del menú de la empresa. */
+                product_id: components["parameters"]["ProductId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Producto archivado. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Idempotency-Replayed": components["headers"]["IdempotencyReplayed"];
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProductSaved"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["UnprocessableEntity"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    unarchiveProduct: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Llave que el cliente genera por cada intento de escritura (se recomienda un UUIDv7). Repetir la petición con la
+                 *     misma llave y el mismo cuerpo devuelve la misma respuesta (con `Idempotency-Replayed: true`) sin repetir el
+                 *     efecto; la misma llave con otro cuerpo es un error (`IDEMPOTENCY_KEY_REUSED`). Caduca a las 24 horas (ADR-0013).
+                 */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                /** @description Producto del menú de la empresa. */
+                product_id: components["parameters"]["ProductId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Producto activo otra vez. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Idempotency-Replayed": components["headers"]["IdempotencyReplayed"];
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProductSaved"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["MenuInvalid"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    listTaxProfiles: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Los perfiles vigentes. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["TaxProfile"][];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    listMenuVersions: {
+        parameters: {
+            query?: {
+                /** @description Cuántos elementos devolver como máximo. */
+                limit?: components["parameters"]["Limit"];
+                /**
+                 * @description Cursor opaco de la respuesta anterior (`page.next_cursor`). No se interpreta ni se construye: solo se devuelve
+                 *     tal cual. Un cursor caducado o inválido responde `400` con `code = INVALID_CURSOR`.
+                 */
+                cursor?: components["parameters"]["Cursor"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Las versiones. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["MenuVersionSummary"][];
+                        page: components["schemas"]["Page"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    getMenuVersion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Número de la versión del menú (1, 2, 3…; crece con cada guardado de la empresa). */
+                version: components["parameters"]["MenuVersionNumber"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description La versión. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MenuVersion"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    restoreMenuVersion: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Llave que el cliente genera por cada intento de escritura (se recomienda un UUIDv7). Repetir la petición con la
+                 *     misma llave y el mismo cuerpo devuelve la misma respuesta (con `Idempotency-Replayed: true`) sin repetir el
+                 *     efecto; la misma llave con otro cuerpo es un error (`IDEMPOTENCY_KEY_REUSED`). Caduca a las 24 horas (ADR-0013).
+                 */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                /** @description Número de la versión del menú (1, 2, 3…; crece con cada guardado de la empresa). */
+                version: components["parameters"]["MenuVersionNumber"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Versión restaurada; trae el número de la versión nueva. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Idempotency-Replayed": components["headers"]["IdempotencyReplayed"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MenuRestored"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["MenuInvalid"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    getBranchMenuSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Sucursal. Todo lo que es de una sucursal (órdenes, caja, cocina) va bajo `/v1/branches/{branch_id}`. */
+                branch_id: components["parameters"]["BranchId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Los ajustes de la sucursal. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BranchMenuSettings"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    setBranchProduct: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Llave que el cliente genera por cada intento de escritura (se recomienda un UUIDv7). Repetir la petición con la
+                 *     misma llave y el mismo cuerpo devuelve la misma respuesta (con `Idempotency-Replayed: true`) sin repetir el
+                 *     efecto; la misma llave con otro cuerpo es un error (`IDEMPOTENCY_KEY_REUSED`). Caduca a las 24 horas (ADR-0013).
+                 */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                /** @description Sucursal. Todo lo que es de una sucursal (órdenes, caja, cocina) va bajo `/v1/branches/{branch_id}`. */
+                branch_id: components["parameters"]["BranchId"];
+                /** @description Producto del menú de la empresa. */
+                product_id: components["parameters"]["ProductId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BranchProductInput"];
+            };
+        };
+        responses: {
+            /** @description Ajuste guardado. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Idempotency-Replayed": components["headers"]["IdempotencyReplayed"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BranchProductSaved"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["UnprocessableEntity"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    setBranchPriceOverride: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Llave que el cliente genera por cada intento de escritura (se recomienda un UUIDv7). Repetir la petición con la
+                 *     misma llave y el mismo cuerpo devuelve la misma respuesta (con `Idempotency-Replayed: true`) sin repetir el
+                 *     efecto; la misma llave con otro cuerpo es un error (`IDEMPOTENCY_KEY_REUSED`). Caduca a las 24 horas (ADR-0013).
+                 */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                /** @description Sucursal. Todo lo que es de una sucursal (órdenes, caja, cocina) va bajo `/v1/branches/{branch_id}`. */
+                branch_id: components["parameters"]["BranchId"];
+                /** @description Regla de precio activa del menú de la empresa. */
+                rule_id: components["parameters"]["RuleId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PriceOverrideInput"];
+            };
+        };
+        responses: {
+            /** @description Precio de la sucursal guardado. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Idempotency-Replayed": components["headers"]["IdempotencyReplayed"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PriceOverrideSaved"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["UnprocessableEntity"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    removeBranchPriceOverride: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Llave que el cliente genera por cada intento de escritura (se recomienda un UUIDv7). Repetir la petición con la
+                 *     misma llave y el mismo cuerpo devuelve la misma respuesta (con `Idempotency-Replayed: true`) sin repetir el
+                 *     efecto; la misma llave con otro cuerpo es un error (`IDEMPOTENCY_KEY_REUSED`). Caduca a las 24 horas (ADR-0013).
+                 */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                /** @description Sucursal. Todo lo que es de una sucursal (órdenes, caja, cocina) va bajo `/v1/branches/{branch_id}`. */
+                branch_id: components["parameters"]["BranchId"];
+                /** @description Regla de precio activa del menú de la empresa. */
+                rule_id: components["parameters"]["RuleId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Precio propio quitado. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Idempotency-Replayed": components["headers"]["IdempotencyReplayed"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MenuChange"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["UnprocessableEntity"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    listStations: {
+        parameters: {
+            query?: {
+                /** @description Si es `true`, trae también lo archivado. */
+                include_archived?: components["parameters"]["IncludeArchived"];
+                /** @description Cuántos elementos devolver como máximo. */
+                limit?: components["parameters"]["Limit"];
+                /**
+                 * @description Cursor opaco de la respuesta anterior (`page.next_cursor`). No se interpreta ni se construye: solo se devuelve
+                 *     tal cual. Un cursor caducado o inválido responde `400` con `code = INVALID_CURSOR`.
+                 */
+                cursor?: components["parameters"]["Cursor"];
+            };
+            header?: never;
+            path: {
+                /** @description Sucursal. Todo lo que es de una sucursal (órdenes, caja, cocina) va bajo `/v1/branches/{branch_id}`. */
+                branch_id: components["parameters"]["BranchId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Las estaciones. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["Station"][];
+                        page: components["schemas"]["Page"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    createStation: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Llave que el cliente genera por cada intento de escritura (se recomienda un UUIDv7). Repetir la petición con la
+                 *     misma llave y el mismo cuerpo devuelve la misma respuesta (con `Idempotency-Replayed: true`) sin repetir el
+                 *     efecto; la misma llave con otro cuerpo es un error (`IDEMPOTENCY_KEY_REUSED`). Caduca a las 24 horas (ADR-0013).
+                 */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                /** @description Sucursal. Todo lo que es de una sucursal (órdenes, caja, cocina) va bajo `/v1/branches/{branch_id}`. */
+                branch_id: components["parameters"]["BranchId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StationInput"];
+            };
+        };
+        responses: {
+            /** @description Estación creada. */
+            201: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Idempotency-Replayed": components["headers"]["IdempotencyReplayed"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Station"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["UnprocessableEntity"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    updateStation: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Llave que el cliente genera por cada intento de escritura (se recomienda un UUIDv7). Repetir la petición con la
+                 *     misma llave y el mismo cuerpo devuelve la misma respuesta (con `Idempotency-Replayed: true`) sin repetir el
+                 *     efecto; la misma llave con otro cuerpo es un error (`IDEMPOTENCY_KEY_REUSED`). Caduca a las 24 horas (ADR-0013).
+                 */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                /** @description Sucursal. Todo lo que es de una sucursal (órdenes, caja, cocina) va bajo `/v1/branches/{branch_id}`. */
+                branch_id: components["parameters"]["BranchId"];
+                /** @description Estación de la sucursal. */
+                station_id: components["parameters"]["StationId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StationUpdate"];
+            };
+        };
+        responses: {
+            /** @description Estación cambiada. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Idempotency-Replayed": components["headers"]["IdempotencyReplayed"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Station"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["UnprocessableEntity"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    archiveStation: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Llave que el cliente genera por cada intento de escritura (se recomienda un UUIDv7). Repetir la petición con la
+                 *     misma llave y el mismo cuerpo devuelve la misma respuesta (con `Idempotency-Replayed: true`) sin repetir el
+                 *     efecto; la misma llave con otro cuerpo es un error (`IDEMPOTENCY_KEY_REUSED`). Caduca a las 24 horas (ADR-0013).
+                 */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                /** @description Sucursal. Todo lo que es de una sucursal (órdenes, caja, cocina) va bajo `/v1/branches/{branch_id}`. */
+                branch_id: components["parameters"]["BranchId"];
+                /** @description Estación de la sucursal. */
+                station_id: components["parameters"]["StationId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Estación archivada. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Idempotency-Replayed": components["headers"]["IdempotencyReplayed"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Station"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["UnprocessableEntity"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    listAvailabilityBlocks: {
+        parameters: {
+            query?: {
+                /**
+                 * @description Día de entrega (día de operación de la sucursal). Si se omite, el de hoy en la zona horaria de la sucursal. No
+                 *     puede ser anterior al de hoy.
+                 */
+                date?: components["parameters"]["DeliveryDate"];
+                /** @description Cuántos elementos devolver como máximo. */
+                limit?: components["parameters"]["Limit"];
+                /**
+                 * @description Cursor opaco de la respuesta anterior (`page.next_cursor`). No se interpreta ni se construye: solo se devuelve
+                 *     tal cual. Un cursor caducado o inválido responde `400` con `code = INVALID_CURSOR`.
+                 */
+                cursor?: components["parameters"]["Cursor"];
+            };
+            header?: never;
+            path: {
+                /** @description Sucursal. Todo lo que es de una sucursal (órdenes, caja, cocina) va bajo `/v1/branches/{branch_id}`. */
+                branch_id: components["parameters"]["BranchId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Lo agotado. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["AvailabilityBlock"][];
+                        page: components["schemas"]["Page"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    createAvailabilityBlocks: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Llave que el cliente genera por cada intento de escritura (se recomienda un UUIDv7). Repetir la petición con la
+                 *     misma llave y el mismo cuerpo devuelve la misma respuesta (con `Idempotency-Replayed: true`) sin repetir el
+                 *     efecto; la misma llave con otro cuerpo es un error (`IDEMPOTENCY_KEY_REUSED`). Caduca a las 24 horas (ADR-0013).
+                 */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                /** @description Sucursal. Todo lo que es de una sucursal (órdenes, caja, cocina) va bajo `/v1/branches/{branch_id}`. */
+                branch_id: components["parameters"]["BranchId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AvailabilityBlockRequest"];
+            };
+        };
+        responses: {
+            /** @description Los bloqueos creados (o los que ya existían). */
+            201: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Idempotency-Replayed": components["headers"]["IdempotencyReplayed"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["AvailabilityBlock"][];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["UnprocessableEntity"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    releaseAvailabilityBlock: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Llave que el cliente genera por cada intento de escritura (se recomienda un UUIDv7). Repetir la petición con la
+                 *     misma llave y el mismo cuerpo devuelve la misma respuesta (con `Idempotency-Replayed: true`) sin repetir el
+                 *     efecto; la misma llave con otro cuerpo es un error (`IDEMPOTENCY_KEY_REUSED`). Caduca a las 24 horas (ADR-0013).
+                 */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                /** @description Sucursal. Todo lo que es de una sucursal (órdenes, caja, cocina) va bajo `/v1/branches/{branch_id}`. */
+                branch_id: components["parameters"]["BranchId"];
+                /** @description Bloqueo de algo agotado en la sucursal. */
+                block_id: components["parameters"]["BlockId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Bloqueo quitado. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Idempotency-Replayed": components["headers"]["IdempotencyReplayed"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AvailabilityBlock"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["UnprocessableEntity"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+}

@@ -125,9 +125,10 @@ v1.11.0, `golang.org/x/sync` v0.25.0 y `golang.org/x/sys` v0.50.0.
 
 ## Pantallas (TypeScript)
 
-Monorepo con **pnpm 12.23.0** (`packageManager` de la raíz) y **Turborepo 2.11.13**. Hoy hay dos paquetes con código:
-`packages/ui` (`@umami/ui`) y `apps/bocetos` (`@umami/bocetos`). `apps/web`, `apps/pedidos`, `apps/desktop`,
-`apps/mobile`, `packages/api-client` y `packages/domain` existen como carpetas vacías.
+Monorepo con **pnpm 12.23.0** (`packageManager` de la raíz) y **Turborepo 2.11.13**. Hoy hay cuatro paquetes con código:
+`packages/config` (`@umami/config`, la configuración compartida de TypeScript y ESLint), `packages/ui` (`@umami/ui`),
+`packages/api-client` (`@umami/api-client`, sesión 1.3.3) y `apps/bocetos` (`@umami/bocetos`). `apps/web`,
+`apps/pedidos`, `apps/desktop`, `apps/mobile` y `packages/domain` existen como carpetas vacías.
 
 | Paquete | Versión | Dónde | Para qué | ADR |
 |---|---|---|---|---|
@@ -137,13 +138,16 @@ Monorepo con **pnpm 12.23.0** (`packageManager` de la raíz) y **Turborepo 2.11.
 | Tailwind CSS / `@tailwindcss/vite` | **4.3.5** / **4.3.5** | `@umami/ui` (`peer ^4.3.0`), bocetos | Estilos a partir de los tokens | 0010, 0019 |
 | React Aria Components | **1.22.1** | `@umami/ui` | Componentes accesibles | 0010 |
 | `lucide-react` | **1.77.0** | `@umami/ui` | Íconos | 0010, 0020 |
-| Vitest | **5.1.2** | `@umami/ui` | Pruebas | 0020 |
+| Vitest | **5.1.2** | `@umami/ui`, `@umami/api-client` | Pruebas | 0020 |
+| `openapi-typescript` | **7.13.0** | `@umami/api-client` (dev; peer `typescript ^5.x` aceptado para la 6) | Genera los tipos de la API desde el contrato | 0024 |
+| `openapi-fetch` | **0.17.0** | `@umami/api-client` | Cliente HTTP tipado | 0024 |
+| `uuid` | **14.0.3** | `@umami/api-client` | UUIDv7 en el navegador y en Node (P-011) | 0013 |
 | Testing Library | React **16.3.3**, DOM **10.4.2**, jest-dom **8.0.0**, user-event **14.6.13** | `@umami/ui` | Pruebas de componentes | 0020 |
 | jsdom | **31.0.1** | `@umami/ui` | DOM para las pruebas | 0020 |
-| ESLint / `@eslint/js` | **10.15.0** / **10.0.1** | `@umami/ui`, bocetos | Revisión de código | 0018 |
-| typescript-eslint | **8.74.0** | `@umami/ui`, bocetos | Reglas de TypeScript en ESLint | 0018, 0020 |
-| `eslint-plugin-react-hooks` | **7.1.1** | `@umami/ui`, bocetos | Reglas de los hooks de React | 0018 |
-| `globals` | **17.14.0** | `@umami/ui`, bocetos | Variables globales para ESLint | 0018 |
+| ESLint / `@eslint/js` | **10.15.0** / **10.0.1** | cada paquete (ESLint); `@umami/config` (`@eslint/js`) | Revisión de código | 0018 |
+| typescript-eslint | **8.74.0** | `@umami/config` | Reglas de TypeScript en ESLint | 0018, 0020 |
+| `eslint-plugin-react-hooks` | **7.1.1** | `@umami/config` | Reglas de los hooks de React | 0018 |
+| `globals` | **17.14.0** | `@umami/config` | Variables globales para ESLint | 0018 |
 | `@types/node`, `@types/react`, `@types/react-dom` | **26.6.11**, **19.3.3**, **19.3.0** | `@umami/ui`, bocetos | Tipos | — |
 | Prettier / `prettier-plugin-tailwindcss` | **3.10.1** / **0.8.1** | `package.json` de la raíz | Formato de TS, JSON, YAML, CSS y Markdown | 0018 |
 
@@ -196,8 +200,6 @@ Cada una entra, con su versión exacta, en la sesión indicada. Hasta entonces n
 
 | Pieza | Versión prevista | Sesión | ADR |
 |---|---|---|---|
-| `openapi-typescript` / `openapi-fetch` | 7.13.0 / 0.17.0 | 1.3.3 | 0024 |
-| Librería de UUIDv7 para TypeScript | por elegir (P-011) | 1.3.3 | 0013 |
 | TanStack Router / TanStack Query | v1 / v5 | 1.3.4 | 0007 |
 | `coder/websocket` | por fijar | 1.5.1 | 0006 |
 | Caddy (HTTPS en el VPS) | por fijar | 1.6.1 | 0015 |

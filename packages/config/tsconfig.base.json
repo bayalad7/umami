@@ -1,0 +1,44 @@
+// Configuración base de TypeScript de todo Umami (P-029, ADR-0020). Cada paquete la hereda con
+// `"extends": "@umami/config/tsconfig.base.json"` y solo agrega lo suyo (qué archivos revisa, qué tipos globales usa).
+//
+// Este archivo es JSON con comentarios (JSONC): TypeScript permite comentarios aquí, a diferencia de package.json.
+// Es la configuración para REVISAR tipos (`tsc --noEmit`) y la que usa el editor; un paquete que escribe archivos
+// (dist/) lo cambia en su tsconfig.build.json.
+//
+// Por qué un solo archivo: antes de la 1.3.3 estaba copiado en @umami/ui y en los bocetos; con cuatro paquetes, una copia
+// olvidada dejaría a uno con reglas más flojas sin que nadie lo note.
+{
+  "compilerOptions": {
+    // A qué versión de JavaScript se traduce el código. ES2024: navegadores de 2024 en adelante, como los que exige
+    // light-dark() en los tokens (ADR-0019), y Node 26.
+    "target": "ES2024",
+    // Qué funciones conoce TypeScript: JavaScript moderno y el DOM (document, fetch, Request, Response…). El cliente de
+    // la API usa fetch, que es del DOM y también existe en Node.
+    "lib": ["ES2024", "DOM", "DOM.Iterable"],
+    // Módulos con `import`/`export` (ES modules), resueltos como lo hace un empaquetador (Vite).
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+
+    // ---- Modo estricto (CLAUDE.md: «strict siempre») ----
+    // strict activa todas las revisiones estrictas: por ejemplo, un valor que puede ser `undefined` no se puede usar
+    // como si siempre existiera.
+    "strict": true,
+    // Leer `lista[3]` o `objeto[clave]` da un tipo que puede ser `undefined`: obliga a revisar que exista.
+    "noUncheckedIndexedAccess": true,
+    // Un `switch` sobre una unión que olvida un caso, o una función que a veces no regresa nada: error.
+    "noFallthroughCasesInSwitch": true,
+    "noImplicitReturns": true,
+    // Variables o parámetros declarados y nunca usados: error (el código muerto confunde).
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    // Cada `import` que solo trae tipos se escribe `import type`; así el JavaScript final no arrastra imports vacíos.
+    "verbatimModuleSyntax": true,
+    // Cada archivo se puede traducir solo (lo exigen Vite y Vitest, que traducen archivo por archivo).
+    "isolatedModules": true,
+
+    // No revisa los tipos de las librerías de node_modules: ya vienen revisados y hacerlo tarda.
+    "skipLibCheck": true,
+    // Esta configuración solo revisa; no escribe archivos.
+    "noEmit": true
+  }
+}

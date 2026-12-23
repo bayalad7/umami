@@ -3,11 +3,13 @@
 Cómo ver en el navegador, compilar y revisar las partes de TypeScript del monorepo. El backend y la base de datos van
 aparte, en [Levantar y detener servicios](servicios.md).
 
-Hoy hay dos paquetes:
+Hoy hay cuatro paquetes:
 
 | Paquete | Carpeta | Qué es |
 |---|---|---|
+| `@umami/config` | `packages/config` | La configuración compartida de TypeScript y ESLint (P-029): los demás heredan de aquí |
 | `@umami/ui` | `packages/ui` | El sistema de diseño: tokens, componentes y su vista previa |
+| `@umami/api-client` | `packages/api-client` | El cliente de la API y los tipos generados desde `contracts/openapi.yaml` (sesión 1.3.3) |
 | `@umami/bocetos` | `apps/bocetos` | Los bocetos de las pantallas por rol ([Pantallas por rol](../../ux/pantallas.md)) |
 
 Las apps de verdad (`apps/web`, `apps/pedidos`) llegan en las fases 1 y 2 y se agregarán aquí.
@@ -58,7 +60,9 @@ pnpm format:check                 # formato con Prettier (pnpm format lo corrige
 ```
 
 `pnpm --filter @umami/ui lint` incluye la revisión de contraste de los colores (`scripts/contrast.mjs`) y que los
-archivos generados desde `tokens.css` estén al día (`scripts/tokens.mjs --check`).
+archivos generados desde `tokens.css` estén al día (`scripts/tokens.mjs --check`). `pnpm --filter @umami/api-client
+lint` incluye que los tipos generados estén al día con el contrato (`scripts/generate.mjs --check`): si cambias
+`contracts/openapi.yaml`, corre `pnpm --filter @umami/api-client generate`.
 
 ## Tareas de mantenimiento
 

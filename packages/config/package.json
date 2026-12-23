@@ -1,0 +1,25 @@
+{
+  "name": "@umami/config",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Configuración compartida de TypeScript y ESLint de los paquetes y apps de Umami (P-029, ADR-0018, ADR-0020)",
+  "type": "module",
+  "exports": {
+    "./tsconfig.base.json": "./tsconfig.base.json",
+    "./tsconfig.react.json": "./tsconfig.react.json",
+    "./eslint": "./eslint.js"
+  },
+  "scripts": {
+    "lint": "eslint ."
+  },
+  "dependencies": {
+    "@eslint/js": "10.0.1",
+    "eslint-plugin-react-hooks": "7.1.1",
+    "globals": "17.14.0",
+    "typescript-eslint": "8.74.0"
+  },
+  "devDependencies": {
+    "eslint": "10.15.0",
+    "typescript": "6.0.3"
+  }
+}

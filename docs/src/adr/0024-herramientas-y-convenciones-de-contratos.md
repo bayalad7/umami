@@ -95,3 +95,16 @@ Se probaron las herramientas candidatas en una carpeta aparte antes de decidir (
   token ni el inicio de sesión (sesión 1.2.1).
 - **Qué tendríamos que hacer para revertirla:** cambiar de herramienta de validación o de generación no toca los
   contratos; solo el `package.json` y el CI.
+
+## Cómo quedó en la sesión 1.3.3
+
+- `packages/api-client` (`@umami/api-client`): `openapi-typescript` 7.13.0 genera `src/schema.d.ts` con su API
+  (`openapiTS` y `astToString`, en `scripts/generate.mjs`), no con su comando: el mismo script escribe (`pnpm generate`) y
+  comprueba (`--check`, dentro de `pnpm lint`). Así el CI (job de TypeScript, `pnpm turbo run lint`) falla si los tipos
+  no están al día con el contrato, sin un paso aparte de `git diff`. El `turbo.json` del paquete declara
+  `contracts/openapi.yaml` como entrada de `lint` y `build`, para que la caché de Turbo no responda «al día» después de
+  un cambio del contrato.
+- `openapi-fetch` 0.17.0 es el cliente (`createUmamiClient`), con `credentials: 'same-origin'` para la cookie de sesión o
+  `bearerToken` para Expo.
+- La regla de peers de `openapi-typescript` (`typescript ^5.x` con la 6.0.3) está en `pnpm-workspace.yaml`
+  (`peerDependencyRules.allowedVersions`). Se revisa con P-027.

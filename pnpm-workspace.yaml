@@ -8,3 +8,9 @@ packages:
 # (ADR-0024). `false` = se ignora sin que pnpm falle. @scarf/scarf es telemetría de Redocly CLI: no se ejecuta.
 allowBuilds:
   '@scarf/scarf': false
+
+# openapi-typescript 7.13.0 declara `typescript ^5.x` como peer y Umami usa TypeScript 6.0.3: se probó que genera y
+# compila con la 6 (ADR-0024) y se acepta aquí. Se revisa al migrar a TypeScript 7 (P-027).
+peerDependencyRules:
+  allowedVersions:
+    'openapi-typescript>typescript': '6'

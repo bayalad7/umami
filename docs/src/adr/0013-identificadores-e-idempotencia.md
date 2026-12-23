@@ -51,3 +51,13 @@ en `localStorage`.
   handlers.
 - **El alta de personal con PIN sigue sin llave** (cierra P-046): su cuerpo lleva un PIN de 4 a 6 dígitos y la huella
   de un cuerpo así se adivina probando todos los PIN. La pantalla desactiva el botón mientras espera.
+
+## Cómo quedó en la sesión 1.3.3 (TypeScript)
+
+- **UUIDv7 en TypeScript con `uuid` 14.0.3 (P-011):** los navegadores solo traen `crypto.randomUUID()`, que da la
+  versión 4 (al azar, sin orden); `uuid` no tiene dependencias y su `v7()` empieza con la hora, como los ids del
+  servidor. Se usa en `@umami/api-client` (`newId()`). La alternativa era escribirlo a mano con
+  `crypto.getRandomValues`: se descartó por ser código de seguridad que ya está probado afuera.
+- **La llave de idempotencia va explícita en cada escritura** (`withIdempotencyKey(key)`): el contrato la declara
+  obligatoria y los tipos generados la exigen. La pantalla guarda la llave mientras la acción no termina y la vuelve a
+  mandar si reintenta; una llave nueva escondida en el cliente haría que el reintento repitiera la acción.

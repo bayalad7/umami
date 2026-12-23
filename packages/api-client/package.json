@@ -1,0 +1,31 @@
+{
+  "name": "@umami/api-client",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Cliente de la API de Umami y sus tipos, generados desde contracts/openapi.yaml (ADR-0005, ADR-0024)",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "generate": "node scripts/generate.mjs",
+    "build": "tsc -p tsconfig.build.json",
+    "lint": "node scripts/generate.mjs --check && eslint . && tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "openapi-fetch": "0.17.0",
+    "uuid": "14.0.3"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.11",
+    "@umami/config": "workspace:*",
+    "eslint": "10.15.0",
+    "openapi-typescript": "7.13.0",
+    "typescript": "6.0.3",
+    "vitest": "5.1.2"
+  }
+}

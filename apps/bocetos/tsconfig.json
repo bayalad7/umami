@@ -1,21 +1,7 @@
-// TypeScript de los bocetos: la misma configuración estricta de packages/ui (ver sus comentarios ahí; ADR-0020).
+// TypeScript de los bocetos: la configuración estricta de todo Umami (@umami/config, P-029) con React.
 {
+  "extends": "@umami/config/tsconfig.react.json",
   "compilerOptions": {
-    "target": "ES2024",
-    "lib": ["ES2024", "DOM", "DOM.Iterable"],
-    "module": "ESNext",
-    "moduleResolution": "Bundler",
-    "jsx": "react-jsx",
-    "strict": true,
-    "noUncheckedIndexedAccess": true,
-    "noFallthroughCasesInSwitch": true,
-    "noImplicitReturns": true,
-    "noUnusedLocals": true,
-    "noUnusedParameters": true,
-    "verbatimModuleSyntax": true,
-    "isolatedModules": true,
-    "skipLibCheck": true,
-    "noEmit": true,
     "types": ["node", "vite/client"]
   },
   "include": ["src", "vite.config.ts"]
