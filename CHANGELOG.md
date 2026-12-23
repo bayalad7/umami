@@ -7,6 +7,13 @@ Todos los cambios importantes del proyecto se anotan aquí. Formato basado en
 
 ### Agregado
 
+- Sesión 1.3.1: contrato 0.6.0 del catálogo (58 operaciones, 29 nuevas): menú público de una sucursal con lo agotado del
+  día, cotización de un carrito, administración del menú de la empresa (categorías, producto completo con validación,
+  historial y restaurar), ajustes por sucursal, estaciones y agotados; `ETag`/`If-Match` para ediciones simultáneas.
+  Permisos `ManageMenu` (en todas las sucursales de la persona para lo de la empresa) y `MarkUnavailable`; las rutas
+  entran en `routeTable` con `Since: "1.3.2"`. `check-consistency.mjs` compara `MenuProblemCode` con
+  `catalog.Validate` y `check-routes.mjs` revisa `all_branches`. Pendientes P-076 a P-079.
+
 - Espejo del esquema real de la base: `backend/internal/store/schema/schema.sql` y la sección «El esquema actual
   (generado)» de `desarrollo/entorno/base-de-datos.md` (esquemas, tablas con sus columnas finales, restricciones,
   índices, RLS, permisos y funciones). Los escribe `TestSchemaSnapshot` desde el catálogo de PostgreSQL con
@@ -81,6 +88,8 @@ Todos los cambios importantes del proyecto se anotan aquí. Formato basado en
 
 ### Cambiado
 
+- La regla `no-unused-components` de Redocly está encendida (P-049); las excepciones, con su motivo, están en
+  `contracts/.redocly.lint-ignore.yaml`.
 - `docs/src/conceptos/` al día con lo implementado hasta el sprint 1.2: diagramas nuevos de lo que existe hoy, del
   recorrido de una petición y de la comprobación del contrato (`arquitectura.md`), de cómo se decide una ruta con
   permiso (`permisos.md`), de los ciclos de vida del PIN y del dispositivo y del primer ingreso con PIN temporal

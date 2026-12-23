@@ -10,6 +10,7 @@ detalle vive en [Pendientes](../pendientes.md)).
 
 | Fecha | Tema | Sesión | Área | Pendientes |
 |---|---|---|---|---|
+| 2026-12-23 | [Contrato del catálogo](2026-12-23-contrato-del-catalogo.md) | 1.3.1 | contratos, dominio, docs | P-076 a P-079; P-049 (cerrado); P-028, P-029, P-037, P-042 y P-059 (reprogramados) |
 | 2026-12-02 | [Cierre del sprint 1.2](2026-12-02-cierre-sprint-1-2.md) | Cierre del sprint 1.2 | docs | P-069 (reprogramado) |
 | 2026-12-02 | [Permisos, dispositivos con PIN y autorizaciones](2026-12-02-permisos-pin-y-autorizaciones.md) | 1.2.3 | api, dominio, bd, contratos, docs | P-074; P-073 y P-074 (agendados); P-070 (cerrado) |
 | 2026-12-02 | [Inicio de sesión y sesiones](2026-12-02-inicio-de-sesion-y-sesiones.md) | 1.2.2 | api, dominio, bd, contratos, docs | P-068, P-069, P-071 y P-072; P-046, P-067 y P-070 (agendados); P-050 y P-052 (cerrados) |

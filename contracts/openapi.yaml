@@ -4,12 +4,13 @@ openapi: 3.1.0
 # (regla 9 de CLAUDE.md) y después se cambia el código. Las convenciones completas están en contracts/README.md.
 #
 # Nació como el contrato BASE de la sesión 0.3.4 (convenciones y GET /health). La 1.2.1 agregó la autenticación, los
-# dispositivos, las autorizaciones del administrador y los boletos del WebSocket (ADR-0026). Los demás endpoints se
-# agregan en sus sesiones (catálogo en la 1.3, pedidos en la 1.4 y 1.5…).
+# dispositivos, las autorizaciones del administrador y los boletos del WebSocket (ADR-0026). La 1.3.1 agregó el menú
+# (público, cotización, administración, ajustes por sucursal y agotados). Los demás endpoints se agregan en sus
+# sesiones (pedidos en la 1.4 y 1.5…).
 
 info:
   title: API de Umami
-  version: 0.5.0
+  version: 0.6.0
   summary: Sistema de operación para restaurantes (punto de venta, pedidos en línea, cocina, caja y reparto).
   description: |
     API REST de Umami. Todo viaja en JSON (`application/json`) y los errores en *Problem Details*
@@ -53,6 +54,16 @@ tags:
     description: Dar de alta al personal que entra con PIN y ponerle un PIN temporal (CU-023, ADR-0026 §5).
   - name: Autorizaciones
     description: La autorización del administrador para una acción delicada (`X-Approval-Token`, ADR-0026 §11, CU-024).
+  - name: Menú
+    description: El menú de una sucursal como lo ve el cliente y la cotización de un carrito (CU-001, CU-002).
+  - name: Administración del menú
+    description: |
+      Editar el menú de la empresa: categorías, productos completos, historial y restaurar (CU-022). Guardar es publicar:
+      cada cambio aplica de inmediato y deja una versión.
+  - name: Menú de la sucursal
+    description: Qué vende una sucursal, dónde se prepara, sus precios propios y sus estaciones.
+  - name: Agotados
+    description: Marcar productos u opciones agotados por día de entrega y volver a ofrecerlos (CU-011).
   - name: Tiempo real
     description: Boletos para abrir el WebSocket de `asyncapi.yaml` (ADR-0026 §12).
 
@@ -1257,6 +1268,1399 @@ paths:
         '500':
           $ref: '#/components/responses/InternalError'
 
+  # ---------------------------------------------------------------------------------------------------------------
+  # Menú público y cotización (CU-001, CU-002; sesión 1.3.1)
+  # ---------------------------------------------------------------------------------------------------------------
+  /v1/branches/{branch_id}/menu:
+    parameters:
+      - $ref: '#/components/parameters/BranchId'
+    get:
+      tags: [Menú]
+      operationId: getPublicMenu
+      summary: El menú de una sucursal, como lo ve el cliente
+      description: |
+        Público. Lo que vende la sucursal el día de entrega `date` (el día de operación de hoy si se omite): las
+        categorías con sus productos, presentaciones, grupos de opciones, opciones y **reglas de precio**, con el precio
+        de la sucursal ya aplicado (`branch_price_overrides`). Trae todo lo que necesita la vista previa de precio de
+        `packages/domain` para armar un platillo sin preguntarle al servidor en cada toque; el precio que vale es el de
+        `POST …/quotes` y el del pedido (ADR-0004).
+
+        **Qué entra:** solo lo activo y no archivado. Un producto que la sucursal no vende (`branch_products.enabled =
+        false`) no aparece. Lo **agotado** ese día sí aparece, con `sold_out: true`, para que la pantalla diga «Agotado
+        por hoy» (CU-011); un producto cuyas opciones agotadas lo dejan sin ninguna combinación con precio también sale
+        `sold_out`. Las reglas inactivas no aparecen.
+
+        **Por qué `date`:** lo agotado se mide por día de entrega; un pedido programado para el viernes puede llevar lo
+        que hoy se acabó (H6 de `estados.md`). Un `date` anterior al día de operación de hoy es `400 VALIDATION_FAILED`.
+
+        **Caché:** responde `ETag` (cambia con la versión del menú, lo agotado y el día); con `If-None-Match` igual,
+        `304` sin cuerpo. Una sucursal que no existe, archivada o de otra empresa es `404 NOT_FOUND`.
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/DeliveryDate'
+        - $ref: '#/components/parameters/IfNoneMatch'
+      responses:
+        '200':
+          description: El menú de la sucursal ese día.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            ETag:
+              $ref: '#/components/headers/ETag'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PublicMenu'
+              examples:
+                ceviche:
+                  summary: Una categoría con un producto (recortado)
+                  value:
+                    branch_id: 019350a4-6c1e-7b3a-9d2f-4e8a1c5b7f60
+                    currency: MXN
+                    business_date: '2026-12-24'
+                    menu_version: 7
+                    categories:
+                      - id: 019350a4-7000-7000-8000-0000000000c1
+                        name: Ceviches
+                        products:
+                          - id: 019350a4-7000-7000-8000-0000000000b1
+                            name: Ceviche
+                            description: null
+                            image_url: null
+                            sold_out: false
+                            variants:
+                              - id: 019350a4-7000-7000-8000-0000000000e1
+                                name: Litro
+                                unit: size
+                            option_groups:
+                              - id: 019350a4-7000-7000-8000-0000000000f1
+                                name: Marisco
+                                min: 1
+                                max: 2
+                                default_option_id: null
+                                allow_repeats: false
+                                variant_ids: null
+                                options:
+                                  - id: 019350a4-7000-7000-8000-000000000a01
+                                    name: Pescado
+                                    price_delta_cents: 0
+                                    sold_out: false
+                                  - id: 019350a4-7000-7000-8000-000000000a02
+                                    name: Pulpo
+                                    price_delta_cents: 0
+                                    sold_out: true
+                            price_rules:
+                              - id: 019350a4-7000-7000-8000-000000000b01
+                                variant_id: 019350a4-7000-7000-8000-0000000000e1
+                                price_cents: 23000
+                                conditions:
+                                  - group_id: 019350a4-7000-7000-8000-0000000000f1
+                                    kind: includes
+                                    option_id: 019350a4-7000-7000-8000-000000000a01
+                                  - group_id: 019350a4-7000-7000-8000-0000000000f1
+                                    kind: count
+                                    n: 1
+                              - id: 019350a4-7000-7000-8000-000000000b02
+                                variant_id: 019350a4-7000-7000-8000-0000000000e1
+                                price_cents: 32000
+                                conditions:
+                                  - group_id: 019350a4-7000-7000-8000-0000000000f1
+                                    kind: count_at_least
+                                    n: 2
+        '304':
+          description: El menú no cambió desde el `ETag` de `If-None-Match`.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            ETag:
+              $ref: '#/components/headers/ETag'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /v1/branches/{branch_id}/quotes:
+    parameters:
+      - $ref: '#/components/parameters/BranchId'
+    post:
+      tags: [Menú]
+      operationId: createQuote
+      summary: Cotizar un carrito
+      description: |
+        Público. Calcula el precio de cada artículo del carrito con las reglas del servidor (`catalog.Quote`, los mismos
+        casos de `contracts/examples/pricing/`) y el precio de la sucursal, **sin guardar nada**. Lo usan la web de
+        pedidos antes de pagar y las pantallas del personal para confirmar la vista previa.
+
+        **Sin `Idempotency-Key`:** no escribe nada; repetirla da lo mismo mientras el menú no cambie. Es `POST` solo
+        porque el carrito va en el cuerpo.
+
+        **Errores de precio:** `422` con `code` del primer problema y, en `errors`, **todos** los problemas del carrito,
+        cada uno con el `pointer` del artículo, el grupo o la opción (`/items/0/options/<group_id>`) y su código de las
+        reglas de precio (`NOT_OFFERED`, `MISSING_REQUIRED_OPTION`, `UNKNOWN_OPTION`…). Un producto, presentación u
+        opción de otra empresa se trata como desconocido (`UNKNOWN_PRODUCT`, `UNKNOWN_VARIANT`, `UNKNOWN_OPTION`). Lo
+        agotado el día `date` o lo que la sucursal no vende es `PRODUCT_UNAVAILABLE` (P-058).
+
+        Como todo `POST`, pasa por la protección contra CSRF (mismo origen y `application/json`): la web de pedidos se
+        sirve desde el mismo origen que la API y las apps nativas no mandan esos encabezados. Puede responder
+        `429 RATE_LIMITED` si una misma IP manda demasiadas cotizaciones (P-079).
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/QuoteRequest'
+            examples:
+              mixto:
+                summary: Dos ceviches de litro mixtos
+                value:
+                  date: '2026-12-24'
+                  items:
+                    - product_id: 019350a4-7000-7000-8000-0000000000b1
+                      variant_id: 019350a4-7000-7000-8000-0000000000e1
+                      options:
+                        019350a4-7000-7000-8000-0000000000f1:
+                          - 019350a4-7000-7000-8000-000000000a01
+                          - 019350a4-7000-7000-8000-000000000a03
+                      quantity: 2
+      responses:
+        '200':
+          description: El precio de cada artículo y el subtotal.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Quote'
+              examples:
+                mixto:
+                  summary: Dos ceviches de litro mixtos
+                  value:
+                    currency: MXN
+                    business_date: '2026-12-24'
+                    menu_version: 7
+                    subtotal_cents: 64000
+                    items:
+                      - unit_price_cents: 32000
+                        line_total_cents: 64000
+                        price_rule_id: 019350a4-7000-7000-8000-000000000b02
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          description: Algún artículo no tiene precio o no se puede vender ese día.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+              examples:
+                sinPrecio:
+                  summary: Una combinación sin precio
+                  value:
+                    type: /problems/not-offered
+                    title: Esa combinación no tiene precio
+                    status: 422
+                    code: NOT_OFFERED
+                    request_id: req_01HZ
+                    errors:
+                      - pointer: /items/0/options/019350a4-7000-7000-8000-0000000000f1
+                        code: NOT_OFFERED
+                        message: Esa combinación de mariscos no se vende en este tamaño.
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  # ---------------------------------------------------------------------------------------------------------------
+  # Administración del menú de la empresa (CU-022; sesión 1.3.1). Permiso `ManageMenu` en TODAS las sucursales de la
+  # persona: el menú es de la empresa y cambiarlo cambia lo que venden todas.
+  # ---------------------------------------------------------------------------------------------------------------
+  /v1/menu:
+    get:
+      tags: [Administración del menú]
+      operationId: getMenu
+      summary: El menú completo de la empresa, para editarlo
+      description: |
+        Permiso `ManageMenu` en todas las sucursales de la persona. Las categorías y los productos completos (con sus
+        presentaciones, grupos, opciones y reglas **activas**), en el orden en que se muestran. Con
+        `include_archived=true` trae también lo archivado. Los ajustes de cada sucursal están en
+        `GET /v1/branches/{branch_id}/menu/settings`.
+      parameters:
+        - $ref: '#/components/parameters/IncludeArchived'
+      responses:
+        '200':
+          description: El menú de la empresa.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminMenu'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /v1/menu/categories:
+    post:
+      tags: [Administración del menú]
+      operationId: createCategory
+      summary: Crear una categoría
+      description: |
+        Permiso `ManageMenu` en todas las sucursales de la persona. La categoría nueva va al final. Un nombre que ya
+        usa otra categoría activa es `400 VALIDATION_FAILED` con `NAME_IN_USE`. Crea una versión del menú.
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CategoryInput'
+      responses:
+        '201':
+          description: Categoría creada.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Idempotency-Replayed:
+              $ref: '#/components/headers/IdempotencyReplayed'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CategorySaved'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /v1/menu/categories/order:
+    put:
+      tags: [Administración del menú]
+      operationId: reorderCategories
+      summary: Cambiar el orden de las categorías
+      description: |
+        Permiso `ManageMenu` en todas las sucursales de la persona. Recibe **todas** las categorías activas en el orden
+        nuevo; si falta o sobra alguna (o es de otra empresa), `400 VALIDATION_FAILED`. Crea una versión del menú.
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CategoryOrder'
+      responses:
+        '200':
+          description: El orden nuevo.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Idempotency-Replayed:
+              $ref: '#/components/headers/IdempotencyReplayed'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CategoryList'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /v1/menu/categories/{category_id}:
+    parameters:
+      - $ref: '#/components/parameters/CategoryId'
+    patch:
+      tags: [Administración del menú]
+      operationId: updateCategory
+      summary: Cambiar el nombre de una categoría
+      description: |
+        Permiso `ManageMenu` en todas las sucursales de la persona. Crea una versión del menú. Un nombre que ya usa otra
+        categoría activa es `400 VALIDATION_FAILED` con `NAME_IN_USE`.
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CategoryInput'
+      responses:
+        '200':
+          description: Categoría cambiada.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Idempotency-Replayed:
+              $ref: '#/components/headers/IdempotencyReplayed'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CategorySaved'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /v1/menu/categories/{category_id}/archive:
+    parameters:
+      - $ref: '#/components/parameters/CategoryId'
+    post:
+      tags: [Administración del menú]
+      operationId: archiveCategory
+      summary: Archivar una categoría
+      description: |
+        Permiso `ManageMenu` en todas las sucursales de la persona. Solo una categoría sin productos activos: si tiene,
+        `409 CATEGORY_NOT_EMPTY` (primero se mueven o archivan). Archivar una ya archivada es
+        `409 INVALID_STATE_TRANSITION`. Crea una versión del menú.
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '200':
+          description: Categoría archivada.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Idempotency-Replayed:
+              $ref: '#/components/headers/IdempotencyReplayed'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CategorySaved'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /v1/menu/categories/{category_id}/unarchive:
+    parameters:
+      - $ref: '#/components/parameters/CategoryId'
+    post:
+      tags: [Administración del menú]
+      operationId: unarchiveCategory
+      summary: Regresar una categoría archivada
+      description: |
+        Permiso `ManageMenu` en todas las sucursales de la persona. Vuelve al final del orden. Si no estaba archivada,
+        `409 INVALID_STATE_TRANSITION`; si su nombre ya lo usa otra categoría activa, `400 VALIDATION_FAILED` con
+        `NAME_IN_USE`. Crea una versión del menú.
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '200':
+          description: Categoría activa otra vez.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Idempotency-Replayed:
+              $ref: '#/components/headers/IdempotencyReplayed'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CategorySaved'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /v1/menu/products:
+    post:
+      tags: [Administración del menú]
+      operationId: createProduct
+      summary: Crear un producto completo
+      description: |
+        Permiso `ManageMenu` en todas las sucursales de la persona. Recibe el producto **completo** (presentaciones,
+        grupos, opciones y reglas de precio) y lo guarda en una sola transacción, después de validarlo con las mismas
+        reglas que `POST /v1/menu/products/validate`:
+
+        - Con algún problema de gravedad `error` (`AMBIGUOUS_RULES`, `PRODUCT_NOT_OFFERED`…), no guarda nada:
+          `422 MENU_INVALID` con la lista en `problems`.
+        - Los avisos (`UNPRICED_COMBINATIONS`, `RULE_NEVER_MATCHES`…) no impiden guardar: vuelven en `problems` de la
+          respuesta.
+
+        **Ids:** el cliente genera el UUIDv7 de cada presentación, grupo, opción y regla (así una regla puede apuntar a
+        una opción nueva en el mismo documento). Un id que ya usa otra cosa es `400 VALIDATION_FAILED` con `ID_IN_USE`.
+        El id del producto lo pone el servidor. **Guardar es publicar:** aplica de inmediato y crea una versión del
+        menú (CU-022).
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProductInput'
+      responses:
+        '201':
+          description: Producto creado.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Idempotency-Replayed:
+              $ref: '#/components/headers/IdempotencyReplayed'
+            ETag:
+              $ref: '#/components/headers/ETag'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProductSaved'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/MenuInvalid'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /v1/menu/products/validate:
+    post:
+      tags: [Administración del menú]
+      operationId: validateProduct
+      summary: Revisar un producto sin guardarlo
+      description: |
+        Permiso `ManageMenu` en todas las sucursales de la persona. Corre las reglas de `catalog.Validate` sobre el
+        producto **como está en el editor** y devuelve todos los problemas, errores y avisos, sin guardar nada. Con esto
+        el editor muestra mientras se edita qué combinaciones no tienen precio y qué reglas se traslapan (P-042).
+
+        **Qué no revisa:** solo mira el producto que recibe, no la base. Lo que depende del resto del menú (un nombre o
+        un id que ya usa otra cosa, `NAME_IN_USE` e `ID_IN_USE`) se revisa al guardar. Por eso `product_id` de cada
+        problema sale nulo: el documento no lleva el id del producto.
+
+        Responde `200` aunque haya errores (`valid: false`): revisar no falla. Sin `Idempotency-Key`, porque no escribe.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProductInput'
+      responses:
+        '200':
+          description: El resultado de la revisión.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MenuValidation'
+              examples:
+                traslape:
+                  summary: Dos reglas que cobran la misma combinación
+                  value:
+                    valid: false
+                    problems:
+                      - severity: error
+                        code: AMBIGUOUS_RULES
+                        message: Dos precios distintos para Ceviche de litro con pescado. Deja solo uno.
+                        product_id: null
+                        variant_id: 019350a4-7000-7000-8000-0000000000e1
+                        group_id: null
+                        option_id: null
+                        branch_id: null
+                        rule_ids:
+                          - 019350a4-7000-7000-8000-000000000b01
+                          - 019350a4-7000-7000-8000-000000000b03
+                      - severity: warning
+                        code: UNPRICED_COMBINATIONS
+                        message: Ceviche de ½ litro con pulpo no tiene precio y no se ofrecerá.
+                        product_id: null
+                        variant_id: 019350a4-7000-7000-8000-0000000000e2
+                        group_id: null
+                        option_id: null
+                        branch_id: null
+                        rule_ids: []
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /v1/menu/products/{product_id}:
+    parameters:
+      - $ref: '#/components/parameters/ProductId'
+    get:
+      tags: [Administración del menú]
+      operationId: getProduct
+      summary: Un producto completo, para editarlo
+      description: |
+        Permiso `ManageMenu` en todas las sucursales de la persona. El producto con sus piezas activas, archivado o no.
+        El `ETag` de la respuesta va en `If-Match` al guardarlo.
+      responses:
+        '200':
+          description: El producto.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            ETag:
+              $ref: '#/components/headers/ETag'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MenuProduct'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    put:
+      tags: [Administración del menú]
+      operationId: saveProduct
+      summary: Guardar un producto completo
+      description: |
+        Permiso `ManageMenu` en todas las sucursales de la persona. Reemplaza el producto por el documento que manda el
+        editor, con la misma validación que `createProduct` (`422 MENU_INVALID` si hay errores; los avisos vuelven en
+        `problems`). Aplica de inmediato y crea una versión del menú (CU-022).
+
+        **Qué hace con cada pieza:** una pieza con un id que el producto ya tiene se actualiza; una con un id nuevo se
+        crea; una presentación, grupo u opción que el producto tenía y no viene en el documento se **archiva**, y una
+        regla que no viene se **desactiva** (no se borran: un artículo ya pedido las sigue nombrando). Una pieza no
+        cambia de dueño: una opción no pasa a otro grupo ni un grupo a otro producto; un id que ya es de otra parte del
+        menú es `400 VALIDATION_FAILED` con `ID_IN_USE`.
+
+        **Reglas:** una regla cuyas condiciones o presentación cambian no se edita: el servidor la desactiva y crea otra
+        con un id nuevo (así un artículo ya pedido conserva la regla con la que se cobró), y pasa a la nueva el precio
+        propio que tuviera en cada sucursal. Si solo cambia el precio, la regla conserva su id. Una regla que se quita
+        se lleva su precio propio de cada sucursal (queda en la versión anterior, por si se restaura). La respuesta trae
+        los ids finales.
+
+        **Dos personas a la vez:** `If-Match` lleva el `ETag` del `GET` (o del último guardado). Si alguien guardó el
+        producto después, `412 EDIT_CONFLICT` y no se guarda nada: el editor vuelve a leerlo. Sin `If-Match`,
+        `428 IF_MATCH_REQUIRED`.
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProductInput'
+      responses:
+        '200':
+          description: Producto guardado.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Idempotency-Replayed:
+              $ref: '#/components/headers/IdempotencyReplayed'
+            ETag:
+              $ref: '#/components/headers/ETag'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProductSaved'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '412':
+          $ref: '#/components/responses/PreconditionFailed'
+        '422':
+          $ref: '#/components/responses/MenuInvalid'
+        '428':
+          $ref: '#/components/responses/PreconditionRequired'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /v1/menu/products/{product_id}/archive:
+    parameters:
+      - $ref: '#/components/parameters/ProductId'
+    post:
+      tags: [Administración del menú]
+      operationId: archiveProduct
+      summary: Archivar un producto
+      description: |
+        Permiso `ManageMenu` en todas las sucursales de la persona. Deja de venderse en todas las sucursales y deja de
+        aparecer en el menú; los pedidos que ya lo tienen no cambian. Si ya estaba archivado,
+        `409 INVALID_STATE_TRANSITION`. Crea una versión del menú.
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '200':
+          description: Producto archivado.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Idempotency-Replayed:
+              $ref: '#/components/headers/IdempotencyReplayed'
+            ETag:
+              $ref: '#/components/headers/ETag'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProductSaved'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /v1/menu/products/{product_id}/unarchive:
+    parameters:
+      - $ref: '#/components/parameters/ProductId'
+    post:
+      tags: [Administración del menú]
+      operationId: unarchiveProduct
+      summary: Regresar un producto archivado
+      description: |
+        Permiso `ManageMenu` en todas las sucursales de la persona. Se valida otra vez como al guardarlo
+        (`422 MENU_INVALID` si ya no es válido, por ejemplo porque su categoría está archivada). Si no estaba archivado,
+        `409 INVALID_STATE_TRANSITION`. Crea una versión del menú.
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '200':
+          description: Producto activo otra vez.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Idempotency-Replayed:
+              $ref: '#/components/headers/IdempotencyReplayed'
+            ETag:
+              $ref: '#/components/headers/ETag'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProductSaved'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/MenuInvalid'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /v1/menu/tax-profiles:
+    get:
+      tags: [Administración del menú]
+      operationId: listTaxProfiles
+      summary: Los perfiles de impuestos de la empresa
+      description: |
+        Permiso `ManageMenu` en todas las sucursales de la persona. Solo lectura: para elegir el perfil de un producto
+        en el editor. Los perfiles se crean con la semilla; editarlos llega cuando haga falta (pendientes).
+      responses:
+        '200':
+          description: Los perfiles vigentes.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                additionalProperties: false
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/TaxProfile'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /v1/menu/versions:
+    get:
+      tags: [Administración del menú]
+      operationId: listMenuVersions
+      summary: El historial de versiones del menú
+      description: |
+        Permiso `ManageMenu` en todas las sucursales de la persona. Cada guardado del menú, de la más nueva a la más
+        vieja, sin su contenido (CU-022).
+      parameters:
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: Las versiones.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, page]
+                additionalProperties: false
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/MenuVersionSummary'
+                  page:
+                    $ref: '#/components/schemas/Page'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /v1/menu/versions/{version}:
+    parameters:
+      - $ref: '#/components/parameters/MenuVersionNumber'
+    get:
+      tags: [Administración del menú]
+      operationId: getMenuVersion
+      summary: Una versión guardada del menú
+      description: |
+        Permiso `ManageMenu` en todas las sucursales de la persona. El menú y los ajustes de cada sucursal como
+        quedaron en esa versión. Una versión de la semilla (`format: seed`) trae `data: null`: se guardó con otro
+        formato y no se puede restaurar (P-059).
+      responses:
+        '200':
+          description: La versión.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MenuVersion'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /v1/menu/versions/{version}/restore:
+    parameters:
+      - $ref: '#/components/parameters/MenuVersionNumber'
+    post:
+      tags: [Administración del menú]
+      operationId: restoreMenuVersion
+      summary: Restaurar una versión del menú
+      description: |
+        Permiso `ManageMenu` en todas las sucursales de la persona. El menú y los ajustes de cada sucursal vuelven a
+        quedar como en esa versión, con los mismos ids: lo que se creó después se archiva, lo que se archivó después
+        vuelve, y las reglas cambiadas se reemplazan como en `saveProduct`. **No reescribe la historia:** crea una
+        versión nueva («Restaurada de la versión 4»). Los pedidos ya hechos no cambian.
+
+        Una versión de la semilla o la versión actual (no hay nada que restaurar) es
+        `422 MENU_VERSION_NOT_RESTORABLE`. Si el resultado no pasa la validación (por
+        ejemplo, una sucursal que ya no existe), `422 MENU_INVALID` y no se restaura nada.
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '200':
+          description: Versión restaurada; trae el número de la versión nueva.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Idempotency-Replayed:
+              $ref: '#/components/headers/IdempotencyReplayed'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MenuRestored'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/MenuInvalid'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  # ---------------------------------------------------------------------------------------------------------------
+  # Menú de una sucursal: qué vende, dónde se prepara, sus precios propios y sus estaciones (sesión 1.3.1). Permiso
+  # `ManageMenu` en la sucursal de la ruta.
+  # ---------------------------------------------------------------------------------------------------------------
+  /v1/branches/{branch_id}/menu/settings:
+    parameters:
+      - $ref: '#/components/parameters/BranchId'
+    get:
+      tags: [Menú de la sucursal]
+      operationId: getBranchMenuSettings
+      summary: Los ajustes del menú en la sucursal
+      description: |
+        Permiso `ManageMenu` en la sucursal. Qué productos tienen un ajuste (no se venden, otra estación u otro orden) y
+        qué reglas tienen otro precio aquí. Un producto sin ajuste se vende en la estación por omisión de su tipo.
+      responses:
+        '200':
+          description: Los ajustes de la sucursal.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BranchMenuSettings'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /v1/branches/{branch_id}/menu/products/{product_id}:
+    parameters:
+      - $ref: '#/components/parameters/BranchId'
+      - $ref: '#/components/parameters/ProductId'
+    put:
+      tags: [Menú de la sucursal]
+      operationId: setBranchProduct
+      summary: Si la sucursal vende un producto, y dónde se prepara
+      description: |
+        Permiso `ManageMenu` en la sucursal. `enabled: false` deja de venderlo aquí; `station_id` elige la estación
+        (de esta sucursal y del tipo del producto; si no, `400 VALIDATION_FAILED`); nulo usa la estación por omisión.
+        Crea una versión del menú.
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BranchProductInput'
+      responses:
+        '200':
+          description: Ajuste guardado.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Idempotency-Replayed:
+              $ref: '#/components/headers/IdempotencyReplayed'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BranchProductSaved'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /v1/branches/{branch_id}/menu/price-overrides/{rule_id}:
+    parameters:
+      - $ref: '#/components/parameters/BranchId'
+      - $ref: '#/components/parameters/RuleId'
+    put:
+      tags: [Menú de la sucursal]
+      operationId: setBranchPriceOverride
+      summary: Otro precio para una regla en esta sucursal
+      description: |
+        Permiso `ManageMenu` en la sucursal. Cambia **solo el importe** de una regla activa aquí; sus condiciones son las
+        de la empresa. Un precio de cero o negativo es `400 VALIDATION_FAILED`. Crea una versión del menú.
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PriceOverrideInput'
+      responses:
+        '200':
+          description: Precio de la sucursal guardado.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Idempotency-Replayed:
+              $ref: '#/components/headers/IdempotencyReplayed'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PriceOverrideSaved'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    delete:
+      tags: [Menú de la sucursal]
+      operationId: removeBranchPriceOverride
+      summary: Quitar el precio propio de la sucursal
+      description: |
+        Permiso `ManageMenu` en la sucursal. La regla vuelve al precio de la empresa. Si no tenía precio propio,
+        `404 NOT_FOUND`. Crea una versión del menú.
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '200':
+          description: Precio propio quitado.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Idempotency-Replayed:
+              $ref: '#/components/headers/IdempotencyReplayed'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MenuChange'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /v1/branches/{branch_id}/stations:
+    parameters:
+      - $ref: '#/components/parameters/BranchId'
+    get:
+      tags: [Menú de la sucursal]
+      operationId: listStations
+      summary: Las estaciones de la sucursal
+      description: |
+        Permiso `ManageMenu` en la sucursal. Dónde se prepara (frío, caliente, barra), en su orden. Con
+        `include_archived=true`, también las archivadas.
+      parameters:
+        - $ref: '#/components/parameters/IncludeArchived'
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: Las estaciones.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, page]
+                additionalProperties: false
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Station'
+                  page:
+                    $ref: '#/components/schemas/Page'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    post:
+      tags: [Menú de la sucursal]
+      operationId: createStation
+      summary: Crear una estación
+      description: |
+        Permiso `ManageMenu` en la sucursal. Las estaciones no crean versión del menú: son de la operación de la
+        sucursal, no del menú.
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StationInput'
+      responses:
+        '201':
+          description: Estación creada.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Idempotency-Replayed:
+              $ref: '#/components/headers/IdempotencyReplayed'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Station'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /v1/branches/{branch_id}/stations/{station_id}:
+    parameters:
+      - $ref: '#/components/parameters/BranchId'
+      - $ref: '#/components/parameters/StationId'
+    patch:
+      tags: [Menú de la sucursal]
+      operationId: updateStation
+      summary: Cambiar una estación
+      description: |
+        Permiso `ManageMenu` en la sucursal. Solo cambia los campos que vienen. El tipo (`kind`) no cambia: una estación
+        fría no se vuelve barra (los productos la eligen por su tipo); para eso se crea otra.
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StationUpdate'
+      responses:
+        '200':
+          description: Estación cambiada.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Idempotency-Replayed:
+              $ref: '#/components/headers/IdempotencyReplayed'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Station'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /v1/branches/{branch_id}/stations/{station_id}/archive:
+    parameters:
+      - $ref: '#/components/parameters/BranchId'
+      - $ref: '#/components/parameters/StationId'
+    post:
+      tags: [Menú de la sucursal]
+      operationId: archiveStation
+      summary: Archivar una estación
+      description: |
+        Permiso `ManageMenu` en la sucursal. Si un producto la tiene elegida o una pantalla la muestra,
+        `409 STATION_IN_USE`; si es la única activa de su tipo y hay productos de ese tipo a la venta, también. Si ya
+        estaba archivada, `409 INVALID_STATE_TRANSITION`.
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '200':
+          description: Estación archivada.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Idempotency-Replayed:
+              $ref: '#/components/headers/IdempotencyReplayed'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Station'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  # ---------------------------------------------------------------------------------------------------------------
+  # Agotados (CU-011; sesión 1.3.1). Permiso `MarkUnavailable` en la sucursal de la ruta.
+  # ---------------------------------------------------------------------------------------------------------------
+  /v1/branches/{branch_id}/availability-blocks:
+    parameters:
+      - $ref: '#/components/parameters/BranchId'
+    get:
+      tags: [Agotados]
+      operationId: listAvailabilityBlocks
+      summary: Lo agotado en la sucursal un día
+      description: |
+        Permiso `MarkUnavailable` en la sucursal. Los bloqueos vigentes el día de entrega `date` (hoy si se omite), del
+        más nuevo al más viejo.
+      parameters:
+        - $ref: '#/components/parameters/DeliveryDate'
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: Lo agotado.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, page]
+                additionalProperties: false
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/AvailabilityBlock'
+                  page:
+                    $ref: '#/components/schemas/Page'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    post:
+      tags: [Agotados]
+      operationId: createAvailabilityBlocks
+      summary: Marcar productos u opciones como agotados
+      description: |
+        Permiso `MarkUnavailable` en la sucursal. Un solo toque puede agotar varias cosas: por ejemplo, la opción
+        «Pulpo» de **todos** los productos que la usan (cada producto tiene su propia opción, así que van todos sus
+        ids). Crea un bloqueo por producto u opción, en una sola transacción (CU-011).
+
+        `until: end_of_day` agota solo el día `date`; `until_reactivated`, hasta que alguien lo regrese con
+        `…/release`. Aplica en todos los canales de la sucursal al mismo tiempo. No crea versión del menú: lo agotado
+        es operación del día.
+
+        **Lo que ya estaba agotado** desde `date` no se repite: vuelve el bloqueo que ya existía. Si el nuevo llega más
+        lejos (`until_reactivated` sobre uno que era solo de ese día), el bloqueo existente se extiende hasta que alguien
+        lo regrese; nunca se acorta (para eso está `…/release`).
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AvailabilityBlockRequest'
+            examples:
+              pulpo:
+                summary: Se acabó el pulpo por hoy
+                value:
+                  until: end_of_day
+                  product_ids: []
+                  option_ids:
+                    - 019350a4-7000-7000-8000-000000000a02
+                    - 019350a4-7000-7000-8000-000000000a07
+                  reason: Se acabó el pulpo
+      responses:
+        '201':
+          description: Los bloqueos creados (o los que ya existían).
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Idempotency-Replayed:
+              $ref: '#/components/headers/IdempotencyReplayed'
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                additionalProperties: false
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/AvailabilityBlock'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /v1/branches/{branch_id}/availability-blocks/{block_id}/release:
+    parameters:
+      - $ref: '#/components/parameters/BranchId'
+      - $ref: '#/components/parameters/BlockId'
+    post:
+      tags: [Agotados]
+      operationId: releaseAvailabilityBlock
+      summary: Volver a ofrecer algo agotado
+      description: |
+        Permiso `MarkUnavailable` en la sucursal. Quita el bloqueo desde ya (`archived_at`). Si ya se había quitado,
+        `409 INVALID_STATE_TRANSITION`.
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '200':
+          description: Bloqueo quitado.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Idempotency-Replayed:
+              $ref: '#/components/headers/IdempotencyReplayed'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AvailabilityBlock'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
 components:
   # Los tokens son opacos (ADR-0026 §1): 32 bytes al azar en base64url con un prefijo que dice qué son (ver
   # `OpaqueToken`). El servidor solo guarda su huella SHA-256.
@@ -1387,6 +2791,87 @@ components:
         minLength: 16
         maxLength: 256
 
+    CategoryId:
+      name: category_id
+      in: path
+      required: true
+      description: Categoría del menú de la empresa.
+      schema:
+        $ref: '#/components/schemas/Uuid'
+    ProductId:
+      name: product_id
+      in: path
+      required: true
+      description: Producto del menú de la empresa.
+      schema:
+        $ref: '#/components/schemas/Uuid'
+    RuleId:
+      name: rule_id
+      in: path
+      required: true
+      description: Regla de precio activa del menú de la empresa.
+      schema:
+        $ref: '#/components/schemas/Uuid'
+    StationId:
+      name: station_id
+      in: path
+      required: true
+      description: Estación de la sucursal.
+      schema:
+        $ref: '#/components/schemas/Uuid'
+    BlockId:
+      name: block_id
+      in: path
+      required: true
+      description: Bloqueo de algo agotado en la sucursal.
+      schema:
+        $ref: '#/components/schemas/Uuid'
+    MenuVersionNumber:
+      name: version
+      in: path
+      required: true
+      description: Número de la versión del menú (1, 2, 3…; crece con cada guardado de la empresa).
+      schema:
+        type: integer
+        minimum: 1
+    DeliveryDate:
+      name: date
+      in: query
+      required: false
+      description: |
+        Día de entrega (día de operación de la sucursal). Si se omite, el de hoy en la zona horaria de la sucursal. No
+        puede ser anterior al de hoy.
+      schema:
+        $ref: '#/components/schemas/BusinessDate'
+    IncludeArchived:
+      name: include_archived
+      in: query
+      required: false
+      description: Si es `true`, trae también lo archivado.
+      schema:
+        type: boolean
+        default: false
+    IfMatch:
+      name: If-Match
+      in: header
+      required: true
+      description: |
+        El `ETag` del producto como lo leyó el editor. Si alguien lo guardó después, la respuesta es
+        `412 EDIT_CONFLICT` y no se guarda nada.
+      schema:
+        type: string
+        minLength: 1
+        maxLength: 128
+    IfNoneMatch:
+      name: If-None-Match
+      in: header
+      required: false
+      description: El `ETag` de una respuesta anterior; si nada cambió, la respuesta es `304` sin cuerpo.
+      schema:
+        type: string
+        minLength: 1
+        maxLength: 128
+
   headers:
     RequestId:
       description: Identificador de la petición, para buscarla en los registros. Viene en toda respuesta.
@@ -1414,6 +2899,12 @@ components:
       description: |
         Solo con `delivery = cookie`: `__Host-umami_device=umd_…; Path=/; Secure; HttpOnly; SameSite=Strict;
         Max-Age=34560000` (400 días; se renueva al usarse).
+      schema:
+        type: string
+    ETag:
+      description: |
+        Versión de lo que se devolvió (`"…"`, opaca). Va en `If-Match` al guardar (`saveProduct`) o en `If-None-Match`
+        al volver a pedir el menú público.
       schema:
         type: string
     RetryAfter:
@@ -1486,7 +2977,7 @@ components:
     Conflict:
       description: |
         El estado actual no permite la acción (`INVALID_STATE_TRANSITION`: otra persona ya confirmó el pedido, la cuenta
-        ya estaba pagada…) o la llave de idempotencia sigue en uso (`IDEMPOTENCY_IN_PROGRESS`, con `Retry-After`).
+        ya estaba pagada…), algo que todavía se usa (`CATEGORY_NOT_EMPTY`, `STATION_IN_USE`) o la llave de idempotencia sigue en uso (`IDEMPOTENCY_IN_PROGRESS`, con `Retry-After`).
       headers:
         X-Request-Id:
           $ref: '#/components/headers/RequestId'
@@ -1499,7 +2990,7 @@ components:
     UnprocessableEntity:
       description: |
         La petición es válida pero el negocio no la acepta: una regla de precio (`NOT_OFFERED`, `MISSING_REQUIRED_OPTION`…),
-        un horario sin servicio (`OUTSIDE_SERVICE_HOURS`) o una llave de idempotencia reutilizada con otro cuerpo
+        un horario sin servicio (`OUTSIDE_SERVICE_HOURS`), algo agotado (`PRODUCT_UNAVAILABLE`) o una llave de idempotencia reutilizada con otro cuerpo
         (`IDEMPOTENCY_KEY_REUSED`).
       headers:
         X-Request-Id:
@@ -1517,6 +3008,60 @@ components:
           $ref: '#/components/headers/RequestId'
         Retry-After:
           $ref: '#/components/headers/RetryAfter'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    MenuInvalid:
+      description: |
+        El menú no se puede guardar así (`MENU_INVALID`): `problems` trae todos los problemas, errores y avisos, con lo
+        que hay que corregir. También una versión que no se puede restaurar (`MENU_VERSION_NOT_RESTORABLE`) o una llave
+        de idempotencia reutilizada con otro cuerpo (`IDEMPOTENCY_KEY_REUSED`).
+      headers:
+        X-Request-Id:
+          $ref: '#/components/headers/RequestId'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          examples:
+            traslape:
+              summary: Dos reglas que cobran la misma combinación
+              value:
+                type: /problems/menu-invalid
+                title: El menú tiene errores
+                status: 422
+                detail: Corrige los errores marcados para guardar el producto.
+                code: MENU_INVALID
+                request_id: req_01HZ
+                problems:
+                  - severity: error
+                    code: AMBIGUOUS_RULES
+                    message: Dos precios distintos para Ceviche de litro con pescado. Deja solo uno.
+                    product_id: 019350a4-7000-7000-8000-0000000000b1
+                    variant_id: 019350a4-7000-7000-8000-0000000000e1
+                    group_id: null
+                    option_id: null
+                    branch_id: null
+                    rule_ids:
+                      - 019350a4-7000-7000-8000-000000000b01
+                      - 019350a4-7000-7000-8000-000000000b03
+    PreconditionFailed:
+      description: |
+        Alguien guardó lo mismo después de que se leyó (`EDIT_CONFLICT`): el `If-Match` ya no coincide. No se guardó
+        nada; hay que volver a leerlo.
+      headers:
+        X-Request-Id:
+          $ref: '#/components/headers/RequestId'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    PreconditionRequired:
+      description: Falta el encabezado `If-Match` (`IF_MATCH_REQUIRED`).
+      headers:
+        X-Request-Id:
+          $ref: '#/components/headers/RequestId'
       content:
         application/problem+json:
           schema:
@@ -2338,6 +3883,1156 @@ components:
           description: 30 segundos después de emitirse.
 
     # --------------------------------------------------------------------------------------------------------------
+    # Menú (sesión 1.3.1; modelo en docs/src/conceptos/modelo-de-datos.md §Catálogo, reglas en ADR-0022)
+    # --------------------------------------------------------------------------------------------------------------
+    StationKind:
+      type: string
+      enum: [cold, hot, bar]
+      description: 'Tipo de estación (`products.station_kind`, `stations.kind`): frío, caliente o barra.'
+    VariantUnit:
+      type: string
+      enum: [size, piece, unit]
+      description: 'Cómo se vende una presentación (`variants.unit`): un tamaño, una pieza o de uno en uno.'
+    MenuVariant:
+      type: object
+      description: Una presentación del producto (½ litro, litro, pieza…). Todo producto tiene al menos una.
+      required: [id, name, unit]
+      additionalProperties: false
+      properties:
+        id:
+          $ref: '#/components/schemas/Uuid'
+        name:
+          type: string
+          minLength: 1
+          maxLength: 80
+        unit:
+          $ref: '#/components/schemas/VariantUnit'
+    PriceCondition:
+      description: |
+        Una condición de una regla de precio, sobre un grupo de opciones del mismo producto (ADR-0022):
+        `includes` (se eligió esa opción), `count` (se eligieron exactamente `n` opciones del grupo) o `count_at_least`
+        (se eligieron `n` o más). Una regla coincide cuando se cumplen **todas** sus condiciones. Las condiciones no
+        tienen id: no se editan (cambiar una regla crea otra).
+      oneOf:
+        - type: object
+          required: [group_id, kind, option_id]
+          additionalProperties: false
+          properties:
+            group_id:
+              $ref: '#/components/schemas/Uuid'
+            kind:
+              const: includes
+            option_id:
+              $ref: '#/components/schemas/Uuid'
+        - type: object
+          required: [group_id, kind, n]
+          additionalProperties: false
+          properties:
+            group_id:
+              $ref: '#/components/schemas/Uuid'
+            kind:
+              type: string
+              enum: [count, count_at_least]
+            n:
+              type: integer
+              minimum: 0
+              maximum: 99
+    PriceRule:
+      type: object
+      description: |
+        Cuánto cuesta una combinación: la presentación (`variant_id`; nulo = cualquiera) y las condiciones sobre las
+        opciones. Exactamente una regla activa coincide con cada combinación completa que se vende. `price_cents` es con
+        IVA incluido; en el menú público ya trae el precio de la sucursal.
+      required: [id, variant_id, price_cents, conditions]
+      additionalProperties: false
+      properties:
+        id:
+          $ref: '#/components/schemas/Uuid'
+        variant_id:
+          oneOf:
+            - $ref: '#/components/schemas/Uuid'
+            - type: 'null'
+        price_cents:
+          $ref: '#/components/schemas/Cents'
+          minimum: 1
+        conditions:
+          type: array
+          maxItems: 20
+          items:
+            $ref: '#/components/schemas/PriceCondition'
+
+    PublicMenu:
+      type: object
+      description: El menú de una sucursal un día de entrega, como lo ve el cliente (`GET /v1/branches/{branch_id}/menu`).
+      required: [branch_id, currency, business_date, menu_version, categories]
+      additionalProperties: false
+      properties:
+        branch_id:
+          $ref: '#/components/schemas/Uuid'
+        currency:
+          $ref: '#/components/schemas/Currency'
+        business_date:
+          $ref: '#/components/schemas/BusinessDate'
+          description: El día de entrega para el que se armó (lo agotado depende de él).
+        menu_version:
+          description: |
+            La versión del menú de la empresa de la que sale; nula si la empresa todavía no guarda ninguna (entonces
+            `categories` viene vacío). Una cotización dice con qué versión se calculó.
+          oneOf:
+            - type: integer
+              minimum: 1
+            - type: 'null'
+        categories:
+          type: array
+          description: En el orden en que se muestran; solo las que tienen algún producto a la venta.
+          items:
+            $ref: '#/components/schemas/PublicCategory'
+    PublicCategory:
+      type: object
+      required: [id, name, products]
+      additionalProperties: false
+      properties:
+        id:
+          $ref: '#/components/schemas/Uuid'
+        name:
+          type: string
+        products:
+          type: array
+          items:
+            $ref: '#/components/schemas/PublicProduct'
+    PublicProduct:
+      type: object
+      description: Un producto a la venta en la sucursal, con todo lo necesario para armarlo y calcular su precio.
+      required: [id, name, description, image_url, sold_out, variants, option_groups, price_rules]
+      additionalProperties: false
+      properties:
+        id:
+          $ref: '#/components/schemas/Uuid'
+        name:
+          type: string
+        description:
+          type:
+            - string
+            - 'null'
+        image_url:
+          oneOf:
+            - type: string
+              format: uri
+            - type: 'null'
+        sold_out:
+          type: boolean
+          description: |
+            Agotado ese día: el producto está bloqueado, o sus opciones agotadas no dejan ninguna combinación con precio
+            (CU-011). Se muestra como «Agotado por hoy» y no se puede pedir.
+        variants:
+          type: array
+          minItems: 1
+          items:
+            $ref: '#/components/schemas/MenuVariant'
+        option_groups:
+          type: array
+          items:
+            $ref: '#/components/schemas/PublicOptionGroup'
+        price_rules:
+          type: array
+          items:
+            $ref: '#/components/schemas/PriceRule'
+    PublicOptionGroup:
+      type: object
+      description: Una pregunta al pedir (marisco, sabor, picor), con cuántas respuestas acepta.
+      required: [id, name, min, max, default_option_id, allow_repeats, variant_ids, options]
+      additionalProperties: false
+      properties:
+        id:
+          $ref: '#/components/schemas/Uuid'
+        name:
+          type: string
+        min:
+          type: integer
+          minimum: 0
+          description: Cuántas respuestas hay que elegir como mínimo (0 = opcional).
+        max:
+          type: integer
+          minimum: 1
+          description: Cuántas como máximo.
+        default_option_id:
+          description: La opción que ya viene elegida si no se elige otra («sin picante»); nula si no hay.
+          oneOf:
+            - $ref: '#/components/schemas/Uuid'
+            - type: 'null'
+        allow_repeats:
+          type: boolean
+          description: Si la misma opción se puede elegir varias veces («3 de pastor» en un combo).
+        variant_ids:
+          description: Las presentaciones a las que aplica; nulo = a todas.
+          oneOf:
+            - type: array
+              minItems: 1
+              items:
+                $ref: '#/components/schemas/Uuid'
+            - type: 'null'
+        options:
+          type: array
+          minItems: 1
+          items:
+            $ref: '#/components/schemas/PublicOption'
+    PublicOption:
+      type: object
+      required: [id, name, price_delta_cents, sold_out]
+      additionalProperties: false
+      properties:
+        id:
+          $ref: '#/components/schemas/Uuid'
+        name:
+          type: string
+        price_delta_cents:
+          $ref: '#/components/schemas/Cents'
+          description: Recargo de la opción, con IVA incluido (0 si no tiene).
+        sold_out:
+          type: boolean
+          description: 'Agotada ese día: no se ofrece (CU-011).'
+
+    QuoteRequest:
+      type: object
+      description: Un carrito para cotizar (`POST /v1/branches/{branch_id}/quotes`).
+      required: [items]
+      additionalProperties: false
+      properties:
+        date:
+          $ref: '#/components/schemas/BusinessDate'
+          description: Día de entrega; hoy si se omite. No puede ser anterior al de hoy.
+        items:
+          type: array
+          minItems: 1
+          maxItems: 100
+          items:
+            $ref: '#/components/schemas/QuoteItem'
+    QuoteItem:
+      type: object
+      description: |
+        Un artículo del carrito. Es la misma entrada que los casos de `contracts/examples/pricing/`, con ids en vez de
+        llaves: `variant_id` se puede omitir si el producto tiene una sola presentación; `options` lleva, por cada grupo,
+        las opciones elegidas (repetidas solo si el grupo lo permite); un grupo que se omite toma su opción por omisión.
+      required: [product_id]
+      additionalProperties: false
+      properties:
+        product_id:
+          $ref: '#/components/schemas/Uuid'
+        variant_id:
+          $ref: '#/components/schemas/Uuid'
+        options:
+          type: object
+          description: '`{ "<group_id>": ["<option_id>", …] }`.'
+          propertyNames:
+            $ref: '#/components/schemas/Uuid'
+          additionalProperties:
+            type: array
+            maxItems: 50
+            items:
+              $ref: '#/components/schemas/Uuid'
+        quantity:
+          type: integer
+          minimum: 1
+          maximum: 999
+          default: 1
+          description: De 1 a 999 (`MAX_QUANTITY`); fuera de eso, `INVALID_QUANTITY`.
+    Quote:
+      type: object
+      description: El precio de un carrito, calculado por el servidor. No guarda nada ni aparta precio.
+      required: [currency, business_date, menu_version, subtotal_cents, items]
+      additionalProperties: false
+      properties:
+        currency:
+          $ref: '#/components/schemas/Currency'
+        business_date:
+          $ref: '#/components/schemas/BusinessDate'
+        menu_version:
+          type: integer
+          minimum: 1
+        subtotal_cents:
+          $ref: '#/components/schemas/Cents'
+          description: La suma de los artículos, con IVA incluido. Sin envío ni propina (llegan en la 1.4).
+        items:
+          type: array
+          description: Un renglón por artículo, en el mismo orden del carrito.
+          items:
+            $ref: '#/components/schemas/QuotedItem'
+    QuotedItem:
+      type: object
+      required: [unit_price_cents, line_total_cents, price_rule_id]
+      additionalProperties: false
+      properties:
+        unit_price_cents:
+          $ref: '#/components/schemas/Cents'
+          description: El precio de una unidad (la regla más los recargos de las opciones).
+        line_total_cents:
+          $ref: '#/components/schemas/Cents'
+          description: '`unit_price_cents × quantity`.'
+        price_rule_id:
+          $ref: '#/components/schemas/Uuid'
+          description: La regla que se aplicó.
+
+    AdminMenu:
+      type: object
+      description: El menú completo de la empresa para editarlo (`GET /v1/menu`).
+      required: [menu_version, categories, products]
+      additionalProperties: false
+      properties:
+        menu_version:
+          description: La versión actual; nula si la empresa todavía no guarda ninguna.
+          oneOf:
+            - type: integer
+              minimum: 1
+            - type: 'null'
+        categories:
+          type: array
+          description: En el orden en que se muestran.
+          items:
+            $ref: '#/components/schemas/MenuCategory'
+        products:
+          type: array
+          description: Todos los productos, ordenados por categoría y por `sort`.
+          items:
+            $ref: '#/components/schemas/MenuProduct'
+    MenuCategory:
+      type: object
+      description: Una sección del menú (Ceviches, Micheladas…).
+      required: [id, name, sort, archived_at]
+      additionalProperties: false
+      properties:
+        id:
+          $ref: '#/components/schemas/Uuid'
+        name:
+          type: string
+        sort:
+          type: integer
+          minimum: 0
+          description: Posición en el menú (se cambia con `PUT /v1/menu/categories/order`).
+        archived_at:
+          oneOf:
+            - $ref: '#/components/schemas/Timestamp'
+            - type: 'null'
+    CategoryInput:
+      type: object
+      required: [name]
+      additionalProperties: false
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 80
+    CategoryOrder:
+      type: object
+      required: [category_ids]
+      additionalProperties: false
+      properties:
+        category_ids:
+          type: array
+          description: Todas las categorías activas, en el orden nuevo.
+          minItems: 1
+          maxItems: 200
+          uniqueItems: true
+          items:
+            $ref: '#/components/schemas/Uuid'
+    CategoryList:
+      type: object
+      required: [menu_version, data]
+      additionalProperties: false
+      properties:
+        menu_version:
+          type: integer
+          minimum: 1
+          description: La versión que creó el cambio.
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/MenuCategory'
+    CategorySaved:
+      type: object
+      required: [menu_version, category]
+      additionalProperties: false
+      properties:
+        menu_version:
+          type: integer
+          minimum: 1
+          description: La versión que creó el cambio.
+        category:
+          $ref: '#/components/schemas/MenuCategory'
+
+    MenuProduct:
+      type: object
+      description: Un producto completo, como lo edita el administrador. Solo trae las piezas activas.
+      required:
+        - id
+        - category_id
+        - name
+        - description
+        - station_kind
+        - tax_profile_id
+        - image_url
+        - active
+        - sort
+        - archived_at
+        - updated_at
+        - variants
+        - option_groups
+        - price_rules
+      additionalProperties: false
+      properties:
+        id:
+          $ref: '#/components/schemas/Uuid'
+        category_id:
+          $ref: '#/components/schemas/Uuid'
+        name:
+          type: string
+        description:
+          type:
+            - string
+            - 'null'
+        station_kind:
+          $ref: '#/components/schemas/StationKind'
+        tax_profile_id:
+          $ref: '#/components/schemas/Uuid'
+        image_url:
+          oneOf:
+            - type: string
+              format: uri
+            - type: 'null'
+        active:
+          type: boolean
+          description: Si está a la venta. Un producto inactivo no se ofrece en ninguna sucursal, pero sigue en el editor.
+        sort:
+          type: integer
+          minimum: 0
+          description: Posición dentro de su categoría.
+        archived_at:
+          oneOf:
+            - $ref: '#/components/schemas/Timestamp'
+            - type: 'null'
+        updated_at:
+          $ref: '#/components/schemas/Timestamp'
+        variants:
+          type: array
+          description: En el orden en que se muestran.
+          items:
+            $ref: '#/components/schemas/MenuVariant'
+        option_groups:
+          type: array
+          description: En el orden en que se preguntan.
+          items:
+            $ref: '#/components/schemas/MenuOptionGroup'
+        price_rules:
+          type: array
+          description: Solo las reglas activas.
+          items:
+            $ref: '#/components/schemas/PriceRule'
+    MenuOptionGroup:
+      type: object
+      required: [id, name, min, max, default_option_id, allow_repeats, variant_ids, options]
+      additionalProperties: false
+      properties:
+        id:
+          $ref: '#/components/schemas/Uuid'
+        name:
+          type: string
+        min:
+          type: integer
+          minimum: 0
+        max:
+          type: integer
+          minimum: 1
+        default_option_id:
+          oneOf:
+            - $ref: '#/components/schemas/Uuid'
+            - type: 'null'
+        allow_repeats:
+          type: boolean
+        variant_ids:
+          description: Las presentaciones a las que aplica; nulo = a todas.
+          oneOf:
+            - type: array
+              minItems: 1
+              items:
+                $ref: '#/components/schemas/Uuid'
+            - type: 'null'
+        options:
+          type: array
+          description: En el orden en que se muestran.
+          items:
+            $ref: '#/components/schemas/MenuOption'
+    MenuOption:
+      type: object
+      required: [id, name, price_delta_cents]
+      additionalProperties: false
+      properties:
+        id:
+          $ref: '#/components/schemas/Uuid'
+        name:
+          type: string
+        price_delta_cents:
+          $ref: '#/components/schemas/Cents'
+
+    ProductInput:
+      type: object
+      description: |
+        Un producto completo, como lo manda el editor (`createProduct`, `saveProduct`, `validateProduct`). El orden de
+        cada lista es el orden en que se muestra. Cada pieza lleva su id: el de una existente, o un UUIDv7 nuevo que
+        genera el cliente. Las referencias (`variant_id`, `group_id`, `option_id`, `default_option_id`, `variant_ids`)
+        apuntan a piezas de **este mismo documento**; una que apunte a otra parte es un problema de la validación
+        (`CONDITION_UNKNOWN_OPTION`, `GROUP_UNKNOWN_VARIANT`…).
+      required:
+        [
+          category_id,
+          name,
+          description,
+          station_kind,
+          tax_profile_id,
+          image_url,
+          active,
+          sort,
+          variants,
+          option_groups,
+          price_rules,
+        ]
+      additionalProperties: false
+      properties:
+        category_id:
+          $ref: '#/components/schemas/Uuid'
+        name:
+          type: string
+          minLength: 1
+          maxLength: 120
+          description: Único entre los productos de la empresa; si no, `400 VALIDATION_FAILED` con `NAME_IN_USE`.
+        description:
+          oneOf:
+            - type: string
+              maxLength: 500
+            - type: 'null'
+        station_kind:
+          $ref: '#/components/schemas/StationKind'
+        tax_profile_id:
+          $ref: '#/components/schemas/Uuid'
+        image_url:
+          description: Dirección `https` de la foto; subir fotos llega en la 1.3.5.
+          oneOf:
+            - type: string
+              format: uri
+              pattern: '^https://'
+              maxLength: 2048
+            - type: 'null'
+        active:
+          type: boolean
+        sort:
+          type: integer
+          minimum: 0
+        variants:
+          type: array
+          minItems: 1
+          maxItems: 20
+          items:
+            $ref: '#/components/schemas/MenuVariant'
+        option_groups:
+          type: array
+          maxItems: 20
+          items:
+            $ref: '#/components/schemas/OptionGroupInput'
+        price_rules:
+          type: array
+          maxItems: 500
+          items:
+            $ref: '#/components/schemas/PriceRule'
+    OptionGroupInput:
+      type: object
+      description: Un grupo de opciones dentro de `ProductInput`. `min` y `max` se revisan en la validación.
+      required: [id, name, min, max, default_option_id, allow_repeats, variant_ids, options]
+      additionalProperties: false
+      properties:
+        id:
+          $ref: '#/components/schemas/Uuid'
+        name:
+          type: string
+          minLength: 1
+          maxLength: 80
+        min:
+          type: integer
+          minimum: 0
+          maximum: 50
+        max:
+          type: integer
+          minimum: 0
+          maximum: 50
+        default_option_id:
+          oneOf:
+            - $ref: '#/components/schemas/Uuid'
+            - type: 'null'
+        allow_repeats:
+          type: boolean
+        variant_ids:
+          oneOf:
+            - type: array
+              minItems: 1
+              maxItems: 20
+              uniqueItems: true
+              items:
+                $ref: '#/components/schemas/Uuid'
+            - type: 'null'
+        options:
+          type: array
+          maxItems: 100
+          items:
+            type: object
+            required: [id, name, price_delta_cents]
+            additionalProperties: false
+            properties:
+              id:
+                $ref: '#/components/schemas/Uuid'
+              name:
+                type: string
+                minLength: 1
+                maxLength: 80
+              price_delta_cents:
+                $ref: '#/components/schemas/Cents'
+    ProductSaved:
+      type: object
+      description: El producto como quedó guardado, con los ids finales, y los avisos que no impidieron guardarlo.
+      required: [menu_version, product, problems]
+      additionalProperties: false
+      properties:
+        menu_version:
+          type: integer
+          minimum: 1
+          description: La versión que creó el cambio.
+        product:
+          $ref: '#/components/schemas/MenuProduct'
+        problems:
+          type: array
+          description: 'Solo avisos (`severity: warning`); con un error no se habría guardado.'
+          items:
+            $ref: '#/components/schemas/MenuProblem'
+
+    MenuProblemSeverity:
+      type: string
+      enum: [error, warning]
+      description: '`error`: el menú no se puede guardar así. `warning`: se puede, pero el administrador debe saberlo.'
+    MenuProblemCode:
+      type: string
+      description: |
+        Qué encontró la validación del menú (`catalog.Validate`, `backend/internal/catalog/validate.go`; la prueba del
+        contrato comprueba que sean los mismos). El editor decide por el código y marca la pieza con los ids del problema.
+      enum:
+        - PRODUCT_WITHOUT_VARIANTS
+        - GROUP_INVALID_RANGE
+        - GROUP_WITHOUT_OPTIONS
+        - GROUP_NOT_ENOUGH_OPTIONS
+        - DEFAULT_OPTION_NOT_IN_GROUP
+        - GROUP_UNKNOWN_VARIANT
+        - RULE_INVALID_PRICE
+        - RULE_UNKNOWN_VARIANT
+        - CONDITION_UNKNOWN_GROUP
+        - CONDITION_UNKNOWN_OPTION
+        - CONDITION_INVALID
+        - AMBIGUOUS_RULES
+        - PRODUCT_NOT_OFFERED
+        - VARIANT_NOT_OFFERED
+        - UNPRICED_COMBINATIONS
+        - RULE_NEVER_MATCHES
+        - TOO_MANY_COMBINATIONS
+        - BRANCH_UNKNOWN_PRODUCT
+        - BRANCH_OVERRIDE_UNKNOWN_RULE
+        - BRANCH_OVERRIDE_INVALID_PRICE
+    MenuProblem:
+      type: object
+      description: Un problema del menú, con los ids de lo que hay que corregir (nulos si no aplican).
+      required:
+        [severity, code, message, product_id, variant_id, group_id, option_id, branch_id, rule_ids]
+      additionalProperties: false
+      properties:
+        severity:
+          $ref: '#/components/schemas/MenuProblemSeverity'
+        code:
+          $ref: '#/components/schemas/MenuProblemCode'
+        message:
+          type: string
+          description: Qué pasa y qué hacer, en español, para el administrador.
+        product_id:
+          description: Nulo si el producto todavía no existe (revisar o crear) o el problema es de una sucursal.
+          oneOf:
+            - $ref: '#/components/schemas/Uuid'
+            - type: 'null'
+        variant_id:
+          oneOf:
+            - $ref: '#/components/schemas/Uuid'
+            - type: 'null'
+        group_id:
+          oneOf:
+            - $ref: '#/components/schemas/Uuid'
+            - type: 'null'
+        option_id:
+          oneOf:
+            - $ref: '#/components/schemas/Uuid'
+            - type: 'null'
+        branch_id:
+          oneOf:
+            - $ref: '#/components/schemas/Uuid'
+            - type: 'null'
+        rule_ids:
+          type: array
+          description: Las reglas involucradas (las que se traslapan, la que nunca coincide…).
+          items:
+            $ref: '#/components/schemas/Uuid'
+    MenuValidation:
+      type: object
+      required: [valid, problems]
+      additionalProperties: false
+      properties:
+        valid:
+          type: boolean
+          description: '`true` si no hay ningún error (puede haber avisos).'
+        problems:
+          type: array
+          items:
+            $ref: '#/components/schemas/MenuProblem'
+
+    TaxProfile:
+      type: object
+      description: |
+        Perfil de impuestos de un producto (`tax_profiles`): si es objeto de impuesto (`c_ObjetoImp`) y qué impuestos
+        traslada, en orden de cálculo.
+      required: [id, name, tax_object_code, included_in_price, lines]
+      additionalProperties: false
+      properties:
+        id:
+          $ref: '#/components/schemas/Uuid'
+        name:
+          type: string
+        tax_object_code:
+          type: string
+          pattern: '^[0-9]{2}$'
+          description: Clave de `c_ObjetoImp` (01 no objeto de impuesto, 02 sí objeto…).
+        included_in_price:
+          type: boolean
+          description: Si los precios ya incluyen los impuestos (ADR-0012).
+        lines:
+          type: array
+          items:
+            $ref: '#/components/schemas/TaxProfileLine'
+    TaxProfileLine:
+      type: object
+      description: Un impuesto que traslada el perfil (`tax_profile_lines`).
+      required: [tax_code, factor_type, rate_micros]
+      additionalProperties: false
+      properties:
+        tax_code:
+          type: string
+          pattern: '^[0-9]{3}$'
+          description: Clave de `c_Impuesto` (002 IVA, 003 IEPS).
+        factor_type:
+          type: string
+          enum: [Tasa, Cuota, Exento]
+          description: Clave de `c_TipoFactor`.
+        rate_micros:
+          description: La tasa o cuota en millonésimas (0.160000 = 160000); nula si es Exento.
+          oneOf:
+            - type: integer
+              format: int64
+              minimum: 0
+            - type: 'null'
+
+    MenuVersionFormat:
+      type: string
+      enum: [umami.menu/1, seed]
+      description: |
+        Con qué formato se guardó la versión (P-059). `umami.menu/1`: el documento de `MenuVersionData`, que se puede
+        restaurar. `seed`: la que guardó la semilla de la 1.1.4 (el `catalog.json` tal cual, con llaves de texto); no se
+        puede restaurar.
+    MenuVersionSummary:
+      type: object
+      description: Una versión del historial del menú, sin su contenido.
+      required: [version, label, format, restorable, published_by, created_at]
+      additionalProperties: false
+      properties:
+        version:
+          type: integer
+          minimum: 1
+        label:
+          description: Qué cambió («Se guardó Ceviche», «Restaurada de la versión 4»); lo escribe el servidor.
+          type:
+            - string
+            - 'null'
+        format:
+          $ref: '#/components/schemas/MenuVersionFormat'
+        restorable:
+          type: boolean
+          description: Si se puede restaurar (hoy, si su formato es `umami.menu/1` y no es la versión actual).
+        published_by:
+          description: Quién guardó; nulo si fue la semilla o el sistema.
+          oneOf:
+            - $ref: '#/components/schemas/PersonRef'
+            - type: 'null'
+        created_at:
+          $ref: '#/components/schemas/Timestamp'
+    MenuVersion:
+      type: object
+      description: Una versión del menú con su contenido (los mismos campos que `MenuVersionSummary`, más `data`).
+      required: [version, label, format, restorable, published_by, created_at, data]
+      additionalProperties: false
+      properties:
+        version:
+          type: integer
+          minimum: 1
+        label:
+          type:
+            - string
+            - 'null'
+        format:
+          $ref: '#/components/schemas/MenuVersionFormat'
+        restorable:
+          type: boolean
+        published_by:
+          oneOf:
+            - $ref: '#/components/schemas/PersonRef'
+            - type: 'null'
+        created_at:
+          $ref: '#/components/schemas/Timestamp'
+        data:
+          description: El contenido; nulo en una versión de la semilla.
+          oneOf:
+            - $ref: '#/components/schemas/MenuVersionData'
+            - type: 'null'
+    MenuVersionData:
+      type: object
+      description: |
+        Lo que guarda una versión en formato `umami.menu/1` (`menu_snapshots.data`): el menú de la empresa (todo lo no
+        archivado, también los productos inactivos, con sus ids y solo sus reglas activas) y los ajustes de cada
+        sucursal. Restaurarla deja todo como aquí.
+      required: [format, categories, products, branches]
+      additionalProperties: false
+      properties:
+        format:
+          const: umami.menu/1
+        categories:
+          type: array
+          items:
+            $ref: '#/components/schemas/MenuCategory'
+        products:
+          type: array
+          items:
+            $ref: '#/components/schemas/MenuProduct'
+        branches:
+          type: array
+          items:
+            $ref: '#/components/schemas/BranchMenuSnapshot'
+    MenuRestored:
+      type: object
+      required: [menu_version, restored_from, problems]
+      additionalProperties: false
+      properties:
+        menu_version:
+          type: integer
+          minimum: 1
+          description: La versión nueva que creó la restauración.
+        restored_from:
+          type: integer
+          minimum: 1
+          description: La versión que se restauró.
+        problems:
+          type: array
+          description: Los avisos del menú restaurado.
+          items:
+            $ref: '#/components/schemas/MenuProblem'
+    MenuChange:
+      type: object
+      description: La respuesta de un cambio que no devuelve otra cosa.
+      required: [menu_version]
+      additionalProperties: false
+      properties:
+        menu_version:
+          type: integer
+          minimum: 1
+          description: La versión que creó el cambio.
+
+    BranchProduct:
+      type: object
+      description: El ajuste de un producto en una sucursal (`branch_products`).
+      required: [product_id, enabled, station_id, sort]
+      additionalProperties: false
+      properties:
+        product_id:
+          $ref: '#/components/schemas/Uuid'
+        enabled:
+          type: boolean
+          description: '`false` si la sucursal no lo vende.'
+        station_id:
+          description: Dónde se prepara aquí; nulo = la estación por omisión de su tipo.
+          oneOf:
+            - $ref: '#/components/schemas/Uuid'
+            - type: 'null'
+        sort:
+          description: Otra posición en el menú de esta sucursal; nula = la de la empresa.
+          oneOf:
+            - type: integer
+              minimum: 0
+            - type: 'null'
+    PriceOverride:
+      type: object
+      description: Otro precio para una regla en una sucursal (`branch_price_overrides`).
+      required: [rule_id, price_cents]
+      additionalProperties: false
+      properties:
+        rule_id:
+          $ref: '#/components/schemas/Uuid'
+        price_cents:
+          $ref: '#/components/schemas/Cents'
+          minimum: 1
+    BranchMenuSnapshot:
+      type: object
+      description: Los ajustes del menú de una sucursal.
+      required: [branch_id, products, price_overrides]
+      additionalProperties: false
+      properties:
+        branch_id:
+          $ref: '#/components/schemas/Uuid'
+        products:
+          type: array
+          description: Solo los productos con algún ajuste.
+          items:
+            $ref: '#/components/schemas/BranchProduct'
+        price_overrides:
+          type: array
+          items:
+            $ref: '#/components/schemas/PriceOverride'
+    BranchMenuSettings:
+      type: object
+      description: Los ajustes del menú de la sucursal (como `BranchMenuSnapshot`) y la versión actual del menú.
+      required: [branch_id, menu_version, products, price_overrides]
+      additionalProperties: false
+      properties:
+        branch_id:
+          $ref: '#/components/schemas/Uuid'
+        menu_version:
+          oneOf:
+            - type: integer
+              minimum: 1
+            - type: 'null'
+        products:
+          type: array
+          description: Solo los productos con algún ajuste.
+          items:
+            $ref: '#/components/schemas/BranchProduct'
+        price_overrides:
+          type: array
+          items:
+            $ref: '#/components/schemas/PriceOverride'
+    BranchProductInput:
+      type: object
+      required: [enabled, station_id, sort]
+      additionalProperties: false
+      properties:
+        enabled:
+          type: boolean
+        station_id:
+          oneOf:
+            - $ref: '#/components/schemas/Uuid'
+            - type: 'null'
+        sort:
+          oneOf:
+            - type: integer
+              minimum: 0
+            - type: 'null'
+    BranchProductSaved:
+      type: object
+      required: [menu_version, product]
+      additionalProperties: false
+      properties:
+        menu_version:
+          type: integer
+          minimum: 1
+        product:
+          $ref: '#/components/schemas/BranchProduct'
+    PriceOverrideInput:
+      type: object
+      required: [price_cents]
+      additionalProperties: false
+      properties:
+        price_cents:
+          $ref: '#/components/schemas/Cents'
+          minimum: 1
+    PriceOverrideSaved:
+      type: object
+      required: [menu_version, price_override]
+      additionalProperties: false
+      properties:
+        menu_version:
+          type: integer
+          minimum: 1
+        price_override:
+          $ref: '#/components/schemas/PriceOverride'
+
+    Station:
+      type: object
+      description: Dónde se prepara en la sucursal (`stations`).
+      required: [id, branch_id, name, kind, late_enabled, late_after_minutes, sort, archived_at]
+      additionalProperties: false
+      properties:
+        id:
+          $ref: '#/components/schemas/Uuid'
+        branch_id:
+          $ref: '#/components/schemas/Uuid'
+        name:
+          type: string
+        kind:
+          $ref: '#/components/schemas/StationKind'
+        late_enabled:
+          type: boolean
+          description: Si sus comandas se marcan retrasadas.
+        late_after_minutes:
+          type: integer
+          minimum: 1
+          description: A los cuántos minutos una comanda se considera retrasada (de fábrica, frío y caliente 20, barra 10).
+        sort:
+          type: integer
+          minimum: 0
+        archived_at:
+          oneOf:
+            - $ref: '#/components/schemas/Timestamp'
+            - type: 'null'
+    StationInput:
+      type: object
+      required: [name, kind]
+      additionalProperties: false
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 80
+        kind:
+          $ref: '#/components/schemas/StationKind'
+        late_enabled:
+          type: boolean
+          default: true
+        late_after_minutes:
+          type: integer
+          minimum: 1
+          maximum: 240
+          description: Si se omite, el valor de fábrica de su tipo.
+        sort:
+          type: integer
+          minimum: 0
+          description: Si se omite, al final.
+    StationUpdate:
+      type: object
+      description: Solo los campos que cambian; al menos uno.
+      minProperties: 1
+      additionalProperties: false
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 80
+        late_enabled:
+          type: boolean
+        late_after_minutes:
+          type: integer
+          minimum: 1
+          maximum: 240
+        sort:
+          type: integer
+          minimum: 0
+
+    AvailabilityBlock:
+      type: object
+      description: |
+        Un producto o una opción agotada en la sucursal (`availability_blocks`), por día de entrega. Trae uno de los dos.
+      required:
+        [
+          id,
+          branch_id,
+          product_id,
+          option_id,
+          from_date,
+          to_date,
+          reason,
+          created_by,
+          created_at,
+          archived_at,
+        ]
+      additionalProperties: false
+      properties:
+        id:
+          $ref: '#/components/schemas/Uuid'
+        branch_id:
+          $ref: '#/components/schemas/Uuid'
+        product_id:
+          oneOf:
+            - $ref: '#/components/schemas/Uuid'
+            - type: 'null'
+        option_id:
+          oneOf:
+            - $ref: '#/components/schemas/Uuid'
+            - type: 'null'
+        from_date:
+          $ref: '#/components/schemas/BusinessDate'
+          description: Primer día de entrega en que está agotado.
+        to_date:
+          description: Último día de entrega en que está agotado; nulo = hasta que alguien lo regrese.
+          oneOf:
+            - $ref: '#/components/schemas/BusinessDate'
+            - type: 'null'
+        reason:
+          type:
+            - string
+            - 'null'
+        created_by:
+          oneOf:
+            - $ref: '#/components/schemas/PersonRef'
+            - type: 'null'
+        created_at:
+          $ref: '#/components/schemas/Timestamp'
+        archived_at:
+          description: Cuándo se regresó antes de tiempo; nulo si sigue.
+          oneOf:
+            - $ref: '#/components/schemas/Timestamp'
+            - type: 'null'
+    AvailabilityBlockRequest:
+      type: object
+      description: Qué se agota y hasta cuándo. Al menos un producto o una opción.
+      required: [until]
+      additionalProperties: false
+      properties:
+        date:
+          $ref: '#/components/schemas/BusinessDate'
+          description: Desde qué día de entrega; hoy si se omite. No puede ser anterior al de hoy.
+        until:
+          type: string
+          enum: [end_of_day, until_reactivated]
+          description: '`end_of_day`: solo ese día (se reactiva solo al día siguiente). `until_reactivated`: hasta que alguien lo regrese.'
+        product_ids:
+          type: array
+          maxItems: 100
+          uniqueItems: true
+          items:
+            $ref: '#/components/schemas/Uuid'
+        option_ids:
+          type: array
+          maxItems: 100
+          uniqueItems: true
+          items:
+            $ref: '#/components/schemas/Uuid'
+        reason:
+          type: string
+          maxLength: 200
+          description: Por qué («se acabó el pulpo»).
+      anyOf:
+        - required: [product_ids]
+          properties:
+            product_ids:
+              minItems: 1
+        - required: [option_ids]
+          properties:
+            option_ids:
+              minItems: 1
+
+    # --------------------------------------------------------------------------------------------------------------
     # Paginación y errores
     # --------------------------------------------------------------------------------------------------------------
     Page:
@@ -2410,6 +5105,16 @@ components:
         - ONLINE_ORDERS_PAUSED
         - OUTSIDE_SERVICE_HOURS
         - PRODUCT_UNAVAILABLE
+        # Menú (sesión 1.3.1)
+        - MENU_INVALID
+        - MENU_VERSION_NOT_RESTORABLE
+        - EDIT_CONFLICT
+        - IF_MATCH_REQUIRED
+        - CATEGORY_NOT_EMPTY
+        - STATION_IN_USE
+        # Datos inválidos del menú (van en `errors` de VALIDATION_FAILED)
+        - NAME_IN_USE
+        - ID_IN_USE
 
     FieldError:
       type: object
@@ -2480,11 +5185,18 @@ components:
           description: El mismo valor del encabezado `X-Request-Id`.
         errors:
           type: array
-          description: Los datos inválidos, cuando el error es `VALIDATION_FAILED`.
+          description: |
+            Los datos inválidos, cuando el error es `VALIDATION_FAILED`; en una cotización (`createQuote`, `422`), los
+            problemas de precio de cada artículo.
           items:
             $ref: '#/components/schemas/FieldError'
         context:
           $ref: '#/components/schemas/ProblemContext'
+        problems:
+          type: array
+          description: Con `MENU_INVALID`, todos los problemas del menú (errores y avisos) con los ids de lo que hay que corregir.
+          items:
+            $ref: '#/components/schemas/MenuProblem'
         required_role:
           $ref: '#/components/schemas/Role'
           description: Con `AUTHORIZATION_REQUIRED`, el rol que tiene que autorizar la acción (siempre `ADM`, CU-024).

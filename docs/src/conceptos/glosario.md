@@ -60,7 +60,8 @@ código (ADR-0016). Si un término nuevo aparece en una sesión, se agrega aquí
 | Salida de caja | `cash_movement` (`out`) | Efectivo que sale del turno: pago a proveedor, envío al repartidor, retiro |
 | Liquidación del repartidor | `courier_settlement` | Lo que el repartidor paga al negocio o el negocio le paga por una entrega |
 | Bloqueo de disponibilidad | `availability_block` | Producto u opción agotada en un rango de días; se mide por día de entrega |
-| Instantánea del menú | `menu_snapshot` | Versión completa del menú que se guarda en cada «Guardar» y se puede restaurar |
+| Instantánea del menú (en pantalla: «versión del menú») | `menu_snapshot`, `menu_version` | Versión completa del menú que se guarda en cada «Guardar» y se puede restaurar; `menu_version` es su número |
+| Cotización | `quote` | Precio de un carrito que calcula el servidor sin guardar nada (`POST …/quotes`) |
 | Evento de dominio | `domain_event` | Registro de cada transición, escrito en la misma transacción; alimenta el tiempo real |
 | Bitácora de auditoría | `audit_log` | Registro permanente de las acciones delicadas (antes, después, motivo y quién autorizó) |
 | Aviso al cliente | `notice` | Mensaje preparado para el cliente (WhatsApp) sobre el estado de su pedido |

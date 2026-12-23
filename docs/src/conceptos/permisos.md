@@ -24,6 +24,8 @@ bartender, `REP` repartidor.
 | `RequestApproval` | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | Pedir la autorización del administrador para una acción delicada (CU-024) |
 | `DecideApprovals` | ✔ | — | — | — | — | — | Ver, aprobar o negar las solicitudes de autorización (CU-024) |
 | `Invite` | ✔ | — | — | — | — | — | Invitar por correo a una persona a la sucursal (ADR-0026 §4; llega en la 1.3.4) |
+| `ManageMenu` | ✔ | — | — | — | — | — | Editar el menú de la empresa y sus ajustes en la sucursal: qué vende, sus precios propios y sus estaciones (CU-022; contrato 1.3.1, llega en la 1.3.2) |
+| `MarkUnavailable` | ✔ | ✔ | — | ✔ | ✔ | — | Marcar productos u opciones agotados y volver a ofrecerlos (CU-011; contrato 1.3.1, llega en la 1.3.2) |
 
 ## Qué pide cada ruta
 
@@ -37,7 +39,8 @@ routes.go`), así que no puede existir una ruta sin permiso declarado.
 | Nada (`public`) | Cualquiera puede llamarla | `/health`, `/ready`, iniciar sesión, emparejar un dispositivo, el seguimiento del cliente |
 | Una sesión (`session`) | Cualquier persona con sesión; solo toca lo suyo | Ver o cerrar su sesión, elegir empresa, cambiar su contraseña o su PIN |
 | Un dispositivo (`device`) | El token de un dispositivo emparejado, sin persona | La lista del personal del dispositivo, entrar con PIN |
-| Un permiso | Sesión con empresa elegida y el permiso en la sucursal de la ruta | Personal y dispositivos (`ManageStaff`, `ManageDevices`), autorizaciones |
+| Un permiso | Sesión con empresa elegida y el permiso en la sucursal de la ruta | Personal y dispositivos (`ManageStaff`, `ManageDevices`), autorizaciones, ajustes del menú de la sucursal, agotados |
+| Un permiso en todas sus sucursales (`all_branches`) | Sesión con empresa elegida y el permiso en **cada** sucursal donde trabaja la persona | El menú de la empresa (`/v1/menu/…`, `ManageMenu`) |
 
 ### Cómo decide el backend una ruta con permiso
 
@@ -73,6 +76,13 @@ Tres reglas más para las sesiones de PIN y el PIN (1.2.3):
 - **Resetear un PIN pide más que la sucursal de la ruta.** El PIN es de la empresa: quien lo resetea necesita
   `ManageStaff` en **todas** las sucursales donde trabaja la persona (si no, `403 FORBIDDEN`). Así el gerente de una
   sucursal no puede ponerle PIN a alguien de otra y entrar como esa persona allá.
+
+**Lo que es de la empresa pide el permiso en todas las sucursales** (contrato 1.3.1; el middleware llega en la 1.3.2).
+El menú no lleva `{branch_id}`: cambiarlo cambia lo que venden todas las sucursales. Por eso `/v1/menu/…` pide
+`ManageMenu` en **cada** sucursal donde trabaja la persona (`AllBranches` en `routeTable`); si en alguna no lo tiene,
+`403 FORBIDDEN`. Así el gerente de una sucursal no cambia el menú de las demás, con el mismo criterio que el reseteo del
+PIN. Los ajustes de una sucursal (`/v1/branches/{branch_id}/menu/…`, estaciones) piden `ManageMenu` solo ahí.
+`TestRouteTableIsExported` exige que toda ruta con permiso sin `{branch_id}` sea `AllBranches` y que solo esas lo sean.
 
 ## Agregar un permiso o una ruta
 

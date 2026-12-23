@@ -9,6 +9,9 @@
 // 2. **Estados:** las listas de estados de `openapi.yaml` (`OrderStatus`…) son las de la tabla «Estados como columnas»
 //    de `docs/src/conceptos/modelo-de-datos.md`; lo mismo para `channel` y `service_mode` de `orders`.
 // 3. **Errores:** todo `error.code` de los casos de `examples/pricing/` existe en `ErrorCode` de `openapi.yaml`.
+// 4. **Problemas del menú:** `MenuProblemCode` de `openapi.yaml` tiene exactamente los códigos de `catalog.Validate`
+//    (`backend/internal/catalog/validate.go`, las constantes `ProblemCode`; sesión 1.3.1). Se leen del código de Go
+//    con una expresión regular: no hace falta compilarlo.
 //
 // Por qué así: la documentación manda en el diseño y el contrato manda en el código; sin esta prueba, uno se desactualiza
 // sin que nadie lo note. No usa el analizador de AsyncAPI: lee los YAML tal cual con la librería `yaml`.
@@ -127,6 +130,23 @@ for (const entry of readdirSync(pricingDir)) {
   }
 }
 
+// ---------- 4. Códigos de los problemas del menú ----------
+
+const validateGo = read(
+  fileURLToPath(new URL('../../backend/internal/catalog/validate.go', import.meta.url)),
+);
+// Problem… ProblemCode = "AMBIGUOUS_RULES"
+const goProblems = [
+  ...validateGo.matchAll(/\bProblem[A-Za-z]+\s+ProblemCode\s*=\s*"([A-Z_]+)"/g),
+].map((m) => m[1]);
+if (goProblems.length === 0)
+  failures.push('No se encontraron las constantes ProblemCode en validate.go');
+sameSet(
+  'MenuProblemCode (catalog/validate.go ↔ openapi.yaml)',
+  goProblems.sort(),
+  [...openapi.components.schemas.MenuProblemCode.enum].sort(),
+);
+
 // ---------- Reporte ----------
 
 if (failures.length > 0) {
@@ -136,5 +156,5 @@ if (failures.length > 0) {
 }
 console.log(
   `Contratos y documentación coinciden: ${documented.length} eventos, ${Object.keys(statusMap).length} estados, ` +
-    `canal y modalidad, y ${usedCodes} errores de los casos de precio.`,
+    `canal y modalidad, ${usedCodes} errores de los casos de precio y ${goProblems.length} problemas del menú.`,
 );

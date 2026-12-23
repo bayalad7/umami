@@ -102,6 +102,45 @@
   },
   {
     "method": "GET",
+    "path": "/v1/branches/{branch_id}/availability-blocks",
+    "access": "permission",
+    "permission": "MarkUnavailable",
+    "roles": [
+      "ADM",
+      "CAJ",
+      "COC",
+      "BAR"
+    ],
+    "since": "1.3.2"
+  },
+  {
+    "method": "POST",
+    "path": "/v1/branches/{branch_id}/availability-blocks",
+    "access": "permission",
+    "permission": "MarkUnavailable",
+    "roles": [
+      "ADM",
+      "CAJ",
+      "COC",
+      "BAR"
+    ],
+    "since": "1.3.2"
+  },
+  {
+    "method": "POST",
+    "path": "/v1/branches/{branch_id}/availability-blocks/{block_id}/release",
+    "access": "permission",
+    "permission": "MarkUnavailable",
+    "roles": [
+      "ADM",
+      "CAJ",
+      "COC",
+      "BAR"
+    ],
+    "since": "1.3.2"
+  },
+  {
+    "method": "GET",
     "path": "/v1/branches/{branch_id}/devices",
     "access": "permission",
     "permission": "ManageDevices",
@@ -147,6 +186,58 @@
     "since": "1.3.4"
   },
   {
+    "method": "GET",
+    "path": "/v1/branches/{branch_id}/menu",
+    "access": "public",
+    "since": "1.3.2"
+  },
+  {
+    "method": "DELETE",
+    "path": "/v1/branches/{branch_id}/menu/price-overrides/{rule_id}",
+    "access": "permission",
+    "permission": "ManageMenu",
+    "roles": [
+      "ADM"
+    ],
+    "since": "1.3.2"
+  },
+  {
+    "method": "PUT",
+    "path": "/v1/branches/{branch_id}/menu/price-overrides/{rule_id}",
+    "access": "permission",
+    "permission": "ManageMenu",
+    "roles": [
+      "ADM"
+    ],
+    "since": "1.3.2"
+  },
+  {
+    "method": "PUT",
+    "path": "/v1/branches/{branch_id}/menu/products/{product_id}",
+    "access": "permission",
+    "permission": "ManageMenu",
+    "roles": [
+      "ADM"
+    ],
+    "since": "1.3.2"
+  },
+  {
+    "method": "GET",
+    "path": "/v1/branches/{branch_id}/menu/settings",
+    "access": "permission",
+    "permission": "ManageMenu",
+    "roles": [
+      "ADM"
+    ],
+    "since": "1.3.2"
+  },
+  {
+    "method": "POST",
+    "path": "/v1/branches/{branch_id}/quotes",
+    "access": "public",
+    "since": "1.3.2"
+  },
+  {
     "method": "POST",
     "path": "/v1/branches/{branch_id}/staff",
     "access": "permission",
@@ -163,6 +254,46 @@
     "roles": [
       "ADM"
     ]
+  },
+  {
+    "method": "GET",
+    "path": "/v1/branches/{branch_id}/stations",
+    "access": "permission",
+    "permission": "ManageMenu",
+    "roles": [
+      "ADM"
+    ],
+    "since": "1.3.2"
+  },
+  {
+    "method": "POST",
+    "path": "/v1/branches/{branch_id}/stations",
+    "access": "permission",
+    "permission": "ManageMenu",
+    "roles": [
+      "ADM"
+    ],
+    "since": "1.3.2"
+  },
+  {
+    "method": "PATCH",
+    "path": "/v1/branches/{branch_id}/stations/{station_id}",
+    "access": "permission",
+    "permission": "ManageMenu",
+    "roles": [
+      "ADM"
+    ],
+    "since": "1.3.2"
+  },
+  {
+    "method": "POST",
+    "path": "/v1/branches/{branch_id}/stations/{station_id}/archive",
+    "access": "permission",
+    "permission": "ManageMenu",
+    "roles": [
+      "ADM"
+    ],
+    "since": "1.3.2"
   },
   {
     "method": "GET",
@@ -203,6 +334,182 @@
     "access": "public",
     "limit_by_ip": true,
     "since": "1.3.4"
+  },
+  {
+    "method": "GET",
+    "path": "/v1/menu",
+    "access": "permission",
+    "permission": "ManageMenu",
+    "all_branches": true,
+    "roles": [
+      "ADM"
+    ],
+    "since": "1.3.2"
+  },
+  {
+    "method": "POST",
+    "path": "/v1/menu/categories",
+    "access": "permission",
+    "permission": "ManageMenu",
+    "all_branches": true,
+    "roles": [
+      "ADM"
+    ],
+    "since": "1.3.2"
+  },
+  {
+    "method": "PUT",
+    "path": "/v1/menu/categories/order",
+    "access": "permission",
+    "permission": "ManageMenu",
+    "all_branches": true,
+    "roles": [
+      "ADM"
+    ],
+    "since": "1.3.2"
+  },
+  {
+    "method": "PATCH",
+    "path": "/v1/menu/categories/{category_id}",
+    "access": "permission",
+    "permission": "ManageMenu",
+    "all_branches": true,
+    "roles": [
+      "ADM"
+    ],
+    "since": "1.3.2"
+  },
+  {
+    "method": "POST",
+    "path": "/v1/menu/categories/{category_id}/archive",
+    "access": "permission",
+    "permission": "ManageMenu",
+    "all_branches": true,
+    "roles": [
+      "ADM"
+    ],
+    "since": "1.3.2"
+  },
+  {
+    "method": "POST",
+    "path": "/v1/menu/categories/{category_id}/unarchive",
+    "access": "permission",
+    "permission": "ManageMenu",
+    "all_branches": true,
+    "roles": [
+      "ADM"
+    ],
+    "since": "1.3.2"
+  },
+  {
+    "method": "POST",
+    "path": "/v1/menu/products",
+    "access": "permission",
+    "permission": "ManageMenu",
+    "all_branches": true,
+    "roles": [
+      "ADM"
+    ],
+    "since": "1.3.2"
+  },
+  {
+    "method": "POST",
+    "path": "/v1/menu/products/validate",
+    "access": "permission",
+    "permission": "ManageMenu",
+    "all_branches": true,
+    "roles": [
+      "ADM"
+    ],
+    "since": "1.3.2"
+  },
+  {
+    "method": "GET",
+    "path": "/v1/menu/products/{product_id}",
+    "access": "permission",
+    "permission": "ManageMenu",
+    "all_branches": true,
+    "roles": [
+      "ADM"
+    ],
+    "since": "1.3.2"
+  },
+  {
+    "method": "PUT",
+    "path": "/v1/menu/products/{product_id}",
+    "access": "permission",
+    "permission": "ManageMenu",
+    "all_branches": true,
+    "roles": [
+      "ADM"
+    ],
+    "since": "1.3.2"
+  },
+  {
+    "method": "POST",
+    "path": "/v1/menu/products/{product_id}/archive",
+    "access": "permission",
+    "permission": "ManageMenu",
+    "all_branches": true,
+    "roles": [
+      "ADM"
+    ],
+    "since": "1.3.2"
+  },
+  {
+    "method": "POST",
+    "path": "/v1/menu/products/{product_id}/unarchive",
+    "access": "permission",
+    "permission": "ManageMenu",
+    "all_branches": true,
+    "roles": [
+      "ADM"
+    ],
+    "since": "1.3.2"
+  },
+  {
+    "method": "GET",
+    "path": "/v1/menu/tax-profiles",
+    "access": "permission",
+    "permission": "ManageMenu",
+    "all_branches": true,
+    "roles": [
+      "ADM"
+    ],
+    "since": "1.3.2"
+  },
+  {
+    "method": "GET",
+    "path": "/v1/menu/versions",
+    "access": "permission",
+    "permission": "ManageMenu",
+    "all_branches": true,
+    "roles": [
+      "ADM"
+    ],
+    "since": "1.3.2"
+  },
+  {
+    "method": "GET",
+    "path": "/v1/menu/versions/{version}",
+    "access": "permission",
+    "permission": "ManageMenu",
+    "all_branches": true,
+    "roles": [
+      "ADM"
+    ],
+    "since": "1.3.2"
+  },
+  {
+    "method": "POST",
+    "path": "/v1/menu/versions/{version}/restore",
+    "access": "permission",
+    "permission": "ManageMenu",
+    "all_branches": true,
+    "roles": [
+      "ADM"
+    ],
+    "since": "1.3.2"
   },
   {
     "method": "POST",

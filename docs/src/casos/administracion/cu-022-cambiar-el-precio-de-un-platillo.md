@@ -18,8 +18,16 @@ tamaño, con una fila «Mixto» cuando se eligen 2 mariscos.
 ## Reglas
 
 - El cambio aplica a los artículos nuevos; los ya pedidos conservan su precio congelado.
-- Cada guardado deja una versión del menú que se puede consultar y restaurar.
-- Solo el administrador cambia precios.
+- **Guardar es publicar** (contrato 1.3.1): «Guardar precios» guarda el producto completo y aplica de inmediato; no hay
+  borrador ni un botón «Publicar» aparte. Si el producto quedaría con dos precios para la misma combinación o sin
+  ninguna combinación con precio, no se guarda y Umami dice qué corregir (`MENU_INVALID`); las combinaciones sin precio
+  son un aviso, no impiden guardar (P-042).
+- Cada guardado deja una versión del menú que se puede consultar y restaurar. Restaurar crea una versión nueva; no borra
+  las intermedias.
+- Si otra persona guardó el mismo producto mientras se editaba, no se pisa su cambio: Umami pide volver a abrirlo
+  (`EDIT_CONFLICT`).
+- Solo el administrador cambia precios, y el menú de la empresa solo quien es administrador en **todas** sus sucursales
+  (`ManageMenu`). El precio propio de una sucursal lo cambia el administrador de esa sucursal.
 
 ## Resultado esperado (lo que la prueba comprueba)
 

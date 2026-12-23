@@ -1,0 +1,21 @@
+# Excepciones de Redocly para openapi.yaml (se lee solo con `pnpm --filter @umami/contracts lint`).
+#
+# La regla `no-unused-components` está encendida desde la 1.3.1 (P-049): un componente que nadie usa es un error
+# olvidado. Las únicas excepciones son estas, cada una con su motivo; al usarse en una ruta, se quitan de aquí.
+openapi.yaml:
+  no-unused-components:
+    # Las usa una acción delicada (CU-024), y la primera ruta que la pide llega en la 2.2 (cancelar, descuentos…).
+    - '#/components/parameters/ApprovalToken'
+    # Las usa asyncapi.yaml (`$ref: 'openapi.yaml#/…'`), que Redocly no lee. También las comprueba
+    # scripts/check-consistency.mjs contra docs/src/conceptos/modelo-de-datos.md.
+    - '#/components/schemas/SignedCents'
+    - '#/components/schemas/OrderStatus'
+    - '#/components/schemas/OrderItemStatus'
+    - '#/components/schemas/TicketStatus'
+    - '#/components/schemas/CheckStatus'
+    - '#/components/schemas/PaymentStatus'
+    - '#/components/schemas/DeliveryStatus'
+    - '#/components/schemas/ShiftStatus'
+    - '#/components/schemas/TrackingStatus'
+    - '#/components/schemas/Channel'
+    - '#/components/schemas/ServiceMode'

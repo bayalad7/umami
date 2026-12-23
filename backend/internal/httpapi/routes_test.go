@@ -10,6 +10,7 @@ import (
 	"os"                // Leer y escribir el archivo.
 	"path/filepath"     // La ruta del archivo.
 	"sort"              // Ordenar la tabla.
+	"strings"           // Ver si la ruta lleva {branch_id}.
 	"testing"
 
 	"uuid"
@@ -20,13 +21,14 @@ import (
 
 // exportedRoute es una fila de contracts/fixtures/routes.json.
 type exportedRoute struct {
-	Method     string   `json:"method"`
-	Path       string   `json:"path"`
-	Access     string   `json:"access"`
-	Permission string   `json:"permission,omitempty"`
-	Roles      []string `json:"roles,omitempty"`
-	LimitByIP  bool     `json:"limit_by_ip,omitempty"`
-	Since      string   `json:"since,omitempty"`
+	Method      string   `json:"method"`
+	Path        string   `json:"path"`
+	Access      string   `json:"access"`
+	Permission  string   `json:"permission,omitempty"`
+	AllBranches bool     `json:"all_branches,omitempty"`
+	Roles       []string `json:"roles,omitempty"`
+	LimitByIP   bool     `json:"limit_by_ip,omitempty"`
+	Since       string   `json:"since,omitempty"`
 }
 
 // TestRouteTableIsExported guarda la tabla de rutas (routes.go) en contracts/fixtures/routes.json, o la compara si
@@ -44,8 +46,21 @@ func TestRouteTableIsExported(t *testing.T) {
 		if (s.Access == accessPermission) != (s.Permission != "") {
 			t.Errorf("%s: una ruta con permiso tiene que decir cuál, y solo esas", key)
 		}
+		// strings.Contains dice si el texto tiene esa parte. Lo que es de una sucursal lleva {branch_id} y pide el
+		// permiso ahí; lo que es de la empresa no lo lleva y lo pide en todas sus sucursales (AllBranches).
+		if s.Access == accessPermission && s.AllBranches == strings.Contains(s.Path, "{branch_id}") {
+			t.Errorf("%s: una ruta con permiso sin {branch_id} tiene que pedirlo en todas las sucursales (AllBranches), y solo esas", key)
+		}
+		if s.AllBranches && s.Access != accessPermission {
+			t.Errorf("%s: AllBranches solo tiene sentido en una ruta con permiso", key)
+		}
+		// Hasta que exista el middleware que revisa todas las sucursales (1.3.2), una ruta AllBranches no puede tener
+		// handler: wrap la revisaría como si fuera de una sola sucursal.
+		if s.AllBranches && s.handler != nil {
+			t.Errorf("%s: AllBranches todavía no tiene middleware (1.3.2); quita el handler o agrega el middleware a wrap", key)
+		}
 		row := exportedRoute{Method: s.Method, Path: s.Path, Access: string(s.Access), Permission: string(s.Permission),
-			LimitByIP: s.LimitByIP, Since: s.Since}
+			AllBranches: s.AllBranches, LimitByIP: s.LimitByIP, Since: s.Since}
 		for _, r := range identity.RolesFor(s.Permission) {
 			row.Roles = append(row.Roles, string(r))
 		}

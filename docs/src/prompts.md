@@ -843,6 +843,15 @@ menú de El Machín: mídelo con una prueba o un benchmark de Go. Agrega la
 escena «catalogo» a cmd/sampledata: el menú público de El Machín cargado
 y editado por la API en la empresa ficticia, con su prueba y su fila en
 datos-ficticios.md.
+Contrato 0.6.0 (sesión 1.3.1): son 29 rutas (menú público, cotización, administración
+del menú, ajustes de la sucursal, estaciones y agotados); quitan su `Since`
+de routeTable al implementarse. Falta el middleware de `AllBranches`
+(ManageMenu en TODAS las sucursales de la persona; actualizar el diagrama de
+permisos.md) y el `ETag`/`If-Match` de saveProduct (412 EDIT_CONFLICT).
+Guardar es publicar: cada cambio crea una versión con `format` (P-059:
+candado o reintento ante dos guardados a la vez; la semilla escribe además
+una versión `umami.menu/1`). Migración con P-075 (COMMENT ON SCHEMA public).
+Respuestas de fixtures/responses/ para cada ruta nueva.
 ```
 
 - **Terminada cuando:** las pruebas de contrato pasan.
@@ -861,6 +870,8 @@ generate, que el CI compruebe que está al día) y packages/domain con:
 dinero (formato es-MX, centavos), vista previa de precio que pase los
 mismos casos de contracts/examples/pricing/ que Go, y opciones disponibles.
 Vitest. TSDoc en todo.
+Antes de crear los paquetes, P-029: packages/config con la configuración
+compartida de TypeScript y ESLint.
 ```
 
 - **Terminada cuando:** Go y TypeScript pasan la misma lista de casos de precio.
@@ -886,6 +897,8 @@ pantalla del código de emparejamiento, lista del personal, PIN y el
 cambio obligatorio del PIN temporal (PIN_CHANGE_REQUIRED). Las cookies
 __Host- exigen HTTPS también en desarrollo: Vite con HTTPS (si pide una
 dependencia nueva, lleva ADR).
+Antes de usar los componentes, P-028 (pasar a @umami/ui las piezas de
+apps/bocetos/src/kit.tsx) y P-037 («retrasado» es una condición, no un estado).
 ```
 
 - **Terminada cuando:** se entra con un administrador y las rutas respetan los roles.
@@ -904,6 +917,10 @@ reglas de precio en una tabla tipo matriz (como la pestaña Precios de
 el-machin, con «crear filas faltantes»), estaciones, disponibilidad,
 vista previa del platillo como lo verá el cliente, publicar, historial y
 restaurar. Toda acción que cambia algo pide confirmación.
+Mostrar los problemas de validación del menú (P-042): las combinaciones sin
+precio y las reglas que se traslapan salen de POST /v1/menu/products/validate;
+cada pieza se marca con los ids del problema. Decidir si «copiar grupo de otro
+producto» entra en la fase 1. Fotos: P-076 (el contrato solo guarda image_url).
 ```
 
 - **Terminada cuando:** Benjamín cambia un precio, publica y la API lo devuelve.

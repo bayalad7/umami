@@ -10,11 +10,14 @@ cambia el código; la skill `/cambiar-contrato` guía el cambio.
 | [`asyncapi.yaml`](asyncapi.yaml) | Los eventos en tiempo real por WebSocket (AsyncAPI 3.1) |
 | [`examples/pricing/`](examples/pricing/README.md) | Casos de precio que Go y TypeScript tienen que pasar, en dos negocios de ejemplo |
 | `redocly.yaml` | Reglas de estilo de `openapi.yaml` |
+| `.redocly.lint-ignore.yaml` | Los componentes que Redocly ve sin usar pero que usa `asyncapi.yaml` (o una ruta futura), cada uno con su motivo |
 | `scripts/` | Validación de AsyncAPI, de la coherencia con la documentación y de los ejemplos |
 
 Trae las convenciones, `GET /health` y `GET /ready` (sesión 1.2.2), el personal con PIN y la lista de dispositivos (versión `0.4.0`, sesión 1.2.3), el cambio de PIN que devuelve la sesión nueva (versión `0.5.0`; las autorizaciones en modo remoto responden `400` en `/mode` hasta la 2.2.3) y, desde la 1.2.1, la autenticación, los dispositivos, las
-autorizaciones del administrador y los boletos del WebSocket (ADR-0026). Los demás endpoints se agregan en sus sesiones
-(catálogo en la 1.3, pedidos en la 1.4 y 1.5…). La versión del contrato es `0.x`; mientras sea `0.x`, un cambio que
+autorizaciones del administrador y los boletos del WebSocket (ADR-0026). La versión `0.6.0` (sesión 1.3.1) agrega el
+menú: el menú público de una sucursal y la cotización de un carrito, la administración del menú de la empresa
+(categorías, productos completos, historial y restaurar), los ajustes de cada sucursal, las estaciones y los agotados.
+Los demás endpoints se agregan en sus sesiones (pedidos en la 1.4 y 1.5…). La versión del contrato es `0.x`; mientras sea `0.x`, un cambio que
 rompe compatibilidad sube la versión menor, y uno que solo agrega, también.
 
 ## Cómo se valida
@@ -77,8 +80,14 @@ para repetirla tendría el token en claro), o su cuerpo lleva un PIN (no se guar
 cambia nada (cerrar sesión, dar de baja, aprobar algo ya aprobado responde `409`). Repetir una que emite un secreto
 emite otro; repetir el alta de personal crea otra persona (la pantalla desactiva el botón; P-046).
 
+Tampoco la llevan los `POST` que **no escriben**: la cotización de un carrito (`POST /v1/branches/{branch_id}/quotes`) y
+la revisión de un producto sin guardarlo (`POST /v1/menu/products/validate`). Son `POST` solo porque lo que revisan va en
+el cuerpo; repetirlos da lo mismo.
+
 **Permisos.** Cada ruta declara qué pide: nada (pública), una sesión, un dispositivo emparejado o un **permiso** de la
-tabla de `docs/src/conceptos/permisos.md` (`ManageStaff`, `ManageDevices`…). La tabla vive en Go
+tabla de `docs/src/conceptos/permisos.md` (`ManageStaff`, `ManageDevices`…). Una ruta con permiso **que no lleva
+`{branch_id}`** es de la empresa (el menú, `/v1/menu/…`) y pide el permiso en **todas** las sucursales donde trabaja la
+persona (`all_branches` en `fixtures/routes.json`). La tabla vive en Go
 (`internal/identity/permissions.go`) y en `fixtures/routes.json`; `scripts/check-routes.mjs` comprueba que toda
 operación de `openapi.yaml` tenga su permiso declarado y que no sobre ninguna.
 
@@ -100,12 +109,26 @@ operación de `openapi.yaml` tenga su permiso declarado y que no sobre ninguna.
   `ux/sistema-diseno.md`). `code` es un valor de `ErrorCode` en `openapi.yaml`; cada endpoint nuevo agrega los suyos.
 - Un dato inválido es `400 VALIDATION_FAILED` con `errors: [{ pointer, code, message }]` (JSON Pointer al campo).
 - Las reglas de precio (`NOT_OFFERED`, `MISSING_REQUIRED_OPTION`…) son `422`. En los casos de
-  `examples/pricing/` el error va como `{ "error": { "code", "group", "option" } }`; en la API, el `code` va arriba y
-  `group` y `option` dentro de `context`.
+  `examples/pricing/` el error va como `{ "error": { "code", "group", "option" } }` (con llaves de texto). En la API
+  se nombra con ids: la cotización de un carrito (`createQuote`) pone el `code` del primer problema arriba y **todos**
+  los problemas en `errors`, cada uno con el `pointer` del artículo, grupo u opción
+  (`/items/0/options/<group_id>`).
 - Un recurso que no existe **o** es de otra empresa es siempre `404 NOT_FOUND`: nunca se revela cuál de las dos.
   `UNKNOWN_PRODUCT` y `UNKNOWN_BRANCH` son códigos de los **casos de precio** (donde la sucursal es un dato de la
   entrada); en la API, una sucursal de la ruta que no existe es `404 NOT_FOUND`.
 - Toda respuesta lleva `X-Request-Id`, el mismo valor que `request_id`.
+
+**Ediciones a la vez (sesión 1.3.1).** Lo que se edita como un documento completo (hoy, un producto del menú) responde
+`ETag`, y guardarlo pide `If-Match` con ese valor. Si alguien lo guardó después, `412 EDIT_CONFLICT` y no se guarda nada;
+sin `If-Match`, `428 IF_MATCH_REQUIRED`. Así el último en guardar no borra sin aviso lo que guardó otro. El menú público
+también responde `ETag`, y con `If-None-Match` igual responde `304` sin cuerpo.
+
+**El menú (sesión 1.3.1).** El editor guarda un **producto completo** (presentaciones, grupos, opciones y reglas) en un
+solo `PUT`, validado con `catalog.Validate`: con un error responde `422 MENU_INVALID` y `problems` (cada uno con su
+`MenuProblemCode` y los ids de lo que hay que corregir); los avisos no impiden guardar. **Guardar es publicar:** cada
+cambio del menú o de los ajustes de una sucursal aplica de inmediato y crea una versión (`menu_version`) que se puede
+consultar y restaurar (CU-022). El cliente genera el UUIDv7 de cada pieza nueva, para que una regla pueda apuntar a una
+opción nueva en el mismo documento. Los agotados y las estaciones no crean versión: son operación de la sucursal.
 
 **Listas y paginación.** Por cursor: `?limit=` (1 a 100, 25 por omisión) y `?cursor=` (opaco, se devuelve tal cual). La
 respuesta es `{ "data": [ … ], "page": { "next_cursor": "…" | null, "has_more": true } }`. El orden es estable
@@ -187,4 +210,5 @@ reales se comprueban contra este contrato: las pruebas de Go las guardan en `fix
 `scripts/check-responses.mjs` las valida con Ajv (ADR-0024).
 
 Todavía no: `Idempotency-Key` (ninguna ruta de hoy la pide; llega con la primera ruta que escribe, en la 1.3.2) y las
-demás rutas del contrato (invitaciones, dispositivos, autorizaciones y boletos, en la 1.2.3 y la 1.5.1).
+demás rutas del contrato: el menú (1.3.2), las invitaciones (1.3.4), los boletos del WebSocket (1.5.1) y las
+autorizaciones remotas (2.2.3). `fixtures/routes.json` dice en `since` en qué sesión llega cada una.

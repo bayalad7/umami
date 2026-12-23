@@ -27,6 +27,14 @@ const (
 	PermDecideApprovals Permission = "DecideApprovals"
 	// PermInvite: invitar por correo a una persona (ADR-0026 §4; llega en la 1.3).
 	PermInvite Permission = "Invite"
+	// PermManageMenu: editar el menú (categorías, productos, precios, versiones) y sus ajustes en la sucursal
+	// (qué vende, sus precios propios y sus estaciones). Lo que es de la empresa (/v1/menu/…) lo pide en TODAS las
+	// sucursales donde trabaja la persona (routeSpec.AllBranches): cambiar el menú cambia lo que venden todas.
+	PermManageMenu Permission = "ManageMenu"
+	// PermMarkUnavailable: marcar productos u opciones agotados por día y volver a ofrecerlos (CU-011). Lo tienen la
+	// cocina, la barra y la caja, además del administrador. Quien atiende pedidos sin uno de esos roles (un mesero con
+	// «Atender pedidos») no lo tiene: se decide en la 1.5 (P-032).
+	PermMarkUnavailable Permission = "MarkUnavailable"
 )
 
 // permissionInfo es la tabla: qué roles dan cada permiso y qué significa. Es la única fuente en Go.
@@ -39,10 +47,13 @@ var permissionInfo = map[Permission]struct {
 	PermRequestApproval: {AllRoles, "Pedir la autorización del administrador para una acción delicada (CU-024)"},
 	PermDecideApprovals: {[]Role{RoleAdmin}, "Ver, aprobar o negar las solicitudes de autorización (CU-024)"},
 	PermInvite:          {[]Role{RoleAdmin}, "Invitar por correo a una persona a la sucursal (ADR-0026 §4)"},
+	PermManageMenu:      {[]Role{RoleAdmin}, "Editar el menú de la empresa y sus ajustes en la sucursal: qué vende, sus precios propios y sus estaciones (CU-022)"},
+	PermMarkUnavailable: {[]Role{RoleAdmin, RoleCashier, RoleCook, RoleBartender}, "Marcar productos u opciones agotados y volver a ofrecerlos (CU-011)"},
 }
 
 // AllPermissions son todos los permisos, en un orden fijo (el de la documentación).
-var AllPermissions = []Permission{PermManageStaff, PermManageDevices, PermRequestApproval, PermDecideApprovals, PermInvite}
+var AllPermissions = []Permission{PermManageStaff, PermManageDevices, PermRequestApproval, PermDecideApprovals, PermInvite,
+	PermManageMenu, PermMarkUnavailable}
 
 // RolesFor devuelve los roles que dan un permiso (una copia: quien la reciba no cambia la tabla). Un permiso que
 // no existe no lo da ningún rol.

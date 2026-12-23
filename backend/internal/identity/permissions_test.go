@@ -7,7 +7,8 @@ import (
 )
 
 // TestEveryRoleAgainstEveryPermission comprueba la tabla de permisos completa, rol por rol (docs/src/conceptos/
-// permisos.md): el administrador puede todo; los demás roles solo pedir autorizaciones.
+// permisos.md): el administrador puede todo; cajeros, cocineros y bartenders, además, marcar agotados; los demás
+// roles solo pedir autorizaciones.
 func TestEveryRoleAgainstEveryPermission(t *testing.T) {
 	branch := uuid.NewV7()
 	want := map[Permission][]Role{
@@ -16,6 +17,8 @@ func TestEveryRoleAgainstEveryPermission(t *testing.T) {
 		PermRequestApproval: AllRoles,
 		PermDecideApprovals: {RoleAdmin},
 		PermInvite:          {RoleAdmin},
+		PermManageMenu:      {RoleAdmin},
+		PermMarkUnavailable: {RoleAdmin, RoleCashier, RoleCook, RoleBartender},
 	}
 	if len(want) != len(AllPermissions) {
 		t.Fatalf("la prueba revisa %d permisos y hay %d: agrega el nuevo aquí", len(want), len(AllPermissions))

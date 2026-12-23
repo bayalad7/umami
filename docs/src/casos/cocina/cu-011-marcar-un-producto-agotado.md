@@ -17,6 +17,9 @@ Hoy, cuando se acaba algo (por ejemplo el pulpo), la cocina avisa a los cuatro y
 
 ## Reglas
 
+- Pueden marcarlo la cocina, la barra, la caja y el administrador de la sucursal (permiso `MarkUnavailable`, contrato
+  1.3.1); en la fase 1 lo marca quien atiende los pedidos desde `apps/web` (P-032).
+
 - Agotar algo aplica a la sucursal al mismo tiempo en todos los canales (fase 3: también plataformas).
 - Lo agotado se reactiva solo al día siguiente, salvo que se marque «Agotado hasta que lo reactive».
 - Una opción agotada que deja un producto sin combinaciones con precio deja agotado el producto.
