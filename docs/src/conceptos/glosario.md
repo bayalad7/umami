@@ -63,6 +63,7 @@ código (ADR-0016). Si un término nuevo aparece en una sesión, se agrega aquí
 | Instantánea del menú (en pantalla: «versión del menú») | `menu_snapshot`, `menu_version` | Versión completa del menú que se guarda en cada «Guardar» y se puede restaurar; `menu_version` es su número |
 | Llave de idempotencia | `idempotency_key` | Identificador que manda el cliente en cada escritura (`Idempotency-Key`): repetirla devuelve la misma respuesta sin repetir el efecto |
 | Día de operación (en el contrato: `business_date`) | `business_date` | El día que cuenta una sucursal: empieza a la hora que ella dice (05:00 de fábrica) y no coincide siempre con el del calendario |
+| Vista previa de precio | `priceItem`, `offeredOptions` | El precio y las opciones que calcula la pantalla (`@umami/domain`) con los mismos casos que el servidor; el que vale es el del servidor |
 | Cotización | `quote` | Precio de un carrito que calcula el servidor sin guardar nada (`POST …/quotes`) |
 | Evento de dominio | `domain_event` | Registro de cada transición, escrito en la misma transacción; alimenta el tiempo real |
 | Bitácora de auditoría | `audit_log` | Registro permanente de las acciones delicadas (antes, después, motivo y quién autorizó) |

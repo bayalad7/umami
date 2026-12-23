@@ -10,6 +10,7 @@ detalle vive en [Pendientes](../pendientes.md)).
 
 | Fecha | Tema | Sesión | Área | Pendientes |
 |---|---|---|---|---|
+| 2026-12-23 | [Cliente generado y dominio de TypeScript](2026-12-23-cliente-y-dominio.md) | 1.3.3 | paquetes, ui, dominio, docs | P-011, P-029 y P-060 (cerrados) |
 | 2026-12-23 | [Endpoints del catálogo](2026-12-23-endpoints-del-catalogo.md) | 1.3.2 | api, dominio, bd, contratos, docs | P-080; P-046, P-058, P-059 y P-075 (cerrados) |
 | 2026-12-23 | [Contrato del catálogo](2026-12-23-contrato-del-catalogo.md) | 1.3.1 | contratos, dominio, docs | P-076 a P-079; P-049 (cerrado); P-028, P-029, P-037, P-042 y P-059 (reprogramados) |
 | 2026-12-02 | [Cierre del sprint 1.2](2026-12-02-cierre-sprint-1-2.md) | Cierre del sprint 1.2 | docs | P-069 (reprogramado) |

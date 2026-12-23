@@ -135,6 +135,7 @@
 
 - [Bitácora](bitacora/README.md)
   - [Diciembre 2026]()
+    - [23 · Cliente generado y dominio de TypeScript](bitacora/2026-12-23-cliente-y-dominio.md)
     - [23 · Endpoints del catálogo](bitacora/2026-12-23-endpoints-del-catalogo.md)
     - [23 · Contrato del catálogo](bitacora/2026-12-23-contrato-del-catalogo.md)
     - [2 · Cierre del sprint 1.2](bitacora/2026-12-02-cierre-sprint-1-2.md)

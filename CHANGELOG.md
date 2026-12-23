@@ -7,6 +7,9 @@ Todos los cambios importantes del proyecto se anotan aquí. Formato basado en
 
 ### Agregado
 
+- Sesión 1.3.3: paquetes de TypeScript `@umami/config` (configuración compartida), `@umami/api-client` (cliente y tipos
+  generados desde el contrato, revisados en `pnpm lint`) y `@umami/domain` (dinero y vista previa de precio, con los
+  mismos casos que Go). `formatMoney` pasa de `@umami/ui` a `domain`.
 - Sesión 1.3.2: las 29 rutas del menú del contrato 0.6.0 (50 de 58 operaciones implementadas): menú público con `ETag`
   (mediana de 4.7 ms con El Machín) y cotización, editor del menú de la empresa (secciones, producto completo con
   `If-Match`, archivar y regresar, historial y restaurar), ajustes de la sucursal, estaciones y agotados por día
@@ -89,6 +92,8 @@ Todos los cambios importantes del proyecto se anotan aquí. Formato basado en
 
 ### Corregido
 
+- Un grupo de opciones donde había que elegir todas o casi todas dejaba calculando al servidor al revisar el producto o
+  mostrar el menú (`catalog`, y la misma lógica en `@umami/domain`).
 - `cmd/seed` guarda, además de la versión `seed` del menú, una `umami.menu/1` que sí se puede restaurar. El comentario
   del esquema `public` está en español (`bootstrap/roles.sql`, P-075).
 - `cmd/sampledata`: todos los «navegadores» compartían una caja de cookies porque `httptest.Server.Client()` devuelve
