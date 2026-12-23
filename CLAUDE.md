@@ -244,7 +244,8 @@ paso. Antes de empezar un sprint, léelo y confirma con Benjamín en qué sprint
 
 ## Estructura
 
-Lo que ya existe (sesión 1.1.1). Lo marcado con «(sprint X)» se crea en ese sprint.
+Lo que ya existe (sesión 1.3.2). Lo marcado con «(sprint X)» se crea en ese sprint (las carpetas vacías de apps y
+paquetes ya están, para que el workspace las conozca).
 
 ```
 go.work                  workspace de Go (une ./backend)
@@ -257,25 +258,32 @@ turbo.json               tareas lint, test y build
 docker-compose.yml       proyecto "umami": db (PostgreSQL 19.0, 127.0.0.1:5434) y api (perfil api, 127.0.0.1:8090)
 backend/                 Go — módulo github.com/bayalad7/umami/backend
   cmd/api/               servidor: API REST (después también WebSocket y trabajos), un binario
-  internal/platform/config/  configuración desde variables de entorno
-  internal/httpapi/      rutas y respuestas HTTP (traduce; no tiene lógica de negocio): /health, /ready y /v1/auth; problem+json, X-Request-Id, CSRF
-  internal/auth/         contraseñas (argon2id), tokens, sesiones y límites de intentos (ADR-0026); authtest/ para las pruebas
-  cmd/admin/             tareas del superadministrador en el servidor (reset-password)
-  cmd/sampledata/        datos ficticios en la base de desarrollo + los flujos reales por HTTPS (datos-ficticios.sh)
-  internal/realtime/     WebSocket y difusión de eventos (sprint 1.5)
   cmd/migrate/           roles (bootstrap) y migraciones (up, down, status) con goose
+  cmd/seed/              carga un catálogo de contracts/examples/pricing/ (el menú de El Machín) en la base
+  cmd/admin/             tareas del superadministrador en el servidor (reset-password)
+  cmd/sampledata/        datos ficticios en la base de desarrollo por escenas (auth, devices, catalogo) y los flujos reales por HTTPS (datos-ficticios.sh)
+  internal/platform/config/  configuración desde variables de entorno
+  internal/httpapi/      rutas y respuestas HTTP (traduce; no tiene lógica de negocio): routeTable, problem+json, X-Request-Id, CSRF, permisos (de sucursal y de toda la empresa), Idempotency-Key; autenticación, dispositivos, autorizaciones y las 29 rutas del menú
+  internal/auth/         contraseñas (argon2id), tokens, sesiones, PIN, dispositivos y autorizaciones (ADR-0026); authtest/ para las pruebas
+  internal/identity/     roles y permisos por sucursal (Permission, Access.Can y CanEverywhere)
+  internal/catalog/      el menú: precio (Quote, OfferedOptions), agotados, validación, menú de la sucursal, plan del editor y el formato umami.menu/1; catalogfile/ lee los catálogos de ejemplo
+  internal/money/        centavos e IVA incluido (ADR-0012)
+  internal/idempotency/  reglas de Idempotency-Key (ADR-0013): huella, repetir, en curso u otra petición
+  internal/businessday/  día de operación de una sucursal (zona horaria y hora de inicio)
+  internal/realtime/     WebSocket y difusión de eventos (sprint 1.5)
   internal/store/        único paquete que habla con PostgreSQL (InCompany declara la empresa; Global, catálogos)
-    migrations/          migraciones SQL de goose, dentro del binario (00001 monedas del SAT … 00007 autenticación y esquema auth, 00008 dispositivos y PIN, 00009 autorizaciones, 00010 ajustes del PIN)
+    migrations/          migraciones SQL de goose, dentro del binario (00001 monedas del SAT … 00007 autenticación y esquema auth, 00008 dispositivos y PIN, 00009 autorizaciones, 00010 ajustes del PIN, 00011 API del menú: llaves de idempotencia y versiones)
     queries/ sqlcgen/    consultas SQL y el código Go que genera sqlc (sqlc.yaml; no se edita a mano)
     schema/schema.sql    espejo del esquema real tras todas las migraciones (lo genera TestSchemaSnapshot; no se edita a mano)
-    bootstrap/roles.sql  roles umami_owner y umami_app (ADR-0011)
+    bootstrap/roles.sql  roles umami_owner y umami_app (ADR-0011) y el comentario del esquema public
     storetest/           una base de PostgreSQL desechable por prueba
-  internal/<dominio>/    identity, catalog, ordering, kitchen, billing, delivery, channels, invoicing, inventory (por sprint)
+  internal/<dominio>/    ordering, kitchen, billing, delivery, channels, invoicing, inventory (por sprint)
   Dockerfile             imagen de producción: compila con golang:1.27.4, corre en distroless nonroot
-contracts/               openapi.yaml, asyncapi.yaml, examples/ y fixtures/responses/ (respuestas reales del backend que valida el test)
-packages/ui              TS — sistema de diseño Umami UI (sprint 0.2)
+contracts/               openapi.yaml (0.6.0), asyncapi.yaml, examples/pricing/ (casos de precio en dos negocios), fixtures/ (respuestas reales del backend y routes.json) y scripts/ (las pruebas del contrato)
+packages/ui              TS — sistema de diseño Umami UI (@umami/ui)
 packages/api-client      TS — cliente y tipos generados desde OpenAPI (sprint 1.3)
 packages/domain          TS — lógica sin pantalla: dinero, vista previa de precio, estados (sprint 1.3)
+apps/bocetos             bocetos de pantallas por rol con @umami/ui (sprint 0.2; capturas en docs/src/ux/bocetos/)
 apps/web                 personal: operación por rol + administración (sprint 1.3)
 apps/pedidos             clientes: menú y pedidos en línea (sprint 1.4)
 apps/desktop             Wails v3: envuelve apps/web (sprint 2.5)
