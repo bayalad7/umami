@@ -1,10 +1,24 @@
 // Pantallas del CLIENTE (web de pedidos, celular de 390 px). Marca blanca: manda el restaurante; Umami va al pie.
 
-import { Button, Icon, IconButton, Logo, Money, StatusBadge, formatMoney } from '@umami/ui';
+import {
+  BottomBar,
+  Button,
+  Card,
+  Choice,
+  ChoiceGroup,
+  Icon,
+  IconButton,
+  Logo,
+  Money,
+  StatusBadge,
+  Stepper,
+  SumRow,
+  TextField,
+  formatMoney,
+} from '@umami/ui';
 import type { CSSProperties, ReactNode } from 'react';
 
 import { cart, dishOptions, machin, menu } from '../data';
-import { BottomBar, Card, Choice, Field, SectionTitle, Stepper, SumRow } from '../kit';
 
 /**
  * Envoltura de las pantallas del cliente: aplica el color del restaurante (data-brand) y pone el pie «Pedidos con
@@ -124,25 +138,26 @@ export function DishScreen() {
       <div className="grid gap-5 p-4">
         <p className="text-ink-secondary">Camarón, pepino, cebolla morada y chile serrano.</p>
         {dishOptions.map((g) => (
-          <section key={g.id} className="grid gap-2">
-            <SectionTitle aside={g.rule}>{g.title}</SectionTitle>
-            <div className="flex flex-wrap gap-2">
-              {g.options.map((o) => (
-                <Choice
-                  key={o.id}
-                  label={o.label}
-                  selected={g.selected.includes(o.id)}
-                  extra={o.extraCents}
-                />
-              ))}
-            </div>
-          </section>
+          <ChoiceGroup
+            key={g.id}
+            label={g.title}
+            description={g.rule}
+            selectionMode={g.mode}
+            defaultValue={g.selected}
+            size="customer"
+          >
+            {g.options.map((o) => (
+              <Choice key={o.id} value={o.id} label={o.label} extraCents={o.extraCents} />
+            ))}
+          </ChoiceGroup>
         ))}
-        <Field label="Nota para la cocina" placeholder="Por ejemplo: sin cebolla" icon="edit" />
-        <div className="flex items-center justify-between">
-          <span className="text-ink-secondary">Cantidad</span>
-          <Stepper qty={1} />
-        </div>
+        <TextField
+          label="Nota para la cocina"
+          placeholder="Por ejemplo: sin cebolla"
+          icon="edit"
+          size="customer"
+        />
+        <Stepper label="Cantidad" defaultValue={1} size="customer" />
       </div>
     </Brand>
   );
@@ -174,7 +189,12 @@ export function CartScreen() {
               <Button variant="ghost" size="customer" icon="edit">
                 Cambiar
               </Button>
-              <Stepper qty={l.qty} />
+              <Stepper
+                label={`Cantidad de ${l.name}`}
+                hideLabel
+                defaultValue={l.qty}
+                size="customer"
+              />
             </div>
           </Card>
         ))}
@@ -206,44 +226,46 @@ export function CheckoutScreen() {
     >
       <RestaurantHeader back title="Confirmar pedido" />
       <div className="grid gap-5 p-4">
-        <section className="grid gap-2">
-          <SectionTitle>¿Cómo lo quieres?</SectionTitle>
-          <div className="flex flex-wrap gap-2">
-            <Choice label="A domicilio" selected />
-            <Choice label="Paso a recogerlo" selected={false} />
-          </div>
-        </section>
-        <Field label="Tu nombre" value="Cliente de ejemplo" icon="user" />
-        <Field
-          label="Teléfono (WhatsApp)"
-          icon="phone"
-          value="+52 312 000 0000"
-          hint="Te avisamos por WhatsApp cuando salga."
+        <ChoiceGroup label="¿Cómo lo quieres?" defaultValue={['delivery']} size="customer">
+          <Choice value="delivery" label="A domicilio" />
+          <Choice value="pickup" label="Paso a recogerlo" />
+        </ChoiceGroup>
+        <TextField
+          label="Tu nombre"
+          defaultValue="Cliente de ejemplo"
+          icon="user"
+          size="customer"
         />
-        <Field
+        <TextField
+          label="Teléfono (WhatsApp)"
+          type="tel"
+          icon="phone"
+          defaultValue="+52 312 000 0000"
+          description="Te avisamos por WhatsApp cuando salga."
+          size="customer"
+        />
+        <TextField
           label="Dirección"
           icon="location"
-          value="Calle de ejemplo 123, Colima"
-          error="Esta dirección está fuera de la zona de reparto. Elige recoger o cambia la dirección."
+          defaultValue="Calle de ejemplo 123, Colima"
+          errorMessage="Esta dirección está fuera de la zona de reparto. Elige recoger o cambia la dirección."
+          size="customer"
         />
+        <ChoiceGroup label="¿Cuándo?" defaultValue={['asap']} size="customer">
+          <Choice value="asap" label="Lo antes posible · 35 a 45 min" />
+          <Choice value="later" label="Programar" />
+        </ChoiceGroup>
         <section className="grid gap-2">
-          <SectionTitle>¿Cuándo?</SectionTitle>
-          <div className="flex flex-wrap gap-2">
-            <Choice label="Lo antes posible · 35 a 45 min" selected />
-            <Choice label="Programar" selected={false} />
-          </div>
-        </section>
-        <section className="grid gap-2">
-          <SectionTitle>Forma de pago</SectionTitle>
-          <div className="flex flex-wrap gap-2">
-            <Choice label="Efectivo al recibir" selected />
-            <Choice label="Tarjeta al recibir" selected={false} />
-          </div>
-          <Field
+          <ChoiceGroup label="Forma de pago" defaultValue={['cash']} size="customer">
+            <Choice value="cash" label="Efectivo al recibir" />
+            <Choice value="card" label="Tarjeta al recibir" />
+          </ChoiceGroup>
+          <TextField
             label="¿Con cuánto pagas?"
             icon="cash"
-            value="$1 000.00"
-            hint="Para llevarte el cambio."
+            defaultValue="$1 000.00"
+            description="Para llevarte el cambio."
+            size="customer"
           />
         </section>
         <Card className="grid gap-2">

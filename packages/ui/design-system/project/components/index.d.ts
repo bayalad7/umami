@@ -3,8 +3,8 @@ import type * as React from 'react';
 
 export type ButtonVariant = 'primary' | 'secondary' | 'danger' | 'ghost';
 export type ButtonSize = 'staff' | 'customer';
-export type OperationStatus =
-  'pending' | 'preparing' | 'ready' | 'delivered' | 'cancelled' | 'late';
+export type OperationStatus = 'pending' | 'preparing' | 'ready' | 'delivered' | 'cancelled';
+export type ControlSize = 'staff' | 'customer';
 export type AppIconName =
   | 'pending'
   | 'preparing'
@@ -76,6 +76,113 @@ export interface StatusBadgeProps {
 }
 export declare function StatusBadge(props: StatusBadgeProps): React.ReactElement;
 
+/** La condición «retrasado», junto a la insignia del estado; `minutes` > 0 se lee «Retrasado · +8 min». */
+export interface LateBadgeProps {
+  minutes?: number;
+  size?: 'md' | 'lg';
+  className?: string;
+}
+export declare function LateBadge(props: LateBadgeProps): React.ReactElement;
+
+/** Campo de texto con etiqueta, ayuda y error. */
+export interface TextFieldProps {
+  label: string;
+  placeholder?: string;
+  description?: string;
+  errorMessage?: string;
+  icon?: AppIconName;
+  size?: ControlSize;
+  type?: string;
+  value?: string;
+  defaultValue?: string;
+  onChange?: (value: string) => void;
+  isRequired?: boolean;
+  isDisabled?: boolean;
+  className?: string;
+}
+export declare function TextField(props: TextFieldProps): React.ReactElement;
+
+/** Grupo de opciones de una (`single`) o de varias (`multiple`); la elección siempre es una lista. */
+export interface ChoiceGroupProps {
+  label: string;
+  description?: string;
+  hideLabel?: boolean;
+  selectionMode?: 'single' | 'multiple';
+  value?: readonly string[];
+  defaultValue?: readonly string[];
+  onChange?: (value: string[]) => void;
+  isRequired?: boolean;
+  isDisabled?: boolean;
+  size?: ControlSize;
+  children: React.ReactNode;
+  className?: string;
+}
+export declare function ChoiceGroup(props: ChoiceGroupProps): React.ReactElement;
+
+/** Una opción de un ChoiceGroup; `extraCents` se ve como «+ $24.00». */
+export interface ChoiceProps {
+  value: string;
+  label: string;
+  extraCents?: number;
+  isDisabled?: boolean;
+}
+export declare function Choice(props: ChoiceProps): React.ReactElement;
+
+/** Contador de cantidad (de 1 a 99 por omisión). */
+export interface StepperProps {
+  label: string;
+  hideLabel?: boolean;
+  size?: ControlSize;
+  value?: number;
+  defaultValue?: number;
+  onChange?: (value: number) => void;
+  minValue?: number;
+  maxValue?: number;
+  isDisabled?: boolean;
+  className?: string;
+}
+export declare function Stepper(props: StepperProps): React.ReactElement;
+
+/** Tarjeta: superficie elevada con borde sutil. */
+export interface CardProps {
+  children: React.ReactNode;
+  className?: string;
+}
+export declare function Card(props: CardProps): React.ReactElement;
+
+/** Título de sección (h2 o h3) con un dato opcional a la derecha. */
+export interface SectionTitleProps {
+  children: React.ReactNode;
+  aside?: React.ReactNode;
+  level?: 2 | 3;
+}
+export declare function SectionTitle(props: SectionTitleProps): React.ReactElement;
+
+/** Renglón de un resumen de importes, en centavos. */
+export interface SumRowProps {
+  label: React.ReactNode;
+  cents: number;
+  strong?: boolean;
+}
+export declare function SumRow(props: SumRowProps): React.ReactElement;
+
+/** Barra inferior fija del celular con la acción principal. */
+export interface BottomBarProps {
+  children: React.ReactNode;
+  className?: string;
+}
+export declare function BottomBar(props: BottomBarProps): React.ReactElement;
+
+/** Mosaico de un platillo; agotado dice «Agotado» y no se puede tocar. */
+export interface DishTileProps {
+  name: string;
+  cents: number;
+  soldOut?: boolean;
+  onPress?: () => void;
+  className?: string;
+}
+export declare function DishTile(props: DishTileProps): React.ReactElement;
+
 /** Importe en centavos enteros, con formato $1 250.00 y cifras tabulares. */
 export interface MoneyProps {
   cents: number;
@@ -113,6 +220,16 @@ declare global {
       Button: typeof Button;
       IconButton: typeof IconButton;
       StatusBadge: typeof StatusBadge;
+      LateBadge: typeof LateBadge;
+      TextField: typeof TextField;
+      ChoiceGroup: typeof ChoiceGroup;
+      Choice: typeof Choice;
+      Stepper: typeof Stepper;
+      Card: typeof Card;
+      SectionTitle: typeof SectionTitle;
+      SumRow: typeof SumRow;
+      BottomBar: typeof BottomBar;
+      DishTile: typeof DishTile;
       Money: typeof Money;
       Logo: typeof Logo;
       Icon: typeof Icon;

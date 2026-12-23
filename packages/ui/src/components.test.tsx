@@ -12,19 +12,18 @@ import { Button, IconButton } from './Button';
 import { Icon, appIcons } from './icons';
 import { Logo } from './Logo';
 import { Money } from './Money';
-import { StatusBadge, statusLabels } from './StatusBadge';
+import { LateBadge, StatusBadge, statusLabels } from './StatusBadge';
 import type { OperationStatus } from './StatusBadge';
 import { colors, themeNames } from './tokens';
 
 describe('StatusBadge', () => {
-  // Prueba de tabla: los seis estados, cada uno con su texto en español y su ícono.
+  // Prueba de tabla: los cinco estados, cada uno con su texto en español y su ícono.
   it.each<[OperationStatus, string]>([
     ['pending', 'Pendiente'],
     ['preparing', 'En preparación'],
     ['ready', 'Listo'],
     ['delivered', 'Entregado'],
     ['cancelled', 'Cancelado'],
-    ['late', 'Retrasado'],
   ])('el estado %s se lee «%s» y lleva ícono (nunca solo color)', (status, label) => {
     const { container } = render(<StatusBadge status={status} />);
     // El texto está visible…
@@ -37,6 +36,48 @@ describe('StatusBadge', () => {
 
   it('statusLabels tiene el mismo texto que la insignia', () => {
     expect(statusLabels.cancelled).toBe('Cancelado');
+  });
+
+  it('«retrasado» no es un estado: es una condición que se muestra con LateBadge (conceptos/estados.md)', () => {
+    expect(Object.keys(statusLabels)).toEqual([
+      'pending',
+      'preparing',
+      'ready',
+      'delivered',
+      'cancelled',
+    ]);
+  });
+});
+
+describe('LateBadge', () => {
+  it('dice «Retrasado» con su ícono y el color de la condición', () => {
+    const { container } = render(<LateBadge />);
+    const badge = screen.getByText('Retrasado');
+    expect(badge).toHaveClass('bg-status-late');
+    expect(container.querySelector('svg')).toHaveAttribute('aria-hidden', 'true');
+  });
+
+  // Prueba de tabla: los minutos solo se muestran si son un entero mayor que cero.
+  it.each<[number | undefined, string]>([
+    [8, 'Retrasado · +8 min'],
+    [undefined, 'Retrasado'],
+    [0, 'Retrasado'],
+    [-3, 'Retrasado'],
+    [2.5, 'Retrasado'],
+  ])('con minutes=%s se lee «%s»', (minutes, text) => {
+    const { container } = render(<LateBadge minutes={minutes} />);
+    expect(container.textContent).toBe(text);
+  });
+
+  it('va junto a la insignia del estado: un platillo puede estar en preparación y retrasado a la vez', () => {
+    render(
+      <>
+        <StatusBadge status="preparing" />
+        <LateBadge minutes={8} />
+      </>,
+    );
+    expect(screen.getByText('En preparación')).toBeInTheDocument();
+    expect(screen.getByText('Retrasado · +8 min')).toBeInTheDocument();
   });
 });
 
@@ -131,7 +172,7 @@ describe('Icon', () => {
     }
   });
 
-  it('los seis estados de operación están en el vocabulario', () => {
+  it('los cinco estados de operación y la condición «retrasado» están en el vocabulario', () => {
     for (const s of ['pending', 'preparing', 'ready', 'delivered', 'cancelled', 'late']) {
       expect(appIcons).toHaveProperty(s);
     }

@@ -1,0 +1,45 @@
+<!-- @dsCard group="Controles" height=260 -->
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <title>TextField — vista previa</title>
+  </head>
+  <body style="margin: 0">
+    <div
+      id="root"
+      style="
+        display: grid;
+        max-width: 360px;
+        gap: var(--space-3);
+        padding: var(--space-4);
+        background: var(--color-surface-canvas);
+        color: var(--color-ink);
+        font-family: var(--font-sans);
+      "
+    ></div>
+    <script>
+      // El bundle trae React 19 y los componentes en window.UmamiUI (React 19 no tiene versión de CDN).
+      var U = window.UmamiUI;
+      var h = U.React.createElement;
+      U.createRoot(document.getElementById('root')).render(
+        h(
+          U.React.Fragment,
+          null,
+          h(U.TextField, {
+            label: 'Teléfono',
+            type: 'tel',
+            icon: 'phone',
+            description: '10 dígitos',
+          }),
+          h(U.TextField, {
+            label: 'Dirección',
+            icon: 'location',
+            defaultValue: 'Calle de ejemplo 123',
+            errorMessage: 'Está fuera de la zona de reparto. Elige recoger o cambia la dirección.',
+          }),
+        ),
+      );
+    </script>
+  </body>
+</html>

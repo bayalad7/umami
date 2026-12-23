@@ -441,25 +441,25 @@ se publican cuando exista el tiempo real (1.5.1).
 - Un artículo **retrasado** se ve con su estado real («En preparación») **y** la marca «Retrasado»; uno **cancelado**
   se ve tachado y deja de contar para el retraso.
 
-## Qué cambia en `@umami/ui` y en los bocetos
+## Qué cambió en `@umami/ui` y en los bocetos (implementado en la sesión 1.3.4)
 
-Hoy `StatusBadge` trata «retrasado» como uno de seis estados (`OperationStatus` en
-`packages/ui/src/StatusBadge.tsx`). Con la decisión de arriba, **una comanda «en
-preparación» y retrasada no cabe**: la insignia tendría que elegir una de las dos cosas. Propuesta (**no se aplica en
-esta sesión**; va a P-037 para la 1.3.1, junto con P-028):
+Hasta la sesión 1.3.3, `StatusBadge` trataba «retrasado» como uno de seis estados, y una comanda «en preparación» y
+retrasada no cabía: la insignia tenía que elegir una de las dos cosas. En la sesión 1.3.4 (P-037) quedó así:
 
-1. **`StatusBadge` conserva cinco estados:** `pending`, `preparing`, `ready`, `delivered`, `cancelled`. Se quita `late`
-   de `OperationStatus`.
-2. **Componente nuevo `LateBadge`** (ícono `triangle-alert`, texto «Retrasado», con minutos opcionales, «Retrasado · +8
-   min»), que se pone **junto** a la insignia del estado. Conserva los tokens `status-late*`; no cambia el contraste.
-3. **Bocetos de cocina** (`apps/bocetos/src/screens/cocina.tsx`): `urgency()` deja de tratar
-   `late` como estado; cada artículo conserva su estado y recibe un `late: boolean`. La franja superior de la comanda
-   sigue pintándose de ámbar si alguno está retrasado.
-4. **Bocetos de mesas** (`apps/bocetos/src/screens/mesero.tsx`): «Pidió la cuenta» hoy usa el color
-   de `status-late`, y se confundiría con una mesa retrasada. Debe tener su propio color (por ejemplo, el de
-   información) y la mesa retrasada, su marca aparte.
-5. **Documentación:** `ux/sistema-diseno.md` (§Estados: «seis estados» pasa a «cinco estados y una condición») y
-   `ux/pantallas.md`. Se rehacen las capturas de `docs/src/ux/bocetos/`.
+1. **`StatusBadge` tiene cinco estados:** `pending`, `preparing`, `ready`, `delivered` y `cancelled`. `late` salió de
+   `OperationStatus` (`packages/ui/src/StatusBadge.tsx`).
+2. **Componente nuevo `LateBadge`** (ícono `triangle-alert`, texto «Retrasado», con minutos opcionales: «Retrasado · +8
+   min»), que se pone **junto** a la insignia del estado. Conserva los tokens `status-late*`; el contraste no cambió.
+3. **Bocetos de cocina** (`apps/bocetos/src/screens/cocina.tsx`): cada platillo conserva su estado y tiene un
+   `late: boolean`. `urgency()` se separó en `phase()` (la fase de los platillos, que decide el botón) y `stripe()`
+   (la franja, ámbar si alguno está retrasado).
+4. **Bocetos de mesas** (`apps/bocetos/src/screens/mesero.tsx`): «Pidió la cuenta» usaba el color de `status-late` y
+   se confundía con una mesa retrasada. Ahora usa los tokens de «entregado» (neutro: ya se sirvió todo y falta
+   cobrar), con su ícono de recibo y su texto. No se usó el color de información, como se había propuesto, porque
+   `info` es el mismo color que «en preparación», el de una mesa ocupada. Una mesa con algo retrasado lleva
+   `LateBadge` aparte de su estado.
+5. **Documentación:** `ux/sistema-diseno.md` (§Estados: «cinco estados y una condición») y `ux/pantallas.md`; las
+   capturas de `docs/src/ux/bocetos/` se rehicieron.
 
 ## Casos recorridos sin huecos
 

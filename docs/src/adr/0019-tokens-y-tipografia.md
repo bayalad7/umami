@@ -23,6 +23,9 @@ El ADR-0010 pide tokens en `packages/ui/src/styles/tokens.css` como fuente únic
 2. **Los colores se nombran por función:** superficies, tinta, acento, bordes y seis estados de operación. Cada estado
    tiene sólido, tinta sobre el sólido, fondo suave y texto. Los estados del sistema (éxito, aviso, error e
    información) reutilizan los de operación.
+   *Nota (sesión 1.3.4):* «retrasado» se volvió una condición que se suma a un estado (`conceptos/estados.md`): hoy
+   son cinco estados de operación y una condición, con los mismos tokens `status-late*` y su propia insignia
+   (`LateBadge`). Los tokens no cambiaron.
 3. **El contraste se comprueba con `packages/ui/scripts/contrast.mjs`**, un script de Node sin dependencias que lee
    el CSS real y falla si alguna pareja no llega a su mínimo:
    - 4.5:1 para texto en claro y oscuro, y 7:1 en cocina;

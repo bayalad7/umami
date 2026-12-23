@@ -29,12 +29,16 @@ mano) y su **única acción principal** (el único botón `primary`).
    `--brand-*`, que en la app real llegan de la configuración del restaurante.
 4. **Los errores van junto al campo** y dicen qué hacer; mientras haya un error, la acción principal está
    deshabilitada y una línea debajo explica por qué.
-5. **La pantalla de cocina usa el tema `kitchen`** y lo grande es el tiempo; los retrasados llevan «Retrasado» y el
-   número en ámbar; lo cancelado va tachado con «Cancelado». Una acción por comanda.
+5. **La pantalla de cocina usa el tema `kitchen`** y lo grande es el tiempo. «Retrasado» es una condición, no un
+   estado: cada platillo conserva su insignia de estado y, si va tarde, lleva al lado `LateBadge`; la comanda con
+   algún platillo retrasado tiene la franja y el número en ámbar y «Retrasado · +8 min» en el encabezado. Lo cancelado
+   va tachado con «Cancelado». Una acción por comanda, que sigue la fase de sus platillos, no el retraso.
 6. **Las mesas usan los mismos colores, íconos y textos que los estados**: libre, ocupada (en preparación), platillos
-   listos (listo) y pidió la cuenta (aviso).
+   listos (listo) y pidió la cuenta (entregado: ya se sirvió todo y falta cobrar; con su ícono de recibo). Pidió la
+   cuenta ya no usa el ámbar, que se confundía con una mesa retrasada, ni el color de información, que es el mismo de
+   «en preparación». Una mesa con algo retrasado lleva `LateBadge`, aparte de su estado.
 7. **Agotado no es transparente.** Una opacidad baja el contraste del texto debajo de 4.5:1 («Agotado» quedaba en
-   2.5:1). Se marca con fondo hundido, tinta secundaria y la palabra con su ícono (`DishTile` en el kit).
+   2.5:1). Se marca con fondo hundido, tinta secundaria y la palabra con su ícono (`DishTile` de `@umami/ui`).
 8. **Al fijar un tema en un contenedor (`data-theme`), fija también `text-ink`**: el color del texto se hereda ya
    calculado desde `<body>` y, sin eso, un panel claro dentro de una página oscura muestra texto claro.
 
@@ -90,8 +94,8 @@ mano) y su **única acción principal** (el único botón `primary`).
 ![Mapa de mesas](bocetos/mesero-mesas.png)
 
 - **Tamaño:** tablet horizontal, 1024 × 768.
-- **A un metro:** qué mesa necesita algo (platillos listos en verde con palomita; pidió la cuenta en ámbar), personas,
-  minutos y total.
+- **A un metro:** qué mesa necesita algo (platillos listos en verde con palomita; pidió la cuenta en gris con recibo;
+  algo retrasado con «Retrasado · +6 min»), personas, minutos y total.
 - **Acción principal:** «Abrir mesa».
 
 ### Orden de una mesa
@@ -109,8 +113,9 @@ mano) y su **única acción principal** (el único botón `primary`).
 ![Tablero de comandas](bocetos/cocina-comandas.png)
 
 - **Tamaño:** pantalla de cocina, 1920 × 1080, tema `kitchen`.
-- **A un metro:** los minutos de cada comanda en grande, los retrasados en ámbar con «Retrasado», los platillos con
-  cantidad, las notas en ámbar y lo cancelado tachado.
+- **A un metro:** los minutos de cada comanda en grande; las retrasadas con franja y número en ámbar y «Retrasado · +8
+  min»; los platillos con cantidad, su estado y, si van tarde, «Retrasado» al lado; las notas en ámbar y lo cancelado
+  tachado.
 - **Acción principal:** una por comanda: «Empezar», «Marcar listo» o «Entregar».
 
 ## Caja (computadora)
@@ -142,9 +147,10 @@ mano) y su **única acción principal** (el único botón `primary`).
   «Mixto» y dónde se vende.
 - **Acción principal:** «Guardar producto».
 
-## Piezas que faltan en `@umami/ui`
+## Piezas de los bocetos
 
-Los bocetos usan piezas propias (`apps/bocetos/src/kit.tsx`) que **todavía no** son componentes del sistema. Son
-candidatas para la sesión 1.3, con React Aria, pruebas y su ficha en el Design System: campo de texto con error,
-opción elegible (`Choice`), contador de cantidad (`Stepper`), tarjeta (`Card`), barra inferior fija y renglón de
-importe (`SumRow`) y mosaico de platillo con agotado (`DishTile`). Ver P-028.
+Desde la sesión 1.3.4 (P-028), los bocetos solo usan componentes de `@umami/ui`: las piezas propias que tenían
+(`apps/bocetos/src/kit.tsx`) pasaron al sistema con React Aria, pruebas y su ficha en el Design System. Son
+`TextField` (campo con ayuda y error), `ChoiceGroup` y `Choice` (opciones de una o de varias), `Stepper` (contador de
+cantidad), `Card` y `SectionTitle`, `SumRow`, `BottomBar` y `DishTile` (mosaico de platillo con agotado). Ver
+[Sistema de diseño](sistema-diseno.md#componentes).

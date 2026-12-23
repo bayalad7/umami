@@ -1,0 +1,38 @@
+<!-- @dsCard group="Pantalla" height=130 -->
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <title>BottomBar — vista previa</title>
+  </head>
+  <body style="margin: 0">
+    <div
+      id="root"
+      style="
+        display: grid;
+        max-width: 390px;
+        gap: var(--space-3);
+        padding: var(--space-4);
+        background: var(--color-surface-canvas);
+        color: var(--color-ink);
+        font-family: var(--font-sans);
+      "
+    ></div>
+    <script>
+      // El bundle trae React 19 y los componentes en window.UmamiUI (React 19 no tiene versión de CDN).
+      var U = window.UmamiUI;
+      var h = U.React.createElement;
+      U.createRoot(document.getElementById('root')).render(
+        h(
+          U.BottomBar,
+          null,
+          h(
+            U.Button,
+            { size: 'customer', className: 'w-full', icon: 'forward' },
+            'Continuar · ' + U.formatMoney(83000),
+          ),
+        ),
+      );
+    </script>
+  </body>
+</html>

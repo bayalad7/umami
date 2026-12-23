@@ -1,0 +1,36 @@
+<!-- @dsCard group="Datos" height=150 -->
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <title>SumRow — vista previa</title>
+  </head>
+  <body style="margin: 0">
+    <div
+      id="root"
+      style="
+        display: grid;
+        max-width: 360px;
+        gap: var(--space-3);
+        padding: var(--space-4);
+        background: var(--color-surface-canvas);
+        color: var(--color-ink);
+        font-family: var(--font-sans);
+      "
+    ></div>
+    <script>
+      // El bundle trae React 19 y los componentes en window.UmamiUI (React 19 no tiene versión de CDN).
+      var U = window.UmamiUI;
+      var h = U.React.createElement;
+      U.createRoot(document.getElementById('root')).render(
+        h(
+          U.React.Fragment,
+          null,
+          h(U.SumRow, { label: 'Subtotal', cents: 125000 }),
+          h(U.SumRow, { label: 'Descuento 10 %', cents: -12500 }),
+          h(U.SumRow, { label: 'Total', cents: 112500, strong: true }),
+        ),
+      );
+    </script>
+  </body>
+</html>

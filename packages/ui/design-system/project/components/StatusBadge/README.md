@@ -2,7 +2,8 @@ Insignia de un estado de operación: color, ícono y texto, siempre los tres.
 
 ## Qué pasa quien lo usa
 
-- `status`: `pending`, `preparing`, `ready`, `delivered`, `cancelled` o `late`. El texto («Pendiente», «En preparación», «Listo», «Entregado», «Cancelado», «Retrasado») y el ícono los pone el componente.
+- `status`: `pending`, `preparing`, `ready`, `delivered` o `cancelled`. El texto («Pendiente», «En preparación», «Listo», «Entregado», «Cancelado») y el ícono los pone el componente.
+- «Retrasado» no es un estado sino una condición: se muestra con `LateBadge`, junto a esta insignia.
 - `size`: `md` en listas y tarjetas; `lg` en la pantalla de cocina, que se lee a un metro.
 
 ## Por qué el texto no se puede quitar

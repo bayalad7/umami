@@ -6,19 +6,28 @@
 import { StrictMode, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 
-import { Button, IconButton, Logo, Money, StatusBadge } from '../src';
+import {
+  BottomBar,
+  Button,
+  Card,
+  Choice,
+  ChoiceGroup,
+  DishTile,
+  IconButton,
+  LateBadge,
+  Logo,
+  Money,
+  SectionTitle,
+  StatusBadge,
+  Stepper,
+  SumRow,
+  TextField,
+} from '../src';
 import type { OperationStatus, ThemeName } from '../src';
 
 import './preview.css';
 
-const STATUSES: OperationStatus[] = [
-  'pending',
-  'preparing',
-  'ready',
-  'delivered',
-  'cancelled',
-  'late',
-];
+const STATUSES: OperationStatus[] = ['pending', 'preparing', 'ready', 'delivered', 'cancelled'];
 const PANELS: { theme: ThemeName; title: string; use: string }[] = [
   { theme: 'light', title: 'Claro', use: 'Caja y administración' },
   { theme: 'dark', title: 'Oscuro', use: 'Según el sistema' },
@@ -91,11 +100,57 @@ function Panel({ theme, title, use }: { theme: ThemeName; title: string; use: st
             <StatusBadge key={s} status={s} />
           ))}
         </div>
+        <p className="text-sm font-semibold text-ink-secondary">
+          La condición «retrasado», junto al estado
+        </p>
         <div className="flex flex-wrap gap-2">
-          <StatusBadge status="late" size="lg" />
-          <StatusBadge status="ready" size="lg" />
+          <StatusBadge status="preparing" size="lg" />
+          <LateBadge minutes={8} size="lg" />
         </div>
       </div>
+
+      <Card className="grid gap-3">
+        <SectionTitle aside="Campos y opciones">Controles</SectionTitle>
+        <TextField label="Teléfono" type="tel" icon="phone" description="10 dígitos" />
+        <TextField
+          label="Recibido en efectivo"
+          icon="cash"
+          defaultValue="$50.00"
+          errorMessage="Falta $300.00 para cubrir el total"
+        />
+        <ChoiceGroup label="Tamaño" description="Obligatorio · elige 1" defaultValue={['half']}>
+          <Choice value="half" label="Medio kilo" />
+          <Choice value="kilo" label="Kilo" extraCents={25000} />
+        </ChoiceGroup>
+        <ChoiceGroup
+          label="Formas de pago"
+          description="Puede ser más de una"
+          selectionMode="multiple"
+          defaultValue={['cash', 'card']}
+        >
+          <Choice value="cash" label="Efectivo" />
+          <Choice value="card" label="Tarjeta" />
+          <Choice value="transfer" label="Transferencia" isDisabled />
+        </ChoiceGroup>
+        <Stepper label="Cantidad" defaultValue={2} />
+      </Card>
+
+      <div className="grid grid-cols-2 gap-2">
+        <DishTile name="Aguachile verde" cents={30000} />
+        <DishTile name="Tostada de pulpo" cents={9500} soldOut />
+      </div>
+
+      <Card className="grid gap-2">
+        <SumRow label="Subtotal" cents={125000} />
+        <SumRow label="Descuento 10 %" cents={-12500} />
+        <SumRow label="Total" cents={112500} strong />
+      </Card>
+
+      <BottomBar className="rounded-lg">
+        <Button size="customer" className="w-full" icon="forward">
+          Continuar · $1 125.00
+        </Button>
+      </BottomBar>
 
       <div className="grid gap-1 rounded-lg bg-surface-raised p-4 shadow-sm">
         <p className="text-sm text-ink-muted">Total a cobrar</p>

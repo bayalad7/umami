@@ -1,8 +1,17 @@
 // Pantalla de ADMINISTRACIÓN (computadora de 1440 × 900): editor de producto.
 
-import { Button, Icon, IconButton, Money } from '@umami/ui';
+import {
+  Button,
+  Card,
+  Choice,
+  ChoiceGroup,
+  Icon,
+  IconButton,
+  Money,
+  SectionTitle,
+  TextField,
+} from '@umami/ui';
 
-import { Card, Choice, Field, SectionTitle } from '../kit';
 import { StaffBar } from './mesero';
 
 /** Una fila de la tabla de precios por combinación (marisco × tamaño), con la regla «Mixto». */
@@ -25,32 +34,33 @@ export function ProductEditorScreen() {
         <div className="grid content-start gap-4">
           <Card className="grid gap-3">
             <SectionTitle>Datos</SectionTitle>
-            <Field label="Nombre" value="Aguachile verde" size="staff" />
-            <Field
+            <TextField label="Nombre" defaultValue="Aguachile verde" />
+            <TextField
               label="Descripción"
-              value="Camarón, pepino, cebolla morada y chile serrano"
-              size="staff"
+              defaultValue="Camarón, pepino, cebolla morada y chile serrano"
             />
             <div className="grid grid-cols-2 gap-3">
-              <Field label="Categoría" value="Aguachiles" size="staff" />
-              <Field label="Estación de cocina" value="Fría" size="staff" />
+              <TextField label="Categoría" defaultValue="Aguachiles" />
+              <TextField label="Estación de cocina" defaultValue="Fría" />
             </div>
-            <Field
+            <TextField
               label="Clave SAT (producto)"
-              value="90101500 · Establecimientos para comer y beber"
-              size="staff"
-              hint="Se usa al facturar (CFDI 4.0)."
+              defaultValue="90101500 · Establecimientos para comer y beber"
+              description="Se usa al facturar (CFDI 4.0)."
             />
           </Card>
           <Card className="grid gap-3">
-            <SectionTitle>Disponible en</SectionTitle>
-            <div className="flex flex-wrap gap-2">
-              <Choice label="Sala" selected />
-              <Choice label="Mostrador" selected />
-              <Choice label="Web y WhatsApp" selected />
-              <Choice label="Rappi" selected={false} />
-              <Choice label="Uber Eats" selected={false} />
-            </div>
+            <ChoiceGroup
+              label="Disponible en"
+              selectionMode="multiple"
+              defaultValue={['dine-in', 'counter', 'online']}
+            >
+              <Choice value="dine-in" label="Sala" />
+              <Choice value="counter" label="Mostrador" />
+              <Choice value="online" label="Web y WhatsApp" />
+              <Choice value="rappi" label="Rappi" />
+              <Choice value="ubereats" label="Uber Eats" />
+            </ChoiceGroup>
             <div className="flex items-center justify-between rounded-md bg-surface-sunken p-3">
               <span className="flex items-center gap-2">
                 <Icon name="warning" /> Marcar como agotado hoy

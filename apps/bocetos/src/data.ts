@@ -106,6 +106,8 @@ export interface OptionGroup {
   title: string;
   /** Texto de la regla para el cliente: «Elige 1», «Elige hasta 2». */
   rule: string;
+  /** Se elige una opción (`single`) o varias (`multiple`). */
+  mode: 'single' | 'multiple';
   options: { id: string; label: string; extraCents?: number }[];
   selected: string[];
 }
@@ -116,6 +118,7 @@ export const dishOptions: OptionGroup[] = [
     id: 'size',
     title: 'Tamaño',
     rule: 'Elige 1',
+    mode: 'single',
     options: [
       { id: 'medio', label: 'Medio kilo' },
       { id: 'kilo', label: 'Kilo', extraCents: 24000 },
@@ -126,6 +129,7 @@ export const dishOptions: OptionGroup[] = [
     id: 'seafood',
     title: 'Marisco',
     rule: 'Elige hasta 2 · con 2 se cobra precio «Mixto»',
+    mode: 'multiple',
     options: [
       { id: 'camaron', label: 'Camarón' },
       { id: 'pulpo', label: 'Pulpo' },
@@ -137,6 +141,7 @@ export const dishOptions: OptionGroup[] = [
     id: 'heat',
     title: 'Picor',
     rule: 'Elige 1',
+    mode: 'single',
     options: [
       { id: '0', label: 'Sin chile' },
       { id: '1', label: 'Nivel 1' },
@@ -177,6 +182,8 @@ export interface Table {
   guests?: number;
   minutes?: number;
   totalCents?: number;
+  /** Minutos de retraso de algún platillo de la mesa: es una condición aparte de su estado, no un estado más. */
+  lateMinutes?: number;
 }
 
 export const tables: Table[] = [
@@ -186,7 +193,16 @@ export const tables: Table[] = [
   { id: 't4', label: '4', seats: 6, state: 'busy', guests: 5, minutes: 12, totalCents: 56000 },
   { id: 't5', label: '5', seats: 4, state: 'free' },
   { id: 't6', label: '6', seats: 2, state: 'bill', guests: 2, minutes: 58, totalCents: 61000 },
-  { id: 't7', label: '7', seats: 8, state: 'busy', guests: 7, minutes: 33, totalCents: 215000 },
+  {
+    id: 't7',
+    label: '7',
+    seats: 8,
+    state: 'busy',
+    guests: 7,
+    minutes: 33,
+    totalCents: 215000,
+    lateMinutes: 6,
+  },
   { id: 't8', label: '8', seats: 4, state: 'free' },
   { id: 'b1', label: 'Barra', seats: 6, state: 'busy', guests: 2, minutes: 8, totalCents: 17000 },
 ];
@@ -197,7 +213,13 @@ export interface Ticket {
   title: string;
   channel: string;
   minutes: number;
-  items: { qty: number; name: string; note?: string; status: OperationStatus }[];
+  /** Minutos que la comanda lleva pasada de su tiempo, si algún platillo está retrasado. */
+  lateMinutes?: number;
+  /**
+   * Los platillos: cada uno con su estado y, aparte, si está retrasado. «Retrasado» es una condición que se suma al
+   * estado, no un estado más (conceptos/estados.md).
+   */
+  items: { qty: number; name: string; note?: string; status: OperationStatus; late?: boolean }[];
 }
 
 export const tickets: Ticket[] = [
@@ -206,9 +228,10 @@ export const tickets: Ticket[] = [
     title: 'Para llevar #128',
     channel: 'WhatsApp',
     minutes: 18,
+    lateMinutes: 8,
     items: [
-      { qty: 2, name: 'Camarones a la diabla', status: 'late' },
-      { qty: 1, name: 'Arroz blanco', status: 'late' },
+      { qty: 2, name: 'Camarones a la diabla', status: 'preparing', late: true },
+      { qty: 1, name: 'Arroz blanco', status: 'pending', late: true },
     ],
   },
   {

@@ -14,4 +14,23 @@ import { createRoot } from 'react-dom/client';
 import './bundle.css';
 
 export { React, createRoot };
-export { Button, IconButton, Icon, Logo, Money, StatusBadge, formatMoney, appIcons } from '../src';
+export {
+  Button,
+  IconButton,
+  Icon,
+  Logo,
+  Money,
+  StatusBadge,
+  LateBadge,
+  TextField,
+  ChoiceGroup,
+  Choice,
+  Stepper,
+  Card,
+  SectionTitle,
+  SumRow,
+  BottomBar,
+  DishTile,
+  formatMoney,
+  appIcons,
+} from '../src';

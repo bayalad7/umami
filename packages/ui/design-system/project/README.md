@@ -39,7 +39,7 @@ Tres temas. `light` (claro) es el de caja y administración. `dark` (oscuro) sig
 
 ## Estados de operación
 
-Un estado **siempre** lleva ícono y texto; nunca solo color. Cada estado tiene cuatro tokens: el sólido (`color-status-<estado>`, para insignias y franjas), `-on` (texto sobre el sólido), `-subtle` (fondo suave) y `-text` (texto sobre fondo suave o sobre `color-surface-raised`).
+Hay **cinco estados y una condición**. Un estado **siempre** lleva ícono y texto; nunca solo color. Cada estado tiene cuatro tokens: el sólido (`color-status-<estado>`, para insignias y franjas), `-on` (texto sobre el sólido), `-subtle` (fondo suave) y `-text` (texto sobre fondo suave o sobre `color-surface-raised`).
 
 | Estado | Token | Ícono (Lucide) | Texto |
 |---|---|---|---|
@@ -48,7 +48,8 @@ Un estado **siempre** lleva ícono y texto; nunca solo color. Cada estado tiene 
 | Listo | `color-status-ready` | `check` | «Listo» |
 | Entregado | `color-status-delivered` | `check-check` | «Entregado» |
 | Cancelado | `color-status-cancelled` | `x`, y el platillo tachado | «Cancelado» |
-| Retrasado | `color-status-late` | `triangle-alert` | «Retrasado» |
+
+**Retrasado es una condición, no un estado:** se suma a uno («En preparación» y retrasado a la vez). Usa los tokens `color-status-late*`, el ícono `triangle-alert` y el texto «Retrasado» (con minutos opcionales: «Retrasado · +8 min»), en su propia insignia (`LateBadge`) **junto** a la del estado.
 
 - «Cancelado» (bermellón, 38° de tono) está lejos de la pitaya (5°) y de «retrasado» (ámbar, 75°). No los acerques.
 - Los estados del sistema reutilizan los de operación: `color-success` = listo, `color-warning` = retrasado, `color-error` = cancelado, `color-info` = en preparación (con sus `-on`, `-subtle` y `-text`).
@@ -89,11 +90,19 @@ Un estado **siempre** lleva ícono y texto; nunca solo color. Cada estado tiene 
 
 ## Componentes
 
-Los componentes de `@umami/ui` son de presentación: no hablan con la API ni guardan estado. Cada uno tiene su guía y su vista previa.
+Los componentes de `@umami/ui` son de presentación: no hablan con la API ni guardan estado global. Cada uno tiene su guía y su vista previa.
 
 - `Button`: la acción con texto. Una sola `primary` por pantalla. `isPending` bloquea el doble toque.
 - `IconButton`: solo ícono, con `label` obligatorio.
-- `StatusBadge`: un estado de operación con color, ícono y texto.
+- `StatusBadge`: uno de los cinco estados de operación con color, ícono y texto.
+- `LateBadge`: la condición «retrasado», junto a la insignia del estado.
+- `TextField`: campo de texto con etiqueta, ayuda y error.
+- `ChoiceGroup` y `Choice`: opciones elegibles, de una o de varias; la elección siempre es una lista.
+- `Stepper`: contador de cantidad, de 1 a 99 por omisión.
+- `Card` y `SectionTitle`: la tarjeta y el título de una sección.
+- `SumRow`: un renglón de un resumen de importes.
+- `BottomBar`: la barra inferior fija del celular, con la acción principal.
+- `DishTile`: mosaico de un platillo para capturar rápido; agotado no es transparente.
 - `Money`: un importe en centavos enteros (`$1 250.00`), con cifras tabulares.
 - `Logo`: el isotipo; cambia de tema solo.
 - `Icon`: un ícono del vocabulario `appIcons`.

@@ -1,0 +1,36 @@
+<!-- @dsCard group="Pantalla" height=170 -->
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <title>Card — vista previa</title>
+  </head>
+  <body style="margin: 0">
+    <div
+      id="root"
+      style="
+        display: grid;
+        max-width: 420px;
+        gap: var(--space-3);
+        padding: var(--space-4);
+        background: var(--color-surface-canvas);
+        color: var(--color-ink);
+        font-family: var(--font-sans);
+      "
+    ></div>
+    <script>
+      // El bundle trae React 19 y los componentes en window.UmamiUI (React 19 no tiene versión de CDN).
+      var U = window.UmamiUI;
+      var h = U.React.createElement;
+      U.createRoot(document.getElementById('root')).render(
+        h(
+          U.Card,
+          { className: 'grid gap-2' },
+          h(U.SectionTitle, { aside: 'Turno 42' }, 'Orden de mostrador'),
+          h('p', null, '1 Ceviche de pescado'),
+          h('p', null, '2 Michelada'),
+        ),
+      );
+    </script>
+  </body>
+</html>

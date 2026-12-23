@@ -8,8 +8,8 @@
 1. **Primero la operación.** Una pantalla del personal se entiende en un vistazo a un metro de distancia.
 2. **Tacto antes que ratón.** Objetivos táctiles de 48 px mínimo para el personal y 44 px para clientes;
    nada importante depende de pasar el cursor encima.
-3. **Estados inconfundibles.** Pendiente, en preparación, listo, entregado, cancelado y retrasado tienen color,
-   ícono y texto propios.
+3. **Estados inconfundibles.** Pendiente, en preparación, listo, entregado y cancelado tienen color, ícono y texto
+   propios; la condición «retrasado», también, en su propia insignia junto al estado.
 4. **Números que se leen.** Importes y tiempos con cifras tabulares y tamaño generoso.
 5. **Claro y oscuro.** La cocina suele preferir oscuro y contraste alto; la caja, claro.
 
@@ -119,6 +119,11 @@ oscuro se escriben juntos con `light-dark()` y siguen al sistema; `data-theme="l
 
 ## Estados
 
+**Cinco estados y una condición.** Los estados son pendiente, en preparación, listo, entregado y cancelado; un
+platillo o un pedido está en uno a la vez. **Retrasado es una condición** que se suma a cualquiera de ellos (un
+platillo puede estar «En preparación» y retrasado) y se muestra con su propia insignia, `LateBadge`, **junto** a la
+del estado (conceptos/estados.md; sesión 1.3.4, P-037).
+
 Cada estado tiene cuatro tokens: `--color-status-<estado>` (sólido: insignia y franja), `-on` (texto sobre el
 sólido), `-subtle` (fondo suave) y `-text` (texto sobre fondo suave o sobre la superficie). **Siempre** van con su
 ícono de Lucide y su texto; nunca solo color.
@@ -130,7 +135,7 @@ sólido), `-subtle` (fondo suave) y `-text` (texto sobre fondo suave o sobre la 
 | Listo | `status-ready` | `check` | `#05893E` | `#53BE70` | `#53BE70` |
 | Entregado | `status-delivered` | `check-check` | `#73777E` | `#A1A5AC` | `#A1A5AC` |
 | Cancelado | `status-cancelled` | `x` y texto tachado | `#D24100` | `#FF754A` | `#FF754A` |
-| Retrasado | `status-late` | `triangle-alert` | `#FCAB05` | `#DB9400` | `#DB9400` |
+| *Retrasado (condición)* | `status-late` | `triangle-alert` | `#FCAB05` | `#DB9400` | `#DB9400` |
 
 Estados del sistema, que reutilizan los de operación: **éxito** = listo, **aviso** = retrasado, **error** =
 cancelado, **información** = en preparación (`--color-success-*`, `--color-warning-*`, `--color-error-*`,
@@ -182,13 +187,22 @@ cancelado, **información** = en preparación (`--color-success-*`, `--color-war
 
 Viven en `packages/ui` (`@umami/ui`); su guía de uso detallada está en el Design System «Umami UI» (cada componente
 con su README y su vista previa) y en `packages/ui/README.md`. Todos son de presentación: no hablan con la API ni
-guardan estado global.
+guardan estado global. Los controles (campo, opciones y contador) usan React Aria Components para el teclado, el
+tacto y el lector de pantalla; desde la sesión 1.3.4 también son las piezas de los bocetos (P-028).
 
 | Componente | Para qué | Reglas |
 |---|---|---|
 | `Button` | La acción con texto (verbo + objeto) | Una sola `primary` por pantalla; `isPending` ignora más toques (evita cobros dobles); `size="staff"` 48 px, `"customer"` 44 px |
 | `IconButton` | Acción de solo ícono | `label` obligatorio (lector de pantalla y pruebas) |
-| `StatusBadge` | Un estado de operación | Color + ícono + texto, siempre; `size="lg"` en cocina |
+| `StatusBadge` | Uno de los cinco estados de operación | Color + ícono + texto, siempre; `size="lg"` en cocina |
+| `LateBadge` | La condición «retrasado» | Va junto a la insignia del estado, nunca en su lugar; `minutes` se lee «Retrasado · +8 min» |
+| `TextField` | Campo de texto | Etiqueta obligatoria (el marcador no la sustituye); `errorMessage` marca el campo inválido, con ícono y texto; `size` como en `Button` |
+| `ChoiceGroup` y `Choice` | Opciones elegibles, de una (`single`) o de varias (`multiple`) | La elección siempre es una lista; elegida lleva palomita y negritas, no solo color; `extraCents` llega calculado |
+| `Stepper` | Contador de cantidad | De 1 a 99 por omisión; llegar a 1 no borra el platillo (quitarlo es otra acción) |
+| `Card` y `SectionTitle` | Tarjeta y título de sección | La tarjeta no se toca; el título es un encabezado de verdad (`h2` o `h3`) |
+| `SumRow` | Renglón de un resumen de importes | Centavos; no suma nada |
+| `BottomBar` | Barra inferior fija del celular | La acción principal al alcance del pulgar |
+| `DishTile` | Mosaico de un platillo para capturar rápido | Es un botón; agotado dice «Agotado» con fondo hundido, nunca con transparencia |
 | `Money` | Un importe | Recibe centavos enteros (ADR-0012); falla con decimales; solo muestra, no calcula |
 | `Logo` | El logo | `variant`: `isotipo` (por omisión), `horizontal` (principal) o `apilado` (solo 48 px o más); `size` es el alto. Cambia de tema solo (usa `--color-ink` y `--color-accent`) |
 | `Icon` | Un ícono del vocabulario `appIcons` | Un significado, un dibujo; sin `label` es decorativo |

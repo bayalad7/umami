@@ -45,7 +45,8 @@ Para React Native (Expo) no hay CSS: se usan los datos de `src/tokens.ts` (`colo
 | `src/fonts/` | Atkinson Hyperlegible Next (woff2) y su licencia `OFL.txt` | No |
 | `src/brand/` | Isotipo, logotipo (horizontal y apilado), favicons e ícono de app (SVG y PNG) | No: el logotipo lo genera `scripts/logotipo.py` |
 | `src/logotype-paths.ts` | Los trazos del nombre para `<Logo>` | No: lo genera `scripts/logotipo.py` |
-| `src/*.tsx` | Componentes: `Button`, `IconButton`, `StatusBadge`, `Money`, `Logo`, `Icon` | Sí |
+| `src/*.tsx` | Componentes: `Button`, `IconButton`, `StatusBadge` y `LateBadge`, `Money`, `Logo`, `Icon`; controles `TextField`, `ChoiceGroup` y `Choice`, `Stepper`; piezas de pantalla `Card` y `SectionTitle`, `SumRow`, `BottomBar`, `DishTile` | Sí |
+| `src/focus.ts` | El anillo de foco que comparten todos los componentes que se pueden tocar | Sí |
 | `src/*.test.ts(x)` | Pruebas (Vitest + Testing Library) | Sí |
 | `preview/` | Vista previa de todos los componentes en los tres temas | Sí |
 | `design-system/project/` | Archivos del Design System «Umami UI» de claude.ai (README, guías, vistas previas) | Sí; `tokens.json` es generado |
@@ -73,6 +74,7 @@ pnpm --filter @umami/ui design-system   # arma el bundle del Design System en di
 ## Agregar un componente
 
 1. Su archivo en `src/`, con TSDoc («Cómo funciona» y «Por qué así») y solo tokens (nada de colores a mano).
-2. Exportarlo en `src/index.ts`, probarlo en `src/components.test.tsx` y mostrarlo en `preview/main.tsx`.
+2. Exportarlo en `src/index.ts`, probarlo en `src/components.test.tsx` (o en `src/controls.test.tsx` si es un control o
+   una pieza de pantalla) y mostrarlo en `preview/main.tsx`.
 3. En el Design System: `design-system/project/components/<Nombre>/README.md` y `preview.html`, su tipo en
    `components/index.d.ts`, y agregarlo a `COMPONENTS` en `scripts/design-system.mjs` y a `design-system/bundle-entry.tsx`.

@@ -5,6 +5,7 @@ import type { ButtonProps as AriaButtonProps } from 'react-aria-components';
 import type { ReactNode } from 'react';
 
 import { cx } from './cx';
+import { FOCUS_RING } from './focus';
 import { Icon } from './icons';
 import type { AppIconName } from './icons';
 
@@ -49,15 +50,13 @@ const SIZE: Record<ButtonSize, string> = {
 /**
  * Lo común a todos los botones: forma, foco visible y estado deshabilitado.
  *
- * Foco: `outline-none` quita el contorno del navegador, y con el teclado (`data-focus-visible`) se dibuja el de Umami.
- * `outline-solid` es necesario: en Tailwind v4, `outline-none` deja el estilo del contorno en «ninguno» y sin
- * `outline-solid` el anillo tendría ancho pero no se vería (revisión de la sesión 0.2.4).
+ * El foco sale de {@link FOCUS_RING} (`focus.ts`), el mismo de todos los componentes que se pueden tocar.
  */
-const BASE =
-  'inline-flex cursor-pointer items-center justify-center gap-2 rounded-md font-semibold tabular-nums ' +
-  'outline-none select-none data-disabled:cursor-not-allowed data-disabled:opacity-50 ' +
-  'data-focus-visible:outline-3 data-focus-visible:outline-offset-2 data-focus-visible:outline-solid ' +
-  'data-focus-visible:outline-border-focus';
+const BASE = cx(
+  'inline-flex cursor-pointer items-center justify-center gap-2 rounded-md font-semibold tabular-nums',
+  'select-none data-disabled:cursor-not-allowed data-disabled:opacity-50',
+  FOCUS_RING,
+);
 
 /**
  * Props de {@link Button}.

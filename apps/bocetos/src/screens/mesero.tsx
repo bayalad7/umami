@@ -1,11 +1,21 @@
 // Pantallas del MESERO (tablet horizontal de 1024 × 768): mapa de mesas y orden.
 
-import { Button, Icon, IconButton, Logo, Money, StatusBadge } from '@umami/ui';
+import {
+  Button,
+  DishTile,
+  Icon,
+  IconButton,
+  LateBadge,
+  Logo,
+  Money,
+  SectionTitle,
+  StatusBadge,
+  Stepper,
+} from '@umami/ui';
 import type { ReactNode } from 'react';
 
 import { menu, tables } from '../data';
 import type { Table } from '../data';
-import { DishTile, SectionTitle, Stepper } from '../kit';
 
 /** Barra superior del personal: Umami es la marca visible; quién está y su turno. */
 export function StaffBar({ title, right }: { title: string; right?: ReactNode }) {
@@ -21,6 +31,11 @@ export function StaffBar({ title, right }: { title: string; right?: ReactNode })
 /**
  * Cómo se ve cada mesa según su estado. Texto + ícono + color, como los estados de operación.
  *
+ * «Pidió la cuenta» usa los tokens de «entregado» (neutro): sus platillos ya se entregaron y solo falta cobrar. Antes
+ * usaba el ámbar de «retrasado» y se confundía con una mesa retrasada (conceptos/estados.md, P-037). No usa `info`
+ * porque `info` es el mismo color que «en preparación», el de una mesa ocupada. Retrasada no es un estado de la mesa:
+ * es una condición que se marca aparte, con {@link LateBadge}.
+ *
  * Concepto — `Record<Table['state'], …>`: `Table['state']` toma el tipo del campo `state` de `Table`
  * ('free' | 'busy' | 'ready' | 'bill'); el objeto tiene que cubrir los cuatro.
  */
@@ -28,7 +43,10 @@ const TABLE_LOOK: Record<Table['state'], { label: string; className: string }> =
   free: { label: 'Libre', className: 'border-border-strong bg-surface-raised' },
   busy: { label: 'Ocupada', className: 'border-status-preparing bg-status-preparing-subtle' },
   ready: { label: 'Platillos listos', className: 'border-status-ready bg-status-ready-subtle' },
-  bill: { label: 'Pidió la cuenta', className: 'border-status-late bg-status-late-subtle' },
+  bill: {
+    label: 'Pidió la cuenta',
+    className: 'border-status-delivered bg-status-delivered-subtle',
+  },
 };
 
 /** 6. Mapa de mesas: de un vistazo, qué mesa necesita algo. */
@@ -49,6 +67,7 @@ export function TablesScreen() {
             {v.label}
           </span>
         ))}
+        <LateBadge />
       </div>
       <div className="grid flex-1 grid-cols-3 gap-3 p-4">
         {tables.map((t) => (
@@ -71,6 +90,9 @@ export function TablesScreen() {
                   {t.state === 'bill' && <Icon name="receipt" />}
                   {TABLE_LOOK[t.state].label}
                 </p>
+                {t.lateMinutes !== undefined && (
+                  <LateBadge minutes={t.lateMinutes} className="justify-self-start" />
+                )}
                 <div className="flex justify-between text-base text-ink-secondary tabular-nums">
                   <span>
                     {t.guests} personas · {t.minutes} min
@@ -147,7 +169,7 @@ export function OrderScreen() {
                   <p className="font-semibold">{l.n}</p>
                   <p className="text-sm text-ink-secondary">{l.d}</p>
                 </div>
-                <Stepper qty={l.q} size="staff" />
+                <Stepper label={`Cantidad de ${l.n}`} hideLabel defaultValue={l.q} />
               </div>
             ))}
             <div className="flex items-center gap-2">

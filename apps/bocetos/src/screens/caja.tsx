@@ -1,9 +1,22 @@
 // Pantallas de CAJA (computadora de 1440 × 900 con impresora y cajón): cobro y mostrador.
 
-import { Button, Icon, IconButton, Money, StatusBadge, formatMoney } from '@umami/ui';
+import {
+  Button,
+  Card,
+  Choice,
+  ChoiceGroup,
+  DishTile,
+  Icon,
+  IconButton,
+  Money,
+  SectionTitle,
+  StatusBadge,
+  SumRow,
+  TextField,
+  formatMoney,
+} from '@umami/ui';
 
 import { cart, incoming, menu } from '../data';
-import { Card, DishTile, Choice, Field, SectionTitle, SumRow } from '../kit';
 import { StaffBar } from './mesero';
 
 /** Barra del turno: quién cobra, desde cuándo y el fondo. */
@@ -76,18 +89,22 @@ export function PayScreen() {
               <Money cents={43750} className="text-lg font-semibold" />
               <IconButton icon="delete" label="Quitar pago en efectivo" />
             </div>
-            <Field
+            <TextField
               label="Recibido en efectivo"
               icon="cash"
-              value="$500.00"
-              size="staff"
-              hint="Cambio: $62.50"
+              defaultValue="$500.00"
+              description="Cambio: $62.50"
             />
-            <div className="flex flex-wrap gap-2">
-              <Choice label="Efectivo" selected />
-              <Choice label="Tarjeta" selected />
-              <Choice label="Transferencia" selected={false} />
-            </div>
+            <ChoiceGroup
+              label="Formas de pago"
+              hideLabel
+              selectionMode="multiple"
+              defaultValue={['cash', 'card']}
+            >
+              <Choice value="cash" label="Efectivo" />
+              <Choice value="card" label="Tarjeta" />
+              <Choice value="transfer" label="Transferencia" />
+            </ChoiceGroup>
             <p className="flex items-center gap-2 font-semibold text-success-text">
               <Icon name="success" size={18} /> Pagos completos: falta {formatMoney(0)}
             </p>
@@ -131,11 +148,11 @@ export function CounterScreen() {
               </div>
             ))}
           </Card>
-          <Field
+          <TextField
             label="Buscar platillo"
+            type="search"
             icon="search"
             placeholder="Escribe: agua, cev, mich…"
-            size="staff"
           />
           <div className="grid grid-cols-3 gap-3">
             {menu.map((d) => (
@@ -145,11 +162,11 @@ export function CounterScreen() {
         </div>
         <Card className="flex flex-col gap-3">
           <SectionTitle aside="Turno 42">Orden de mostrador</SectionTitle>
-          <Field label="Nombre para llamar" value="Ana" size="staff" icon="user" />
-          <div className="flex flex-wrap gap-2">
-            <Choice label="Para comer aquí" selected={false} />
-            <Choice label="Para llevar" selected />
-          </div>
+          <TextField label="Nombre para llamar" defaultValue="Ana" icon="user" />
+          <ChoiceGroup label="Para dónde" hideLabel defaultValue={['togo']}>
+            <Choice value="here" label="Para comer aquí" />
+            <Choice value="togo" label="Para llevar" />
+          </ChoiceGroup>
           <div className="grid flex-1 content-start gap-2">
             <div className="flex justify-between">
               <span>1 Ceviche de pescado</span>

@@ -26,7 +26,24 @@ const out = resolve(packageRoot, 'dist/design-system/components');
 const tmp = resolve(packageRoot, 'dist/design-system/.vite');
 
 // Los componentes que se declaran en el encabezado del bundle (mismo orden que en el Design System).
-const COMPONENTS = ['Button', 'IconButton', 'StatusBadge', 'Money', 'Logo', 'Icon'];
+const COMPONENTS = [
+  'Button',
+  'IconButton',
+  'StatusBadge',
+  'LateBadge',
+  'TextField',
+  'ChoiceGroup',
+  'Choice',
+  'Stepper',
+  'Card',
+  'SectionTitle',
+  'SumRow',
+  'BottomBar',
+  'DishTile',
+  'Money',
+  'Logo',
+  'Icon',
+];
 
 // 1. Empaquetar con Vite en modo librería, formato IIFE (función que se ejecuta sola y deja el resultado en window).
 await build({
