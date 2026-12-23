@@ -1,0 +1,15 @@
+{
+  "method": "GET",
+  "path": "/v1/menu",
+  "status": 403,
+  "content_type": "application/problem+json",
+  "body": {
+    "code": "FORBIDDEN",
+    "detail": "Esto cambia a todas las sucursales: hace falta el permiso en cada una de las tuyas.",
+    "instance": "/v1/menu",
+    "request_id": "req_test",
+    "status": 403,
+    "title": "No permitido",
+    "type": "/problems/forbidden"
+  }
+}

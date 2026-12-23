@@ -1,0 +1,15 @@
+{
+  "method": "PUT",
+  "path": "/v1/menu/products/{product_id}",
+  "status": 428,
+  "content_type": "application/problem+json",
+  "body": {
+    "code": "IF_MATCH_REQUIRED",
+    "detail": "Manda en If-Match el ETag del producto como lo leíste, para no pisar los cambios de otra persona.",
+    "instance": "/v1/menu/products/019350a4-0000-7000-8000-000000000001",
+    "request_id": "req_test",
+    "status": 428,
+    "title": "Falta If-Match",
+    "type": "/problems/if-match-required"
+  }
+}

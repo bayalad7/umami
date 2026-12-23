@@ -51,7 +51,7 @@ El diagrama de arriba es la **meta**. Lo que ya existe está en «Lo que existe 
 6. **El backend es un solo binario.** El mismo código corre en el VPS y, en la fase 3, dentro de la app de
    escritorio como servidor local del restaurante.
 
-## Lo que existe hoy (sesión 1.3.2, tramo A)
+## Lo que existe hoy (sesión 1.3.2, tramos A y B)
 
 Todavía no hay apps: existen el backend, la base de datos y los contratos. Lo marcado con línea punteada se diseñó y
 llega en el sprint indicado.
@@ -59,7 +59,7 @@ llega en el sprint indicado.
 ```mermaid
 flowchart TB
     subgraph contracts["contracts/"]
-        OA["openapi.yaml 0.6.0<br/>58 operaciones, 24 implementadas"]
+        OA["openapi.yaml 0.6.0<br/>58 operaciones, 39 implementadas"]
         AA["asyncapi.yaml"]
         FX["fixtures/<br/>responses/ y routes.json"]
         EX["examples/pricing<br/>92 casos de precio"]
@@ -77,7 +77,7 @@ flowchart TB
             HTTP["httpapi<br/>routeTable, middleware,<br/>problem+json"]
             AUTH["auth<br/>contraseña, sesiones, PIN,<br/>dispositivos, autorizaciones"]
             ID["identity<br/>roles y permisos"]
-            CAT["catalog<br/>precio, agotados, menú de la sucursal<br/>y validación del menú"]
+            CAT["catalog<br/>precio, agotados, menú de la sucursal,<br/>validación y plan del editor"]
             IDEM["idempotency<br/>Idempotency-Key"]
             BDAY["businessday<br/>día de operación"]
             MONEY["money<br/>centavos e IVA"]

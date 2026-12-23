@@ -1,0 +1,15 @@
+{
+  "method": "PUT",
+  "path": "/v1/menu/products/{product_id}",
+  "status": 412,
+  "content_type": "application/problem+json",
+  "body": {
+    "code": "EDIT_CONFLICT",
+    "detail": "Otra persona guardó este producto mientras lo editabas. Vuelve a abrirlo para ver sus cambios.",
+    "instance": "/v1/menu/products/019350a4-0000-7000-8000-000000000001",
+    "request_id": "req_test",
+    "status": 412,
+    "title": "Alguien guardó antes",
+    "type": "/problems/edit-conflict"
+  }
+}

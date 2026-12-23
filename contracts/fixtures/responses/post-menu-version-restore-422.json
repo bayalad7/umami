@@ -1,0 +1,15 @@
+{
+  "method": "POST",
+  "path": "/v1/menu/versions/{version}/restore",
+  "status": 422,
+  "content_type": "application/problem+json",
+  "body": {
+    "code": "MENU_VERSION_NOT_RESTORABLE",
+    "detail": "Es la versión actual o la que cargó la semilla con otro formato.",
+    "instance": "/v1/menu/versions/1/restore",
+    "request_id": "req_test",
+    "status": 422,
+    "title": "Esa versión no se puede restaurar",
+    "type": "/problems/menu-version-not-restorable"
+  }
+}

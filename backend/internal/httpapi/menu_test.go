@@ -92,7 +92,7 @@ func TestPublicMenuShowsTheBranchMenuOfTheDay(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &menu); err != nil {
 		t.Fatal(err)
 	}
-	if menu.BusinessDate != "2026-12-23" || menu.Currency != "MXN" || menu.MenuVersion == nil || *menu.MenuVersion != 1 {
+	if menu.BusinessDate != "2026-12-23" || menu.Currency != "MXN" || menu.MenuVersion == nil || *menu.MenuVersion != 2 {
 		t.Errorf("menú: día %s, moneda %s, versión %v", menu.BusinessDate, menu.Currency, menu.MenuVersion)
 	}
 	products := map[string]publicProductJSON{}

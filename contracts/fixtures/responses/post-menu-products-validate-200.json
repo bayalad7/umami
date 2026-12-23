@@ -1,0 +1,25 @@
+{
+  "method": "POST",
+  "path": "/v1/menu/products/validate",
+  "status": 200,
+  "content_type": "application/json; charset=utf-8",
+  "body": {
+    "problems": [
+      {
+        "branch_id": null,
+        "code": "AMBIGUOUS_RULES",
+        "group_id": null,
+        "message": "En «Taco», 2 reglas coinciden con la misma combinación: el precio sería ambiguo.",
+        "option_id": null,
+        "product_id": null,
+        "rule_ids": [
+          "019350a4-0000-7000-8000-000000000001",
+          "019350a4-0000-7000-8000-000000000002"
+        ],
+        "severity": "error",
+        "variant_id": null
+      }
+    ],
+    "valid": false
+  }
+}

@@ -1,0 +1,41 @@
+{
+  "method": "PUT",
+  "path": "/v1/menu/categories/order",
+  "status": 200,
+  "content_type": "application/json; charset=utf-8",
+  "body": {
+    "data": [
+      {
+        "archived_at": null,
+        "id": "019350a4-0000-7000-8000-000000000001",
+        "name": "Postres de la casa",
+        "sort": 0
+      },
+      {
+        "archived_at": null,
+        "id": "019350a4-0000-7000-8000-000000000002",
+        "name": "Tacos",
+        "sort": 1
+      },
+      {
+        "archived_at": null,
+        "id": "019350a4-0000-7000-8000-000000000003",
+        "name": "Tortas",
+        "sort": 2
+      },
+      {
+        "archived_at": null,
+        "id": "019350a4-0000-7000-8000-000000000004",
+        "name": "Bebidas",
+        "sort": 3
+      },
+      {
+        "archived_at": null,
+        "id": "019350a4-0000-7000-8000-000000000005",
+        "name": "Combos",
+        "sort": 4
+      }
+    ],
+    "menu_version": 5
+  }
+}

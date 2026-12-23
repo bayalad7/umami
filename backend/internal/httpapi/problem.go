@@ -40,6 +40,14 @@ const (
 	CodeIdempotencyKeyRequired ErrorCode = "IDEMPOTENCY_KEY_REQUIRED"
 	CodeIdempotencyKeyReused   ErrorCode = "IDEMPOTENCY_KEY_REUSED"
 	CodeIdempotencyInProgress  ErrorCode = "IDEMPOTENCY_IN_PROGRESS"
+	// Desde la 1.3.2 (editor del menú, contrato 0.6.0).
+	CodeMenuInvalid              ErrorCode = "MENU_INVALID"
+	CodeMenuVersionNotRestorable ErrorCode = "MENU_VERSION_NOT_RESTORABLE"
+	CodeEditConflict             ErrorCode = "EDIT_CONFLICT"
+	CodeIfMatchRequired          ErrorCode = "IF_MATCH_REQUIRED"
+	CodeCategoryNotEmpty         ErrorCode = "CATEGORY_NOT_EMPTY"
+	CodeNameInUse                ErrorCode = "NAME_IN_USE"
+	CodeIDInUse                  ErrorCode = "ID_IN_USE"
 )
 
 // FieldError es un dato inválido de la petición (FieldError del contrato).
@@ -66,6 +74,8 @@ type Problem struct {
 	Code      ErrorCode    `json:"code"`
 	RequestID string       `json:"request_id,omitempty"`
 	Errors    []FieldError `json:"errors,omitempty"`
+	// Problems son los problemas del menú de MENU_INVALID (con los ids de lo que hay que corregir).
+	Problems []menuProblemJSON `json:"problems,omitempty"`
 }
 
 // problemType arma el «type» del problema a partir del código: INVALID_CREDENTIALS se vuelve

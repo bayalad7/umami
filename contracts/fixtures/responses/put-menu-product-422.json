@@ -1,0 +1,31 @@
+{
+  "method": "PUT",
+  "path": "/v1/menu/products/{product_id}",
+  "status": 422,
+  "content_type": "application/problem+json",
+  "body": {
+    "code": "MENU_INVALID",
+    "detail": "Corrige los errores marcados para guardar.",
+    "instance": "/v1/menu/products/019350a4-0000-7000-8000-000000000001",
+    "problems": [
+      {
+        "branch_id": null,
+        "code": "AMBIGUOUS_RULES",
+        "group_id": null,
+        "message": "En «Taco», 2 reglas coinciden con la misma combinación: el precio sería ambiguo.",
+        "option_id": null,
+        "product_id": "019350a4-0000-7000-8000-000000000001",
+        "rule_ids": [
+          "019350a4-0000-7000-8000-000000000002",
+          "019350a4-0000-7000-8000-000000000003"
+        ],
+        "severity": "error",
+        "variant_id": null
+      }
+    ],
+    "request_id": "req_test",
+    "status": 422,
+    "title": "El menú tiene errores",
+    "type": "/problems/menu-invalid"
+  }
+}

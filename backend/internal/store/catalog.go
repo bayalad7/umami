@@ -44,31 +44,6 @@ func loadMenu(ctx context.Context, q *sqlcgen.Queries, companyID, branchID uuid.
 	if err != nil {
 		return catalog.Menu{}, err
 	}
-	variants, err := q.ListMenuVariants(ctx, companyID)
-	if err != nil {
-		return catalog.Menu{}, err
-	}
-	groups, err := q.ListMenuGroups(ctx, companyID)
-	if err != nil {
-		return catalog.Menu{}, err
-	}
-	options, err := q.ListMenuOptions(ctx, companyID)
-	if err != nil {
-		return catalog.Menu{}, err
-	}
-	groupVariants, err := q.ListMenuGroupVariants(ctx, companyID)
-	if err != nil {
-		return catalog.Menu{}, err
-	}
-	rules, err := q.ListMenuRules(ctx, companyID)
-	if err != nil {
-		return catalog.Menu{}, err
-	}
-	conditions, err := q.ListMenuConditions(ctx, companyID)
-	if err != nil {
-		return catalog.Menu{}, err
-	}
-
 	// Primero, los productos en orden; luego cada pieza se cuelga de su producto (o de su grupo, o de su regla) usando
 	// mapas que dan la posición por id. Guardamos posiciones (índices) y no punteros: un puntero a un elemento de un
 	// slice deja de servir si el slice crece con append.
@@ -92,81 +67,8 @@ func loadMenu(ctx context.Context, q *sqlcgen.Queries, companyID, branchID uuid.
 		menu.Products = append(menu.Products, catalog.Product{ID: p.ID, Name: p.Name, Active: p.Active,
 			CategoryID: p.CategoryID, Description: p.Description.String, ImageURL: p.ImageUrl.String, Sort: int(p.Sort)})
 	}
-	for _, v := range variants {
-		if i, ok := productAt[v.ProductID]; ok {
-			menu.Products[i].Variants = append(menu.Products[i].Variants, catalog.Variant{ID: v.ID, Name: v.Name, Unit: v.Unit})
-		}
-	}
-	type at struct{ product, group int } // La posición de un grupo: su producto y su lugar en el producto.
-	groupAt := map[uuid.UUID]at{}
-	for _, g := range groups {
-		i, ok := productAt[g.ProductID]
-		if !ok {
-			continue // Producto archivado: su grupo no se usa.
-		}
-		og := catalog.OptionGroup{ID: g.ID, Name: g.Name, Min: int(g.Min), Max: int(g.Max), AllowRepeats: g.AllowRepeats}
-		if g.DefaultOptionID != nil {
-			og.DefaultOptionID = *g.DefaultOptionID
-		}
-		groupAt[g.ID] = at{i, len(menu.Products[i].Groups)}
-		menu.Products[i].Groups = append(menu.Products[i].Groups, og)
-	}
-	for _, o := range options {
-		if pos, ok := groupAt[o.GroupID]; ok {
-			g := &menu.Products[pos.product].Groups[pos.group]
-			g.Options = append(g.Options, catalog.Option{ID: o.ID, Name: o.Name, PriceDeltaCents: o.PriceDeltaCents})
-		}
-	}
-	// Una opción por omisión que ya no está vigente (se archivó la opción) no se usa: el grupo se queda sin opción
-	// por omisión y el cliente tiene que elegir. Si no, Quote cobraría una opción que ya no existe.
-	for i := range menu.Products {
-		for j := range menu.Products[i].Groups {
-			g := &menu.Products[i].Groups[j]
-			if g.DefaultOptionID == uuid.Nil() {
-				continue
-			}
-			vigente := false
-			for _, o := range g.Options {
-				if o.ID == g.DefaultOptionID {
-					vigente = true
-					break
-				}
-			}
-			if !vigente {
-				g.DefaultOptionID = uuid.Nil()
-			}
-		}
-	}
-	for _, gv := range groupVariants {
-		if pos, ok := groupAt[gv.GroupID]; ok {
-			g := &menu.Products[pos.product].Groups[pos.group]
-			g.AppliesTo = append(g.AppliesTo, gv.VariantID)
-		}
-	}
-	ruleAt := map[uuid.UUID]at{} // Aquí «group» es el lugar de la regla en el producto.
-	for _, r := range rules {
-		i, ok := productAt[r.ProductID]
-		if !ok {
-			continue
-		}
-		pr := catalog.PriceRule{ID: r.ID, PriceCents: r.PriceCents}
-		if r.VariantID != nil {
-			pr.VariantID = *r.VariantID
-		}
-		ruleAt[r.ID] = at{i, len(menu.Products[i].Rules)}
-		menu.Products[i].Rules = append(menu.Products[i].Rules, pr)
-	}
-	for _, c := range conditions {
-		pos, ok := ruleAt[c.RuleID]
-		if !ok {
-			continue
-		}
-		cond := catalog.Condition{Kind: catalog.ConditionKind(c.Kind), GroupID: c.GroupID, N: int(c.N.Int32)}
-		if c.OptionID != nil {
-			cond.OptionID = *c.OptionID
-		}
-		r := &menu.Products[pos.product].Rules[pos.group]
-		r.Conditions = append(r.Conditions, cond)
+	if err := attachPieces(ctx, q, companyID, &menu, productAt); err != nil {
+		return catalog.Menu{}, err
 	}
 
 	// Ajustes de la sucursal, si es de esta empresa y sigue abierta. GetBranch filtra por empresa (y RLS también): una
@@ -319,4 +221,113 @@ func (s *Store) ListTaxProfiles(ctx context.Context, companyID uuid.UUID) ([]cat
 		return nil, fmt.Errorf("store: no se pudieron leer los perfiles de impuestos: %w", err)
 	}
 	return out, nil
+}
+
+// attachPieces lee las piezas vigentes de todos los productos de la empresa (presentaciones, grupos, opciones, a qué
+// presentaciones aplica cada grupo, reglas activas y sus condiciones) y las cuelga de los productos de menu que están
+// en productAt (id → posición). Las piezas de otros productos se ignoran. Lo usan loadMenu y loadAdminMenu.
+func attachPieces(ctx context.Context, q *sqlcgen.Queries, companyID uuid.UUID, menu *catalog.Menu, productAt map[uuid.UUID]int) error {
+	variants, err := q.ListMenuVariants(ctx, companyID)
+	if err != nil {
+		return err
+	}
+	groups, err := q.ListMenuGroups(ctx, companyID)
+	if err != nil {
+		return err
+	}
+	options, err := q.ListMenuOptions(ctx, companyID)
+	if err != nil {
+		return err
+	}
+	groupVariants, err := q.ListMenuGroupVariants(ctx, companyID)
+	if err != nil {
+		return err
+	}
+	rules, err := q.ListMenuRules(ctx, companyID)
+	if err != nil {
+		return err
+	}
+	conditions, err := q.ListMenuConditions(ctx, companyID)
+	if err != nil {
+		return err
+	}
+
+	for _, v := range variants {
+		if i, ok := productAt[v.ProductID]; ok {
+			menu.Products[i].Variants = append(menu.Products[i].Variants, catalog.Variant{ID: v.ID, Name: v.Name, Unit: v.Unit})
+		}
+	}
+	type at struct{ product, group int } // La posición de un grupo: su producto y su lugar en el producto.
+	groupAt := map[uuid.UUID]at{}
+	for _, g := range groups {
+		i, ok := productAt[g.ProductID]
+		if !ok {
+			continue // Producto archivado: su grupo no se usa.
+		}
+		og := catalog.OptionGroup{ID: g.ID, Name: g.Name, Min: int(g.Min), Max: int(g.Max), AllowRepeats: g.AllowRepeats}
+		if g.DefaultOptionID != nil {
+			og.DefaultOptionID = *g.DefaultOptionID
+		}
+		groupAt[g.ID] = at{i, len(menu.Products[i].Groups)}
+		menu.Products[i].Groups = append(menu.Products[i].Groups, og)
+	}
+	for _, o := range options {
+		if pos, ok := groupAt[o.GroupID]; ok {
+			g := &menu.Products[pos.product].Groups[pos.group]
+			g.Options = append(g.Options, catalog.Option{ID: o.ID, Name: o.Name, PriceDeltaCents: o.PriceDeltaCents})
+		}
+	}
+	// Una opción por omisión que ya no está vigente (se archivó la opción) no se usa: el grupo se queda sin opción
+	// por omisión y el cliente tiene que elegir. Si no, Quote cobraría una opción que ya no existe.
+	for i := range menu.Products {
+		for j := range menu.Products[i].Groups {
+			g := &menu.Products[i].Groups[j]
+			if g.DefaultOptionID == uuid.Nil() {
+				continue
+			}
+			vigente := false
+			for _, o := range g.Options {
+				if o.ID == g.DefaultOptionID {
+					vigente = true
+					break
+				}
+			}
+			if !vigente {
+				g.DefaultOptionID = uuid.Nil()
+			}
+		}
+	}
+	for _, gv := range groupVariants {
+		if pos, ok := groupAt[gv.GroupID]; ok {
+			g := &menu.Products[pos.product].Groups[pos.group]
+			g.AppliesTo = append(g.AppliesTo, gv.VariantID)
+		}
+	}
+	ruleAt := map[uuid.UUID]at{} // Aquí «group» es el lugar de la regla en el producto.
+	for _, r := range rules {
+		i, ok := productAt[r.ProductID]
+		if !ok {
+			continue
+		}
+		pr := catalog.PriceRule{ID: r.ID, PriceCents: r.PriceCents}
+		if r.VariantID != nil {
+			pr.VariantID = *r.VariantID
+		}
+		ruleAt[r.ID] = at{i, len(menu.Products[i].Rules)}
+		menu.Products[i].Rules = append(menu.Products[i].Rules, pr)
+	}
+	for _, c := range conditions {
+		pos, ok := ruleAt[c.RuleID]
+		if !ok {
+			continue
+		}
+		cond := catalog.Condition{Kind: catalog.ConditionKind(c.Kind), GroupID: c.GroupID, N: int(c.N.Int32)}
+		if c.OptionID != nil {
+			cond.OptionID = *c.OptionID
+		}
+		r := &menu.Products[pos.product].Rules[pos.group]
+		r.Conditions = append(r.Conditions, cond)
+	}
+
+	return nil
 }

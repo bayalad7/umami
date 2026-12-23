@@ -1,0 +1,23 @@
+{
+  "method": "POST",
+  "path": "/v1/menu/versions/{version}/restore",
+  "status": 200,
+  "content_type": "application/json; charset=utf-8",
+  "body": {
+    "menu_version": 12,
+    "problems": [
+      {
+        "branch_id": null,
+        "code": "UNPRICED_COMBINATIONS",
+        "group_id": null,
+        "message": "«Torta» en Chica: 1 de 3 combinaciones no tienen precio y no se ofrecen.",
+        "option_id": null,
+        "product_id": "019350a4-0000-7000-8000-000000000001",
+        "rule_ids": [],
+        "severity": "warning",
+        "variant_id": "019350a4-0000-7000-8000-000000000002"
+      }
+    ],
+    "restored_from": 2
+  }
+}

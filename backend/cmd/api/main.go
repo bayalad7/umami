@@ -90,7 +90,7 @@ func run(logger *slog.Logger) error {
 		Addr: cfg.Addr(),
 		Handler: httpapi.NewRouter(httpapi.Deps{
 			Version: version, Logger: logger, DB: pool, Auth: authService, Devices: devices,
-			Approvals: auth.NewApprovalService(devices, st), Access: st, Limiter: limiter, Menu: st, Idempotency: st,
+			Approvals: auth.NewApprovalService(devices, st), Access: st, Limiter: limiter, Menu: st, MenuEditor: st, Idempotency: st,
 		}),
 		ReadHeaderTimeout: 5 * time.Second,  // Tiempo para recibir los encabezados.
 		ReadTimeout:       15 * time.Second, // Tiempo para recibir toda la petición.

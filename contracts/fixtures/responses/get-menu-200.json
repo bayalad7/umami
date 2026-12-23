@@ -1,0 +1,458 @@
+{
+  "method": "GET",
+  "path": "/v1/menu",
+  "status": 200,
+  "content_type": "application/json; charset=utf-8",
+  "body": {
+    "categories": [
+      {
+        "archived_at": null,
+        "id": "019350a4-0000-7000-8000-000000000001",
+        "name": "Tacos",
+        "sort": 0
+      },
+      {
+        "archived_at": null,
+        "id": "019350a4-0000-7000-8000-000000000002",
+        "name": "Tortas",
+        "sort": 1
+      },
+      {
+        "archived_at": null,
+        "id": "019350a4-0000-7000-8000-000000000003",
+        "name": "Bebidas",
+        "sort": 2
+      },
+      {
+        "archived_at": null,
+        "id": "019350a4-0000-7000-8000-000000000004",
+        "name": "Combos",
+        "sort": 3
+      }
+    ],
+    "menu_version": 2,
+    "products": [
+      {
+        "active": true,
+        "archived_at": null,
+        "category_id": "019350a4-0000-7000-8000-000000000001",
+        "description": null,
+        "id": "019350a4-0000-7000-8000-000000000005",
+        "image_url": null,
+        "name": "Taco",
+        "option_groups": [
+          {
+            "allow_repeats": false,
+            "default_option_id": null,
+            "id": "019350a4-0000-7000-8000-000000000006",
+            "max": 1,
+            "min": 1,
+            "name": "Proteína",
+            "options": [
+              {
+                "id": "019350a4-0000-7000-8000-000000000007",
+                "name": "Pastor",
+                "price_delta_cents": 0
+              },
+              {
+                "id": "019350a4-0000-7000-8000-000000000008",
+                "name": "Bistec",
+                "price_delta_cents": 0
+              },
+              {
+                "id": "019350a4-0000-7000-8000-000000000009",
+                "name": "Suadero",
+                "price_delta_cents": 0
+              }
+            ],
+            "variant_ids": null
+          },
+          {
+            "allow_repeats": false,
+            "default_option_id": "019350a4-0000-7000-8000-000000000010",
+            "id": "019350a4-0000-7000-8000-000000000011",
+            "max": 1,
+            "min": 1,
+            "name": "Tortilla",
+            "options": [
+              {
+                "id": "019350a4-0000-7000-8000-000000000010",
+                "name": "Maíz",
+                "price_delta_cents": 0
+              },
+              {
+                "id": "019350a4-0000-7000-8000-000000000012",
+                "name": "Harina",
+                "price_delta_cents": 0
+              }
+            ],
+            "variant_ids": null
+          },
+          {
+            "allow_repeats": false,
+            "default_option_id": null,
+            "id": "019350a4-0000-7000-8000-000000000013",
+            "max": 2,
+            "min": 0,
+            "name": "Extras",
+            "options": [
+              {
+                "id": "019350a4-0000-7000-8000-000000000014",
+                "name": "Queso",
+                "price_delta_cents": 1000
+              },
+              {
+                "id": "019350a4-0000-7000-8000-000000000015",
+                "name": "Guacamole",
+                "price_delta_cents": 1500
+              },
+              {
+                "id": "019350a4-0000-7000-8000-000000000016",
+                "name": "Doble carne",
+                "price_delta_cents": 2500
+              }
+            ],
+            "variant_ids": null
+          }
+        ],
+        "price_rules": [
+          {
+            "conditions": [
+              {
+                "group_id": "019350a4-0000-7000-8000-000000000006",
+                "kind": "includes",
+                "option_id": "019350a4-0000-7000-8000-000000000007"
+              }
+            ],
+            "id": "019350a4-0000-7000-8000-000000000017",
+            "price_cents": 2500,
+            "variant_id": "019350a4-0000-7000-8000-000000000018"
+          },
+          {
+            "conditions": [
+              {
+                "group_id": "019350a4-0000-7000-8000-000000000006",
+                "kind": "includes",
+                "option_id": "019350a4-0000-7000-8000-000000000008"
+              }
+            ],
+            "id": "019350a4-0000-7000-8000-000000000019",
+            "price_cents": 3500,
+            "variant_id": "019350a4-0000-7000-8000-000000000018"
+          },
+          {
+            "conditions": [
+              {
+                "group_id": "019350a4-0000-7000-8000-000000000006",
+                "kind": "includes",
+                "option_id": "019350a4-0000-7000-8000-000000000009"
+              }
+            ],
+            "id": "019350a4-0000-7000-8000-000000000020",
+            "price_cents": 3000,
+            "variant_id": "019350a4-0000-7000-8000-000000000018"
+          }
+        ],
+        "sort": 0,
+        "station_kind": "hot",
+        "tax_profile_id": "019350a4-0000-7000-8000-000000000021",
+        "updated_at": "2026-12-02T19:40:00Z",
+        "variants": [
+          {
+            "id": "019350a4-0000-7000-8000-000000000018",
+            "name": "Unidad",
+            "unit": "unit"
+          }
+        ]
+      },
+      {
+        "active": true,
+        "archived_at": null,
+        "category_id": "019350a4-0000-7000-8000-000000000002",
+        "description": null,
+        "id": "019350a4-0000-7000-8000-000000000022",
+        "image_url": null,
+        "name": "Torta",
+        "option_groups": [
+          {
+            "allow_repeats": false,
+            "default_option_id": null,
+            "id": "019350a4-0000-7000-8000-000000000023",
+            "max": 1,
+            "min": 1,
+            "name": "Proteína",
+            "options": [
+              {
+                "id": "019350a4-0000-7000-8000-000000000024",
+                "name": "Pastor",
+                "price_delta_cents": 0
+              },
+              {
+                "id": "019350a4-0000-7000-8000-000000000025",
+                "name": "Bistec",
+                "price_delta_cents": 0
+              },
+              {
+                "id": "019350a4-0000-7000-8000-000000000026",
+                "name": "Milanesa",
+                "price_delta_cents": 0
+              }
+            ],
+            "variant_ids": null
+          }
+        ],
+        "price_rules": [
+          {
+            "conditions": [
+              {
+                "group_id": "019350a4-0000-7000-8000-000000000023",
+                "kind": "includes",
+                "option_id": "019350a4-0000-7000-8000-000000000024"
+              }
+            ],
+            "id": "019350a4-0000-7000-8000-000000000027",
+            "price_cents": 6500,
+            "variant_id": "019350a4-0000-7000-8000-000000000028"
+          },
+          {
+            "conditions": [
+              {
+                "group_id": "019350a4-0000-7000-8000-000000000023",
+                "kind": "includes",
+                "option_id": "019350a4-0000-7000-8000-000000000025"
+              }
+            ],
+            "id": "019350a4-0000-7000-8000-000000000029",
+            "price_cents": 7000,
+            "variant_id": "019350a4-0000-7000-8000-000000000028"
+          },
+          {
+            "conditions": [
+              {
+                "group_id": "019350a4-0000-7000-8000-000000000023",
+                "kind": "includes",
+                "option_id": "019350a4-0000-7000-8000-000000000024"
+              }
+            ],
+            "id": "019350a4-0000-7000-8000-000000000030",
+            "price_cents": 8500,
+            "variant_id": "019350a4-0000-7000-8000-000000000031"
+          },
+          {
+            "conditions": [
+              {
+                "group_id": "019350a4-0000-7000-8000-000000000023",
+                "kind": "includes",
+                "option_id": "019350a4-0000-7000-8000-000000000025"
+              }
+            ],
+            "id": "019350a4-0000-7000-8000-000000000032",
+            "price_cents": 9000,
+            "variant_id": "019350a4-0000-7000-8000-000000000031"
+          },
+          {
+            "conditions": [
+              {
+                "group_id": "019350a4-0000-7000-8000-000000000023",
+                "kind": "includes",
+                "option_id": "019350a4-0000-7000-8000-000000000026"
+              }
+            ],
+            "id": "019350a4-0000-7000-8000-000000000033",
+            "price_cents": 9500,
+            "variant_id": "019350a4-0000-7000-8000-000000000031"
+          }
+        ],
+        "sort": 1,
+        "station_kind": "hot",
+        "tax_profile_id": "019350a4-0000-7000-8000-000000000021",
+        "updated_at": "2026-12-02T19:40:00Z",
+        "variants": [
+          {
+            "id": "019350a4-0000-7000-8000-000000000028",
+            "name": "Chica",
+            "unit": "size"
+          },
+          {
+            "id": "019350a4-0000-7000-8000-000000000031",
+            "name": "Grande",
+            "unit": "size"
+          }
+        ]
+      },
+      {
+        "active": true,
+        "archived_at": null,
+        "category_id": "019350a4-0000-7000-8000-000000000003",
+        "description": null,
+        "id": "019350a4-0000-7000-8000-000000000034",
+        "image_url": null,
+        "name": "Agua fresca",
+        "option_groups": [
+          {
+            "allow_repeats": false,
+            "default_option_id": null,
+            "id": "019350a4-0000-7000-8000-000000000035",
+            "max": 1,
+            "min": 1,
+            "name": "Sabor",
+            "options": [
+              {
+                "id": "019350a4-0000-7000-8000-000000000036",
+                "name": "Horchata",
+                "price_delta_cents": 0
+              },
+              {
+                "id": "019350a4-0000-7000-8000-000000000037",
+                "name": "Jamaica",
+                "price_delta_cents": 0
+              },
+              {
+                "id": "019350a4-0000-7000-8000-000000000038",
+                "name": "Tamarindo",
+                "price_delta_cents": 0
+              }
+            ],
+            "variant_ids": null
+          }
+        ],
+        "price_rules": [
+          {
+            "conditions": [],
+            "id": "019350a4-0000-7000-8000-000000000039",
+            "price_cents": 3000,
+            "variant_id": "019350a4-0000-7000-8000-000000000040"
+          },
+          {
+            "conditions": [],
+            "id": "019350a4-0000-7000-8000-000000000041",
+            "price_cents": 4500,
+            "variant_id": "019350a4-0000-7000-8000-000000000042"
+          }
+        ],
+        "sort": 2,
+        "station_kind": "bar",
+        "tax_profile_id": "019350a4-0000-7000-8000-000000000021",
+        "updated_at": "2026-12-02T19:40:00Z",
+        "variants": [
+          {
+            "id": "019350a4-0000-7000-8000-000000000040",
+            "name": "Chica",
+            "unit": "size"
+          },
+          {
+            "id": "019350a4-0000-7000-8000-000000000042",
+            "name": "Grande",
+            "unit": "size"
+          }
+        ]
+      },
+      {
+        "active": true,
+        "archived_at": null,
+        "category_id": "019350a4-0000-7000-8000-000000000003",
+        "description": null,
+        "id": "019350a4-0000-7000-8000-000000000043",
+        "image_url": null,
+        "name": "Refresco",
+        "option_groups": [],
+        "price_rules": [
+          {
+            "conditions": [],
+            "id": "019350a4-0000-7000-8000-000000000044",
+            "price_cents": 3500,
+            "variant_id": "019350a4-0000-7000-8000-000000000045"
+          }
+        ],
+        "sort": 4,
+        "station_kind": "bar",
+        "tax_profile_id": "019350a4-0000-7000-8000-000000000021",
+        "updated_at": "2026-12-02T19:40:00Z",
+        "variants": [
+          {
+            "id": "019350a4-0000-7000-8000-000000000045",
+            "name": "Unidad",
+            "unit": "unit"
+          }
+        ]
+      },
+      {
+        "active": true,
+        "archived_at": null,
+        "category_id": "019350a4-0000-7000-8000-000000000004",
+        "description": null,
+        "id": "019350a4-0000-7000-8000-000000000046",
+        "image_url": null,
+        "name": "Combo taquero",
+        "option_groups": [
+          {
+            "allow_repeats": true,
+            "default_option_id": null,
+            "id": "019350a4-0000-7000-8000-000000000047",
+            "max": 3,
+            "min": 3,
+            "name": "Tacos (3)",
+            "options": [
+              {
+                "id": "019350a4-0000-7000-8000-000000000048",
+                "name": "Pastor",
+                "price_delta_cents": 0
+              },
+              {
+                "id": "019350a4-0000-7000-8000-000000000049",
+                "name": "Bistec",
+                "price_delta_cents": 1000
+              },
+              {
+                "id": "019350a4-0000-7000-8000-000000000050",
+                "name": "Suadero",
+                "price_delta_cents": 500
+              }
+            ],
+            "variant_ids": null
+          },
+          {
+            "allow_repeats": false,
+            "default_option_id": null,
+            "id": "019350a4-0000-7000-8000-000000000051",
+            "max": 1,
+            "min": 1,
+            "name": "Bebida",
+            "options": [
+              {
+                "id": "019350a4-0000-7000-8000-000000000052",
+                "name": "Refresco",
+                "price_delta_cents": 0
+              },
+              {
+                "id": "019350a4-0000-7000-8000-000000000053",
+                "name": "Agua fresca",
+                "price_delta_cents": 1000
+              }
+            ],
+            "variant_ids": null
+          }
+        ],
+        "price_rules": [
+          {
+            "conditions": [],
+            "id": "019350a4-0000-7000-8000-000000000054",
+            "price_cents": 12000,
+            "variant_id": "019350a4-0000-7000-8000-000000000055"
+          }
+        ],
+        "sort": 3,
+        "station_kind": "hot",
+        "tax_profile_id": "019350a4-0000-7000-8000-000000000021",
+        "updated_at": "2026-12-02T19:40:00Z",
+        "variants": [
+          {
+            "id": "019350a4-0000-7000-8000-000000000055",
+            "name": "Combo",
+            "unit": "unit"
+          }
+        ]
+      }
+    ]
+  }
+}

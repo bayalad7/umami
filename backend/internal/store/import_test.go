@@ -80,8 +80,8 @@ func TestImportedCatalogsReproduceSharedCases(t *testing.T) {
 			if report.Stations != 3*len(report.Branches) {
 				t.Errorf("se crearon %d estaciones para %d sucursales; se esperaban tres por sucursal", report.Stations, len(report.Branches))
 			}
-			if report.SnapshotVersion != 1 {
-				t.Errorf("versión del menú = %d, se esperaba 1", report.SnapshotVersion)
+			if report.SnapshotVersion != 1 || report.EditableVersion != 2 {
+				t.Errorf("versiones del menú = %d y %d; se esperaban 1 (semilla) y 2 (editor)", report.SnapshotVersion, report.EditableVersion)
 			}
 			productID := report.Keys.ID(catalogfile.ProductKey(tc.warningForProduct))
 			if !slices.ContainsFunc(report.Warnings, func(p catalog.Problem) bool {

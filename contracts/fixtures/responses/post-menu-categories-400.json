@@ -1,0 +1,15 @@
+{
+  "method": "POST",
+  "path": "/v1/menu/categories",
+  "status": 400,
+  "content_type": "application/problem+json",
+  "body": {
+    "code": "IDEMPOTENCY_KEY_REQUIRED",
+    "detail": "Toda escritura lleva el encabezado Idempotency-Key (un UUIDv7 nuevo por intento).",
+    "instance": "/v1/menu/categories",
+    "request_id": "req_test",
+    "status": 400,
+    "title": "Falta Idempotency-Key",
+    "type": "/problems/idempotency-key-required"
+  }
+}

@@ -39,6 +39,9 @@ type Deps struct {
 	Approvals *auth.ApprovalService
 	// Menu es lo que las rutas del menú leen y guardan (el store la cumple). Si es nil, esas rutas no se registran.
 	Menu MenuStore
+	// MenuEditor es lo que usa el editor del menú de la empresa (el store la cumple). Si es nil, esas rutas no se
+	// registran.
+	MenuEditor MenuEditor
 	// Idempotency guarda las llaves de idempotencia de las escrituras (el store la cumple; ADR-0013). Si es nil, las
 	// rutas marcadas Idempotent no se registran.
 	Idempotency idempotency.Store
@@ -65,7 +68,7 @@ func NewRouter(d Deps) http.Handler {
 	// ruta puede quedar sin permiso declarado. Una sin handler (todavía no implementada) o sin sus dependencias no
 	// se registra y responde 404. Desde Go 1.22 el patrón lleva el método: "GET /health" solo acepta GET (y HEAD);
 	// otro método recibe 405, que withProblemFallback convierte en problem+json.
-	h := &handlers{logger: d.Logger, version: d.Version, db: d.DB, auth: d.Auth, devices: d.Devices, approvals: d.Approvals, access: d.Access, limiter: d.Limiter, idem: d.Idempotency, menu: d.Menu, now: d.Now}
+	h := &handlers{logger: d.Logger, version: d.Version, db: d.DB, auth: d.Auth, devices: d.Devices, approvals: d.Approvals, access: d.Access, limiter: d.Limiter, idem: d.Idempotency, menu: d.Menu, editor: d.MenuEditor, now: d.Now}
 	for _, spec := range routeTable() {
 		if spec.handler == nil || (spec.Idempotent && d.Idempotency == nil) {
 			continue

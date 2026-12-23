@@ -42,6 +42,7 @@ type handlers struct {
 	limiter   *auth.IPLimiter
 	idem      idempotency.Store
 	menu      MenuStore
+	editor    MenuEditor
 	now       func() time.Time
 }
 

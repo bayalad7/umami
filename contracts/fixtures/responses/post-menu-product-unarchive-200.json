@@ -1,0 +1,39 @@
+{
+  "method": "POST",
+  "path": "/v1/menu/products/{product_id}/unarchive",
+  "status": 200,
+  "content_type": "application/json; charset=utf-8",
+  "body": {
+    "menu_version": 11,
+    "problems": [],
+    "product": {
+      "active": true,
+      "archived_at": null,
+      "category_id": "019350a4-0000-7000-8000-000000000001",
+      "description": null,
+      "id": "019350a4-0000-7000-8000-000000000002",
+      "image_url": null,
+      "name": "Café de olla",
+      "option_groups": [],
+      "price_rules": [
+        {
+          "conditions": [],
+          "id": "019350a4-0000-7000-8000-000000000003",
+          "price_cents": 3500,
+          "variant_id": "019350a4-0000-7000-8000-000000000004"
+        }
+      ],
+      "sort": 9,
+      "station_kind": "bar",
+      "tax_profile_id": "019350a4-0000-7000-8000-000000000005",
+      "updated_at": "2026-12-02T19:40:00Z",
+      "variants": [
+        {
+          "id": "019350a4-0000-7000-8000-000000000004",
+          "name": "Taza",
+          "unit": "unit"
+        }
+      ]
+    }
+  }
+}

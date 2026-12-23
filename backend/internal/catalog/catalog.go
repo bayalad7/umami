@@ -51,6 +51,10 @@ type Menu struct {
 type Category struct {
 	ID   uuid.UUID
 	Name string
+	// Sort es su posición en el menú; ArchivedAt, cuándo se archivó (nil si está vigente). Solo los llena la carga
+	// del editor (store.LoadAdminMenu).
+	Sort       int
+	ArchivedAt *time.Time
 }
 
 // Product es algo que se vende: ceviche, michelada, Coca Cola.
@@ -63,6 +67,13 @@ type Product struct {
 	ImageURL    string
 	// Sort es su posición dentro de su sección (products.sort).
 	Sort int
+	// StationKind es el tipo de estación donde se prepara ("cold", "hot" o "bar") y TaxProfileID su perfil de
+	// impuestos. UpdatedAt es el último guardado (el ETag del editor) y ArchivedAt, cuándo se archivó (nil si está
+	// vigente). Los usa el editor del menú.
+	StationKind  string
+	TaxProfileID uuid.UUID
+	UpdatedAt    time.Time
+	ArchivedAt   *time.Time
 	// Active es falso si el producto se quitó del menú por ahora: no se ofrece (NOT_OFFERED).
 	Active bool
 	// Variants son sus presentaciones (½ litro, litro…). Todo producto tiene al menos una.

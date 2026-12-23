@@ -47,8 +47,10 @@ type ImportReport struct {
 	Products, Variants, Groups, Options, Rules, Conditions, Stations int
 	// Warnings son los avisos de catalog.Validate (por ejemplo, combinaciones sin precio, que no se ofrecen).
 	Warnings []catalog.Problem
-	// SnapshotVersion es la versión del menú que se guardó.
+	// SnapshotVersion es la versión del menú que se guardó con el catálogo tal cual (formato seed, no se restaura) y
+	// EditableVersion, la que se guarda enseguida en el formato del editor (umami.menu/1, se puede restaurar).
 	SnapshotVersion int32
+	EditableVersion int32
 }
 
 // defaultStations son las tres estaciones que se crean en cada sucursal, con sus minutos de fábrica para marcar una
@@ -396,5 +398,12 @@ func validateImported(ctx context.Context, q *sqlcgen.Queries, companyID uuid.UU
 		return fmt.Errorf("guardar la versión del menú: %w", err)
 	}
 	report.SnapshotVersion = snapshot.Version
+	// Y enseguida una versión en el formato del editor (umami.menu/1), con los ids de la base: esa sí se puede restaurar
+	// (P-059). La de la semilla queda como registro de qué catálogo se cargó.
+	editable, err := writeSnapshot(ctx, q, companyID, uuid.Nil(), "Semilla: "+f.Catalog+" (versión del editor)")
+	if err != nil {
+		return err
+	}
+	report.EditableVersion = int32(editable)
 	return nil
 }

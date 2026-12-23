@@ -1989,9 +1989,10 @@ paths:
       operationId: unarchiveProduct
       summary: Regresar un producto archivado
       description: |
-        Permiso `ManageMenu` en todas las sucursales de la persona. Se valida otra vez como al guardarlo
-        (`422 MENU_INVALID` si ya no es válido, por ejemplo porque su categoría está archivada). Si no estaba archivado,
-        `409 INVALID_STATE_TRANSITION`. Crea una versión del menú.
+        Permiso `ManageMenu` en todas las sucursales de la persona. El producto se valida otra vez como al guardarlo
+        (`422 MENU_INVALID` si ya no está bien armado). Si su nombre ya lo usa otro producto vigente,
+        `400 VALIDATION_FAILED` con `NAME_IN_USE`. Si no estaba archivado, `409 INVALID_STATE_TRANSITION`. Crea una
+        versión del menú.
       parameters:
         - $ref: '#/components/parameters/IdempotencyKey'
       responses:
@@ -2142,8 +2143,8 @@ paths:
         versión nueva («Restaurada de la versión 4»). Los pedidos ya hechos no cambian.
 
         Una versión de la semilla o la versión actual (no hay nada que restaurar) es
-        `422 MENU_VERSION_NOT_RESTORABLE`. Si el resultado no pasa la validación (por
-        ejemplo, una sucursal que ya no existe), `422 MENU_INVALID` y no se restaura nada.
+        `422 MENU_VERSION_NOT_RESTORABLE`. Los ajustes de una sucursal que cerró después de esa versión se saltan (no
+        vende nada). Si el menú que resulta no pasa la validación, `422 MENU_INVALID` y no se restaura nada.
       parameters:
         - $ref: '#/components/parameters/IdempotencyKey'
       responses:

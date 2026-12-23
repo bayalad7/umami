@@ -472,9 +472,10 @@ station_id)`.
 
 **`menu_snapshots`:** `version int`, `data jsonb` (el menú de la empresa **y** los ajustes de cada sucursal), `label
 text`, `published_by`. La API solo inserta y lee: una versión guardada no cambia. `UNIQUE (company_id, version)`. Cada «Guardar» del administrador crea una versión que se puede consultar y restaurar
-(CU-022). **Formato de `data` (diseñado en el contrato 0.6.0, sesión 1.3.1; la columna `format` existe desde la `00011`, y
-guardar y restaurar versiones `umami.menu/1` llega en el tramo B de la 1.3.2, P-059):** el campo `format` dice cómo se
-guardó. `umami.menu/1` es el documento de `MenuVersionData` (categorías, productos con sus
+(CU-022). **Formato de `data` (diseñado en el contrato 0.6.0, sesión 1.3.1; implementado en la 1.3.2, migración `00011`):**
+el campo `format` dice cómo se guardó. Cada cambio del menú (un producto, una sección, archivar, restaurar) toma el
+candado del menú de la empresa (`pg_advisory_xact_lock`, P-059) y guarda una versión `umami.menu/1` con el menú
+completo en la misma transacción; la semilla guarda su versión `seed` y enseguida una `umami.menu/1`. `umami.menu/1` es el documento de `MenuVersionData` (categorías, productos con sus
 ids y solo sus reglas activas, y los ajustes de cada sucursal) y se puede restaurar; `seed` es el `catalog.json` que
 guarda la semilla de la 1.1.4 (llaves de texto, sin ids de la base) y no se restaura. Restaurar no reescribe la
 historia: crea una versión nueva.

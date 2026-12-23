@@ -1,0 +1,143 @@
+{
+  "method": "PUT",
+  "path": "/v1/menu/products/{product_id}",
+  "status": 200,
+  "content_type": "application/json; charset=utf-8",
+  "body": {
+    "menu_version": 8,
+    "problems": [],
+    "product": {
+      "active": true,
+      "archived_at": null,
+      "category_id": "019350a4-0000-7000-8000-000000000001",
+      "description": null,
+      "id": "019350a4-0000-7000-8000-000000000002",
+      "image_url": null,
+      "name": "Taco",
+      "option_groups": [
+        {
+          "allow_repeats": false,
+          "default_option_id": null,
+          "id": "019350a4-0000-7000-8000-000000000003",
+          "max": 1,
+          "min": 1,
+          "name": "Proteína",
+          "options": [
+            {
+              "id": "019350a4-0000-7000-8000-000000000004",
+              "name": "Pastor",
+              "price_delta_cents": 0
+            },
+            {
+              "id": "019350a4-0000-7000-8000-000000000005",
+              "name": "Bistec",
+              "price_delta_cents": 0
+            },
+            {
+              "id": "019350a4-0000-7000-8000-000000000006",
+              "name": "Suadero",
+              "price_delta_cents": 0
+            }
+          ],
+          "variant_ids": null
+        },
+        {
+          "allow_repeats": false,
+          "default_option_id": "019350a4-0000-7000-8000-000000000007",
+          "id": "019350a4-0000-7000-8000-000000000008",
+          "max": 1,
+          "min": 1,
+          "name": "Tortilla",
+          "options": [
+            {
+              "id": "019350a4-0000-7000-8000-000000000007",
+              "name": "Maíz",
+              "price_delta_cents": 0
+            },
+            {
+              "id": "019350a4-0000-7000-8000-000000000009",
+              "name": "Harina",
+              "price_delta_cents": 0
+            }
+          ],
+          "variant_ids": null
+        },
+        {
+          "allow_repeats": false,
+          "default_option_id": null,
+          "id": "019350a4-0000-7000-8000-000000000010",
+          "max": 2,
+          "min": 0,
+          "name": "Extras",
+          "options": [
+            {
+              "id": "019350a4-0000-7000-8000-000000000011",
+              "name": "Queso",
+              "price_delta_cents": 1000
+            },
+            {
+              "id": "019350a4-0000-7000-8000-000000000012",
+              "name": "Guacamole",
+              "price_delta_cents": 1500
+            },
+            {
+              "id": "019350a4-0000-7000-8000-000000000013",
+              "name": "Doble carne",
+              "price_delta_cents": 2500
+            }
+          ],
+          "variant_ids": null
+        }
+      ],
+      "price_rules": [
+        {
+          "conditions": [
+            {
+              "group_id": "019350a4-0000-7000-8000-000000000003",
+              "kind": "includes",
+              "option_id": "019350a4-0000-7000-8000-000000000004"
+            }
+          ],
+          "id": "019350a4-0000-7000-8000-000000000014",
+          "price_cents": 2400,
+          "variant_id": "019350a4-0000-7000-8000-000000000015"
+        },
+        {
+          "conditions": [
+            {
+              "group_id": "019350a4-0000-7000-8000-000000000003",
+              "kind": "includes",
+              "option_id": "019350a4-0000-7000-8000-000000000005"
+            }
+          ],
+          "id": "019350a4-0000-7000-8000-000000000016",
+          "price_cents": 3500,
+          "variant_id": "019350a4-0000-7000-8000-000000000015"
+        },
+        {
+          "conditions": [
+            {
+              "group_id": "019350a4-0000-7000-8000-000000000003",
+              "kind": "includes",
+              "option_id": "019350a4-0000-7000-8000-000000000006"
+            }
+          ],
+          "id": "019350a4-0000-7000-8000-000000000017",
+          "price_cents": 3000,
+          "variant_id": "019350a4-0000-7000-8000-000000000015"
+        }
+      ],
+      "sort": 0,
+      "station_kind": "hot",
+      "tax_profile_id": "019350a4-0000-7000-8000-000000000018",
+      "updated_at": "2026-12-02T19:40:00Z",
+      "variants": [
+        {
+          "id": "019350a4-0000-7000-8000-000000000015",
+          "name": "Unidad",
+          "unit": "unit"
+        }
+      ]
+    }
+  }
+}
