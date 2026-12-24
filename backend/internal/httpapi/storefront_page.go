@@ -1,0 +1,259 @@
+package httpapi
+
+import (
+	"bytes"         // Armar el HTML de cada página.
+	"crypto/sha256" // La huella del HTML para el ETag.
+	"encoding/hex"  // La huella en texto.
+	"encoding/json" // Los datos de la página dentro del HTML.
+	"errors"        // errors.Is.
+	"fmt"           // Los errores al leer index.html.
+	"html"          // html.EscapeString: el texto del restaurante, escapado, en el HTML.
+	"io/fs"         // La carpeta de la web compilada, como fs.FS (en las pruebas, una en memoria).
+	"net/http"      // Handlers.
+	"path"          // La ruta de un archivo dentro de la carpeta.
+	"regexp"        // Encontrar <title>, la descripción y los comentarios de index.html.
+	"strings"       // Partir index.html.
+
+	"github.com/bayalad7/umami/backend/internal/businessday"
+	"github.com/bayalad7/umami/backend/internal/storefront"
+)
+
+// PedidosApp es la web de pedidos ya compilada (apps/pedidos/dist) que sirve la API cuando hay UMAMI_PEDIDOS_DIR
+// (ADR-0029 §4, tramo C de la 1.4.1).
+//
+// Cómo funciona: al arrancar, NewPedidosApp lee index.html una vez y lo parte donde se agrega lo de cada página. Por
+// cada dirección (/la-ola-centro), la API arma ese HTML con:
+//   - el título y las etiquetas og: (nombre, descripción y logo), que es lo que lee WhatsApp para la vista previa del
+//     enlace (WhatsApp no ejecuta JavaScript);
+//   - el color del restaurante en <meta name="theme-color"> (la barra del navegador del celular);
+//   - la respuesta de GET /v1/storefronts/{slug} dentro de <script id="umami-storefront" type="application/json">,
+//     para que la página no espere otra petición (apps/pedidos, src/storefront/embedded.ts).
+//
+// Por qué así: Go sirve la misma página que Vite compila, sin un servidor de Node ni otro lenguaje en el backend
+// (ADR-0002). El color no se pone como variable de CSS: decidir si se lee (restaurantTheme de @umami/ui) vive en un
+// solo lugar, la página; Go no repite esa regla.
+type PedidosApp struct {
+	// files es la carpeta compilada: index.html y assets/.
+	files fs.FS
+	// shell es index.html partido donde se agrega lo de cada página.
+	shell pageShell
+}
+
+// pageShell es index.html partido en tres: lo de antes de </head> (sin <title>, sin la descripción y sin
+// comentarios), lo que va de </head> a </body>, y lo de </body> en adelante. Entre los dos primeros van las etiquetas
+// de la página y entre los dos últimos, sus datos.
+type pageShell struct {
+	head, body, tail string
+}
+
+var (
+	// shellComment son los comentarios de HTML (<!-- … -->): en la página compilada solo pesan, y uno podría mencionar
+	// una etiqueta y confundir la búsqueda. (?s) hace que «.» también cubra los saltos de línea.
+	shellComment = regexp.MustCompile(`(?s)<!--.*?-->\s*`)
+	// shellTitle es el <title> de index.html; cada página pone el suyo. (?i): sin importar mayúsculas.
+	shellTitle = regexp.MustCompile(`(?is)<title>.*?</title>\s*`)
+	// shellDescription es la descripción de index.html; cada página pone la suya.
+	shellDescription = regexp.MustCompile(`(?is)<meta\s+name="description"[^>]*>\s*`)
+)
+
+// NewPedidosApp lee index.html de la carpeta compilada y la prepara. Devuelve un error si no está o si no tiene la
+// forma que espera la API (un <title>, un </head> y un </body>): cmd/api se niega a arrancar, para no descubrirlo
+// cuando un cliente abra un enlace.
+func NewPedidosApp(files fs.FS) (*PedidosApp, error) {
+	index, err := fs.ReadFile(files, "index.html")
+	if err != nil {
+		return nil, fmt.Errorf("la web de pedidos no tiene index.html (¿corriste pnpm --filter @umami/pedidos build?): %w", err)
+	}
+	shell, err := parseShell(string(index))
+	if err != nil {
+		return nil, err
+	}
+	return &PedidosApp{files: files, shell: shell}, nil
+}
+
+// parseShell parte index.html (ver pageShell).
+func parseShell(doc string) (pageShell, error) {
+	doc = shellComment.ReplaceAllString(doc, "")
+	if n := len(shellTitle.FindAllStringIndex(doc, -1)); n != 1 {
+		return pageShell{}, fmt.Errorf("index.html de la web de pedidos tiene %d <title>; se esperaba uno", n)
+	}
+	doc = shellTitle.ReplaceAllString(doc, "")
+	doc = shellDescription.ReplaceAllString(doc, "")
+	if strings.Count(doc, "</head>") != 1 || strings.Count(doc, "</body>") != 1 {
+		return pageShell{}, errors.New("index.html de la web de pedidos tiene que tener un </head> y un </body>")
+	}
+	headEnd := strings.Index(doc, "</head>")
+	bodyEnd := strings.Index(doc, "</body>")
+	if bodyEnd < headEnd {
+		return pageShell{}, errors.New("index.html de la web de pedidos tiene </body> antes de </head>")
+	}
+	return pageShell{head: doc[:headEnd], body: doc[headEnd:bodyEnd], tail: doc[bodyEnd:]}, nil
+}
+
+// pageMeta es lo que cambia en el <head> de cada página.
+type pageMeta struct {
+	// Title es el <title> y el og:title.
+	Title string
+	// Description es la descripción y el og:description.
+	Description string
+	// SiteName es og:site_name (el restaurante); vacío en las páginas sin restaurante.
+	SiteName string
+	// Image es og:image (el logo, una dirección https); vacía si no tiene.
+	Image string
+	// ThemeColor es el color del restaurante (#rrggbb) para la barra del navegador; vacío si no tiene.
+	ThemeColor string
+	// NoIndex le pide a los buscadores no guardar la página (la de «no encontrada»).
+	NoIndex bool
+}
+
+// Las páginas sin restaurante: la portada (/) y la de una dirección que no existe.
+var (
+	pedidosHomeMeta     = pageMeta{Title: "Pedidos en línea", Description: "Menú y pedidos en línea del restaurante."}
+	pedidosNotFoundMeta = pageMeta{Title: "No encontramos esta página",
+		Description: "Revisa el enlace que te compartió el restaurante: puede que haya cambiado.", NoIndex: true}
+)
+
+// render arma el HTML de una página: las etiquetas de m en el <head> y, si data no es nil, los datos antes de </body>.
+//
+// Todo lo que viene del restaurante pasa por html.EscapeString (convierte < > & ' " en entidades), así que un nombre
+// como «Tacos "El Güero" <script>» se muestra como texto. data es JSON de json.Marshal, que escapa < > & como
+// \u003c…: dentro de <script> no puede aparecer un «</script>» que cierre la etiqueta antes de tiempo.
+func (s pageShell) render(m pageMeta, data []byte) []byte {
+	var b bytes.Buffer // Un bytes.Buffer crece solo; escribir en él no falla.
+	b.WriteString(s.head)
+	b.WriteString("<title>" + html.EscapeString(m.Title) + "</title>\n")
+	meta := func(attr, key, value string) {
+		if value != "" {
+			fmt.Fprintf(&b, "<meta %s=%q content=\"%s\">\n", attr, key, html.EscapeString(value))
+		}
+	}
+	meta("name", "description", m.Description)
+	if m.NoIndex {
+		meta("name", "robots", "noindex")
+	}
+	if m.SiteName != "" {
+		// Open Graph (ogp.me): lo que leen WhatsApp, Facebook y otros para la vista previa de un enlace.
+		meta("property", "og:type", "website")
+		meta("property", "og:locale", "es_MX")
+		meta("property", "og:site_name", m.SiteName)
+		meta("property", "og:title", m.Title)
+		meta("property", "og:description", m.Description)
+		meta("property", "og:image", m.Image)
+		meta("name", "twitter:card", "summary")
+	}
+	meta("name", "theme-color", m.ThemeColor)
+	b.WriteString(s.body)
+	if data != nil {
+		b.WriteString(`<script id="umami-storefront" type="application/json">`)
+		b.Write(data)
+		b.WriteString("</script>\n")
+	}
+	b.WriteString(s.tail)
+	return b.Bytes()
+}
+
+// storefrontMeta arma las etiquetas de la página de una sucursal. El título es el mismo que pone la página
+// (pageTitle en apps/pedidos): el restaurante y, si tiene más sucursales con página, la sucursal.
+func storefrontMeta(p storefrontJSON) pageMeta {
+	title := p.Restaurant.Name
+	description := "Menú y pedidos en línea de " + p.Restaurant.Name
+	if len(p.OtherBranches) > 0 {
+		title += " · " + p.Branch.Name
+		description += ", sucursal " + p.Branch.Name
+	}
+	description += "."
+	if p.Branch.Address != nil {
+		description += " " + *p.Branch.Address
+	}
+	m := pageMeta{Title: title, Description: description, SiteName: p.Restaurant.Name}
+	if p.Restaurant.LogoURL != nil {
+		m.Image = *p.Restaurant.LogoURL
+	}
+	if p.Restaurant.BrandColor != nil {
+		m.ThemeColor = *p.Restaurant.BrandColor
+	}
+	return m
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Handlers (fuera de routeTable: no son operaciones de la API, ver NewRouter)
+// ---------------------------------------------------------------------------------------------------------------
+
+// pedidosHome atiende GET /: la portada sin restaurante («Abre el enlace que te compartió el restaurante»).
+func (h *handlers) pedidosHome(w http.ResponseWriter, r *http.Request) {
+	h.writePage(w, r, http.StatusOK, h.pedidos.shell.render(pedidosHomeMeta, nil))
+}
+
+// pedidosPage atiende GET /{slug}: la página de pedidos de una sucursal, con sus etiquetas y sus datos.
+//
+//   - Un nombre que no puede ser una dirección (favicon.ico, robots.txt) responde 404 en problem+json, sin página.
+//   - Una dirección que no existe responde 404 con la página «No encontramos esta página».
+//   - Si la base falla, responde la página sin datos (200) y lo anota: la página los pide a la API y, si tampoco
+//     puede, muestra «No pudimos cargar el menú» con «Reintentar». Un cliente nunca ve una página en blanco.
+func (h *handlers) pedidosPage(w http.ResponseWriter, r *http.Request) {
+	raw := r.PathValue("slug")
+	if _, ok := storefront.LookupSlug(raw); !ok {
+		h.notFound(w, r)
+		return
+	}
+	page, branch, err := h.openStorefront(r.Context(), raw)
+	if errors.Is(err, storefront.ErrNotFound) {
+		h.writePage(w, r, http.StatusNotFound, h.pedidos.shell.render(pedidosNotFoundMeta, nil))
+		return
+	}
+	if err == nil {
+		var clock businessday.Clock
+		if clock, err = businessday.NewClock(branch.Timezone, branch.DayStart); err == nil {
+			var out storefrontJSON
+			if out, err = h.storefrontBody(r.Context(), page, branch, clock.Date(h.now())); err == nil {
+				var data []byte
+				if data, err = json.Marshal(out); err == nil {
+					h.writePage(w, r, http.StatusOK, h.pedidos.shell.render(storefrontMeta(out), data))
+					return
+				}
+			}
+		}
+	}
+	h.logger.Error("no se pudo armar la página de pedidos; se manda sin datos", "error", err, "slug", raw)
+	h.writePage(w, r, http.StatusOK, h.pedidos.shell.render(pedidosHomeMeta, nil))
+}
+
+// writePage responde una página HTML con su ETag (la huella del HTML) y no-cache: el navegador la guarda, pero pregunta
+// antes de usarla y recibe 304 si nada cambió (ni el menú, ni lo agotado, ni el día).
+func (h *handlers) writePage(w http.ResponseWriter, r *http.Request, status int, body []byte) {
+	sum := sha256.Sum256(body)
+	etag := `"` + hex.EncodeToString(sum[:16]) + `"`
+	w.Header().Set("ETag", etag)
+	w.Header().Set("Cache-Control", "no-cache")
+	// nosniff: el navegador no adivina otro tipo que el declarado. Los demás encabezados de seguridad (CSP) se ponen
+	// con Caddy en producción (P-094).
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	if status == http.StatusOK && r.Header.Get("If-None-Match") == etag {
+		w.WriteHeader(http.StatusNotModified)
+		return
+	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.WriteHeader(status)
+	if _, err := w.Write(body); err != nil {
+		h.logger.Warn("no se pudo escribir la página", "error", err, "path", r.URL.Path)
+	}
+}
+
+// pedidosAsset atiende GET /assets/{file...}: el JavaScript, el CSS y la fuente compilados.
+//
+// Vite pone la huella del contenido en el nombre (index-CmfbcNqn.js): un archivo con ese nombre nunca cambia, así que
+// se guarda un año sin preguntar (immutable). Lo que no existe responde 404 en problem+json, sin ese encabezado: un
+// 404 guardado un año sería un archivo perdido para siempre en ese celular.
+func (h *handlers) pedidosAsset(w http.ResponseWriter, r *http.Request) {
+	name := path.Join("assets", r.PathValue("file"))
+	// fs.Stat rechaza rutas inválidas («..»): no se sale de la carpeta. Una carpeta tampoco se lista.
+	info, err := fs.Stat(h.pedidos.files, name)
+	if err != nil || info.IsDir() {
+		h.notFound(w, r)
+		return
+	}
+	w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	// http.ServeFileFS pone el tipo según la extensión y atiende Range e If-Modified-Since.
+	http.ServeFileFS(w, r, h.pedidos.files, name)
+}

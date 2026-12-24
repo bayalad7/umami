@@ -60,9 +60,10 @@ menú: las secciones, el editor de productos con su tabla de precios y la vista 
 «Restaurar», lo de cada sucursal y sus estaciones ([ADR-0028](../adr/0028-editor-de-menu-y-tabla-de-precios.md)). Las
 áreas de caja, mesas, cocina y reparto todavía son avisos que se llenan en los sprints siguientes. Desde la 1.4.1 está
 también `apps/pedidos`, la web de los clientes: la página de cada sucursal por su dirección pública, con la marca del
-restaurante, sus secciones y el «precio desde» de cada producto ([ADR-0029](../adr/0029-pagina-de-pedidos-direccion-marca-y-prerender.md));
-que la API sirva esa página con los datos dentro del HTML llega en el tramo C de la 1.4.1. Lo marcado con línea
-punteada se diseñó y llega en el sprint indicado.
+restaurante, sus secciones y el «precio desde» de cada producto ([ADR-0029](../adr/0029-pagina-de-pedidos-direccion-marca-y-prerender.md)).
+En desarrollo la sirve Vite; con `UMAMI_PEDIDOS_DIR`, la sirve la API ya compilada, con el título, las etiquetas `og:`
+para WhatsApp y los datos dentro del HTML (`httpapi.PedidosApp`, fuera del contrato; ver «La página de pedidos» abajo).
+Lo marcado con línea punteada se diseñó y llega en el sprint indicado.
 
 ```mermaid
 flowchart TB
@@ -149,7 +150,8 @@ flowchart TB
     WEB -->|"HTTPS :5180, proxy /v1<br/>(mismo origen)"| HTTP
     PED --> APIC
     PED -->|"restaurantTheme"| UI
-    PED -->|"HTTPS :5181, proxy /v1<br/>(GET /v1/storefronts/…)"| HTTP
+    PED -->|"desarrollo: HTTPS :5181, proxy /v1<br/>(GET /v1/storefronts/…)"| HTTP
+    HTTP -->|"UMAMI_PEDIDOS_DIR: sirve dist/<br/>en /{slug} con og: y los datos"| PED
     RT["realtime, WebSocket (1.5.1)"]:::futuro -.-> AA
     classDef futuro stroke-dasharray: 5 5
 ```
@@ -162,6 +164,40 @@ Reglas que el diagrama muestra:
   las migraciones corren como `umami_owner` (ADR-0011).
 - **Antes de saber la empresa** (iniciar sesión, reconocer un token) la API solo puede llamar funciones del esquema
   `auth`; ese esquema no tiene tablas (ADR-0026).
+
+## La página de pedidos: un enlace, una página completa
+
+El restaurante comparte `https://…/la-ola-centro`. Quien lo abre puede ser WhatsApp (que no ejecuta JavaScript y solo
+lee el `<head>` para la vista previa) o el celular de un cliente con señal mala. Por eso la API no manda una página
+vacía que después pide el menú: con `UMAMI_PEDIDOS_DIR`, toma el `index.html` que compiló Vite y le agrega lo de cada
+sucursal (ADR-0029 §4). Implementado en la 1.4.1, tramo C; en producción, con la imagen de Docker de la 1.6.1 (P-093).
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant W as WhatsApp o navegador
+    participant M as httpapi: mux
+    participant P as PedidosApp (index.html partido al arrancar)
+    participant S as store
+    W->>M: GET /la-ola-centro
+    Note over M: «GET /health» y «GET /v1/…» son más específicos<br/>y ganan; una palabra reservada (favicon.ico) da 404 problem+json
+    M->>S: FindStorefront + FindOpenBranch + LoadMenuOn (día de entrega)
+    alt la dirección no existe
+        M-->>W: 404 · página «No encontramos esta página» (noindex)
+    else existe
+        M->>P: título, og:, theme-color y la respuesta de GET /v1/storefronts/{slug}
+        P-->>M: HTML (todo escapado) con ETag
+        M-->>W: 200 text/html, no-cache (304 si el ETag coincide)
+    end
+    W->>M: GET /assets/index-….js (y el CSS y la fuente)
+    M-->>W: 200, immutable por un año (el nombre lleva la huella)
+    Note over W: apps/pedidos lee los datos del script umami-storefront<br/>y pinta sin pedir nada; restaurantTheme decide el color
+```
+
+Si la base falla al armar la página, la API la manda sin datos (200) y la página los pide a la API; si tampoco puede,
+dice «No pudimos cargar el menú» con «Reintentar». Estas rutas no están en `routeTable` ni en el contrato: no son
+operaciones de la API, sino páginas (`contracts/README.md`). Sus datos son los de `GET /v1/storefronts/{slug}`, y las
+pruebas comprueban que coinciden.
 
 ## Cómo atraviesa una petición el backend
 

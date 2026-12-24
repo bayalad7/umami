@@ -79,6 +79,11 @@ type Config struct {
 	// producción, donde queda vacía (un enlace a localhost no le serviría a nadie) y cmd/api se niega a arrancar sin
 	// ella. Los demás comandos (migrate, seed, admin) no la necesitan.
 	WebURL string
+	// PedidosDir viene de UMAMI_PEDIDOS_DIR: la carpeta con la web de pedidos ya compilada (apps/pedidos/dist, sesión
+	// 1.4.1, ADR-0029 §4). Si tiene valor, la API sirve también esa página: /{dirección} con las etiquetas para
+	// compartir y los datos dentro del HTML, y sus archivos en /assets/. Por omisión: vacía, y la API solo responde la
+	// API (en desarrollo, Vite sirve la página). Se guarda tal cual: cmd/api revisa al arrancar que tenga index.html.
+	PedidosDir string
 }
 
 // LookupFunc busca una variable de entorno: devuelve su valor y si existe.
@@ -163,6 +168,10 @@ func Load(lookup LookupFunc) (Config, error) {
 		cfg.WebURL = DefaultWebURL
 	}
 
+	if v, ok := lookup("UMAMI_PEDIDOS_DIR"); ok {
+		cfg.PedidosDir = v
+	}
+
 	// errors.Join devuelve nil si la lista está vacía, así que solo hay error si hubo problemas.
 	if err := errors.Join(problems...); err != nil {
 		// Devolvemos Config{} (el «valor cero» del struct: todos sus campos vacíos) para que
@@ -199,6 +208,7 @@ func (c Config) LogValue() slog.Value {
 		slog.String("migrations_database_url", redactURL(c.MigrationsDatabaseURL)),
 		slog.String("admin_database_url", redactURL(c.AdminDatabaseURL)),
 		slog.String("web_url", c.WebURL), // No lleva secretos: es la dirección pública de apps/web.
+		slog.String("pedidos_dir", c.PedidosDir),
 	)
 }
 

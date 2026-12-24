@@ -36,6 +36,7 @@ import (
 	"os/signal"          // Ctrl+C.
 	"strings"            // Cuerpos de petición.
 	"syscall"            // SIGTERM.
+	"testing/fstest"     // fstest.MapFS: la web de pedidos mínima, en memoria.
 	"time"               // La etiqueta de la corrida.
 
 	"github.com/jackc/pgx/v5/pgtype"  // Texto que puede ser nulo y la hora del día de operación.
@@ -151,12 +152,26 @@ func run(args []string, lookup config.LookupFunc, out io.Writer) error {
 		}
 	}
 
+	// La web de pedidos que sirve la API (ADR-0029 §4): la compilada de UMAMI_PEDIDOS_DIR si está en .env; si no, un
+	// index.html mínimo en memoria (fstest.MapFS es una carpeta en memoria de la librería estándar), con lo mismo que
+	// la API necesita para partirlo. Así la escena pedidos ve las etiquetas de WhatsApp aunque nadie haya compilado
+	// apps/pedidos.
+	var pedidos *httpapi.PedidosApp
+	if cfg.PedidosDir != "" {
+		pedidos, err = httpapi.NewPedidosApp(os.DirFS(cfg.PedidosDir))
+	} else {
+		pedidos, err = httpapi.NewPedidosApp(fstest.MapFS{"index.html": {Data: []byte(minimalPedidosHTML)}})
+	}
+	if err != nil {
+		return err
+	}
+
 	// La API de verdad, por HTTPS en un puerto local. El logger de la API escribe en la salida de errores.
 	devices := auth.NewDeviceService(svc, st)
 	srv := httptest.NewTLSServer(httpapi.NewRouter(httpapi.Deps{
 		Version: "datos-ficticios", Logger: slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelWarn})),
 		DB: pool, Auth: svc, Devices: devices, Approvals: auth.NewApprovalService(devices, st), Access: st,
-		Menu: st, MenuEditor: st, BranchMenu: st, Storefront: st, Idempotency: st,
+		Menu: st, MenuEditor: st, BranchMenu: st, Storefront: st, Pedidos: pedidos, Idempotency: st,
 		Invitations: auth.NewInvitationService(svc, st), WebURL: cfg.WebURL,
 		// 120 y no 30 como cmd/api: aquí todas las personas ficticias salen de la misma IP (127.0.0.1) y las escenas
 		// juntas pasan de 30 peticiones con límite por IP. El 429 de la escena auth viene del bloqueo por correo.

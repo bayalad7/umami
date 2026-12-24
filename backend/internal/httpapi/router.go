@@ -51,6 +51,9 @@ type Deps struct {
 	// Storefront es lo que usan las rutas de la página de pedidos (el store la cumple; ADR-0029). Si es nil, esas rutas
 	// no se registran; la página pública necesita además Menu.
 	Storefront StorefrontStore
+	// Pedidos es la web de pedidos compilada (NewPedidosApp con UMAMI_PEDIDOS_DIR). Si no es nil (y hay Storefront y
+	// Menu), la API sirve también la página de cada sucursal en /{slug}, su portada en / y sus archivos en /assets/.
+	Pedidos *PedidosApp
 	// BranchMenu son los ajustes del menú, las estaciones y lo agotado de una sucursal (el store la cumple). Si es nil
 	// (o no hay Menu), esas rutas no se registran.
 	BranchMenu BranchMenuStore
@@ -80,7 +83,7 @@ func NewRouter(d Deps) http.Handler {
 	// ruta puede quedar sin permiso declarado. Una sin handler (todavía no implementada) o sin sus dependencias no
 	// se registra y responde 404. Desde Go 1.22 el patrón lleva el método: "GET /health" solo acepta GET (y HEAD);
 	// otro método recibe 405, que withProblemFallback convierte en problem+json.
-	h := &handlers{logger: d.Logger, version: d.Version, db: d.DB, auth: d.Auth, devices: d.Devices, approvals: d.Approvals, invitations: d.Invitations, webURL: d.WebURL, access: d.Access, limiter: d.Limiter, idem: d.Idempotency, menu: d.Menu, editor: d.MenuEditor, branchMenu: d.BranchMenu, storefront: d.Storefront, now: d.Now}
+	h := &handlers{logger: d.Logger, version: d.Version, db: d.DB, auth: d.Auth, devices: d.Devices, approvals: d.Approvals, invitations: d.Invitations, webURL: d.WebURL, access: d.Access, limiter: d.Limiter, idem: d.Idempotency, menu: d.Menu, editor: d.MenuEditor, branchMenu: d.BranchMenu, storefront: d.Storefront, pedidos: d.Pedidos, now: d.Now}
 	for _, spec := range routeTable() {
 		if spec.handler == nil || (spec.Idempotent && d.Idempotency == nil) {
 			continue
@@ -90,6 +93,16 @@ func NewRouter(d Deps) http.Handler {
 			continue
 		}
 		mux.HandleFunc(spec.Method+" "+spec.Path, h.wrap(spec, f))
+	}
+
+	// La web de pedidos (ADR-0029 §4): páginas HTML y archivos, no operaciones de la API, así que van fuera de
+	// routeTable y del contrato (contracts/README.md). Son públicas, de solo lectura, y no chocan con la API: el mux
+	// elige el patrón más específico, así que «GET /health» y «GET /v1/…» ganan a «GET /{slug}». «{$}» es solo «/»
+	// exacto. Las palabras reservadas de internal/storefront (v1, health, assets…) nunca son direcciones.
+	if d.Pedidos != nil && d.Storefront != nil && d.Menu != nil {
+		mux.HandleFunc("GET /{$}", h.pedidosHome)
+		mux.HandleFunc("GET /{slug}", h.pedidosPage)
+		mux.HandleFunc("GET /assets/{file...}", h.pedidosAsset)
 	}
 
 	// Las capas se leen de adentro hacia afuera: la última que se aplica es la primera que corre.

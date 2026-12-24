@@ -6,6 +6,7 @@ import (
 	"fmt"           // El reporte.
 	"io"            // io.Writer e io.ReadAll.
 	"net/http"      // La petición que lee el ETag.
+	"regexp"        // El og:title de la página.
 	"strings"       // strings.ToUpper.
 
 	"github.com/jackc/pgx/v5/pgxpool" // El pool del dueño para el resumen.
@@ -20,6 +21,8 @@ import (
 //   - Gerardo (ADM en El Faro) elige El Faro y le pone su color y su dirección.
 //   - Un cliente sin sesión abre la página de Centro (con el menú si corrió la escena catalogo), la vuelve a pedir con
 //     su ETag (304: nada cambió), la escribe en mayúsculas (es la misma) y prueba una dirección que no existe (404).
+//   - WhatsApp descarga el enlace de Centro (la página HTML, no la API) y lee su og:title para la vista previa; un
+//     enlace viejo da la página «no encontrada» (404).
 //
 // Las direcciones llevan la marca de la corrida («la-ola-centro-1224-150405»): son únicas en todo Umami y la base de
 // desarrollo guarda las de corridas anteriores.
@@ -150,8 +153,37 @@ func (f *flows) sceneStorefront() error {
 		"/v1/storefronts/no-existe-"+w.tag, "", 404); err != nil {
 		return err
 	}
+
+	// El enlace que comparte el restaurante es la página, no la API (ADR-0029 §4): WhatsApp la descarga sin ejecutar
+	// JavaScript y arma la vista previa con su título y sus etiquetas og:.
+	html, err := f.step("whatsapp-ped", "WhatsApp arma la vista previa del enlace de Centro", "GET", "/"+f.slugs["centro"], "", 200)
+	if err != nil {
+		return err
+	}
+	if m := ogTitle.FindSubmatch(html); m != nil {
+		fmt.Fprintf(f.out, "    (la vista previa dice «%s»)\n", m[1])
+	} else {
+		fmt.Fprintf(f.out, "    ⚠ la página no trae og:title\n")
+	}
+	if _, err := f.step("whatsapp-ped", "Alguien abre un enlace viejo (página «no encontrada»)", "GET",
+		"/no-existe-"+w.tag, "", 404); err != nil {
+		return err
+	}
 	return nil
 }
+
+// ogTitle saca el título de la vista previa (<meta property="og:title" content="…">) de la página.
+var ogTitle = regexp.MustCompile(`<meta property="og:title" content="([^"]*)">`)
+
+// minimalPedidosHTML es la web de pedidos más chica que la API sabe servir (un <title>, un </head> y un </body>): la
+// usan los datos ficticios cuando .env no tiene UMAMI_PEDIDOS_DIR. Sin el JavaScript de apps/pedidos no muestra el
+// menú, pero sí trae lo que lee WhatsApp.
+const minimalPedidosHTML = `<!doctype html>
+<html lang="es-MX" data-theme="light">
+<head><meta charset="utf-8"><title>Pedidos en línea</title></head>
+<body><div id="root"></div></body>
+</html>
+`
 
 // readStorefront abre la página pública sin sesión y devuelve su ETag y su cuerpo. No usa step porque necesita leer
 // el encabezado ETag, que step no devuelve.

@@ -51,13 +51,18 @@ declarada en cada consulta (ADR-0011), y ninguna dependencia nueva sin ADR.
    (los archivos de `vite build`, en la carpeta de `UMAMI_PEDIDOS_DIR`). Para cada dirección toma el `index.html` y le
    agrega, con todo escapado:
    - el título y las etiquetas `og:` (nombre del restaurante, descripción e imagen), para la vista previa de WhatsApp;
-   - el color del restaurante, como variable de CSS;
+   - el color del restaurante en `<meta name="theme-color">` (la barra del navegador del celular);
    - la respuesta de `GET /v1/storefronts/{slug}` dentro del HTML, para que la página no espere otra petición.
 
    La app de React usa esos datos si vienen y, si no (en desarrollo, con Vite), los pide a la API. Si con esto no se
    cumple el presupuesto de 2 s, el siguiente paso es que Go escriba también el encabezado (nombre y logo) en el HTML.
-   Esto llega en el tramo C de la 1.4.1. Dónde corre en producción (la misma API detrás de Caddy) se confirma en la
-   1.6.1.
+   Dónde corre en producción (la misma API detrás de Caddy) se confirma en la 1.6.1 (P-093).
+
+   **Ajuste del tramo C de la 1.4.1 (2026-12-24):** el color **no** va como variable de CSS, como decía el borrador.
+   Decidir si un color se puede usar de fondo o solo como franja es la regla de contraste de `restaurantTheme()`
+   (`@umami/ui`), y esa regla vive en un solo lugar: la página la aplica al cargar. Go solo pone `theme-color`, que no
+   lleva texto encima. Las páginas HTML (`/`, `/{slug}` y `/assets/…`) no son operaciones de la API: quedan fuera de
+   `contracts/openapi.yaml` y de `routeTable` (`contracts/README.md`), y solo se registran si hay `UMAMI_PEDIDOS_DIR`.
 5. **El «precio desde» lo calcula el servidor.** `from_price_cents` en cada producto del menú público: el precio de
    uno más bajo entre las combinaciones que se pueden pedir ese día en la sucursal (con su precio propio, los recargos
    de las opciones y sin lo agotado). Es nulo si el producto está agotado o tiene demasiadas combinaciones para

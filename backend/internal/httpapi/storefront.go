@@ -1,10 +1,11 @@
 package httpapi
 
 import (
-	"context"       // Firma de StorefrontStore.
+	"context"       // Firma de StorefrontStore y de lo que arma la página.
 	"encoding/json" // Leer un campo de un PATCH que puede venir, no venir o venir en null.
 	"errors"        // errors.Is.
 	"net/http"      // Handlers.
+	"time"          // El día de entrega de la página.
 
 	"uuid" // Ids.
 
@@ -154,23 +155,9 @@ func toSettingsJSON(s storefront.Settings) storefrontSettingsJSON {
 // getStorefront atiende GET /v1/storefronts/{slug}: la página de una sucursal por su dirección pública, con el menú del
 // día de entrega. Una dirección que no puede existir responde 404 sin preguntarle a la base.
 func (h *handlers) getStorefront(w http.ResponseWriter, r *http.Request) {
-	slug, ok := storefront.LookupSlug(r.PathValue("slug"))
-	if !ok {
-		h.notFound(w, r)
-		return
-	}
-	page, err := h.storefront.FindStorefront(r.Context(), slug)
+	page, branch, err := h.openStorefront(r.Context(), r.PathValue("slug"))
 	if errors.Is(err, storefront.ErrNotFound) {
 		h.notFound(w, r)
-		return
-	}
-	if err != nil {
-		h.internalError(w, r, err)
-		return
-	}
-	branch, err := h.menu.FindOpenBranch(r.Context(), page.BranchID)
-	if errors.Is(err, catalog.ErrBranchNotFound) {
-		h.notFound(w, r) // Se archivó entre las dos consultas.
 		return
 	}
 	if err != nil {
@@ -181,15 +168,46 @@ func (h *handlers) getStorefront(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	menu, err := h.menu.LoadMenuOn(r.Context(), branch.CompanyID, branch.ID, day)
+	out, err := h.storefrontBody(r.Context(), page, branch, day)
 	if err != nil {
 		h.internalError(w, r, err)
 		return
 	}
+	h.writeCacheable(w, r, out)
+}
+
+// openStorefront busca la sucursal de una dirección pública: su página (marca, sucursal y las otras sucursales) y la
+// sucursal abierta. Devuelve storefront.ErrNotFound si la dirección no puede existir (sin preguntarle a la base), si
+// no existe o si la sucursal se archivó entre las dos consultas. La usan la ruta JSON y la página HTML
+// (storefront_page.go).
+func (h *handlers) openStorefront(ctx context.Context, raw string) (storefront.Page, catalog.Branch, error) {
+	slug, ok := storefront.LookupSlug(raw)
+	if !ok {
+		return storefront.Page{}, catalog.Branch{}, storefront.ErrNotFound
+	}
+	page, err := h.storefront.FindStorefront(ctx, slug)
+	if err != nil {
+		return storefront.Page{}, catalog.Branch{}, err
+	}
+	branch, err := h.menu.FindOpenBranch(ctx, page.BranchID)
+	if errors.Is(err, catalog.ErrBranchNotFound) {
+		return storefront.Page{}, catalog.Branch{}, storefront.ErrNotFound // Se archivó entre las dos consultas.
+	}
+	if err != nil {
+		return storefront.Page{}, catalog.Branch{}, err
+	}
+	return page, branch, nil
+}
+
+// storefrontBody arma la respuesta de la página de una sucursal con el menú del día de entrega day.
+func (h *handlers) storefrontBody(ctx context.Context, page storefront.Page, branch catalog.Branch, day time.Time) (storefrontJSON, error) {
+	menu, err := h.menu.LoadMenuOn(ctx, branch.CompanyID, branch.ID, day)
+	if err != nil {
+		return storefrontJSON{}, err
+	}
 	menuJSON, err := toPublicMenuJSON(branch, day.Format(businessday.Layout), menu)
 	if err != nil {
-		h.internalError(w, r, err)
-		return
+		return storefrontJSON{}, err
 	}
 	out := storefrontJSON{Slug: page.Slug, Restaurant: toRestaurantJSON(page.Brand),
 		Branch:        storefrontBranchJSON{ID: page.BranchID, Name: page.BranchName, Address: optional(page.Address), Phone: optional(page.Phone)},
@@ -197,7 +215,7 @@ func (h *handlers) getStorefront(w http.ResponseWriter, r *http.Request) {
 	for _, o := range page.Others {
 		out.OtherBranches = append(out.OtherBranches, storefrontLinkJSON{Slug: *o.Slug, Name: o.Name})
 	}
-	h.writeCacheable(w, r, out)
+	return out, nil
 }
 
 // getStorefrontSettings atiende GET /v1/storefront: la marca de la empresa y la dirección de cada sucursal.

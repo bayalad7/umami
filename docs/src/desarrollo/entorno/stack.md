@@ -50,7 +50,7 @@ está en las tablas de abajo.
 | `coder/websocket` | 1.5.1 | — | — |
 | River | 2.6.2 | — | — |
 | Docker (imagen `golang` → `distroless`) | Sí | — | — |
-| Caddy (HTTPS) | 1.6.1 (sirve la API, `apps/web` y `apps/pedidos`) | — | — |
+| Caddy (HTTPS) | 1.6.1 (delante de la API, que también sirve `apps/pedidos` con `UMAMI_PEDIDOS_DIR`, P-093; y `apps/web`) | — | — |
 
 ### Pantallas
 

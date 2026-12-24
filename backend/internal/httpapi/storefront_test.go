@@ -155,6 +155,41 @@ func TestStorefrontOverHTTP(t *testing.T) {
 // catálogos de ejemplo (la taquería está en get-storefront-page-200). La marca es inventada a propósito: un amarillo
 // con poco contraste (situación 8 de ux/referentes.md), y la tostiaguachile está agotada hasta que alguien la regrese.
 func TestStorefrontPageWithTheElMachinMenu(t *testing.T) {
+	m := elMachinStorefront(t)
+	db, slug, color, tosti := m.db, m.slug, m.color, m.tosti
+	router := NewRouter(Deps{Version: "test", Logger: discardLogger(), Menu: db.Store, Storefront: db.Store, Now: menuNow})
+	req := httptest.NewRequest(http.MethodGet, "/v1/storefronts/"+slug, nil)
+	rec := httptest.NewRecorder()
+	router.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("página de El Machín: %d %s", rec.Code, rec.Body)
+	}
+	page := decode[storefrontJSON](t, rec.Body.Bytes())
+	var products, soldOut int
+	for _, c := range page.Menu.Categories {
+		for _, p := range c.Products {
+			products++
+			if p.SoldOut {
+				soldOut++
+				if p.ID != tosti || p.FromPrice != nil {
+					t.Errorf("agotado sin precio desde: %+v", p)
+				}
+			}
+		}
+	}
+	if len(page.Menu.Categories) != 9 || products != 16 || soldOut != 1 || *page.Restaurant.BrandColor != color {
+		t.Errorf("página de El Machín: %d secciones, %d productos, %d agotados, color %v", len(page.Menu.Categories), products,
+			soldOut, page.Restaurant.BrandColor)
+	}
+	checkContractNormalized(t, "get-storefront-page-el-machin-200", http.MethodGet, "/v1/storefronts/{slug}", rec)
+}
+
+// elMachinStorefront prepara en una base nueva la página de pedidos de El Machín: su menú (16 productos en 9
+// secciones), la dirección mariscos-ficticios, un amarillo de marca con poco contraste (situación 8 de
+// ux/referentes.md) y la tostiaguachile agotada hasta que alguien la regrese. La usan la prueba de la respuesta JSON y
+// las de la página HTML (storefront_page_test.go).
+func elMachinStorefront(t *testing.T) elMachinPage {
+	t.Helper() // Si algo falla aquí, el error apunta a la línea de la prueba que la llamó.
 	db := storetest.New(t)
 	ctx := t.Context()
 	f, err := catalogfile.Read(filepath.Join("..", "..", "..", "contracts", "examples", "pricing", "el-machin", "catalog.json"))
@@ -190,29 +225,13 @@ func TestStorefrontPageWithTheElMachinMenu(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	router := NewRouter(Deps{Version: "test", Logger: discardLogger(), Menu: db.Store, Storefront: db.Store, Now: menuNow})
-	req := httptest.NewRequest(http.MethodGet, "/v1/storefronts/"+slug, nil)
-	rec := httptest.NewRecorder()
-	router.ServeHTTP(rec, req)
-	if rec.Code != http.StatusOK {
-		t.Fatalf("página de El Machín: %d %s", rec.Code, rec.Body)
-	}
-	page := decode[storefrontJSON](t, rec.Body.Bytes())
-	var products, soldOut int
-	for _, c := range page.Menu.Categories {
-		for _, p := range c.Products {
-			products++
-			if p.SoldOut {
-				soldOut++
-				if p.ID != tosti || p.FromPrice != nil {
-					t.Errorf("agotado sin precio desde: %+v", p)
-				}
-			}
-		}
-	}
-	if len(page.Menu.Categories) != 9 || products != 16 || soldOut != 1 || *page.Restaurant.BrandColor != color {
-		t.Errorf("página de El Machín: %d secciones, %d productos, %d agotados, color %v", len(page.Menu.Categories), products,
-			soldOut, page.Restaurant.BrandColor)
-	}
-	checkContractNormalized(t, "get-storefront-page-el-machin-200", http.MethodGet, "/v1/storefronts/{slug}", rec)
+	return elMachinPage{db: db, slug: slug, color: color, tosti: tosti}
+}
+
+// elMachinPage es lo que deja elMachinStorefront.
+type elMachinPage struct {
+	db    *storetest.DB
+	slug  string    // La dirección pública.
+	color string    // El color de la marca.
+	tosti uuid.UUID // El producto agotado.
 }

@@ -3,7 +3,7 @@
 // Cómo se prueba: como en apps/web, Testing Library busca lo que se ve COMO LO HARÍA UNA PERSONA (por su papel y su
 // nombre), no por clases de CSS.
 
-import { screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -135,6 +135,17 @@ describe('la marca blanca (situaciones 9 y 10)', () => {
   it('sin logo, solo el nombre (no queda una caja vacía)', async () => {
     renderApp('/tacos-del-centro', serve(taqueria));
     await screen.findByRole('heading', { level: 1 });
+    expect(screen.queryByRole('presentation')).not.toBeInTheDocument();
+  });
+
+  it('si el logo no carga, se quita la caja (no queda un hueco blanco)', async () => {
+    const page = withChanges(taqueria, (copy) => {
+      copy.restaurant.logo_url = 'https://imagenes.example/ya-no-existe.png';
+    });
+    renderApp('/tacos-del-centro', serve(page));
+    await screen.findByRole('heading', { level: 1 });
+    // jsdom no descarga imágenes: `fireEvent.error` hace lo que haría el navegador si la dirección no responde.
+    fireEvent.error(screen.getByRole('presentation'));
     expect(screen.queryByRole('presentation')).not.toBeInTheDocument();
   });
 });

@@ -46,7 +46,13 @@ Los dos corren en el job «Contratos» del CI, que también corre cuando cambian
 
 **Rutas.**
 
-- Todo empieza con `/v1`, salvo `/health`. Colecciones en plural y en inglés (ADR-0016): `/v1/branches/{branch_id}/orders`.
+- Todo empieza con `/v1`, salvo `/health` y `/ready`.
+- **Las páginas HTML no están en el contrato, a propósito.** Con `UMAMI_PEDIDOS_DIR`, la API sirve también la web de
+  pedidos compilada: `GET /` (portada), `GET /{slug}` (la página de una sucursal, con sus etiquetas `og:` y la respuesta
+  de `GET /v1/storefronts/{slug}` dentro) y `GET /assets/…` (sus archivos). No son operaciones que llame una app, sino
+  lo que abre el navegador o lo que descarga WhatsApp para la vista previa (ADR-0029 §4). Sus datos son los de
+  `GET /v1/storefronts/{slug}`, que sí está en el contrato; las pruebas de Go comprueban que son los mismos. Por eso
+  ninguna dirección pública puede ser una palabra reservada como `v1`, `health` o `assets`. Colecciones en plural y en inglés (ADR-0016): `/v1/branches/{branch_id}/orders`.
 - La **empresa** sale del token; la **sucursal** va en la ruta (`/v1/branches/{branch_id}/…`) para todo lo que es de una
   sucursal. El **menú** es de la empresa y va en `/v1/menu/…`; los ajustes de una sucursal, en
   `/v1/branches/{branch_id}/menu/…`.

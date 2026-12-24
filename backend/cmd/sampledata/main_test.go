@@ -63,6 +63,9 @@ func TestSampleDataRunsEveryFlowAndReportsWhatWasStored(t *testing.T) {
 		"branches.slug:    3 sucursales con página de pedidos",
 		// El pulpo agotado es solo una opción: los 16 productos se pueden pedir con otra y todos traen su precio desde.
 		"(la página trae 16 productos, 16 con «desde $X», y 1 sucursal(es) más de La Ola)",
+		// La página HTML (sin UMAMI_PEDIDOS_DIR, la mínima en memoria): La Ola tiene dos sucursales con página, así que
+		// el título lleva la sucursal.
+		"(la vista previa dice «Mariscos La Ola (ficticia ",
 	} {
 		if !strings.Contains(report, want) {
 			t.Errorf("el reporte no dice %q:\n%s", want, report)

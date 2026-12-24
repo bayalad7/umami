@@ -33,7 +33,10 @@ bartender, `REP` repartidor.
 Toda operación de `contracts/openapi.yaml` declara qué pide, también las que todavía no se implementan: el permiso se
 decide junto con el contrato. La tabla completa, generada por la prueba de Go `TestRouteTableIsExported`, está en
 `contracts/fixtures/routes.json`; el router registra las rutas **desde esa misma tabla** (`backend/internal/httpapi/
-routes.go`), así que no puede existir una ruta sin permiso declarado.
+routes.go`), así que no puede existir una ruta sin permiso declarado. La única excepción son las páginas de la web de
+pedidos que sirve la API con `UMAMI_PEDIDOS_DIR` (`GET /`, `GET /{slug}` y `GET /assets/…`, desde la 1.4.1): no son
+operaciones de la API sino HTML y archivos, públicos y de solo lectura, con los mismos datos que la ruta pública
+`GET /v1/storefronts/{slug}` (ADR-0029 §4, [Arquitectura](arquitectura.md)).
 
 | Lo que pide | Qué significa | Ejemplos |
 |---|---|---|

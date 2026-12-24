@@ -157,9 +157,12 @@ Lo que hace la página (ADR-0029):
   «Agotado por hoy».
 - Usa siempre el tema claro (los logos suelen venir sobre fondo blanco).
 
-En producción, la API sirve lo compilado (`apps/pedidos/dist/`) con las etiquetas para WhatsApp y los datos de la
-página dentro del HTML, así que no espera otra petición (tramo C de la 1.4.1). En desarrollo, la página los pide a la
-API. Sin service worker: todavía no se instala como app (P-092).
+Con `UMAMI_PEDIDOS_DIR=apps/pedidos/dist` en `.env`, la API sirve lo compilado en `http://localhost:8090/<dirección>`,
+como en producción: con el título, las etiquetas para WhatsApp, el color en `theme-color` y los datos de la página
+dentro del HTML, así que no espera otra petición (ADR-0029 §4; cómo probarlo en
+[Servicios](servicios.md)). Después de cambiar `apps/pedidos`, vuelve a compilar y reinicia la API: lee `index.html`
+una sola vez al arrancar. En desarrollo, con Vite, la página pide los datos a la API. En la imagen de Docker todavía no
+está (P-093). Sin service worker: todavía no se instala como app (P-092).
 
 Las pruebas (`pnpm --filter @umami/pedidos test`) usan respuestas **reales** del servidor guardadas en
 `contracts/fixtures/responses/`: la taquería (`get-storefront-page-200`) y El Machín
@@ -210,6 +213,7 @@ lint` incluye que los tipos generados estén al día con el contrato (`scripts/g
 | `capturas` dice «No encontré Firefox» | Firefox no está en `/Applications` | `FIREFOX=/ruta/a/firefox pnpm --filter @umami/bocetos capturas` |
 | `pnpm --filter @umami/web dev` dice «Falta el certificado HTTPS de desarrollo» | No has generado el certificado | `mkcert -install` y `scripts/servicios/certificado-web.sh` |
 | `pnpm --filter @umami/pedidos dev` dice «Falta el certificado HTTPS de desarrollo en apps/pedidos/.certs/» | El certificado es de antes de la 1.4.1 (solo estaba en `apps/web`) | `scripts/servicios/certificado-web.sh` otra vez |
+| La API no arranca: «la web de pedidos no tiene index.html» | `UMAMI_PEDIDOS_DIR` apunta a una carpeta sin compilar (o la ruta no es desde la raíz del repositorio) | `pnpm --filter @umami/pedidos build`, o deja `UMAMI_PEDIDOS_DIR=` vacía |
 | La web de pedidos dice «No encontramos esta página» | La dirección no existe en tu base (cada corrida de los datos ficticios tiene las suyas) | Copia la dirección del reporte de la escena `pedidos` |
 | «Port 5180 is already in use» | Quedó otro Vite de `apps/web` abierto | `lsof -nP -iTCP:5180 -sTCP:LISTEN` para ver cuál es; ciérralo con Ctrl+C en su terminal |
 | La app dice «Algo salió mal» al abrir | La API no está corriendo (el proxy responde 502) | `scripts/servicios/levantar.sh` en otra terminal |

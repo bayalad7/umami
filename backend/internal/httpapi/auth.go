@@ -49,6 +49,7 @@ type handlers struct {
 	editor      MenuEditor
 	branchMenu  BranchMenuStore
 	storefront  StorefrontStore // La página de pedidos (1.4.1, ADR-0029).
+	pedidos     *PedidosApp     // La web de pedidos compilada que sirve la API (1.4.1, ADR-0029 §4); nil sin UMAMI_PEDIDOS_DIR.
 	now         func() time.Time
 }
 

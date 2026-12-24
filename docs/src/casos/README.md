@@ -30,6 +30,8 @@ platillo mal capturado). Los **CU-036 a CU-039** son de la sesión 0.3.2: comple
 [Estados y transiciones](../conceptos/estados.md), y Benjamín los validó el 28 nov 2026.
 El **CU-040** (invitar a una persona con correo) se escribió en la sesión 1.3.4 a partir de ADR-0026 §4, junto con su
 implementación.
+El **CU-041** (ver el menú y compartirlo) se escribió en la sesión 1.4.1 con las situaciones 8 a 10 de
+[Referentes](../ux/referentes.md) (P-024) y ADR-0029, junto con su implementación.
 Categorías sin casos todavía: `plataformas/` (fase 3, con el local nuevo).
 
 Los estados y condiciones que mencionan los casos («Recibida», «Abierta», «Sin atender», «Retrasado», «Por cobrar»…) se
@@ -44,6 +46,7 @@ definen en [Estados y transiciones](../conceptos/estados.md); si un caso usa otr
 | [CU-003 · Seguir el pedido y recibir avisos](clientes/cu-003-seguir-el-pedido.md) | Cliente | 1.4 y 1.5 | Flujo feliz | Validado con El Machín |
 | [CU-034 · Pedido duplicado por reintento](clientes/cu-034-pedido-duplicado-por-reintento.md) | Cliente | 1.4 | Error | Validado con El Machín |
 | [CU-035 · Pedir fuera de horario](clientes/cu-035-pedir-fuera-de-horario.md) | Cliente | 1.4 | Error | Validado con El Machín |
+| [CU-041 · Ver el menú y compartirlo](clientes/cu-041-ver-el-menu-y-compartirlo.md) | Cliente | 1.4 | Flujo feliz | Implementado en la 1.4.1 |
 
 ### Pedidos y mostrador
 

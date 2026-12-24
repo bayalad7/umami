@@ -46,6 +46,22 @@ invitaciones (`<UMAMI_WEB_URL>/invitacion#<token>`). En desarrollo y en pruebas,
 mandar enlaces a `localhost`. Tiene que ser `https://` con servidor, sin usuario, sin `?` y sin `#`; la «/» final se
 quita. Las migraciones, la semilla y `cmd/admin` no la necesitan.
 
+Desde la 1.4.1, **`UMAMI_PEDIDOS_DIR`** (opcional) es la carpeta con la web de pedidos ya compilada
+(`apps/pedidos/dist`, ADR-0029 §4). Con ella, la API sirve también la página de cada sucursal en `/<dirección>`: el
+`index.html` con el título, las etiquetas para la vista previa de WhatsApp y los datos de la página dentro, y sus
+archivos en `/assets/`. Sin ella (lo normal en desarrollo), la API solo responde la API y Vite sirve la página en
+`https://localhost:5181`. Si la carpeta no tiene `index.html`, la API se niega a arrancar. Para probarlo:
+
+```bash
+pnpm --filter @umami/pedidos build
+# en tu .env: UMAMI_PEDIDOS_DIR=apps/pedidos/dist   (levantar.sh lee .env; la ruta es desde la raíz del repositorio)
+scripts/servicios/levantar.sh
+curl -s http://localhost:8090/<dirección> | grep og:title    # la vista previa que verá WhatsApp
+```
+
+Después, abre `http://localhost:8090/<dirección>` en el navegador: es la misma página que en Vite, servida por la API
+como en producción. Para volver a lo normal, deja `UMAMI_PEDIDOS_DIR=` vacía.
+
 ### Datos ficticios: ver qué guarda Umami
 
 `scripts/servicios/datos-ficticios.sh` carga datos inventados en tu base `umami` recorriendo los flujos reales de la

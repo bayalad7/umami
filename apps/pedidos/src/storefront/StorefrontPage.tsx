@@ -16,7 +16,7 @@
 
 import { Link } from '@tanstack/react-router';
 import { Icon, Money, cx, focusRingNative, restaurantTheme, type BrandMode } from '@umami/ui';
-import { useEffect, useId } from 'react';
+import { useEffect, useId, useState } from 'react';
 
 import type { PublicCategory, PublicProduct, Storefront } from './api';
 import { priceLabel } from './price';
@@ -75,6 +75,32 @@ export function StorefrontPage({ page }: { page: Storefront }) {
 }
 
 /**
+ * El logo del restaurante en una caja fija y clara: `object-contain` lo hace caber sin recortarlo (horizontal o
+ * cuadrado) y el fondo claro respeta los logos hechos para fondo blanco. `alt=""`: el nombre ya está escrito.
+ *
+ * Si la imagen no carga (la dirección cambió o el sitio que la guarda no contesta), la caja se quita: una caja vacía
+ * parece un error de la página (situación 9, CU-041). `useState` guarda ese «no cargó» entre un dibujo y otro; el
+ * evento `onError` del `<img>` lo cambia y React vuelve a dibujar sin la caja.
+ */
+function RestaurantLogo({ src }: { src: string }) {
+  const [failed, setFailed] = useState(false);
+  if (failed) return null;
+  return (
+    <img
+      src={src}
+      alt=""
+      width={112}
+      height={64}
+      decoding="async"
+      onError={() => {
+        setFailed(true);
+      }}
+      className="h-16 w-28 shrink-0 rounded-md bg-surface-raised object-contain p-1"
+    />
+  );
+}
+
+/**
  * El encabezado: el nombre del restaurante (el título de la página), la sucursal con su domicilio y teléfono, el logo
  * y las otras sucursales.
  *
@@ -112,16 +138,8 @@ function RestaurantHeader({ page, mode }: { page: Storefront; mode: BrandMode })
           )}
         </div>
         {restaurant.logo_url !== null && (
-          // Una caja fija y clara para cualquier logo: `object-contain` lo hace caber sin recortarlo (horizontal o
-          // cuadrado) y el fondo claro respeta los logos hechos para fondo blanco. `alt=""`: el nombre ya está escrito.
-          <img
-            src={restaurant.logo_url}
-            alt=""
-            width={112}
-            height={64}
-            decoding="async"
-            className="h-16 w-28 shrink-0 rounded-md bg-surface-raised object-contain p-1"
-          />
+          // `key`: si cambia el logo, React crea un RestaurantLogo nuevo y su estado («no cargó») empieza de cero.
+          <RestaurantLogo key={restaurant.logo_url} src={restaurant.logo_url} />
         )}
       </div>
       {page.other_branches.length > 0 && (

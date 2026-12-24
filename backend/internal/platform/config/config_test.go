@@ -48,6 +48,7 @@ func TestLoadAppliesDefaultsAndOverrides(t *testing.T) {
 				"MIGRATIONS_DATABASE_URL": "postgres://umami_owner@db:5432/umami",
 				"ADMIN_DATABASE_URL":      "postgres://umami@db:5432/umami",
 				"UMAMI_WEB_URL":           "https://umami.example",
+				"UMAMI_PEDIDOS_DIR":       "/srv/umami/pedidos",
 			},
 			want: Config{
 				Environment:           Production,
@@ -57,6 +58,7 @@ func TestLoadAppliesDefaultsAndOverrides(t *testing.T) {
 				MigrationsDatabaseURL: "postgres://umami_owner@db:5432/umami",
 				AdminDatabaseURL:      "postgres://umami@db:5432/umami",
 				WebURL:                "https://umami.example",
+				PedidosDir:            "/srv/umami/pedidos",
 			},
 		},
 		{

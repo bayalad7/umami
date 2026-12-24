@@ -13,6 +13,7 @@ package main // El paquete main con su función main es lo que Go convierte en u
 import (
 	"context"   // Contexto: lleva cancelaciones y tiempos límite entre funciones.
 	"errors"    // errors.Is compara un error con otro conocido; errors.New, el aviso de UMAMI_WEB_URL.
+	"fmt"       // fmt.Errorf: el error de UMAMI_PEDIDOS_DIR con la carpeta.
 	"log/slog"  // Registro estructurado (en JSON) de la librería estándar.
 	"net/http"  // Servidor HTTP.
 	"os"        // Variables de entorno, salida estándar y código de salida.
@@ -58,6 +59,17 @@ func run(logger *slog.Logger) error {
 		return errors.New("falta UMAMI_WEB_URL: la dirección pública de apps/web (https://…), con la que se arman los enlaces de las invitaciones")
 	}
 
+	// La web de pedidos compilada (ADR-0029 §4): si UMAMI_PEDIDOS_DIR tiene una carpeta, la API sirve la página de cada
+	// sucursal en /{slug}. os.DirFS abre esa carpeta como un fs.FS (solo lectura, sin salirse de ella). Si la carpeta no
+	// tiene un index.html válido, la API no arranca: mejor saberlo aquí que cuando un cliente abra un enlace.
+	var pedidos *httpapi.PedidosApp
+	if cfg.PedidosDir != "" {
+		pedidos, err = httpapi.NewPedidosApp(os.DirFS(cfg.PedidosDir))
+		if err != nil {
+			return fmt.Errorf("UMAMI_PEDIDOS_DIR=%s: %w", cfg.PedidosDir, err)
+		}
+	}
+
 	// ctx se cancela solo cuando llega Ctrl+C (os.Interrupt) o SIGTERM (lo que manda Docker al
 	// detener el contenedor). stop libera el aviso de señales; defer lo ejecuta al salir de run.
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -96,7 +108,7 @@ func run(logger *slog.Logger) error {
 		Addr: cfg.Addr(),
 		Handler: httpapi.NewRouter(httpapi.Deps{
 			Version: version, Logger: logger, DB: pool, Auth: authService, Devices: devices,
-			Approvals: auth.NewApprovalService(devices, st), Access: st, Limiter: limiter, Menu: st, MenuEditor: st, BranchMenu: st, Storefront: st, Idempotency: st,
+			Approvals: auth.NewApprovalService(devices, st), Access: st, Limiter: limiter, Menu: st, MenuEditor: st, BranchMenu: st, Storefront: st, Pedidos: pedidos, Idempotency: st,
 			// Las invitaciones por correo (1.3.4) arman su enlace con la dirección de apps/web (UMAMI_WEB_URL).
 			Invitations: auth.NewInvitationService(authService, st), WebURL: cfg.WebURL,
 		}),
