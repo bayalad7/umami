@@ -244,7 +244,7 @@ paso. Antes de empezar un sprint, léelo y confirma con Benjamín en qué sprint
 
 ## Estructura
 
-Lo que ya existe (sesión 1.3.3). Lo marcado con «(sprint X)» se crea en ese sprint (las carpetas vacías de apps y
+Lo que ya existe (sesión 1.3.4). Lo marcado con «(sprint X)» se crea en ese sprint (las carpetas vacías de apps y
 paquetes ya están, para que el workspace las conozca).
 
 ```
@@ -261,10 +261,10 @@ backend/                 Go — módulo github.com/bayalad7/umami/backend
   cmd/migrate/           roles (bootstrap) y migraciones (up, down, status) con goose
   cmd/seed/              carga un catálogo de contracts/examples/pricing/ (el menú de El Machín) en la base
   cmd/admin/             tareas del superadministrador en el servidor (reset-password)
-  cmd/sampledata/        datos ficticios en la base de desarrollo por escenas (auth, devices, catalogo) y los flujos reales por HTTPS (datos-ficticios.sh)
+  cmd/sampledata/        datos ficticios en la base de desarrollo por escenas (auth, devices, catalogo, invitaciones) y los flujos reales por HTTPS (datos-ficticios.sh)
   internal/platform/config/  configuración desde variables de entorno
-  internal/httpapi/      rutas y respuestas HTTP (traduce; no tiene lógica de negocio): routeTable, problem+json, X-Request-Id, CSRF, permisos (de sucursal y de toda la empresa), Idempotency-Key; autenticación, dispositivos, autorizaciones y las 29 rutas del menú
-  internal/auth/         contraseñas (argon2id), tokens, sesiones, PIN, dispositivos y autorizaciones (ADR-0026); authtest/ para las pruebas
+  internal/httpapi/      rutas y respuestas HTTP (traduce; no tiene lógica de negocio): routeTable, problem+json, X-Request-Id, CSRF, permisos (de sucursal y de toda la empresa), Idempotency-Key; autenticación, dispositivos, autorizaciones, invitaciones y las 29 rutas del menú
+  internal/auth/         contraseñas (argon2id), tokens, sesiones, PIN, dispositivos, autorizaciones e invitaciones (ADR-0026); authtest/ para las pruebas
   internal/identity/     roles y permisos por sucursal (Permission, Access.Can y CanEverywhere)
   internal/catalog/      el menú: precio (Quote, OfferedOptions), agotados, validación, menú de la sucursal, plan del editor y el formato umami.menu/1; catalogfile/ lee los catálogos de ejemplo
   internal/money/        centavos e IVA incluido (ADR-0012)
@@ -272,24 +272,24 @@ backend/                 Go — módulo github.com/bayalad7/umami/backend
   internal/businessday/  día de operación de una sucursal (zona horaria y hora de inicio)
   internal/realtime/     WebSocket y difusión de eventos (sprint 1.5)
   internal/store/        único paquete que habla con PostgreSQL (InCompany declara la empresa; Global, catálogos)
-    migrations/          migraciones SQL de goose, dentro del binario (00001 monedas del SAT … 00007 autenticación y esquema auth, 00008 dispositivos y PIN, 00009 autorizaciones, 00010 ajustes del PIN, 00011 API del menú: llaves de idempotencia y versiones)
+    migrations/          migraciones SQL de goose, dentro del binario (00001 monedas del SAT … 00007 autenticación y esquema auth, 00008 dispositivos y PIN, 00009 autorizaciones, 00010 ajustes del PIN, 00011 API del menú: llaves de idempotencia y versiones, 00012 invitaciones)
     queries/ sqlcgen/    consultas SQL y el código Go que genera sqlc (sqlc.yaml; no se edita a mano)
     schema/schema.sql    espejo del esquema real tras todas las migraciones (lo genera TestSchemaSnapshot; no se edita a mano)
     bootstrap/roles.sql  roles umami_owner y umami_app (ADR-0011) y el comentario del esquema public
     storetest/           una base de PostgreSQL desechable por prueba
   internal/<dominio>/    ordering, kitchen, billing, delivery, channels, invoicing, inventory (por sprint)
   Dockerfile             imagen de producción: compila con golang:1.27.4, corre en distroless nonroot
-contracts/               openapi.yaml (0.6.0), asyncapi.yaml, examples/pricing/ (casos de precio en dos negocios), fixtures/ (respuestas reales del backend y routes.json) y scripts/ (las pruebas del contrato)
+contracts/               openapi.yaml (0.6.1), asyncapi.yaml, examples/pricing/ (casos de precio en dos negocios), fixtures/ (respuestas reales del backend y routes.json) y scripts/ (las pruebas del contrato)
 packages/config          TS — configuración compartida de TypeScript y ESLint (@umami/config): tsconfig base y de React, umamiEslint()
-packages/ui              TS — sistema de diseño Umami UI (@umami/ui); formatMoney viene de @umami/domain
+packages/ui              TS — sistema de diseño Umami UI (@umami/ui): botones, campos, opciones, PinPad, insignias de estado y LateBadge; @umami/ui/tokens en hexadecimal; formatMoney viene de @umami/domain
 packages/api-client      TS — cliente de la API (openapi-fetch) y tipos generados desde contracts/openapi.yaml en src/schema.ts (no se edita a mano); withIdempotencyKey, newId (UUIDv7) e isProblem
 packages/domain          TS — lógica sin pantalla: dinero (formatMoney, taxBreakdown) y vista previa de precio (priceItem, offeredOptions, fromPublicMenu) con los mismos casos que Go; estados (después)
 apps/bocetos             bocetos de pantallas por rol con @umami/ui (sprint 0.2; capturas en docs/src/ux/bocetos/)
-apps/web                 personal: operación por rol + administración (sprint 1.3)
+apps/web                 personal (1.3.4): entrada, empresa y sucursal, guardas por rol, tablet con PIN, invitaciones y PWA (HTTPS en :5180, proxy /v1 a la API; ADR-0027); las áreas de cada rol llegan por sprint
 apps/pedidos             clientes: menú y pedidos en línea (sprint 1.4)
 apps/desktop             Wails v3: envuelve apps/web (sprint 2.5)
 apps/mobile              Expo (sprint 3.5)
-scripts/servicios/       levantar (con roles y migraciones), detener, probar-go, semilla y datos-ficticios (.sh/.command en macOS/Linux, .ps1 en Windows)
+scripts/servicios/       levantar (con roles y migraciones), detener, probar-go, semilla, datos-ficticios y certificado-web (mkcert para apps/web) (.sh/.command en macOS/Linux, .ps1 en Windows)
 scripts/sat/             generadores de catálogos del SAT (c_moneda.py)
 .vscode/                 extensions.json (recomendadas) y tasks.json (Levantar / Detener servicios)
 docs/                    mdBook: plan, prompts, ADRs, conceptos, casos, análisis, UX, bitácora, pendientes
@@ -329,6 +329,10 @@ pnpm --filter @umami/ui tokens        # regenera lo que sale de tokens.css (them
 pnpm --filter @umami/ui design-system # arma el bundle del Design System «Umami UI» en packages/ui/dist/
 pnpm --filter @umami/bocetos dev      # bocetos por rol (5173, o 5174 si otro Vite ya corre); #id = una pantalla
 pnpm --filter @umami/bocetos capturas # rehace las capturas de docs/src/ux/bocetos/ (necesita Firefox)
+scripts/servicios/certificado-web.sh  # una vez: certificado HTTPS de apps/web (antes: brew install mkcert && mkcert -install)
+pnpm --filter @umami/web dev          # la app del personal en https://localhost:5180 (con la API de levantar.sh)
+pnpm --filter @umami/web build        # compila apps/web en apps/web/dist/; `preview` lo sirve en el mismo puerto
+pnpm --filter @umami/web iconos       # rehace los íconos de la PWA (necesita Firefox y @umami/ui compilado)
 mdbook serve docs --open              # sitio de documentación (necesita `mdbook-mermaid` en el PATH: ADR-0021, instalacion.md)
 ```
 
