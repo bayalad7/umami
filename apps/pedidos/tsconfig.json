@@ -1,0 +1,10 @@
+// TypeScript de apps/pedidos: la configuración estricta de todo Umami (@umami/config) con React, como apps/web.
+{
+  "extends": "@umami/config/tsconfig.react.json",
+  "compilerOptions": {
+    // Tipos globales: los de Node (para vite.config.ts), los de Vite (`import.meta.env`, importar CSS) y las aserciones
+    // del DOM de las pruebas (toBeInTheDocument…).
+    "types": ["node", "vite/client", "@testing-library/jest-dom/vitest"]
+  },
+  "include": ["src", "vite.config.ts", "vitest.config.ts"]
+}

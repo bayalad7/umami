@@ -219,6 +219,11 @@ const USAGE = {
   'border-subtle': 'Divisores y bordes de tarjeta.',
   'border-strong': 'Bordes de campos y botones secundarios (3:1 sobre el lienzo).',
   'border-focus': 'Anillo de foco del teclado, sólido, 3:1 o más en todas las superficies.',
+  brand:
+    'Color del restaurante en su página de pedidos: encabezado y botón principal. Sin restaurante, la tinta; lo cambia restaurantTheme() solo si se lee.',
+  'on-brand': 'Texto e íconos sobre brand (blanco o tinta, el que se lea mejor).',
+  'brand-stripe':
+    'Adorno con el color del restaurante (franjas, marcas pequeñas), aunque tenga poco contraste. Nunca texto.',
 };
 const STATE = {
   pending: ['pendiente', 'clock'],

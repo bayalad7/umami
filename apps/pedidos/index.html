@@ -1,0 +1,24 @@
+<!doctype html>
+<!--
+  La página de apps/pedidos. Vite la sirve en desarrollo y la copia a dist/ al compilar, con el código de src/main.tsx.
+
+  data-theme="light": la página de pedidos usa siempre el tema claro. Los logos de los restaurantes casi siempre vienen
+  sobre fondo blanco, y el color del restaurante se revisa contra el lienzo claro (restaurantTheme de @umami/ui).
+
+  En producción, la API toma este archivo compilado y, para cada dirección (/la-ola-centro), le agrega el título, las
+  etiquetas og: para la vista previa de WhatsApp y los datos de la página en <script id="umami-storefront"> (ADR-0029
+  §4). Sin esos datos (en desarrollo, con Vite), la página los pide a la API.
+-->
+<html lang="es-MX" data-theme="light">
+  <head>
+    <meta charset="utf-8" />
+    <!-- viewport-fit=cover: en celulares con muesca, la página usa toda la pantalla (el diseño respeta las zonas seguras). -->
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Pedidos en línea</title>
+    <meta name="description" content="Menú y pedidos en línea del restaurante." />
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

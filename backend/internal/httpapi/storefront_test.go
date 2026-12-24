@@ -1,11 +1,21 @@
 package httpapi
 
 import (
-	"net/http" // Métodos y códigos.
-	"strconv"  // Llaves de idempotencia distintas.
-	"testing"  // Pruebas de Go.
+	"net/http"          // Métodos y códigos.
+	"net/http/httptest" // La petición sin sesión de la página de El Machín.
+	"path/filepath"     // La ruta del catálogo de El Machín.
+	"strconv"           // Llaves de idempotencia distintas.
+	"testing"           // Pruebas de Go.
+	"time"              // El día del agotado y la hora de inicio del día.
 
+	"uuid"
+
+	"github.com/bayalad7/umami/backend/internal/catalog"
 	"github.com/bayalad7/umami/backend/internal/catalog/catalogfile"
+	"github.com/bayalad7/umami/backend/internal/store"
+	"github.com/bayalad7/umami/backend/internal/store/sqlcgen"
+	"github.com/bayalad7/umami/backend/internal/store/storetest"
+	"github.com/bayalad7/umami/backend/internal/storefront"
 )
 
 // TestStorefrontOverHTTP recorre la página de pedidos por HTTP contra PostgreSQL real (ADR-0029) y guarda cada
@@ -138,4 +148,71 @@ func TestStorefrontOverHTTP(t *testing.T) {
 			t.Errorf("dirección %q: %d", slug, rec.Code)
 		}
 	}
+}
+
+// TestStorefrontPageWithTheElMachinMenu guarda la página de pedidos con el menú de El Machín (16 productos en 9
+// secciones) para el contrato y para las pruebas de apps/pedidos, que así usan respuestas reales del servidor con los dos
+// catálogos de ejemplo (la taquería está en get-storefront-page-200). La marca es inventada a propósito: un amarillo
+// con poco contraste (situación 8 de ux/referentes.md), y la tostiaguachile está agotada hasta que alguien la regrese.
+func TestStorefrontPageWithTheElMachinMenu(t *testing.T) {
+	db := storetest.New(t)
+	ctx := t.Context()
+	f, err := catalogfile.Read(filepath.Join("..", "..", "..", "contracts", "examples", "pricing", "el-machin", "catalog.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	report, err := db.Store.ImportCatalog(ctx, f, store.ImportOptions{CompanyName: "Mariscos (ficticia)",
+		Timezone: "America/Mexico_City", BusinessDayStartsAt: 5 * time.Hour,
+		Branches: []store.ImportBranch{{Name: "Matriz", FolioPrefix: "MACH"}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	matriz := report.Branches[""]
+	slug, color := "mariscos-ficticios", "#facc15"
+	if err := db.Store.SetBranchSlug(ctx, report.CompanyID, matriz, &slug); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Store.UpdateBrand(ctx, report.CompanyID, storefront.BrandUpdate{SetBrandColor: true, BrandColor: &color}); err != nil {
+		t.Fatal(err)
+	}
+	// Quien agota tiene que existir (availability_blocks.created_by → users): una persona inventada de la empresa.
+	actor := uuid.NewV7()
+	err = db.Store.InCompany(ctx, report.CompanyID, func(q *sqlcgen.Queries) error {
+		return q.CreateUser(ctx, sqlcgen.CreateUserParams{ID: actor, Name: "Cocina (ficticia)"})
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	tosti := report.Keys.ID(catalogfile.ProductKey("tostiaguachile"))
+	if _, err := db.Store.CreateAvailabilityBlocks(ctx, catalog.BlockRequest{CompanyID: report.CompanyID, BranchID: matriz,
+		ActorID: actor, From: time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC), UntilReactivated: true,
+		ProductIDs: []uuid.UUID{tosti}, Reason: "Se acabaron las tostadas"}); err != nil {
+		t.Fatal(err)
+	}
+
+	router := NewRouter(Deps{Version: "test", Logger: discardLogger(), Menu: db.Store, Storefront: db.Store, Now: menuNow})
+	req := httptest.NewRequest(http.MethodGet, "/v1/storefronts/"+slug, nil)
+	rec := httptest.NewRecorder()
+	router.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("página de El Machín: %d %s", rec.Code, rec.Body)
+	}
+	page := decode[storefrontJSON](t, rec.Body.Bytes())
+	var products, soldOut int
+	for _, c := range page.Menu.Categories {
+		for _, p := range c.Products {
+			products++
+			if p.SoldOut {
+				soldOut++
+				if p.ID != tosti || p.FromPrice != nil {
+					t.Errorf("agotado sin precio desde: %+v", p)
+				}
+			}
+		}
+	}
+	if len(page.Menu.Categories) != 9 || products != 16 || soldOut != 1 || *page.Restaurant.BrandColor != color {
+		t.Errorf("página de El Machín: %d secciones, %d productos, %d agotados, color %v", len(page.Menu.Categories), products,
+			soldOut, page.Restaurant.BrandColor)
+	}
+	checkContractNormalized(t, "get-storefront-page-el-machin-200", http.MethodGet, "/v1/storefronts/{slug}", rec)
 }

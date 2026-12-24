@@ -117,6 +117,31 @@ oscuro se escriben juntos con `light-dark()` y siguen al sistema; `data-theme="l
 - En cocina y caja manda el color de los estados, no el del acento.
 - Ninguna pantalla escribe un color a mano: usa estos tokens (o los de Tailwind que los leen, desde la 0.2.4).
 
+### El color del restaurante (página de pedidos)
+
+Desde la 1.4.1 (ADR-0029), la página de pedidos de cada sucursal lleva el color del restaurante. Es **marca blanca
+ligera** (`ux/marca.md`): la pitaya no aparece y Umami solo queda en el pie («Pedidos con Umami»). Tres tokens:
+
+| Token | Uso | De fábrica |
+|---|---|---|
+| `--color-brand` | Fondo de lo que lleva la marca: el encabezado y, desde la 1.4.4, el botón principal | `ink` |
+| `--color-on-brand` | Texto e íconos sobre `brand` | `ink-inverse` |
+| `--color-brand-stripe` | Adorno: la franja de arriba y marcas pequeñas; nunca texto | `brand` |
+
+La página no escribe el color a mano: lo toma de los datos del restaurante (`restaurant.brand_color`) y se lo pasa a
+`restaurantTheme()` de `@umami/ui`, que devuelve las variables para el atributo `style` del contenedor. La función
+decide con las dos reglas de WCAG 2.2 que usa `contrast.mjs` (situación 8 de `ux/referentes.md`):
+
+1. **Sólido** si su texto (blanco o tinta, el que se lea mejor) llega a **4.5:1** y el color se distingue del lienzo
+   claro con **3:1**: llena el encabezado. Ejemplos: azul petróleo `#0e7490`, rojo `#be123c`, negro.
+2. **De adorno** si no: solo la franja de arriba lleva el color; el encabezado y los botones conservan la superficie y
+   la tinta. Ejemplos: amarillo `#facc15`, naranja `#f97316`, verde claro `#16a34a`, blanco.
+3. **Sin color** (o uno que no es `#rrggbb`): todo con los valores de fábrica.
+
+La página usa siempre el **tema claro** (`data-theme="light"`): los logos casi siempre vienen sobre fondo blanco, y
+las reglas se revisan contra ese lienzo. El logo va en una caja clara de tamaño fijo, después del nombre, con
+`object-contain` (sirve horizontal o cuadrado), y sin logo solo queda el nombre (situación 9).
+
 ## Estados
 
 **Cinco estados y una condición.** Los estados son pendiente, en preparación, listo, entregado y cancelado; un
@@ -149,7 +174,7 @@ cancelado, **información** = en preparación (`--color-success-*`, `--color-war
 
 ### Contraste
 
-`node packages/ui/scripts/contrast.mjs` lee `tokens.css` y comprueba 155 parejas en los tres temas: texto a 4.5:1
+`node packages/ui/scripts/contrast.mjs` lee `tokens.css` y comprueba 167 parejas en los tres temas: texto a 4.5:1
 (7:1 en cocina) y bordes e indicadores a 3:1. Sale con error si alguna falla. **No se cambia un color sin correrlo.**
 
 ## Tipografía

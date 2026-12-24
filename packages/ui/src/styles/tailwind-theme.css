@@ -82,6 +82,9 @@
   --color-info-on: var(--color-info-on);
   --color-info-subtle: var(--color-info-subtle);
   --color-info-text: var(--color-info-text);
+  --color-brand: var(--color-brand);
+  --color-on-brand: var(--color-on-brand);
+  --color-brand-stripe: var(--color-brand-stripe);
 
   /* Tipografía: font-sans, font-mono, text-xs … text-6xl, font-regular … font-bold. */
   --font-sans: var(--font-sans);

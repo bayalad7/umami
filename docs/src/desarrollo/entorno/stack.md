@@ -24,7 +24,7 @@ Umami no es una sola app: son varias piezas de tipos distintos, y el tipo decide
 |---|---|---|---|---|
 | `backend/` (API) | Servidor: un binario de Go con API REST, WebSocket y trabajos | Todas las apps | VPS, en Docker, detrás de Caddy | Existe (0.1.3) |
 | `apps/web` | Aplicación web de una sola página (SPA) e instalable (PWA) | Personal: mesero, cocina, caja, administrador | Navegador de tablet, celular y computadora | Existe (1.3.4): entrada, tablet con PIN, invitaciones y guardas por rol |
-| `apps/pedidos` | Aplicación web ligera (PWA), con el menú prerenderizado | Clientes | Navegador del celular | 1.4.1 |
+| `apps/pedidos` | Aplicación web ligera, con el menú preparado por el servidor (ADR-0029; instalable después, P-092) | Clientes | Navegador del celular | Existe (1.4.1) |
 | `apps/desktop` | Aplicación de escritorio (Wails) que envuelve `apps/web` y agrega Go nativo (impresoras, cajón, modo sin conexión) | Caja | Computadora de la sucursal (Windows o macOS) | 2.5.2 |
 | `apps/mobile` | Aplicación nativa (Expo y React Native) | Clientes; después, repartidores | iOS y Android | 3.5.1 |
 | `packages/ui` | Librería de componentes (solo presentación) | `apps/web`, `apps/pedidos`, `apps/desktop` (vía web), bocetos | Dentro de cada app | Existe (0.2.4) |
@@ -68,7 +68,7 @@ está en las tablas de abajo.
 | `openapi-typescript` / `openapi-fetch` | vía `api-client` | vía `api-client` | vía web | vía `api-client` | — | 1.3.3 | — | — |
 | UUIDv7 para TypeScript (P-011) | vía `api-client` | vía `api-client` | vía web | vía `api-client` | — | 1.3.3 | 1.3.3 | — |
 | Sesión (ADR-0026) | cookie `__Host-` | sin sesión (enlace de seguimiento) | cookie o llavero + `Bearer` (P-065) | `Bearer` en `expo-secure-store` | — | 1.3.3 | — | — |
-| PWA (instalable) | 1.3.4 | 1.4.1 | — | — | — | — | — | — |
+| PWA (instalable) | 1.3.4 | después (ADR-0029 §6, P-092) | — | — | — | — | — | — |
 | Wails v3.1.0 | — | — | 2.5.2 | — | — | — | — | — |
 | Expo SDK 58 / React Native 0.88 | — | — | — | 3.5.1 | — | — | — | — |
 | Vitest 5.1.2 y Testing Library | 1.3.4 | 1.4.1 | vía web | — (Jest de Expo, por decidir) | Sí | 1.3.3 | 1.3.3 | — |
@@ -125,11 +125,12 @@ v1.11.0, `golang.org/x/sync` v0.25.0 y `golang.org/x/sys` v0.50.0.
 
 ## Pantallas (TypeScript)
 
-Monorepo con **pnpm 12.23.0** (`packageManager` de la raíz) y **Turborepo 2.11.13**. Hoy hay seis paquetes con código:
+Monorepo con **pnpm 12.23.0** (`packageManager` de la raíz) y **Turborepo 2.11.13**. Hoy hay siete paquetes con código:
 `packages/config` (`@umami/config`, la configuración compartida de TypeScript y ESLint), `packages/ui` (`@umami/ui`),
 `packages/api-client` (`@umami/api-client`) y `packages/domain` (`@umami/domain`), de la sesión 1.3.3,
-`apps/bocetos` (`@umami/bocetos`) y `apps/web` (`@umami/web`), desde la 1.3.4. `apps/pedidos`, `apps/desktop` y
-`apps/mobile` existen como carpetas vacías.
+`apps/bocetos` (`@umami/bocetos`) y `apps/web` (`@umami/web`), desde la 1.3.4, y `apps/pedidos` (`@umami/pedidos`),
+desde la 1.4.1, con las mismas versiones que `apps/web` y ninguna dependencia nueva. `apps/desktop` y `apps/mobile`
+existen como carpetas vacías.
 
 | Paquete | Versión | Dónde | Para qué | ADR |
 |---|---|---|---|---|

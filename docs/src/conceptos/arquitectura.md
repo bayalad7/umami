@@ -53,12 +53,15 @@ El diagrama de arriba es la **meta**. Lo que ya existe está en «Lo que existe 
 
 ## Lo que existe hoy
 
-Al terminar la sesión 1.3.5 existen el backend, la base de datos, los contratos, los paquetes de TypeScript y la
+Al terminar la sesión 1.3.5 existían el backend, la base de datos, los contratos, los paquetes de TypeScript y la
 primera app: `apps/web`, con la entrada del personal (correo y contraseña, la tablet con PIN y las invitaciones), la
 elección de empresa y sucursal, las guardas por rol ([ADR-0027](../adr/0027-apps-web-base.md)) y la administración del
 menú: las secciones, el editor de productos con su tabla de precios y la vista previa del cliente, el historial con
 «Restaurar», lo de cada sucursal y sus estaciones ([ADR-0028](../adr/0028-editor-de-menu-y-tabla-de-precios.md)). Las
-áreas de caja, mesas, cocina y reparto todavía son avisos que se llenan en los sprints siguientes. Lo marcado con línea
+áreas de caja, mesas, cocina y reparto todavía son avisos que se llenan en los sprints siguientes. Desde la 1.4.1 está
+también `apps/pedidos`, la web de los clientes: la página de cada sucursal por su dirección pública, con la marca del
+restaurante, sus secciones y el «precio desde» de cada producto ([ADR-0029](../adr/0029-pagina-de-pedidos-direccion-marca-y-prerender.md));
+que la API sirva esa página con los datos dentro del HTML llega en el tramo C de la 1.4.1. Lo marcado con línea
 punteada se diseñó y llega en el sprint indicado.
 
 ```mermaid
@@ -137,13 +140,16 @@ flowchart TB
 
     subgraph apps["apps/"]
         WEB["web<br/>entrada, tablet con PIN, invitación,<br/>empresa, sucursal, guardas por rol<br/>y administración del menú"]
+        PED["pedidos<br/>página de cada sucursal por su dirección:<br/>marca, secciones y precio desde"]
     end
 
     WEB --> APIC
     WEB --> UI
     WEB -->|"tabla de precios, vista previa<br/>y resumen de cambios"| DOM
     WEB -->|"HTTPS :5180, proxy /v1<br/>(mismo origen)"| HTTP
-    PED["apps/pedidos (1.4)"]:::futuro -.-> APIC
+    PED --> APIC
+    PED -->|"restaurantTheme"| UI
+    PED -->|"HTTPS :5181, proxy /v1<br/>(GET /v1/storefronts/…)"| HTTP
     RT["realtime, WebSocket (1.5.1)"]:::futuro -.-> AA
     classDef futuro stroke-dasharray: 5 5
 ```

@@ -56,6 +56,11 @@ for (const s of ['success', 'warning', 'error', 'info']) {
 // El botón «peligro» bajo el ratón.
 pairs.push(['error-on', 'error-hover', 'text']);
 
+// El color del restaurante con su valor de fábrica (la tinta). El que pone cada restaurante lo revisa restaurantTheme()
+// con las mismas dos reglas, en la página.
+pairs.push(['on-brand', 'brand', 'text']);
+pairs.push(['brand', 'surface-canvas', 'ui']);
+
 // Excepción documentada en ux/sistema-diseno.md: en claro, la insignia ámbar de «retrasado» lleva tinta oscura
 // adentro; el estado lo da su texto (≥ 4.5:1), no el borde contra el fondo.
 const exceptions = new Set(['light:status-late:surface-canvas']);

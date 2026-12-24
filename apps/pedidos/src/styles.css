@@ -1,0 +1,12 @@
+/* Estilos de apps/pedidos: el sistema de diseño de Umami y nada más (ningún color ni tamaño a mano, ADR-0010). */
+@import '@umami/ui/styles.css';
+
+/* Tailwind busca las clases que usan las pantallas de esta app. */
+@source '.';
+
+body {
+  margin: 0;
+  background: var(--color-surface-canvas);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+}

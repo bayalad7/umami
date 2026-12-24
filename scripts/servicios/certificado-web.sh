@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Genera el certificado HTTPS de desarrollo de apps/web (https://localhost:5180) con mkcert.
+# Genera el certificado HTTPS de desarrollo de apps/web (https://localhost:5180) y de apps/pedidos
+# (https://localhost:5181) con mkcert.
 #
 # Uso (una vez por computadora):
 #   brew install mkcert        # en macOS; en Linux, el paquete «mkcert» de tu distribución
@@ -9,8 +10,9 @@
 # Por qué: la cookie de la sesión lleva el prefijo __Host- (ADR-0026 §7) y el service worker de la PWA solo se registra
 # con un certificado en el que el navegador confía. mkcert crea uno que tu navegador acepta sin advertencias.
 #
-# Qué deja: apps/web/.certs/localhost.pem y localhost-key.pem (para localhost, 127.0.0.1 y ::1). Esa carpeta NO se sube
-# a git (.gitignore): la llave privada es solo de tu computadora. Si la borras, vuelve a correr este script.
+# Qué deja: apps/web/.certs/localhost.pem y localhost-key.pem (para localhost, 127.0.0.1 y ::1), y una copia en
+# apps/pedidos/.certs/ (desde la 1.4.1: es el mismo certificado, las dos apps son localhost). Esas carpetas NO se suben
+# a git (.gitignore): la llave privada es solo de tu computadora. Si las borras, vuelve a correr este script.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 
@@ -27,4 +29,8 @@ fi
 
 mkdir -p apps/web/.certs
 mkcert -cert-file apps/web/.certs/localhost.pem -key-file apps/web/.certs/localhost-key.pem localhost 127.0.0.1 ::1
-echo "Listo: apps/web/.certs/. Ahora: pnpm --filter @umami/web dev → https://localhost:5180"
+# La misma pareja para apps/pedidos. `cp -p` conserva los permisos: la llave sigue legible solo para ti.
+mkdir -p apps/pedidos/.certs
+cp -p apps/web/.certs/localhost.pem apps/web/.certs/localhost-key.pem apps/pedidos/.certs/
+echo "Listo: apps/web/.certs/ y apps/pedidos/.certs/."
+echo "Ahora: pnpm --filter @umami/web dev → https://localhost:5180 y pnpm --filter @umami/pedidos dev → https://localhost:5181"

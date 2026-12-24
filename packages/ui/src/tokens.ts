@@ -83,6 +83,9 @@ export const colors = {
     'info-on': '#FFFFFF',
     'info-subtle': '#E4F0FF',
     'info-text': '#1762B6',
+    brand: '#16213A',
+    'on-brand': '#F5F3F0',
+    'brand-stripe': '#16213A',
   },
   dark: {
     'surface-canvas': '#0C1323',
@@ -142,6 +145,9 @@ export const colors = {
     'info-on': '#060C19',
     'info-subtle': '#172A41',
     'info-text': '#86BAFE',
+    brand: '#F1EEEA',
+    'on-brand': '#0C1323',
+    'brand-stripe': '#F1EEEA',
   },
   kitchen: {
     'surface-canvas': '#05070C',
@@ -201,6 +207,9 @@ export const colors = {
     'info-on': '#020306',
     'info-subtle': '#0E2036',
     'info-text': '#86BAFE',
+    brand: '#FCFCFC',
+    'on-brand': '#05070C',
+    'brand-stripe': '#FCFCFC',
   },
 } as const;
 

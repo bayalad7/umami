@@ -3,7 +3,7 @@
 Cómo ver en el navegador, compilar y revisar las partes de TypeScript del monorepo. El backend y la base de datos van
 aparte, en [Levantar y detener servicios](servicios.md).
 
-Hoy hay seis paquetes:
+Hoy hay siete paquetes:
 
 | Paquete | Carpeta | Qué es |
 |---|---|---|
@@ -13,8 +13,7 @@ Hoy hay seis paquetes:
 | `@umami/domain` | `packages/domain` | La lógica sin pantalla: dinero (`formatMoney`, `taxBreakdown`) y la vista previa de precio, probada con los mismos casos que Go (sesión 1.3.3) |
 | `@umami/bocetos` | `apps/bocetos` | Los bocetos de las pantallas por rol ([Pantallas por rol](../../ux/pantallas.md)) |
 | `@umami/web` | `apps/web` | La app del personal: entrada, empresa y sucursal, y las áreas de cada rol (sesión 1.3.4) |
-
-`apps/pedidos` (clientes) llega en el sprint 1.4 y se agregará aquí.
+| `@umami/pedidos` | `apps/pedidos` | La web de pedidos de los clientes: la página de cada sucursal por su dirección pública (sesión 1.4.1, ADR-0029) |
 
 ## Antes de la primera vez
 
@@ -132,6 +131,41 @@ Las áreas que no son la administración todavía muestran en qué sesión llega
 (`apps/web/src/access.ts`). `pnpm --filter @umami/web build` deja lo compilado en `apps/web/dist/` (cada área en su
 propio archivo) y `pnpm --filter @umami/web preview` lo sirve en la misma dirección, con el service worker de la PWA.
 
+## La web de pedidos (`apps/pedidos`)
+
+Corre en **`https://localhost:5181`**, con el mismo certificado de mkcert que `apps/web`
+(`scripts/servicios/certificado-web.sh` lo deja en las dos carpetas `.certs/`; si ya lo tenías de la 1.3.4, córrelo
+otra vez para que llegue la copia de `apps/pedidos`). Como `apps/web`, pasa `/v1` a la API, así que necesita
+`scripts/servicios/levantar.sh` en otra terminal.
+
+```bash
+pnpm --filter @umami/pedidos dev           # https://localhost:5181
+scripts/servicios/datos-ficticios.sh       # o solo: go run ./backend/cmd/sampledata --only catalogo,pedidos
+```
+
+La escena `pedidos` imprime la dirección de cada sucursal (`la-ola-centro-<corrida>`, `la-ola-playa-<corrida>`,
+`el-faro-<corrida>`); ábrela en `https://localhost:5181/<dirección>`. Con la escena `catalogo`, La Ola trae el menú de
+El Machín con su «desde $X»; El Faro no tiene menú. En el celular, abre la misma dirección con la IP de tu computadora
+solo si el celular confía en tu autoridad de mkcert (si no, el navegador advierte del certificado).
+
+Lo que hace la página (ADR-0029):
+
+- El nombre del restaurante va primero, el logo es de adorno y Umami solo aparece en el pie («Pedidos con Umami»).
+- El color del restaurante llena el encabezado solo si se lee; si tiene poco contraste, queda como una franja arriba
+  (`restaurantTheme` de `@umami/ui`, [Sistema de diseño](../../ux/sistema-diseno.md)).
+- Cada producto muestra el precio que calculó el servidor: «Desde $150.00», «$45.00» si solo tiene un precio, o
+  «Agotado por hoy».
+- Usa siempre el tema claro (los logos suelen venir sobre fondo blanco).
+
+En producción, la API sirve lo compilado (`apps/pedidos/dist/`) con las etiquetas para WhatsApp y los datos de la
+página dentro del HTML, así que no espera otra petición (tramo C de la 1.4.1). En desarrollo, la página los pide a la
+API. Sin service worker: todavía no se instala como app (P-092).
+
+Las pruebas (`pnpm --filter @umami/pedidos test`) usan respuestas **reales** del servidor guardadas en
+`contracts/fixtures/responses/`: la taquería (`get-storefront-page-200`) y El Machín
+(`get-storefront-page-el-machin-200`, con un amarillo de poco contraste y un producto agotado). Si cambia la
+respuesta, se regeneran con `go test ./backend/internal/httpapi -update`.
+
 ## Compilar y ver lo compilado
 
 ```bash
@@ -175,6 +209,8 @@ lint` incluye que los tipos generados estén al día con el contrato (`scripts/g
 | `pnpm install` rechaza un paquete «within the minimumReleaseAge cutoff» | La versión salió hace menos de un día | Usa la versión anterior; no agregues excepciones (ADR-0020) |
 | `capturas` dice «No encontré Firefox» | Firefox no está en `/Applications` | `FIREFOX=/ruta/a/firefox pnpm --filter @umami/bocetos capturas` |
 | `pnpm --filter @umami/web dev` dice «Falta el certificado HTTPS de desarrollo» | No has generado el certificado | `mkcert -install` y `scripts/servicios/certificado-web.sh` |
+| `pnpm --filter @umami/pedidos dev` dice «Falta el certificado HTTPS de desarrollo en apps/pedidos/.certs/» | El certificado es de antes de la 1.4.1 (solo estaba en `apps/web`) | `scripts/servicios/certificado-web.sh` otra vez |
+| La web de pedidos dice «No encontramos esta página» | La dirección no existe en tu base (cada corrida de los datos ficticios tiene las suyas) | Copia la dirección del reporte de la escena `pedidos` |
 | «Port 5180 is already in use» | Quedó otro Vite de `apps/web` abierto | `lsof -nP -iTCP:5180 -sTCP:LISTEN` para ver cuál es; ciérralo con Ctrl+C en su terminal |
 | La app dice «Algo salió mal» al abrir | La API no está corriendo (el proxy responde 502) | `scripts/servicios/levantar.sh` en otra terminal |
 | Entras y vuelves a la pantalla de entrada | El navegador descartó la cookie: abriste `http://` en vez de `https://`, o el certificado no es de confianza | Usa `https://localhost:5180`; si el navegador advierte del certificado, corre `mkcert -install` |

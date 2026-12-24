@@ -7,7 +7,7 @@
  *   {@link Choice} y {@link Stepper}; y las piezas de pantalla {@link Card}, {@link SectionTitle}, {@link SumRow},
  *   {@link BottomBar} y {@link DishTile} (sesión 1.3.4, P-028); el teclado del PIN, {@link PinPad} (1.3.4); y lo que pide
  *   el editor del menú (1.3.5): {@link ConfirmDialog}, {@link Select}, {@link Switch}, {@link TextArea} y
- *   {@link MoneyField}. No hablan con la API ni guardan estado global
+ *   {@link MoneyField}; y el color del restaurante en su página de pedidos, {@link restaurantTheme} (1.4.1). No hablan con la API ni guardan estado global
  *   (CLAUDE.md, reglas de diseño).
  * - {@link formatMoney}: el formato de dinero de Umami.
  * - Los tokens como datos de TypeScript (`colors`, `text`, `space`…) para React Native.
@@ -57,6 +57,14 @@ export { Switch } from './Switch';
 export type { SwitchProps } from './Switch';
 export { TextArea } from './TextArea';
 export type { TextAreaProps } from './TextArea';
+// El color del restaurante en su página de pedidos, sin perder lo legible (sesión 1.4.1, situación 8).
+export {
+  MIN_TEXT_CONTRAST,
+  MIN_UI_CONTRAST,
+  contrastRatio,
+  restaurantTheme,
+} from './restaurant-theme';
+export type { BrandMode, RestaurantTheme } from './restaurant-theme';
 // Los anillos de foco, para que las apps marquen el foco igual que los componentes (por ejemplo, en los enlaces).
 export { FOCUS_RING as focusRing, FOCUS_RING_NATIVE as focusRingNative } from './focus';
 export { cx } from './cx';

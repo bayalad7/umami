@@ -1,0 +1,184 @@
+/**
+ * Las rutas de apps/pedidos (TanStack Router, ADR-0007).
+ *
+ * Cómo funciona: como en apps/web, las rutas se escriben en código (`createRoute`). La página de una sucursal pide sus
+ * datos en el `loader`, que corre **antes** de pintar: si la dirección no existe, el router muestra «No encontramos esta
+ * página» sin pintar una página vacía primero.
+ *
+ * El mapa:
+ *
+ * | Ruta | Qué es |
+ * |---|---|
+ * | `/` | Sin restaurante: explica que hay que abrir el enlace que compartió el restaurante |
+ * | `/$slug` | La página de pedidos de una sucursal por su dirección pública (`/la-ola-centro`, ADR-0029) |
+ *
+ * @packageDocumentation
+ */
+
+import type { UmamiClient } from '@umami/api-client';
+import { QueryClientProvider, useSuspenseQuery, type QueryClient } from '@tanstack/react-query';
+import {
+  createRootRouteWithContext,
+  createRoute,
+  createRouter,
+  notFound,
+  Outlet,
+  RouterProvider,
+  useRouter,
+  type RouterHistory,
+} from '@tanstack/react-router';
+import { Button } from '@umami/ui';
+
+import { StorefrontError, storefrontKey, storefrontQuery } from './storefront/api';
+import { readEmbeddedStorefront } from './storefront/embedded';
+import { POWERED_BY, StorefrontPage } from './storefront/StorefrontPage';
+
+/** Lo que el router le pasa a cada ruta: el cliente de la API y la caché de Query. */
+export interface RouterContext {
+  readonly api: UmamiClient;
+  readonly queryClient: QueryClient;
+}
+
+/**
+ * La raíz: solo pinta la ruta que toque. `createRootRouteWithContext<RouterContext>()` le dice a TypeScript qué trae el
+ * contexto (los dobles paréntesis: el primero fija el tipo y el segundo crea la ruta).
+ */
+const rootRoute = createRootRouteWithContext<RouterContext>()({
+  component: Outlet,
+  notFoundComponent: NotFoundScreen,
+});
+
+/** `/`: sin dirección no hay restaurante que mostrar. */
+const homeRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/',
+  component: HomeScreen,
+});
+
+/** `/$slug`: la página de una sucursal. `$slug` es la parte variable de la dirección. */
+const storefrontRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '$slug',
+  loader: async ({ context, params }) => {
+    const { api, queryClient } = context;
+    // Si la API escribió los datos de esta misma dirección en el HTML (producción, ADR-0029 §4), se guardan en la caché
+    // y no se espera otra petición. Solo si la caché no tiene ya esa página (al volver a ella, manda lo que ya hay).
+    const embedded = readEmbeddedStorefront(document, params.slug);
+    if (
+      embedded !== undefined &&
+      queryClient.getQueryData(storefrontKey(params.slug)) === undefined
+    ) {
+      queryClient.setQueryData(storefrontKey(params.slug), embedded);
+    }
+    try {
+      // Concepto — `queryClient.query`: usa la caché si la página guardada sigue fresca (un minuto); si no, la pide y
+      // espera.
+      await queryClient.query(storefrontQuery(api, params.slug));
+    } catch (error) {
+      // Una dirección que no existe es «no encontrado», no un error: lo pinta `NotFoundScreen`.
+      if (error instanceof StorefrontError && error.status === 404) {
+        throw notFound();
+      }
+      throw error;
+    }
+  },
+  component: StorefrontRouteComponent,
+  errorComponent: LoadErrorScreen,
+  notFoundComponent: NotFoundScreen,
+});
+
+/** Pinta la página con lo que dejó el `loader` en la caché. */
+function StorefrontRouteComponent() {
+  const { slug } = storefrontRoute.useParams();
+  const { api } = storefrontRoute.useRouteContext();
+  // `useSuspenseQuery`: los datos ya están (el `loader` esperó), así que nunca se ve un «cargando». Si la página se
+  // vuelve vieja (un minuto), Query la vuelve a pedir en segundo plano y la pinta al llegar.
+  const { data } = useSuspenseQuery(storefrontQuery(api, slug));
+  return <StorefrontPage page={data} />;
+}
+
+/** El árbol de rutas. */
+const routeTree = rootRoute.addChildren([homeRoute, storefrontRoute]);
+
+/** Crea el router. `history` permite a las pruebas usar un historial en memoria. */
+export function createAppRouter({
+  api,
+  queryClient,
+  history,
+}: RouterContext & { history?: RouterHistory }) {
+  return createRouter({
+    routeTree,
+    context: { api, queryClient },
+    history,
+    // Al pasar de una página a otra, el router no pide otra vez lo que Query ya tiene fresco.
+    defaultPreloadStaleTime: 0,
+    scrollRestoration: true,
+  });
+}
+
+/** El tipo del router de esta app (para el registro de abajo). */
+type AppRouter = ReturnType<typeof createAppRouter>;
+
+// Concepto — «declaration merging»: se agrega el tipo del router a TanStack Router para que `Link` y `useParams`
+// conozcan las rutas de esta app y revisen sus parámetros al compilar.
+declare module '@tanstack/react-router' {
+  interface Register {
+    router: AppRouter;
+  }
+}
+
+/** La app: la caché de Query alrededor del router. */
+export function App({ router, queryClient }: { router: AppRouter; queryClient: QueryClient }) {
+  return (
+    <QueryClientProvider client={queryClient}>
+      <RouterProvider router={router} />
+    </QueryClientProvider>
+  );
+}
+
+/** El marco de las pantallas sin restaurante: un mensaje centrado y el pie de Umami. */
+function MessageScreen({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <div className="flex min-h-dvh flex-col bg-surface-canvas text-ink">
+      <main className="mx-auto grid w-full max-w-md flex-1 content-center gap-4 px-4 py-8">
+        <h1 className="text-2xl font-bold">{title}</h1>
+        {children}
+      </main>
+      <footer className="px-4 py-6 text-center text-xs text-ink-muted">{POWERED_BY}</footer>
+    </div>
+  );
+}
+
+/** `/`: la dirección no trae restaurante. */
+function HomeScreen() {
+  return (
+    <MessageScreen title="Pedidos en línea">
+      <p className="text-lg text-ink-secondary">
+        Abre el enlace que te compartió el restaurante para ver su menú.
+      </p>
+    </MessageScreen>
+  );
+}
+
+/** Una dirección que no existe (o una sucursal que ya no tiene página). */
+export function NotFoundScreen() {
+  return (
+    <MessageScreen title="No encontramos esta página">
+      <p className="text-lg text-ink-secondary">
+        Revisa el enlace que te compartió el restaurante: puede que haya cambiado.
+      </p>
+    </MessageScreen>
+  );
+}
+
+/** No se pudo cargar la página (sin red o un error de la API): se puede reintentar. */
+function LoadErrorScreen() {
+  const router = useRouter();
+  return (
+    <MessageScreen title="No pudimos cargar el menú">
+      <p className="text-lg text-ink-secondary">Revisa tu conexión e inténtalo otra vez.</p>
+      {/* `invalidate` vuelve a correr el `loader` de la página. */}
+      <Button onPress={() => void router.invalidate()}>Reintentar</Button>
+    </MessageScreen>
+  );
+}

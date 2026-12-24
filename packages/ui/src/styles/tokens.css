@@ -186,6 +186,16 @@
   --color-info-on: var(--color-status-preparing-on);
   --color-info-subtle: var(--color-status-preparing-subtle);
   --color-info-text: var(--color-status-preparing-text);
+
+  /*
+   * Color del restaurante (página de pedidos, sesión 1.4.1, ADR-0029). Sin restaurante valen la tinta de Umami: la
+   * página es de marca blanca y la pitaya no aparece. La página los reemplaza con restaurantTheme() (src/restaurant-
+   * theme.ts), que solo pone el color del restaurante en brand si su texto se lee (4.5:1) y se distingue del lienzo
+   * (3:1); si no, lo deja solo de adorno en brand-stripe (situación 8 de ux/referentes.md).
+   */
+  --color-brand: var(--color-ink); /* fondo de lo que lleva la marca: encabezado, botón principal */
+  --color-on-brand: var(--color-ink-inverse); /* texto e íconos sobre brand */
+  --color-brand-stripe: var(--color-brand); /* adorno: franjas y marcas pequeñas, nunca texto */
 }
 
 [data-theme='light'] {
