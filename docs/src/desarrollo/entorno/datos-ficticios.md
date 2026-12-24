@@ -23,7 +23,7 @@ El script:
 3. imprime lo que respondió la API en cada paso y lo que quedó en cada tabla, con las consultas para pgAdmin.
 
 Para correr solo algunas escenas (más rápido mientras trabajas en una): `go run ./backend/cmd/sampledata --only
-devices` (o `--only auth,catalogo,invitaciones`; ver «Escenas»). Una escena que no existe se rechaza antes de tocar la base. Ojo: una
+devices` (o `--only catalogo,pedidos`; ver «Escenas»). Una escena que no existe se rechaza antes de tocar la base. Ojo: una
 escena puede necesitar lo que dejó otra, así que cada una arma lo suyo sobre el mundo de la corrida.
 
 Ejemplo de salida (corrida `1202-121740`):
@@ -51,9 +51,9 @@ correr las veces que quieras; para empezar de cero, ver «Borrar los datos ficti
 
 | Empresa | Sucursal (folio) | Personal |
 |---|---|---|
-| Mariscos La Ola (ficticia `<corrida>`) | Centro (`OLA`) | Ana (`ADM`), Carla (`CAJ`), Mario (`MES`, solo PIN); con la escena `devices`: Lupe (`MES`, solo PIN) y Jefa (`ADM`, solo PIN) y la tablet de sala; con la escena `invitaciones`: Nora (`MES`, entra por invitación). La empresa trae el perfil «IVA 16 %» (lo crea el mundo por el store: la API todavía no edita perfiles, P-078); con la escena `catalogo`, el menú de El Machín |
-| | Playa (`PLY`) | Ana (`ADM`), Gerardo (`ADM`) |
-| Tacos El Faro (ficticia `<corrida>`) | Centro (`FAR`) | Gerardo (`ADM`, `CAJ`); con la escena `invitaciones`, Ana (`CAJ`) |
+| Mariscos La Ola (ficticia `<corrida>`) | Centro (`OLA`) | Ana (`ADM`), Carla (`CAJ`), Mario (`MES`, solo PIN); con la escena `devices`: Lupe (`MES`, solo PIN) y Jefa (`ADM`, solo PIN) y la tablet de sala; con la escena `invitaciones`: Nora (`MES`, entra por invitación). La empresa trae el perfil «IVA 16 %» (lo crea el mundo por el store: la API todavía no edita perfiles, P-078); con la escena `catalogo`, el menú de El Machín; con la escena `pedidos`, logo, color y la página `/la-ola-centro-<corrida>` |
+| | Playa (`PLY`) | Ana (`ADM`), Gerardo (`ADM`); con la escena `pedidos`, la página `/la-ola-playa-<corrida>` |
+| Tacos El Faro (ficticia `<corrida>`) | Centro (`FAR`) | Gerardo (`ADM`, `CAJ`); con la escena `invitaciones`, Ana (`CAJ`); con la escena `pedidos`, color y la página `/el-faro-<corrida>` (sin menú) |
 
 Correos `<nombre>.<corrida>@la-ola.example`. Contraseña de todos: «mariscos de la costa 2026»; Carla termina con
 «camarones al mojo de ajo 2026» porque la escena la cambia. PIN (escena `devices`): Mario 5937 (temporal), Lupe 602815
@@ -129,6 +129,7 @@ escena es:
 | 1.2.3 (`devices`) | Dispositivos, PIN y autorizaciones: registrar y emparejar una tablet (y un código inventado), dar de alta personal con PIN temporal, PIN equivocado, entrar con PIN, `PIN_CHANGE_REQUIRED`, cambiar el PIN, autorización del administrador (PIN malo y bueno), cambio de usuario en la tablet, dar de baja la tablet | `devices`, `device_pairing_codes`, `staff_pins`, `sessions` de PIN, `approvals`, `auth_events` |
 | 1.3.2 y 1.3.5 (`catalogo`) | El menú: Ana carga el menú público de El Machín en La Ola por la API (9 secciones y 16 productos completos), sube el ceviche de litro, otra pestaña guarda con el ETag viejo (`412`), cruza por error los nombres del litro y el kilo en un solo guardado (`200`: dos piezas pueden intercambiar nombres, P-080), ve el historial y restaura la versión de antes de los dos cambios; pone en Playa un precio propio, crea una estación en Centro y agota el pulpo de los 5 productos que lo usan; un cliente sin sesión ve el menú público de Centro y cotiza (con pulpo, `422 PRODUCT_UNAVAILABLE`) | `categories`, `products` y sus piezas, `price_rules`, `menu_snapshots` (una versión por cambio), `branch_price_overrides`, `stations`, `availability_blocks`, `idempotency_keys` |
 | 1.3.4 (`invitaciones`) | Invitaciones por correo: Ana invita a Nora a Centro y la vuelve a invitar con otro rol (el primer enlace ya no sirve, `404`); Nora ve quién la invita, toca «Ya tengo cuenta» sin sesión (`401`), crea su contraseña y entra; el enlace usado ya no sirve. Gerardo invita a Ana a El Faro: «Crear mi contraseña» con su correo responde como un inicio de sesión fallido (`401`), Nora no puede aceptarla con su sesión (`403`) y Ana la acepta con la suya y queda con dos empresas | `invitations` (aceptadas y reemplazadas, solo la huella del token), `users`, `user_credentials`, `memberships` y `membership_roles` de Nora y de Ana en El Faro, `sessions`, `auth_events` (`invitation_created`, `invitation_accepted`) |
+| 1.4.1 (`pedidos`) | La página de pedidos: Ana elige La Ola, ve que no tiene página, pone el logo y el color y le da una dirección a Centro y otra a Playa; «admin» (palabra reservada) y la dirección de Centro para Playa se rechazan (`400 SLUG_RESERVED` y `SLUG_IN_USE`); Carla (`CAJ`) no puede cambiar el color (`403`); Gerardo elige El Faro y le pone color y dirección. Un cliente sin sesión abre la página de Centro (con la escena `catalogo`, los 16 productos con su «desde $X»), la vuelve a pedir con su ETag (`304`), la escribe en mayúsculas (la misma) y prueba una dirección que no existe (`404`). Las direcciones llevan la corrida (`la-ola-centro-<corrida>`) porque son únicas en todo Umami | `companies.logo_url` y `companies.brand_color`, `branches.slug`, `idempotency_keys`, `sessions` |
 | 1.4–1.5 (planeada) | Pedidos en línea de clientes ficticios (recoger y domicilio) y el panel que los confirma | pedidos, clientes, eventos |
 | 2.x (planeada) | Mesas, comandas, cuentas, pagos, turnos y cortes | sala, cocina y caja |
 | 3.x (planeada) | Facturas al RFC genérico y a RFC de prueba del SAT | CFDI de prueba |

@@ -48,6 +48,9 @@ type Deps struct {
 	// MenuEditor es lo que usa el editor del menú de la empresa (el store la cumple). Si es nil, esas rutas no se
 	// registran.
 	MenuEditor MenuEditor
+	// Storefront es lo que usan las rutas de la página de pedidos (el store la cumple; ADR-0029). Si es nil, esas rutas
+	// no se registran; la página pública necesita además Menu.
+	Storefront StorefrontStore
 	// BranchMenu son los ajustes del menú, las estaciones y lo agotado de una sucursal (el store la cumple). Si es nil
 	// (o no hay Menu), esas rutas no se registran.
 	BranchMenu BranchMenuStore
@@ -77,7 +80,7 @@ func NewRouter(d Deps) http.Handler {
 	// ruta puede quedar sin permiso declarado. Una sin handler (todavía no implementada) o sin sus dependencias no
 	// se registra y responde 404. Desde Go 1.22 el patrón lleva el método: "GET /health" solo acepta GET (y HEAD);
 	// otro método recibe 405, que withProblemFallback convierte en problem+json.
-	h := &handlers{logger: d.Logger, version: d.Version, db: d.DB, auth: d.Auth, devices: d.Devices, approvals: d.Approvals, invitations: d.Invitations, webURL: d.WebURL, access: d.Access, limiter: d.Limiter, idem: d.Idempotency, menu: d.Menu, editor: d.MenuEditor, branchMenu: d.BranchMenu, now: d.Now}
+	h := &handlers{logger: d.Logger, version: d.Version, db: d.DB, auth: d.Auth, devices: d.Devices, approvals: d.Approvals, invitations: d.Invitations, webURL: d.WebURL, access: d.Access, limiter: d.Limiter, idem: d.Idempotency, menu: d.Menu, editor: d.MenuEditor, branchMenu: d.BranchMenu, storefront: d.Storefront, now: d.Now}
 	for _, spec := range routeTable() {
 		if spec.handler == nil || (spec.Idempotent && d.Idempotency == nil) {
 			continue

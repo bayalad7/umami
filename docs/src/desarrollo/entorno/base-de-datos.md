@@ -121,6 +121,19 @@ Se conecta como `umami_app`, así que pasa por Row Level Security igual que la A
 algo no se puede cargar, se reporta y no queda nada a medias. **Cada corrida crea una empresa nueva**: si la corres dos
 veces, quedan dos empresas con el mismo menú. Para empezar de cero, ver «Desde cero» arriba.
 
+Desde la 1.4.1, la semilla también puede dejar lista la **página de pedidos** (ADR-0029):
+
+| Opción | Qué hace |
+|---|---|
+| `--slug mariscos-el-machin` | La dirección pública de la sucursal (`/mariscos-el-machin`). Con varias sucursales, cada una lleva su llave al final: `--slug taqueria` deja `/taqueria-centro` y `/taqueria-norte`. |
+| `--logo-url https://…` | El logo de la empresa (solo `https`). |
+| `--brand-color "#0e7490"` | El color de la marca (`#rrggbb`; se guarda en minúsculas). |
+
+Las tres se revisan antes de tocar la base, con las mismas reglas que la API (palabras reservadas incluidas). La página
+se pone **después** de cargar el menú, con las mismas funciones del store que usa la API: si la dirección ya la usa otra
+sucursal (es única en todo Umami), el menú queda cargado y el error dice en qué empresa, para ponerle otra dirección
+desde la API. Por eso `semilla.sh` no pone dirección: cada corrida crea una empresa nueva y la segunda chocaría.
+
 ### Cargar datos ficticios (para ver qué guarda Umami)
 
 `scripts/servicios/datos-ficticios.sh` crea empresas y personal inventados y recorre los flujos reales de la API, así
@@ -316,14 +329,14 @@ go test ./backend/internal/store -run TestSchemaSnapshot -update
 El SQL completo, con el código de cada función, está en `backend/internal/store/schema/schema.sql`. El **diseño**
 (lo que se quiere, también lo que falta) vive en [Modelo de datos](../../conceptos/modelo-de-datos.md).
 
-**Última migración aplicada:** `00012_invitations.sql`. **Extensiones:** `plpgsql` 1.0.
+**Última migración aplicada:** `00013_storefront.sql`. **Extensiones:** `plpgsql` 1.0.
 
 ### Resumen por esquema
 
 | Esquema | Dueño | Tablas | Funciones | Procedimientos | Para qué |
 |---|---|---|---|---|---|
 | `auth` | `umami_owner` | 0 | 31 | 0 | Funciones SECURITY DEFINER de la autenticación: la única puerta para leer credenciales y sesiones antes de saber la empresa (ADR-0026, ADR-0011). Cada función hace una sola cosa; la lógica está en Go. |
-| `public` | `pg_database_owner` | 36 | 2 | 0 | Las tablas de negocio de Umami (empresas, sucursales, personal, catálogo…) con Row Level Security por empresa, y los catálogos del SAT. Las funciones de la autenticación viven en el esquema auth. |
+| `public` | `pg_database_owner` | 36 | 3 | 0 | Las tablas de negocio de Umami (empresas, sucursales, personal, catálogo…) con Row Level Security por empresa, y los catálogos del SAT. Las funciones de la autenticación viven en el esquema auth. |
 
 Vistas: ninguna. Triggers: ninguno. Tipos propios (enumerados o dominios): 0. Secuencias: 1 (los ids son UUIDv7).
 
@@ -615,6 +628,7 @@ Sucursal de una empresa: donde se opera (pedidos, caja, cocina). RLS por empresa
 | `created_at` | `timestamp with time zone` | no | `now()` | Cuándo se creó la fila (UTC). |
 | `updated_at` | `timestamp with time zone` | no | `now()` | Última modificación de la fila (UTC); la actualiza cada consulta que la cambia. |
 | `created_by` | `uuid` | sí | — | Quién creó la sucursal (users.id); nulo si la creó la semilla o el sistema. |
+| `slug` | `text` | sí | — | Dirección pública de la página de pedidos de la sucursal (/el-machin): de 3 a 40 letras minúsculas sin acentos, números y guiones sueltos; única en todo Umami entre las sucursales no archivadas. Nula si la sucursal no tiene página. ADR-0029. |
 
 **Restricciones:**
 
@@ -631,7 +645,12 @@ Sucursal de una empresa: donde se opera (pedidos, caja, cocina). RLS por empresa
 - `branches_name_check`: `CHECK ((name <> ''::text))`
 - `branches_phone_check`: `CHECK ((phone <> ''::text))`
 - `branches_pkey`: `PRIMARY KEY (id)`
+- `branches_slug_check`: `CHECK (((slug ~ '^[a-z0-9]+(-[a-z0-9]+)*$'::text) AND ((char_length(slug) >= 3) AND (char_length(slug) <= 40))))`
 - `branches_timezone_check`: `CHECK ((timezone <> ''::text))`
+
+**Índices:**
+
+- `CREATE UNIQUE INDEX branches_slug_key ON public.branches USING btree (slug) WHERE (archived_at IS NULL)`
 
 **Políticas de RLS:**
 
@@ -688,11 +707,15 @@ Empresa (cliente de Umami): la raíz de la separación de datos. Cada fila de ne
 | `created_at` | `timestamp with time zone` | no | `now()` | Cuándo se creó la fila (UTC). |
 | `updated_at` | `timestamp with time zone` | no | `now()` | Última modificación de la fila (UTC); la actualiza cada consulta que la cambia. |
 | `created_by` | `uuid` | sí | — | Quién creó la empresa (users.id); nulo si la creó la semilla o el sistema. |
+| `logo_url` | `text` | sí | — | Dirección https del logo del restaurante (hasta 2048 caracteres), para la web de pedidos; nula si no tiene y la página muestra solo el nombre. Subir imágenes a Umami llega en la 1.6.1 (P-076). ADR-0029. |
+| `brand_color` | `text` | sí | — | Color del restaurante en hexadecimal y minúsculas (#rrggbb), para la web de pedidos; nulo si no tiene y se usa el acento de Umami. Con poco contraste se usa solo de adorno. ADR-0029. |
 
 **Restricciones:**
 
+- `companies_brand_color_check`: `CHECK ((brand_color ~ '^#[0-9a-f]{6}$'::text))`
 - `companies_created_by_fkey`: `FOREIGN KEY (created_by) REFERENCES users(id)`
 - `companies_legal_name_check`: `CHECK ((legal_name <> ''::text))`
+- `companies_logo_url_check`: `CHECK (((logo_url ~ '^https://[^\s]+$'::text) AND (char_length(logo_url) <= 2048)))`
 - `companies_name_check`: `CHECK ((name <> ''::text))`
 - `companies_pkey`: `PRIMARY KEY (id)`
 - `companies_plan_check`: `CHECK ((plan <> ''::text))`
@@ -1642,6 +1665,7 @@ Presentación de un producto con nombre propio (½ litro, litro, kilo, pieza, ti
 |---|---|---|---|---|---|
 | `current_company_id` | — | `uuid` | invoker | `PUBLIC` | Empresa declarada en la transacción actual (app.company_id, con set_config local). Nula si no se declaró: las políticas de RLS no devuelven filas. ADR-0011. |
 | `open_branch_company` | `p_branch_id uuid` | `uuid` | definer, `search_path=pg_catalog, public, pg_temp` | `umami_app` | Empresa de una sucursal que existe y no está archivada; nulo si no. Para las rutas públicas del menú (sesión 1.3.2), que no tienen sesión de la que salga la empresa. |
+| `open_storefront` | `p_slug text` | `TABLE(company_id uuid, branch_id uuid)` | definer, `search_path=pg_catalog, public, pg_temp` | `umami_app` | Empresa y sucursal de una dirección pública (sin importar mayúsculas), si la sucursal no está archivada; ninguna fila si no. Para la página de pedidos (ADR-0029), que no tiene sesión de la que salga la empresa. |
 
 ### Vistas, triggers, tipos y secuencias
 

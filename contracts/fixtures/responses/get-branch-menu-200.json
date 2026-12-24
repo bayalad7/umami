@@ -13,6 +13,7 @@
         "products": [
           {
             "description": null,
+            "from_price_cents": 2800,
             "id": "019350a4-0000-7000-8000-000000000003",
             "image_url": null,
             "name": "Taco",
@@ -154,6 +155,7 @@
         "products": [
           {
             "description": null,
+            "from_price_cents": 6500,
             "id": "019350a4-0000-7000-8000-000000000020",
             "image_url": null,
             "name": "Torta",
@@ -272,6 +274,7 @@
         "products": [
           {
             "description": null,
+            "from_price_cents": 3000,
             "id": "019350a4-0000-7000-8000-000000000033",
             "image_url": null,
             "name": "Agua fresca",
@@ -336,6 +339,7 @@
           },
           {
             "description": null,
+            "from_price_cents": 3500,
             "id": "019350a4-0000-7000-8000-000000000042",
             "image_url": null,
             "name": "Refresco",

@@ -11,8 +11,8 @@ Hay **más de un negocio de ejemplo a propósito**: un modelo probado con un sol
 
 | Carpeta o archivo      | Qué es                                                                                                                                                                                                                                                                                                      |
 | ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `el-machin/`           | El menú **real** de Mariscos El Machín: `catalog.json` (16 productos, 77 reglas; semilla de la sesión 1.1.4) y los casos `ceviche`, `aguachile`, `by-piece`, `michelada`, `extras`, `errors` y `offered`                                                                                                    |
-| `taqueria/`            | Una taquería **ficticia** de dos sucursales, escrita a mano: recargos por extras, un combo con tacos repetidos, aguas por tamaño, una torta de milanesa que solo se vende grande y, en la sucursal norte, otro precio, un producto que no se vende y lo agotado del día. Casos `taco`, `torta`, `combo`, `branches`, `offered`, `sold-out` y `sold-out-offered` |
+| `el-machin/`           | El menú **real** de Mariscos El Machín: `catalog.json` (16 productos, 77 reglas; semilla de la sesión 1.1.4) y los casos `ceviche`, `aguachile`, `by-piece`, `michelada`, `extras`, `errors`, `offered` y `from-price`                                                                                                    |
+| `taqueria/`            | Una taquería **ficticia** de dos sucursales, escrita a mano: recargos por extras, un combo con tacos repetidos, aguas por tamaño, una torta de milanesa que solo se vende grande y, en la sucursal norte, otro precio, un producto que no se vende y lo agotado del día. Casos `taco`, `torta`, `combo`, `branches`, `offered`, `sold-out`, `sold-out-offered` y `from-price` |
 | `tax-breakdown.json`   | Desglose de IVA de un importe con IVA incluido (regla del ADR-0022; se confirma en la sesión 3.1). No depende de un negocio                                                                                                                                                                                 |
 | `build-catalog.mjs`    | Convierte `menu-default.json` de El Machín a `el-machin/catalog.json`                                                                                                                                                                                                                                       |
 | `price-calculator.mjs` | Calculadora **de referencia** (no es producción): fija las reglas con código. `priceItem` (precio) y `offeredOptions` (qué opciones se ofrecen con una selección a medias)                                                                                                                                  |
@@ -64,6 +64,12 @@ Para agregar un negocio de ejemplo: una carpeta con su `catalog.json` y sus caso
 true|false }` o un error con los mismos códigos. Una opción se ofrece si, al elegirla, todavía hay al menos una forma de
   completar el pedido que tenga precio; en un grupo de una sola opción, elegir otra reemplaza a la elegida. `complete`
   dice si lo elegido hasta ahora ya tiene precio. La regla completa está en `offeredOptions`.
+- Un archivo con `"kind": "from_price"` trae casos del **«precio desde»** de un producto (ADR-0029, sesión 1.4.1):
+  `input` es `{ product, branch? }` y `expected` es `{ "from_price_cents": <centavos> | null }` o un error
+  (`UNKNOWN_PRODUCT`, `UNKNOWN_BRANCH` o `NOT_OFFERED`). Es el precio de uno más bajo entre las combinaciones que se
+  pueden pedir, con el precio de la sucursal, los recargos y sin lo agotado; nulo si el producto está agotado. Lo pasan
+  la calculadora de referencia (`fromPrice`) y Go (`catalog.FromPrice`); `packages/domain` no lo calcula, porque la
+  pantalla solo lo muestra.
 - Un archivo con `"kind": "tax_breakdown"` trae casos `{ input: { total_cents, rate_bps }, expected: { base_cents,
 tax_cents } }`.
 

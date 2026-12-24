@@ -29,8 +29,26 @@ type CreateBranchParams struct {
 	CreatedBy           *uuid.UUID
 }
 
+type CreateBranchRow struct {
+	ID                  uuid.UUID
+	CompanyID           uuid.UUID
+	Name                string
+	FolioPrefix         string
+	Timezone            string
+	BusinessDayStartsAt pgtype.Time
+	Currency            string
+	Address             pgtype.Text
+	Lat                 pgtype.Numeric
+	Lng                 pgtype.Numeric
+	Phone               pgtype.Text
+	ArchivedAt          pgtype.Timestamptz
+	CreatedAt           pgtype.Timestamptz
+	UpdatedAt           pgtype.Timestamptz
+	CreatedBy           *uuid.UUID
+}
+
 // Todas las consultas de sucursales filtran por company_id además de RLS (ADR-0011: doble candado).
-func (q *Queries) CreateBranch(ctx context.Context, arg CreateBranchParams) (Branch, error) {
+func (q *Queries) CreateBranch(ctx context.Context, arg CreateBranchParams) (CreateBranchRow, error) {
 	row := q.db.QueryRow(ctx, createBranch,
 		arg.CompanyID,
 		arg.Name,
@@ -40,7 +58,7 @@ func (q *Queries) CreateBranch(ctx context.Context, arg CreateBranchParams) (Bra
 		arg.Currency,
 		arg.CreatedBy,
 	)
-	var i Branch
+	var i CreateBranchRow
 	err := row.Scan(
 		&i.ID,
 		&i.CompanyID,
@@ -73,10 +91,28 @@ type GetBranchParams struct {
 	ID        uuid.UUID
 }
 
+type GetBranchRow struct {
+	ID                  uuid.UUID
+	CompanyID           uuid.UUID
+	Name                string
+	FolioPrefix         string
+	Timezone            string
+	BusinessDayStartsAt pgtype.Time
+	Currency            string
+	Address             pgtype.Text
+	Lat                 pgtype.Numeric
+	Lng                 pgtype.Numeric
+	Phone               pgtype.Text
+	ArchivedAt          pgtype.Timestamptz
+	CreatedAt           pgtype.Timestamptz
+	UpdatedAt           pgtype.Timestamptz
+	CreatedBy           *uuid.UUID
+}
+
 // Una sucursal de la empresa; pgx.ErrNoRows si no existe o es de otra empresa.
-func (q *Queries) GetBranch(ctx context.Context, arg GetBranchParams) (Branch, error) {
+func (q *Queries) GetBranch(ctx context.Context, arg GetBranchParams) (GetBranchRow, error) {
 	row := q.db.QueryRow(ctx, getBranch, arg.CompanyID, arg.ID)
-	var i Branch
+	var i GetBranchRow
 	err := row.Scan(
 		&i.ID,
 		&i.CompanyID,
@@ -105,16 +141,34 @@ WHERE company_id = $1 AND archived_at IS NULL
 ORDER BY name
 `
 
+type ListBranchesRow struct {
+	ID                  uuid.UUID
+	CompanyID           uuid.UUID
+	Name                string
+	FolioPrefix         string
+	Timezone            string
+	BusinessDayStartsAt pgtype.Time
+	Currency            string
+	Address             pgtype.Text
+	Lat                 pgtype.Numeric
+	Lng                 pgtype.Numeric
+	Phone               pgtype.Text
+	ArchivedAt          pgtype.Timestamptz
+	CreatedAt           pgtype.Timestamptz
+	UpdatedAt           pgtype.Timestamptz
+	CreatedBy           *uuid.UUID
+}
+
 // Sucursales activas de la empresa, por nombre.
-func (q *Queries) ListBranches(ctx context.Context, companyID uuid.UUID) ([]Branch, error) {
+func (q *Queries) ListBranches(ctx context.Context, companyID uuid.UUID) ([]ListBranchesRow, error) {
 	rows, err := q.db.Query(ctx, listBranches, companyID)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	items := []Branch{}
+	items := []ListBranchesRow{}
 	for rows.Next() {
-		var i Branch
+		var i ListBranchesRow
 		if err := rows.Scan(
 			&i.ID,
 			&i.CompanyID,

@@ -90,6 +90,7 @@ type publicProductJSON struct {
 	Description  *string                 `json:"description"`
 	ImageURL     *string                 `json:"image_url"`
 	SoldOut      bool                    `json:"sold_out"`
+	FromPrice    *int64                  `json:"from_price_cents"` // nil se manda como null (ADR-0029).
 	Variants     []menuVariantJSON       `json:"variants"`
 	OptionGroups []publicOptionGroupJSON `json:"option_groups"`
 	PriceRules   []priceRuleJSON         `json:"price_rules"`
@@ -195,15 +196,26 @@ func toRulesJSON(rules []catalog.PriceRule) []priceRuleJSON {
 	return out
 }
 
-// toPublicMenuJSON convierte el menú de una sucursal (catalog.Menu.ForBranch) a la forma del contrato.
-func toPublicMenuJSON(b catalog.Branch, date string, version int, view []catalog.BranchCategory) publicMenuJSON {
-	out := publicMenuJSON{BranchID: b.ID, Currency: b.Currency, BusinessDate: date, MenuVersion: versionJSON(version),
+// toPublicMenuJSON convierte el menú de una sucursal a la forma del contrato: lo que vende ese día (ForBranch) y el
+// «precio desde» de cada producto (FromPrice, ADR-0029).
+func toPublicMenuJSON(b catalog.Branch, date string, menu catalog.Menu) (publicMenuJSON, error) {
+	view := menu.ForBranch(b.ID)
+	out := publicMenuJSON{BranchID: b.ID, Currency: b.Currency, BusinessDate: date, MenuVersion: versionJSON(menu.Version),
 		Categories: make([]publicCategoryJSON, 0, len(view))}
 	for _, c := range view {
 		cj := publicCategoryJSON{ID: c.ID, Name: c.Name, Products: make([]publicProductJSON, 0, len(c.Products))}
 		for _, p := range c.Products {
+			from, ok, err := menu.FromPrice(b.ID, p.ID)
+			if err != nil {
+				// ForBranch solo trae lo que la sucursal vende: un error aquí es un menú inconsistente.
+				return publicMenuJSON{}, err
+			}
+			var fromPrice *int64
+			if ok && !p.SoldOut {
+				fromPrice = &from
+			}
 			pj := publicProductJSON{ID: p.ID, Name: p.Name, Description: optional(p.Description), ImageURL: optional(p.ImageURL),
-				SoldOut: p.SoldOut, Variants: make([]menuVariantJSON, 0, len(p.Variants)),
+				SoldOut: p.SoldOut, FromPrice: fromPrice, Variants: make([]menuVariantJSON, 0, len(p.Variants)),
 				OptionGroups: make([]publicOptionGroupJSON, 0, len(p.Groups)), PriceRules: toRulesJSON(p.Rules)}
 			for _, v := range p.Variants {
 				pj.Variants = append(pj.Variants, menuVariantJSON{ID: v.ID, Name: v.Name, Unit: v.Unit})
@@ -224,7 +236,7 @@ func toPublicMenuJSON(b catalog.Branch, date string, version int, view []catalog
 		}
 		out.Categories = append(out.Categories, cj)
 	}
-	return out
+	return out, nil
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -248,26 +260,33 @@ func (h *handlers) openBranchDay(w http.ResponseWriter, r *http.Request, date, p
 		h.internalError(w, r, err)
 		return catalog.Branch{}, time.Time{}, false
 	}
+	day, ok := h.deliveryDay(w, r, branch, date, pointer)
+	return branch, day, ok
+}
+
+// deliveryDay es el día de entrega pedido (date: "" = hoy) en el día de operación de la sucursal. Responde y devuelve
+// ok = false si la fecha no sirve (400: mal escrita o anterior al día de hoy).
+func (h *handlers) deliveryDay(w http.ResponseWriter, r *http.Request, branch catalog.Branch, date, pointer string) (time.Time, bool) {
 	clock, err := businessday.NewClock(branch.Timezone, branch.DayStart)
 	if err != nil {
 		h.internalError(w, r, err) // La base tiene una zona horaria que Go no conoce: es un dato roto (P-069).
-		return catalog.Branch{}, time.Time{}, false
+		return time.Time{}, false
 	}
 	today := clock.Date(h.now())
 	if date == "" {
-		return branch, today, true
+		return today, true
 	}
 	day, err := businessday.Parse(date)
 	switch {
 	case err != nil:
 		h.badRequest(w, r, FieldError{Pointer: pointer, Code: CodeValidationFailed, Message: "La fecha tiene que ser AAAA-MM-DD."})
-		return catalog.Branch{}, time.Time{}, false
+		return time.Time{}, false
 	case day.Before(today):
 		h.badRequest(w, r, FieldError{Pointer: pointer, Code: CodeValidationFailed,
 			Message: "La fecha de entrega no puede ser anterior a hoy (" + today.Format(businessday.Layout) + ")."})
-		return catalog.Branch{}, time.Time{}, false
+		return time.Time{}, false
 	}
-	return branch, day, true
+	return day, true
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -286,7 +305,18 @@ func (h *handlers) getPublicMenu(w http.ResponseWriter, r *http.Request) {
 		h.internalError(w, r, err)
 		return
 	}
-	body, err := json.Marshal(toPublicMenuJSON(branch, day.Format(businessday.Layout), menu.Version, menu.ForBranch(branch.ID)))
+	out, err := toPublicMenuJSON(branch, day.Format(businessday.Layout), menu)
+	if err != nil {
+		h.internalError(w, r, err)
+		return
+	}
+	h.writeCacheable(w, r, out)
+}
+
+// writeCacheable responde 200 con el cuerpo en JSON y su ETag (la huella del cuerpo), o 304 sin cuerpo si el cliente
+// ya lo tiene (If-None-Match igual). Lo usan el menú público y la página de pedidos.
+func (h *handlers) writeCacheable(w http.ResponseWriter, r *http.Request, v any) {
+	body, err := json.Marshal(v)
 	if err != nil {
 		h.internalError(w, r, err)
 		return
@@ -304,7 +334,7 @@ func (h *handlers) getPublicMenu(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	w.WriteHeader(http.StatusOK)
 	if _, err := w.Write(append(body, '\n')); err != nil {
-		h.logger.Warn("no se pudo escribir el menú", "error", err)
+		h.logger.Warn("no se pudo escribir la respuesta", "error", err, "route", r.Pattern)
 	}
 }
 

@@ -64,10 +64,10 @@ punteada se diseñó y llega en el sprint indicado.
 ```mermaid
 flowchart TB
     subgraph contracts["contracts/"]
-        OA["openapi.yaml 0.6.2<br/>58 operaciones, 53 implementadas"]
+        OA["openapi.yaml 0.7.0<br/>62 operaciones, 57 implementadas"]
         AA["asyncapi.yaml"]
         FX["fixtures/<br/>responses/ y routes.json"]
-        EX["examples/pricing<br/>92 casos de precio"]
+        EX["examples/pricing<br/>107 casos de precio"]
     end
 
     subgraph ts["packages/ (TypeScript)"]
@@ -89,7 +89,8 @@ flowchart TB
             HTTP["httpapi<br/>routeTable, middleware,<br/>problem+json"]
             AUTH["auth<br/>contraseña, sesiones, PIN,<br/>dispositivos, autorizaciones"]
             ID["identity<br/>roles y permisos"]
-            CAT["catalog<br/>precio, agotados, menú de la sucursal,<br/>validación y plan del editor"]
+            CAT["catalog<br/>precio, precio desde, agotados,<br/>menú de la sucursal, validación y plan del editor"]
+            SF["storefront<br/>dirección pública y marca"]
             IDEM["idempotency<br/>Idempotency-Key"]
             BDAY["businessday<br/>día de operación"]
             MONEY["money<br/>centavos e IVA"]
@@ -111,6 +112,8 @@ flowchart TB
     HTTP --> IDEM
     HTTP --> BDAY
     HTTP --> TEXT
+    HTTP --> SF
+    SEED --> SF
     AUTH --> ID
     AUTH --> TEXT
     IDEM -. "interfaz" .-> STORE

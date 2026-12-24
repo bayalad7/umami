@@ -84,7 +84,11 @@ export interface Case {
 /** Un archivo de casos. */
 export interface CaseFile {
   name: string;
-  kind: 'price' | 'offered_options' | 'tax_breakdown';
+  /**
+   * `from_price` (el «precio desde», ADR-0029) lo calcula solo el servidor: `@umami/domain` no lo implementa y sus
+   * pruebas se saltan esos archivos.
+   */
+  kind: 'price' | 'offered_options' | 'tax_breakdown' | 'from_price';
   cases: Case[];
 }
 

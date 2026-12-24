@@ -1,0 +1,141 @@
+package httpapi
+
+import (
+	"net/http" // Métodos y códigos.
+	"strconv"  // Llaves de idempotencia distintas.
+	"testing"  // Pruebas de Go.
+
+	"github.com/bayalad7/umami/backend/internal/catalog/catalogfile"
+)
+
+// TestStorefrontOverHTTP recorre la página de pedidos por HTTP contra PostgreSQL real (ADR-0029) y guarda cada
+// respuesta para el contrato:
+//   - sin dirección, la página no existe (404); la dueña le pone una al centro y otra al norte;
+//   - una dirección mal escrita, reservada o que ya usa otra sucursal se rechaza con su código;
+//   - el gerente (administrador solo en el centro) puede cambiar la dirección del centro, pero no la del norte ni la
+//     marca, que es de toda la empresa;
+//   - la marca: un PATCH que solo trae el color no borra el logo, y null lo quita;
+//   - la página pública trae el restaurante, la sucursal, la otra sucursal y el menú con el «precio desde» de cada
+//     producto (el taco desde $25.00 en el centro y desde $28.00 en el norte, con su precio propio), sin importar las
+//     mayúsculas de la dirección, con ETag y 304.
+func TestStorefrontOverHTTP(t *testing.T) {
+	e := newEditorEnv(t)
+	owner := withCookie(e.owner)
+	centro, norte := e.report.Branches["centro"].String(), e.report.Branches["norte"].String()
+
+	rec := e.call(http.MethodGet, "/v1/storefronts/tacos-centro", "")
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("sin dirección: %d", rec.Code)
+	}
+	checkContractNormalized(t, "get-storefront-page-404", http.MethodGet, "/v1/storefronts/{slug}", rec)
+
+	rec = e.write(http.MethodPut, "/v1/branches/"+centro+"/storefront", `{"slug":"Tacos-Centro"}`)
+	if rec.Code != http.StatusOK || decode[branchStorefrontJSON](t, rec.Body.Bytes()).Slug == nil ||
+		*decode[branchStorefrontJSON](t, rec.Body.Bytes()).Slug != "tacos-centro" {
+		t.Fatalf("dirección del centro: %d %s", rec.Code, rec.Body)
+	}
+	checkContractNormalized(t, "put-branch-storefront-200", http.MethodPut, "/v1/branches/{branch_id}/storefront", rec)
+
+	bad := []struct {
+		name, body string
+		code       ErrorCode
+	}{
+		{"con acento", `{"slug":"tacos-centro-ñ"}`, CodeSlugInvalid},
+		{"reservada", `{"slug":"admin"}`, CodeSlugReserved},
+		{"la del centro", `{"slug":"tacos-centro"}`, CodeSlugInUse},
+		{"sin slug", `{}`, CodeValidationFailed},
+	}
+	for _, tc := range bad {
+		rec = e.write(http.MethodPut, "/v1/branches/"+norte+"/storefront", tc.body)
+		p := problemOf(t, rec)
+		if rec.Code != http.StatusBadRequest || len(p.Errors) != 1 || p.Errors[0].Code != tc.code || p.Errors[0].Pointer != "/slug" {
+			t.Errorf("%s: %d %+v", tc.name, rec.Code, p.Errors)
+		}
+		if tc.code == CodeSlugInUse {
+			checkContractNormalized(t, "put-branch-storefront-400", http.MethodPut, "/v1/branches/{branch_id}/storefront", rec)
+		}
+	}
+	if rec = e.write(http.MethodPut, "/v1/branches/"+norte+"/storefront", `{"slug":"tacos-norte"}`); rec.Code != http.StatusOK {
+		t.Fatalf("dirección del norte: %d %s", rec.Code, rec.Body)
+	}
+
+	manager := withCookie(e.login(t, "gerente@taqueria.example"))
+	managerWrite := func(method, path, body string) int {
+		e.keyN++
+		return e.call(method, path, body, append(manager, "Idempotency-Key", "0193a1b2-test-mgr-"+strconv.Itoa(e.keyN))...).Code
+	}
+	if code := managerWrite(http.MethodPut, "/v1/branches/"+centro+"/storefront", `{"slug":"tacos-del-centro"}`); code != http.StatusOK {
+		t.Errorf("el gerente cambia la dirección del centro: %d", code)
+	}
+	if code := managerWrite(http.MethodPut, "/v1/branches/"+norte+"/storefront", `{"slug":"tacos-del-norte"}`); code != http.StatusForbidden {
+		t.Errorf("el gerente cambia la dirección del norte (es cajero ahí): %d", code)
+	}
+	if code := managerWrite(http.MethodPatch, "/v1/storefront", `{"brand_color":"#000000"}`); code != http.StatusForbidden {
+		t.Errorf("el gerente cambia la marca de toda la empresa: %d", code)
+	}
+
+	if rec = e.write(http.MethodPatch, "/v1/storefront", `{"logo_url":"https://imagenes.example/taqueria.png","brand_color":"#B45309"}`); rec.Code != http.StatusOK {
+		t.Fatalf("marca: %d %s", rec.Code, rec.Body)
+	}
+	rec = e.write(http.MethodPatch, "/v1/storefront", `{"brand_color":"#0E7490"}`)
+	settings := decode[storefrontSettingsJSON](t, rec.Body.Bytes())
+	if rec.Code != http.StatusOK || settings.Restaurant.LogoURL == nil || settings.Restaurant.BrandColor == nil ||
+		*settings.Restaurant.BrandColor != "#0e7490" || len(settings.Branches) != 2 {
+		t.Fatalf("solo el color, en minúsculas, sin borrar el logo: %d %s", rec.Code, rec.Body)
+	}
+	checkContractNormalized(t, "patch-storefront-200", http.MethodPatch, "/v1/storefront", rec)
+	rec = e.write(http.MethodPatch, "/v1/storefront", `{"logo_url":null}`)
+	if s := decode[storefrontSettingsJSON](t, rec.Body.Bytes()); rec.Code != http.StatusOK || s.Restaurant.LogoURL != nil || s.Restaurant.BrandColor == nil {
+		t.Errorf("null quita el logo y deja el color: %d %s", rec.Code, rec.Body)
+	}
+	for _, body := range []string{`{}`, `{"brand_color":"azul"}`, `{"logo_url":"http://imagenes.example/x.png"}`} {
+		if rec = e.write(http.MethodPatch, "/v1/storefront", body); rec.Code != http.StatusBadRequest {
+			t.Errorf("marca %s: %d", body, rec.Code)
+		}
+	}
+	rec = e.call(http.MethodGet, "/v1/storefront", "", owner...)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET de la marca: %d", rec.Code)
+	}
+	checkContractNormalized(t, "get-storefront-200", http.MethodGet, "/v1/storefront", rec)
+
+	// La página pública, sin sesión.
+	rec = e.call(http.MethodGet, "/v1/storefronts/Tacos-Del-Centro", "")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("página del centro: %d %s", rec.Code, rec.Body)
+	}
+	page := decode[storefrontJSON](t, rec.Body.Bytes())
+	if page.Slug != "tacos-del-centro" || page.Restaurant.Name != "Taquería (ficticia)" || page.Branch.Name != "Centro" ||
+		len(page.OtherBranches) != 1 || page.OtherBranches[0].Slug != "tacos-norte" || page.Menu.BranchID.String() != centro {
+		t.Errorf("página del centro: %+v", page)
+	}
+	checkContractNormalized(t, "get-storefront-page-200", http.MethodGet, "/v1/storefronts/{slug}", rec)
+	etag := rec.Header().Get("ETag")
+	if again := e.call(http.MethodGet, "/v1/storefronts/tacos-del-centro", "", "If-None-Match", etag); again.Code != http.StatusNotModified {
+		t.Errorf("con el mismo ETag: %d", again.Code)
+	}
+
+	taco := e.report.Keys.ID(catalogfile.ProductKey("taco"))
+	fromPrice := func(p storefrontJSON) int64 {
+		for _, c := range p.Menu.Categories {
+			for _, pr := range c.Products {
+				if pr.ID == taco && pr.FromPrice != nil {
+					return *pr.FromPrice
+				}
+			}
+		}
+		return -1
+	}
+	if got := fromPrice(page); got != 2500 {
+		t.Errorf("taco en el centro desde %d, se esperaba 2500", got)
+	}
+	north := decode[storefrontJSON](t, e.call(http.MethodGet, "/v1/storefronts/tacos-norte", "").Body.Bytes())
+	if got := fromPrice(north); got != 2800 {
+		t.Errorf("taco en el norte desde %d, se esperaba 2800 (precio de la sucursal)", got)
+	}
+	for _, slug := range []string{"tacos-centro", "ab", "assets", "tacos%20norte"} {
+		if rec = e.call(http.MethodGet, "/v1/storefronts/"+slug, ""); rec.Code != http.StatusNotFound {
+			t.Errorf("dirección %q: %d", slug, rec.Code)
+		}
+	}
+}

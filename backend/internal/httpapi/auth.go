@@ -48,6 +48,7 @@ type handlers struct {
 	menu        MenuStore
 	editor      MenuEditor
 	branchMenu  BranchMenuStore
+	storefront  StorefrontStore // La página de pedidos (1.4.1, ADR-0029).
 	now         func() time.Time
 }
 

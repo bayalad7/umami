@@ -290,6 +290,16 @@
     "idempotent": true
   },
   {
+    "method": "PUT",
+    "path": "/v1/branches/{branch_id}/storefront",
+    "access": "permission",
+    "permission": "ManageStorefront",
+    "roles": [
+      "ADM"
+    ],
+    "idempotent": true
+  },
+  {
     "method": "GET",
     "path": "/v1/device",
     "access": "device"
@@ -502,6 +512,32 @@
     "path": "/v1/realtime/tickets",
     "access": "session",
     "since": "1.5.1"
+  },
+  {
+    "method": "GET",
+    "path": "/v1/storefront",
+    "access": "permission",
+    "permission": "ManageStorefront",
+    "all_branches": true,
+    "roles": [
+      "ADM"
+    ]
+  },
+  {
+    "method": "PATCH",
+    "path": "/v1/storefront",
+    "access": "permission",
+    "permission": "ManageStorefront",
+    "all_branches": true,
+    "roles": [
+      "ADM"
+    ],
+    "idempotent": true
+  },
+  {
+    "method": "GET",
+    "path": "/v1/storefronts/{slug}",
+    "access": "public"
   },
   {
     "method": "POST",

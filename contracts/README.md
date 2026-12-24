@@ -22,6 +22,10 @@ fragmento, el reemplazo de una invitación anterior y las respuestas de aceptar 
 La `0.6.2` (sesión 1.3.5) solo precisa los nombres y la descripción del menú: se guardan sin espacios en las orillas,
 no llevan caracteres de control y dos piezas pueden intercambiar sus nombres en un mismo guardado; y si un producto
 cambia de tipo de estación, la estación que una sucursal le eligió de otro tipo vuelve a la de siempre.
+La `0.7.0` (sesión 1.4.1) agrega la página de pedidos (ADR-0029): la página de una sucursal por su dirección pública
+(`GET /v1/storefronts/{slug}`, con el restaurante, la sucursal y el menú del día), la marca de la empresa y la dirección
+de cada sucursal (`/v1/storefront` y `PUT /v1/branches/{branch_id}/storefront`, permiso `ManageStorefront`) y el
+«precio desde» de cada producto del menú público (`from_price_cents`).
 Los demás endpoints se agregan en sus sesiones (pedidos en la 1.4 y 1.5…). La versión del contrato es `0.x`; mientras sea `0.x`, un cambio que
 rompe compatibilidad sube la versión menor, y uno que solo agrega, también.
 
@@ -135,6 +139,10 @@ cambio del menú o de los ajustes de una sucursal aplica de inmediato y crea una
 consultar y restaurar (CU-022). El cliente genera el UUIDv7 de cada pieza nueva, para que una regla pueda apuntar a una
 opción nueva en el mismo documento. Los agotados y las estaciones no crean versión: son operación de la sucursal.
 
+**La página de pedidos (sesión 1.4.1).** Cada sucursal puede tener una dirección pública (`slug`), única en todo
+Umami, con la que la web de pedidos encuentra su página sin saber el id (ADR-0029). La marca (nombre, logo y color) es de
+la empresa. `GET /v1/storefronts/{slug}` es público y trae todo lo de la página en una respuesta, con `ETag`.
+
 **Listas y paginación.** Por cursor: `?limit=` (1 a 100, 25 por omisión) y `?cursor=` (opaco, se devuelve tal cual). La
 respuesta es `{ "data": [ … ], "page": { "next_cursor": "…" | null, "has_more": true } }`. El orden es estable
 (más reciente primero; los UUIDv7 se ordenan por tiempo), así que una página no se «corre» cuando llegan órdenes nuevas.
@@ -217,4 +225,4 @@ reales se comprueban contra este contrato: las pruebas de Go las guardan en `fix
 Desde la 1.3.2 también las 29 rutas del menú (el menú público, la cotización, los perfiles de impuestos, el editor del
 menú de la empresa con su historial y restaurar, los ajustes de cada sucursal, las estaciones y los agotados) y el
 middleware de `Idempotency-Key` para las escrituras que lo declaran. Desde la 1.3.4, las 3 rutas de las invitaciones
-(53 de 58). Todavía no: los boletos del WebSocket (1.5.1) y las autorizaciones remotas (2.2.3). `fixtures/routes.json` dice en `since` en qué sesión llega cada una.
+(53 de 58). Desde la 1.4.1, las 4 rutas de la página de pedidos (57 de 62). Todavía no: los boletos del WebSocket (1.5.1) y las autorizaciones remotas (2.2.3). `fixtures/routes.json` dice en `since` en qué sesión llega cada una.

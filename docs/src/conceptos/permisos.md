@@ -26,6 +26,7 @@ bartender, `REP` repartidor.
 | `Invite` | ✔ | — | — | — | — | — | Invitar por correo a una persona a la sucursal (ADR-0026 §4, CU-040; desde la 1.3.4) |
 | `ManageMenu` | ✔ | — | — | — | — | — | Editar el menú de la empresa y sus ajustes en la sucursal: qué vende, sus precios propios y sus estaciones (CU-022; desde la 1.3.2) |
 | `MarkUnavailable` | ✔ | ✔ | — | ✔ | ✔ | — | Marcar productos u opciones agotados y volver a ofrecerlos (CU-011; desde la 1.3.2) |
+| `ManageStorefront` | ✔ | — | — | — | — | — | La página de pedidos: la marca del restaurante (logo y color) y la dirección pública de la sucursal (ADR-0029; desde la 1.4.1) |
 
 ## Qué pide cada ruta
 
@@ -36,11 +37,11 @@ routes.go`), así que no puede existir una ruta sin permiso declarado.
 
 | Lo que pide | Qué significa | Ejemplos |
 |---|---|---|
-| Nada (`public`) | Cualquiera puede llamarla | `/health`, `/ready`, iniciar sesión, emparejar un dispositivo, el seguimiento del cliente |
+| Nada (`public`) | Cualquiera puede llamarla | `/health`, `/ready`, iniciar sesión, emparejar un dispositivo, el menú y la página de pedidos, el seguimiento del cliente |
 | Una sesión (`session`) | Cualquier persona con sesión; solo toca lo suyo | Ver o cerrar su sesión, elegir empresa, cambiar su contraseña o su PIN |
 | Un dispositivo (`device`) | El token de un dispositivo emparejado, sin persona | La lista del personal del dispositivo, entrar con PIN |
 | Un permiso | Sesión con empresa elegida y el permiso en la sucursal de la ruta | Personal y dispositivos (`ManageStaff`, `ManageDevices`), autorizaciones, ajustes del menú de la sucursal, agotados |
-| Un permiso en todas sus sucursales (`all_branches`) | Sesión con empresa elegida y el permiso en **cada** sucursal donde trabaja la persona | El menú de la empresa (`/v1/menu/…`, `ManageMenu`) |
+| Un permiso en todas sus sucursales (`all_branches`) | Sesión con empresa elegida y el permiso en **cada** sucursal donde trabaja la persona | El menú de la empresa (`/v1/menu/…`, `ManageMenu`) y la marca del restaurante (`/v1/storefront`, `ManageStorefront`) |
 
 ### Cómo decide el backend una ruta con permiso
 
@@ -82,7 +83,9 @@ Tres reglas más para las sesiones de PIN y el PIN (1.2.3):
 El menú no lleva `{branch_id}`: cambiarlo cambia lo que venden todas las sucursales. Por eso `/v1/menu/…` pide
 `ManageMenu` en **cada** sucursal donde trabaja la persona (`AllBranches` en `routeTable`); si en alguna no lo tiene,
 `403 FORBIDDEN`. Así el gerente de una sucursal no cambia el menú de las demás, con el mismo criterio que el reseteo del
-PIN. Los ajustes de una sucursal (`/v1/branches/{branch_id}/menu/…`, estaciones) piden `ManageMenu` solo ahí.
+PIN. Los ajustes de una sucursal (`/v1/branches/{branch_id}/menu/…`, estaciones) piden `ManageMenu` solo ahí. La página
+de pedidos sigue la misma regla (ADR-0029): la marca del restaurante (`/v1/storefront`) pide `ManageStorefront` en todas
+las sucursales, y la dirección pública de una sucursal (`/v1/branches/{branch_id}/storefront`), solo en ella.
 `TestRouteTableIsExported` exige que toda ruta con permiso sin `{branch_id}` sea `AllBranches` y que solo esas lo sean.
 Una sesión de PIN recibe `403` en estas rutas: la tablet es de una sucursal y lo de toda la empresa se hace con correo y
 contraseña.

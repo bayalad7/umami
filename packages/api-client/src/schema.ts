@@ -1421,6 +1421,93 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/storefronts/{slug}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description La dirección pública de la sucursal (`el-machin`), sin importar mayúsculas (ADR-0029). */
+                slug: components["parameters"]["StorefrontSlug"];
+            };
+            cookie?: never;
+        };
+        /**
+         * La página de pedidos de una sucursal, por su dirección pública
+         * @description Público. Todo lo que necesita la página del menú en una sola respuesta: el restaurante (nombre, logo y color),
+         *     la sucursal, las otras sucursales del restaurante que tienen página y el menú público del día de entrega `date`
+         *     (el mismo de `GET /v1/branches/{branch_id}/menu`, con las mismas reglas de qué entra y de lo agotado). La API
+         *     también lo pone dentro del HTML de la página cuando la sirve (ADR-0029).
+         *
+         *     Una dirección que no existe, de una sucursal archivada o sin página es `404 NOT_FOUND`. Las mayúsculas no
+         *     cuentan: `El-Machin` encuentra `el-machin`.
+         *
+         *     **Caché:** responde `ETag` (cambia si cambia cualquier parte de la respuesta); con `If-None-Match` igual, `304`
+         *     sin cuerpo.
+         */
+        get: operations["getStorefront"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/storefront": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * La marca del restaurante y la dirección de cada sucursal
+         * @description Permiso `ManageStorefront` en todas las sucursales de la persona. La marca de la empresa (nombre, logo y color) y
+         *     la dirección pública de cada sucursal no archivada, por nombre.
+         */
+        get: operations["getStorefrontSettings"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Cambiar el logo o el color del restaurante
+         * @description Permiso `ManageStorefront` en todas las sucursales de la persona. Solo cambia los campos que vienen; `null` quita
+         *     el logo o el color (la página usa entonces los de Umami). El color se guarda en minúsculas. El nombre del
+         *     restaurante no se cambia aquí.
+         */
+        patch: operations["updateStorefrontBrand"];
+        trace?: never;
+    };
+    "/v1/branches/{branch_id}/storefront": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Sucursal. Todo lo que es de una sucursal (órdenes, caja, cocina) va bajo `/v1/branches/{branch_id}`. */
+                branch_id: components["parameters"]["BranchId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Poner, cambiar o quitar la dirección pública de una sucursal
+         * @description Permiso `ManageStorefront` en la sucursal. `slug: null` quita la página. La dirección se guarda en minúsculas.
+         *
+         *     Si no tiene la forma correcta, está reservada o ya la usa otra sucursal (de cualquier restaurante), responde
+         *     `400 VALIDATION_FAILED` con `SLUG_INVALID`, `SLUG_RESERVED` o `SLUG_IN_USE` en `errors`.
+         *
+         *     **Cambiar la dirección rompe los enlaces que ya se compartieron:** la anterior deja de funcionar (ADR-0029).
+         */
+        put: operations["setBranchStorefront"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1973,6 +2060,13 @@ export interface components {
              *     (CU-011). Se muestra como «Agotado por hoy» y no se puede pedir.
              */
             sold_out: boolean;
+            /**
+             * @description El «precio desde»: el precio de uno más bajo entre las combinaciones que se pueden pedir ese día en la
+             *     sucursal, con su precio propio, los recargos de las opciones y sin lo agotado (ADR-0029). Lo calcula el
+             *     servidor; la pantalla solo lo muestra. Nulo si el producto está agotado o tiene demasiadas combinaciones
+             *     para revisarlas. Los casos `from_price` de `contracts/examples/pricing/` lo prueban.
+             */
+            from_price_cents: components["schemas"]["Cents"] | null;
             variants: components["schemas"]["MenuVariant"][];
             option_groups: components["schemas"]["PublicOptionGroup"][];
             price_rules: components["schemas"]["PriceRule"][];
@@ -2414,11 +2508,80 @@ export interface components {
             has_more: boolean;
         };
         /**
+         * @description Dirección pública de una sucursal (ADR-0029): de 3 a 40 letras minúsculas sin acentos, números y guiones
+         *     sueltos, sin guion al principio ni al final. Única en todo Umami. Algunas palabras están reservadas.
+         * @example el-machin
+         */
+        StorefrontSlugValue: string;
+        /**
+         * @description Color del restaurante en hexadecimal, en minúsculas (`#rrggbb`). Si tiene poco contraste, la página lo usa solo de adorno.
+         * @example #0e7490
+         */
+        BrandColor: string;
+        /** @description La marca del restaurante (de la empresa), como se ve en la página. */
+        StorefrontRestaurant: {
+            /** @description El nombre del restaurante (`companies.name`). */
+            name: string;
+            /** @description Dirección `https` del logo; nula si no tiene (la página muestra el nombre). */
+            logo_url: string | null;
+            /** @description Nulo si no tiene; la página usa el acento de Umami. */
+            brand_color: components["schemas"]["BrandColor"] | null;
+        };
+        /** @description La sucursal de la página. */
+        StorefrontBranch: {
+            id: components["schemas"]["Uuid"];
+            name: string;
+            address: string | null;
+            phone: string | null;
+        };
+        /** @description Otra sucursal del mismo restaurante que tiene página. */
+        StorefrontLink: {
+            slug: components["schemas"]["StorefrontSlugValue"];
+            name: string;
+        };
+        /** @description La página de pedidos de una sucursal (`GET /v1/storefronts/{slug}`, ADR-0029). */
+        Storefront: {
+            slug: components["schemas"]["StorefrontSlugValue"];
+            restaurant: components["schemas"]["StorefrontRestaurant"];
+            branch: components["schemas"]["StorefrontBranch"];
+            /** @description Las otras sucursales del restaurante con página, por nombre; vacía si es la única. */
+            other_branches: components["schemas"]["StorefrontLink"][];
+            menu: components["schemas"]["PublicMenu"];
+        };
+        /** @description Una sucursal no archivada y su dirección pública. */
+        StorefrontBranchSetting: {
+            branch_id: components["schemas"]["Uuid"];
+            name: string;
+            /** @description Nula si la sucursal no tiene página. */
+            slug: components["schemas"]["StorefrontSlugValue"] | null;
+        };
+        /** @description La marca de la empresa y la dirección de cada sucursal (`GET /v1/storefront`). */
+        StorefrontSettings: {
+            restaurant: components["schemas"]["StorefrontRestaurant"];
+            branches: components["schemas"]["StorefrontBranchSetting"][];
+        };
+        /** @description Solo los campos que cambian; al menos uno. `null` quita el logo o el color. */
+        StorefrontBrandUpdate: {
+            /** @description Dirección `https` del logo (hasta 2048 caracteres). */
+            logo_url?: string | null;
+            /** @description `#rrggbb`; se aceptan mayúsculas y se guarda en minúsculas. */
+            brand_color?: string | null;
+        };
+        BranchStorefrontInput: {
+            /** @description La dirección nueva (se aceptan mayúsculas y se guarda en minúsculas) o `null` para quitar la página. */
+            slug: string | null;
+        };
+        /** @description La dirección pública de una sucursal. */
+        BranchStorefront: {
+            branch_id: components["schemas"]["Uuid"];
+            slug: components["schemas"]["StorefrontSlugValue"] | null;
+        };
+        /**
          * @description Código estable del error. **Los clientes deciden por el código, no por el texto** (`title` y `detail` están
          *     en español y pueden cambiar). Cada endpoint nuevo agrega los suyos aquí.
          * @enum {string}
          */
-        ErrorCode: "VALIDATION_FAILED" | "INVALID_CURSOR" | "UNAUTHENTICATED" | "FORBIDDEN" | "AUTHORIZATION_REQUIRED" | "NOT_FOUND" | "METHOD_NOT_ALLOWED" | "INVALID_STATE_TRANSITION" | "IDEMPOTENCY_KEY_REQUIRED" | "IDEMPOTENCY_KEY_REUSED" | "IDEMPOTENCY_IN_PROGRESS" | "RATE_LIMITED" | "INTERNAL_ERROR" | "SERVICE_UNAVAILABLE" | "INVALID_CREDENTIALS" | "MULTIPLE_CREDENTIALS" | "COMPANY_NOT_SELECTED" | "INVALID_PAIRING_CODE" | "INVALID_PIN" | "PIN_LOCKED" | "PIN_DISABLED" | "PIN_CHANGE_REQUIRED" | "APPROVAL_INVALID" | "PASSWORD_TOO_SHORT" | "PASSWORD_TOO_LONG" | "PASSWORD_TOO_COMMON" | "PIN_INVALID_FORMAT" | "PIN_TOO_SIMPLE" | "UNKNOWN_PRODUCT" | "UNKNOWN_BRANCH" | "INVALID_QUANTITY" | "MISSING_VARIANT" | "UNKNOWN_VARIANT" | "UNKNOWN_GROUP" | "UNKNOWN_OPTION" | "DUPLICATE_OPTION" | "OPTION_NOT_APPLICABLE" | "MISSING_REQUIRED_OPTION" | "TOO_MANY_OPTIONS" | "NOT_OFFERED" | "AMBIGUOUS_RULES" | "ONLINE_ORDERS_PAUSED" | "OUTSIDE_SERVICE_HOURS" | "PRODUCT_UNAVAILABLE" | "MENU_INVALID" | "MENU_VERSION_NOT_RESTORABLE" | "EDIT_CONFLICT" | "IF_MATCH_REQUIRED" | "CATEGORY_NOT_EMPTY" | "STATION_IN_USE" | "NAME_IN_USE" | "ID_IN_USE";
+        ErrorCode: "VALIDATION_FAILED" | "INVALID_CURSOR" | "UNAUTHENTICATED" | "FORBIDDEN" | "AUTHORIZATION_REQUIRED" | "NOT_FOUND" | "METHOD_NOT_ALLOWED" | "INVALID_STATE_TRANSITION" | "IDEMPOTENCY_KEY_REQUIRED" | "IDEMPOTENCY_KEY_REUSED" | "IDEMPOTENCY_IN_PROGRESS" | "RATE_LIMITED" | "INTERNAL_ERROR" | "SERVICE_UNAVAILABLE" | "INVALID_CREDENTIALS" | "MULTIPLE_CREDENTIALS" | "COMPANY_NOT_SELECTED" | "INVALID_PAIRING_CODE" | "INVALID_PIN" | "PIN_LOCKED" | "PIN_DISABLED" | "PIN_CHANGE_REQUIRED" | "APPROVAL_INVALID" | "PASSWORD_TOO_SHORT" | "PASSWORD_TOO_LONG" | "PASSWORD_TOO_COMMON" | "PIN_INVALID_FORMAT" | "PIN_TOO_SIMPLE" | "UNKNOWN_PRODUCT" | "UNKNOWN_BRANCH" | "INVALID_QUANTITY" | "MISSING_VARIANT" | "UNKNOWN_VARIANT" | "UNKNOWN_GROUP" | "UNKNOWN_OPTION" | "DUPLICATE_OPTION" | "OPTION_NOT_APPLICABLE" | "MISSING_REQUIRED_OPTION" | "TOO_MANY_OPTIONS" | "NOT_OFFERED" | "AMBIGUOUS_RULES" | "ONLINE_ORDERS_PAUSED" | "OUTSIDE_SERVICE_HOURS" | "PRODUCT_UNAVAILABLE" | "MENU_INVALID" | "MENU_VERSION_NOT_RESTORABLE" | "EDIT_CONFLICT" | "IF_MATCH_REQUIRED" | "CATEGORY_NOT_EMPTY" | "STATION_IN_USE" | "NAME_IN_USE" | "ID_IN_USE" | "SLUG_INVALID" | "SLUG_RESERVED" | "SLUG_IN_USE";
         /** @description Un dato inválido de una petición, con la ruta exacta del campo. */
         FieldError: {
             /**
@@ -2698,6 +2861,8 @@ export interface components {
         BlockId: components["schemas"]["Uuid"];
         /** @description Número de la versión del menú (1, 2, 3…; crece con cada guardado de la empresa). */
         MenuVersionNumber: number;
+        /** @description La dirección pública de la sucursal (`el-machin`), sin importar mayúsculas (ADR-0029). */
+        StorefrontSlug: string;
         /**
          * @description Día de entrega (día de operación de la sucursal). Si se omite, el de hoy en la zona horaria de la sucursal. No
          *     puede ser anterior al de hoy.
@@ -4765,6 +4930,159 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AvailabilityBlock"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["UnprocessableEntity"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    getStorefront: {
+        parameters: {
+            query?: {
+                /**
+                 * @description Día de entrega (día de operación de la sucursal). Si se omite, el de hoy en la zona horaria de la sucursal. No
+                 *     puede ser anterior al de hoy.
+                 */
+                date?: components["parameters"]["DeliveryDate"];
+            };
+            header?: {
+                /** @description El `ETag` de una respuesta anterior; si nada cambió, la respuesta es `304` sin cuerpo. */
+                "If-None-Match"?: components["parameters"]["IfNoneMatch"];
+            };
+            path: {
+                /** @description La dirección pública de la sucursal (`el-machin`), sin importar mayúsculas (ADR-0029). */
+                slug: components["parameters"]["StorefrontSlug"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description La página de la sucursal. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Storefront"];
+                };
+            };
+            /** @description La página no cambió desde el `ETag` de `If-None-Match`. */
+            304: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    getStorefrontSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description La marca y las direcciones. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StorefrontSettings"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    updateStorefrontBrand: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Llave que el cliente genera por cada intento de escritura (se recomienda un UUIDv7). Repetir la petición con la
+                 *     misma llave y el mismo cuerpo devuelve la misma respuesta (con `Idempotency-Replayed: true`) sin repetir el
+                 *     efecto; la misma llave con otro cuerpo es un error (`IDEMPOTENCY_KEY_REUSED`). Caduca a las 24 horas (ADR-0013).
+                 */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StorefrontBrandUpdate"];
+            };
+        };
+        responses: {
+            /** @description Marca cambiada; responde la marca y las direcciones, como el `GET`. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Idempotency-Replayed": components["headers"]["IdempotencyReplayed"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StorefrontSettings"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["UnprocessableEntity"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    setBranchStorefront: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Llave que el cliente genera por cada intento de escritura (se recomienda un UUIDv7). Repetir la petición con la
+                 *     misma llave y el mismo cuerpo devuelve la misma respuesta (con `Idempotency-Replayed: true`) sin repetir el
+                 *     efecto; la misma llave con otro cuerpo es un error (`IDEMPOTENCY_KEY_REUSED`). Caduca a las 24 horas (ADR-0013).
+                 */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                /** @description Sucursal. Todo lo que es de una sucursal (órdenes, caja, cocina) va bajo `/v1/branches/{branch_id}`. */
+                branch_id: components["parameters"]["BranchId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BranchStorefrontInput"];
+            };
+        };
+        responses: {
+            /** @description Dirección guardada. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Idempotency-Replayed": components["headers"]["IdempotencyReplayed"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BranchStorefront"];
                 };
             };
             400: components["responses"]["BadRequest"];

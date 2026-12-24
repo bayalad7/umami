@@ -90,13 +90,14 @@ var scenes = []struct {
 	{"devices", "dispositivos, PIN, personal y autorizaciones (1.2.3)", (*flows).sceneDevices},
 	{"catalogo", "el menú de El Machín cargado y editado por la API, agotados y menú público (1.3.2)", (*flows).sceneCatalog},
 	{"invitaciones", "invitaciones por correo a una persona nueva y a una cuenta que ya existe (1.3.4)", (*flows).sceneInvitations},
+	{"pedidos", "marca, direcciones públicas y la página de pedidos sin sesión (1.4.1)", (*flows).sceneStorefront},
 }
 
 // run hace todo. Recibe los argumentos, las variables de entorno y la salida como parámetros para que la prueba los
 // dé a mano.
 func run(args []string, lookup config.LookupFunc, out io.Writer) error {
 	fs := flag.NewFlagSet("sampledata", flag.ContinueOnError)
-	only := fs.String("only", "", "escenas a correr, separadas por comas (auth,devices,catalogo,invitaciones); vacío = todas")
+	only := fs.String("only", "", "escenas a correr, separadas por comas (auth,devices,catalogo,invitaciones,pedidos); vacío = todas")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
@@ -112,7 +113,7 @@ func run(args []string, lookup config.LookupFunc, out io.Writer) error {
 			known = known || sc.name == name
 		}
 		if !known {
-			return fmt.Errorf("--only: no existe la escena %q (hay: auth, devices, catalogo, invitaciones)", name)
+			return fmt.Errorf("--only: no existe la escena %q (hay: auth, devices, catalogo, invitaciones, pedidos)", name)
 		}
 	}
 	cfg, err := config.Load(lookup)
@@ -155,7 +156,7 @@ func run(args []string, lookup config.LookupFunc, out io.Writer) error {
 	srv := httptest.NewTLSServer(httpapi.NewRouter(httpapi.Deps{
 		Version: "datos-ficticios", Logger: slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelWarn})),
 		DB: pool, Auth: svc, Devices: devices, Approvals: auth.NewApprovalService(devices, st), Access: st,
-		Menu: st, MenuEditor: st, BranchMenu: st, Idempotency: st,
+		Menu: st, MenuEditor: st, BranchMenu: st, Storefront: st, Idempotency: st,
 		Invitations: auth.NewInvitationService(svc, st), WebURL: cfg.WebURL,
 		// 120 y no 30 como cmd/api: aquí todas las personas ficticias salen de la misma IP (127.0.0.1) y las escenas
 		// juntas pasan de 30 peticiones con límite por IP. El 429 de la escena auth viene del bloqueo por correo.
@@ -292,6 +293,8 @@ type flows struct {
 	w        world
 	store    *store.Store
 	browsers map[string]*http.Client
+	// authRan dice si corrió la escena auth (ahí Carla cambia su contraseña por newPassword).
+	authRan bool
 	// Lo que creó la escena devices (para el resumen).
 	devicesRan bool
 	branchOla  uuid.UUID
@@ -301,6 +304,9 @@ type flows struct {
 	olaCentro  uuid.UUID
 	// invitationsRan dice si corrió la escena invitaciones (para el resumen).
 	invitationsRan bool
+	// Lo que creó la escena pedidos (para el resumen): si corrió y la dirección de cada sucursal.
+	storefrontRan bool
+	slugs         map[string]string
 }
 
 // browser es un «navegador»: un cliente que confía en el certificado del servidor local y guarda cookies.
@@ -383,6 +389,7 @@ func login(email, password string) string {
 // sceneAuth es la escena de inicio de sesión con contraseña (1.2.2). Un error solo se devuelve si falla la conexión;
 // los códigos inesperados se marcan con ⚠.
 func (f *flows) sceneAuth() error {
+	f.authRan = true // Carla cambia aquí su contraseña: la escena pedidos lo necesita saber.
 	type step struct {
 		who                       string
 		label, method, path, body string
@@ -488,6 +495,11 @@ func summary(ctx context.Context, owner *pgxpool.Pool, f *flows, out io.Writer) 
 	}
 	if f.invitationsRan {
 		if err := invitationsSummary(ctx, owner, f, out); err != nil {
+			return err
+		}
+	}
+	if f.storefrontRan {
+		if err := storefrontSummary(ctx, owner, f, out); err != nil {
 			return err
 		}
 	}

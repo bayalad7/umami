@@ -35,6 +35,10 @@ const (
 	// cocina, la barra y la caja, además del administrador. Quien atiende pedidos sin uno de esos roles (un mesero con
 	// «Atender pedidos») no lo tiene: se decide en la 1.5 (P-032).
 	PermMarkUnavailable Permission = "MarkUnavailable"
+	// PermManageStorefront: la página de pedidos (ADR-0029): la marca del restaurante (logo y color) y la dirección
+	// pública de la sucursal. La marca es de la empresa y se pide en TODAS las sucursales de la persona
+	// (/v1/storefront, AllBranches); la dirección de una sucursal, solo en ella.
+	PermManageStorefront Permission = "ManageStorefront"
 )
 
 // permissionInfo es la tabla: qué roles dan cada permiso y qué significa. Es la única fuente en Go.
@@ -42,18 +46,19 @@ var permissionInfo = map[Permission]struct {
 	roles       []Role
 	description string
 }{
-	PermManageStaff:     {[]Role{RoleAdmin}, "Dar de alta al personal con PIN y ponerle un PIN temporal (CU-023)"},
-	PermManageDevices:   {[]Role{RoleAdmin}, "Registrar, emparejar, listar y dar de baja los dispositivos de la sucursal"},
-	PermRequestApproval: {AllRoles, "Pedir la autorización del administrador para una acción delicada (CU-024)"},
-	PermDecideApprovals: {[]Role{RoleAdmin}, "Ver, aprobar o negar las solicitudes de autorización (CU-024)"},
-	PermInvite:          {[]Role{RoleAdmin}, "Invitar por correo a una persona a la sucursal (ADR-0026 §4)"},
-	PermManageMenu:      {[]Role{RoleAdmin}, "Editar el menú de la empresa y sus ajustes en la sucursal: qué vende, sus precios propios y sus estaciones (CU-022)"},
-	PermMarkUnavailable: {[]Role{RoleAdmin, RoleCashier, RoleCook, RoleBartender}, "Marcar productos u opciones agotados y volver a ofrecerlos (CU-011)"},
+	PermManageStaff:      {[]Role{RoleAdmin}, "Dar de alta al personal con PIN y ponerle un PIN temporal (CU-023)"},
+	PermManageDevices:    {[]Role{RoleAdmin}, "Registrar, emparejar, listar y dar de baja los dispositivos de la sucursal"},
+	PermRequestApproval:  {AllRoles, "Pedir la autorización del administrador para una acción delicada (CU-024)"},
+	PermDecideApprovals:  {[]Role{RoleAdmin}, "Ver, aprobar o negar las solicitudes de autorización (CU-024)"},
+	PermInvite:           {[]Role{RoleAdmin}, "Invitar por correo a una persona a la sucursal (ADR-0026 §4)"},
+	PermManageMenu:       {[]Role{RoleAdmin}, "Editar el menú de la empresa y sus ajustes en la sucursal: qué vende, sus precios propios y sus estaciones (CU-022)"},
+	PermMarkUnavailable:  {[]Role{RoleAdmin, RoleCashier, RoleCook, RoleBartender}, "Marcar productos u opciones agotados y volver a ofrecerlos (CU-011)"},
+	PermManageStorefront: {[]Role{RoleAdmin}, "La página de pedidos: la marca del restaurante (logo y color) y la dirección pública de la sucursal (ADR-0029)"},
 }
 
 // AllPermissions son todos los permisos, en un orden fijo (el de la documentación).
 var AllPermissions = []Permission{PermManageStaff, PermManageDevices, PermRequestApproval, PermDecideApprovals, PermInvite,
-	PermManageMenu, PermMarkUnavailable}
+	PermManageMenu, PermMarkUnavailable, PermManageStorefront}
 
 // RolesFor devuelve los roles que dan un permiso (una copia: quien la reciba no cambia la tabla). Un permiso que
 // no existe no lo da ningún rol.

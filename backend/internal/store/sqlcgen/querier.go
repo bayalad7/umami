@@ -79,11 +79,11 @@ type Querier interface {
 	// menú que ya existe lo duplicaría.
 	CountProducts(ctx context.Context, companyID uuid.UUID) (int64, error)
 	// Todas las consultas de sucursales filtran por company_id además de RLS (ADR-0011: doble candado).
-	CreateBranch(ctx context.Context, arg CreateBranchParams) (Branch, error)
+	CreateBranch(ctx context.Context, arg CreateBranchParams) (CreateBranchRow, error)
 	// Crea una sección del menú de la empresa.
 	CreateCategory(ctx context.Context, arg CreateCategoryParams) (uuid.UUID, error)
 	// Crea la empresa declarada en la transacción: RLS exige que id sea esa misma empresa.
-	CreateCompany(ctx context.Context, arg CreateCompanyParams) (Company, error)
+	CreateCompany(ctx context.Context, arg CreateCompanyParams) (CreateCompanyRow, error)
 	// Registra un dispositivo en una sucursal, todavía sin token (se empareja en la sesión 1.2).
 	CreateDevice(ctx context.Context, arg CreateDeviceParams) (CreateDeviceRow, error)
 	// Una autorización en modo local: nace aprobada, con la huella de su token.
@@ -129,11 +129,13 @@ type Querier interface {
 	// Un bloqueo de la sucursal, con quién lo puso; pgx.ErrNoRows si no existe o es de otra sucursal.
 	GetBlock(ctx context.Context, arg GetBlockParams) (GetBlockRow, error)
 	// Una sucursal de la empresa; pgx.ErrNoRows si no existe o es de otra empresa.
-	GetBranch(ctx context.Context, arg GetBranchParams) (Branch, error)
+	GetBranch(ctx context.Context, arg GetBranchParams) (GetBranchRow, error)
 	// Un dispositivo de la sucursal, activo o no. Sin fila si no existe o es de otra sucursal o empresa.
 	GetBranchDevice(ctx context.Context, arg GetBranchDeviceParams) (GetBranchDeviceRow, error)
 	// La empresa por su id; pgx.ErrNoRows si no existe o no es la declarada en la transacción.
-	GetCompany(ctx context.Context, id uuid.UUID) (Company, error)
+	GetCompany(ctx context.Context, id uuid.UUID) (GetCompanyRow, error)
+	// La marca de la empresa: su nombre, su logo y su color.
+	GetCompanyBrand(ctx context.Context, id uuid.UUID) (GetCompanyBrandRow, error)
 	// Una moneda por su clave del SAT (MXN, USD…).
 	GetCurrency(ctx context.Context, code string) (Currency, error)
 	// Un dispositivo con el nombre de su sucursal y de su empresa (GET /v1/device y emparejar).
@@ -212,12 +214,14 @@ type Querier interface {
 	ListBranchPriceOverrides(ctx context.Context, arg ListBranchPriceOverridesParams) ([]ListBranchPriceOverridesRow, error)
 	// El orden propio de los productos en una sucursal (los que lo tienen).
 	ListBranchProductSorts(ctx context.Context, arg ListBranchProductSortsParams) ([]ListBranchProductSortsRow, error)
+	// Las sucursales no archivadas de la empresa con su dirección pública (nula si no tienen página), por nombre.
+	ListBranchSlugs(ctx context.Context, companyID uuid.UUID) ([]ListBranchSlugsRow, error)
 	// El personal activo de una sucursal con sus roles activos, por nombre. roles es un arreglo de claves
 	// (ADM, CAJ…); vacío si la persona no tiene ninguno. El FILTER descarta también la fila vacía que deja
 	// el LEFT JOIN cuando no hay roles (si no, saldría {NULL} en lugar de {}).
 	ListBranchStaff(ctx context.Context, arg ListBranchStaffParams) ([]ListBranchStaffRow, error)
 	// Sucursales activas de la empresa, por nombre.
-	ListBranches(ctx context.Context, companyID uuid.UUID) ([]Branch, error)
+	ListBranches(ctx context.Context, companyID uuid.UUID) ([]ListBranchesRow, error)
 	// El personal que puede entrar con PIN en un dispositivo de la sucursal: asignación activa, persona activa y con PIN
 	// en la empresa. Lee de staff_pins solo columnas permitidas (nunca pin_hash). Por nombre.
 	ListDeviceStaff(ctx context.Context, arg ListDeviceStaffParams) ([]ListDeviceStaffRow, error)
@@ -290,6 +294,12 @@ type Querier interface {
 	// (pgx.ErrNoRows) si no. Es la única consulta sin empresa declarada que toca una tabla de negocio: la usan las rutas
 	// públicas del menú.
 	OpenBranchCompany(ctx context.Context, branchID uuid.UUID) (uuid.UUID, error)
+	// La página de pedidos (ADR-0029, sesión 1.4.1): la marca de la empresa y la dirección pública de cada sucursal.
+	// Todas filtran por company_id además de RLS (ADR-0011: doble candado), salvo OpenStorefront, que es la puerta antes de
+	// saber la empresa.
+	// La empresa y la sucursal de una dirección pública (función SECURITY DEFINER de la migración 00013); sin fila
+	// (pgx.ErrNoRows) si ninguna sucursal abierta la tiene. La usa la página pública, que no tiene sesión.
+	OpenStorefront(ctx context.Context, slug string) (OpenStorefrontRow, error)
 	// Si la opción existe en la empresa y no está archivada.
 	OptionExists(ctx context.Context, arg OptionExistsParams) (bool, error)
 	// Vuelve a dar de alta a quien se fue y regresa: reactiva su misma asignación (UNIQUE (user_id,
@@ -324,6 +334,9 @@ type Querier interface {
 	SetBranchProduct(ctx context.Context, arg SetBranchProductParams) error
 	// Pone el ajuste completo de un producto en una sucursal (si lo vende, su estación y su posición).
 	SetBranchProductFull(ctx context.Context, arg SetBranchProductFullParams) error
+	// Pone, cambia o quita (NULL) la dirección pública de una sucursal no archivada. 0 filas si no existe, es de otra
+	// empresa o está archivada; una dirección repetida falla con 23505 en branches_slug_key.
+	SetBranchSlug(ctx context.Context, arg SetBranchSlugParams) (int64, error)
 	// Archiva una sección (archived = true) o la regresa al final del orden. Solo si estaba en el estado contrario: sin
 	// fila si no existe o ya estaba así.
 	SetCategoryArchived(ctx context.Context, arg SetCategoryArchivedParams) (SetCategoryArchivedRow, error)
@@ -348,6 +361,9 @@ type Querier interface {
 	// guardado, para que dos puedan intercambiar sus nombres sin chocar con el índice de nombres únicos (P-080). El mismo
 	// guardado les pone después su nombre definitivo, dentro de la misma transacción.
 	TempRenameVariants(ctx context.Context, arg TempRenameVariantsParams) error
+	// Cambia el logo, el color o los dos: cada uno solo si su set_ viene en true (un PATCH que solo trae uno no borra el
+	// otro). Devuelve cuántas filas cambió: 0 si la empresa no es la declarada.
+	UpdateCompanyBrand(ctx context.Context, arg UpdateCompanyBrandParams) (int64, error)
 	// Cambia los datos de un producto y marca el guardado (updated_at, que es su ETag). Solo lo regresa si estaba
 	// archivado cuando unarchive es true (restaurar una versión): un guardado normal no saca a un producto del archivo,
 	// para eso está …/unarchive.

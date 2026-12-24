@@ -2,7 +2,7 @@
 -- GENERADO por TestSchemaSnapshot (backend/internal/store/schema_snapshot_test.go). No se edita a mano:
 --   go test ./backend/internal/store -run TestSchemaSnapshot -update
 -- Es para leer y comparar; la base se crea con las migraciones (cmd/migrate), no con este archivo.
--- Última migración: 00012_invitations.sql
+-- Última migración: 00013_storefront.sql
 
 -- ==================================================================================================
 -- Esquemas
@@ -240,7 +240,8 @@ CREATE TABLE public.branches (
     archived_at timestamp with time zone,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     updated_at timestamp with time zone DEFAULT now() NOT NULL,
-    created_by uuid
+    created_by uuid,
+    slug text
 );
 ALTER TABLE public.branches OWNER TO umami_owner;
 ALTER TABLE public.branches ADD CONSTRAINT branches_address_check CHECK ((address <> ''::text));
@@ -256,7 +257,9 @@ ALTER TABLE public.branches ADD CONSTRAINT branches_lng_check CHECK (((lng >= ('
 ALTER TABLE public.branches ADD CONSTRAINT branches_name_check CHECK ((name <> ''::text));
 ALTER TABLE public.branches ADD CONSTRAINT branches_phone_check CHECK ((phone <> ''::text));
 ALTER TABLE public.branches ADD CONSTRAINT branches_pkey PRIMARY KEY (id);
+ALTER TABLE public.branches ADD CONSTRAINT branches_slug_check CHECK (((slug ~ '^[a-z0-9]+(-[a-z0-9]+)*$'::text) AND ((char_length(slug) >= 3) AND (char_length(slug) <= 40))));
 ALTER TABLE public.branches ADD CONSTRAINT branches_timezone_check CHECK ((timezone <> ''::text));
+CREATE UNIQUE INDEX branches_slug_key ON public.branches USING btree (slug) WHERE (archived_at IS NULL);
 ALTER TABLE public.branches ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.branches FORCE ROW LEVEL SECURITY;
 CREATE POLICY company_isolation ON public.branches AS PERMISSIVE FOR ALL TO public USING ((company_id = current_company_id())) WITH CHECK ((company_id = current_company_id()));
@@ -278,6 +281,7 @@ COMMENT ON COLUMN public.branches.archived_at IS 'Cuándo se archivó la sucursa
 COMMENT ON COLUMN public.branches.created_at IS 'Cuándo se creó la fila (UTC).';
 COMMENT ON COLUMN public.branches.updated_at IS 'Última modificación de la fila (UTC); la actualiza cada consulta que la cambia.';
 COMMENT ON COLUMN public.branches.created_by IS 'Quién creó la sucursal (users.id); nulo si la creó la semilla o el sistema.';
+COMMENT ON COLUMN public.branches.slug IS 'Dirección pública de la página de pedidos de la sucursal (/el-machin): de 3 a 40 letras minúsculas sin acentos, números y guiones sueltos; única en todo Umami entre las sucursales no archivadas. Nula si la sucursal no tiene página. ADR-0029.';
 
 -- public.categories
 CREATE TABLE public.categories (
@@ -321,11 +325,15 @@ CREATE TABLE public.companies (
     archived_at timestamp with time zone,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     updated_at timestamp with time zone DEFAULT now() NOT NULL,
-    created_by uuid
+    created_by uuid,
+    logo_url text,
+    brand_color text
 );
 ALTER TABLE public.companies OWNER TO umami_owner;
+ALTER TABLE public.companies ADD CONSTRAINT companies_brand_color_check CHECK ((brand_color ~ '^#[0-9a-f]{6}$'::text));
 ALTER TABLE public.companies ADD CONSTRAINT companies_created_by_fkey FOREIGN KEY (created_by) REFERENCES users(id);
 ALTER TABLE public.companies ADD CONSTRAINT companies_legal_name_check CHECK ((legal_name <> ''::text));
+ALTER TABLE public.companies ADD CONSTRAINT companies_logo_url_check CHECK (((logo_url ~ '^https://[^\s]+$'::text) AND (char_length(logo_url) <= 2048)));
 ALTER TABLE public.companies ADD CONSTRAINT companies_name_check CHECK ((name <> ''::text));
 ALTER TABLE public.companies ADD CONSTRAINT companies_pkey PRIMARY KEY (id);
 ALTER TABLE public.companies ADD CONSTRAINT companies_plan_check CHECK ((plan <> ''::text));
@@ -345,6 +353,8 @@ COMMENT ON COLUMN public.companies.archived_at IS 'Cuándo se archivó la empres
 COMMENT ON COLUMN public.companies.created_at IS 'Cuándo se creó la fila (UTC).';
 COMMENT ON COLUMN public.companies.updated_at IS 'Última modificación de la fila (UTC); la actualiza cada consulta que la cambia.';
 COMMENT ON COLUMN public.companies.created_by IS 'Quién creó la empresa (users.id); nulo si la creó la semilla o el sistema.';
+COMMENT ON COLUMN public.companies.logo_url IS 'Dirección https del logo del restaurante (hasta 2048 caracteres), para la web de pedidos; nula si no tiene y la página muestra solo el nombre. Subir imágenes a Umami llega en la 1.6.1 (P-076). ADR-0029.';
+COMMENT ON COLUMN public.companies.brand_color IS 'Color del restaurante en hexadecimal y minúsculas (#rrggbb), para la web de pedidos; nulo si no tiene y se usa el acento de Umami. Con poco contraste se usa solo de adorno. ADR-0029.';
 
 -- public.currencies
 CREATE TABLE public.currencies (
@@ -1835,6 +1845,16 @@ CREATE OR REPLACE FUNCTION public.open_branch_company(p_branch_id uuid)
 AS $function$ SELECT b.company_id FROM public.branches b WHERE b.id = p_branch_id AND b.archived_at IS NULL $function$;
 -- La pueden ejecutar (además de su dueño): umami_app.
 COMMENT ON FUNCTION public.open_branch_company(p_branch_id uuid) IS 'Empresa de una sucursal que existe y no está archivada; nulo si no. Para las rutas públicas del menú (sesión 1.3.2), que no tienen sesión de la que salga la empresa.';
+
+-- public.open_storefront(p_slug text)
+CREATE OR REPLACE FUNCTION public.open_storefront(p_slug text)
+ RETURNS TABLE(company_id uuid, branch_id uuid)
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'pg_catalog', 'public', 'pg_temp'
+AS $function$ SELECT b.company_id, b.id FROM public.branches b WHERE b.slug = lower(p_slug) AND b.archived_at IS NULL $function$;
+-- La pueden ejecutar (además de su dueño): umami_app.
+COMMENT ON FUNCTION public.open_storefront(p_slug text) IS 'Empresa y sucursal de una dirección pública (sin importar mayúsculas), si la sucursal no está archivada; ninguna fila si no. Para la página de pedidos (ADR-0029), que no tiene sesión de la que salga la empresa.';
 
 -- ==================================================================================================
 -- Vistas

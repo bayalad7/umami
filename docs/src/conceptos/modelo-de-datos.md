@@ -2,7 +2,7 @@
 
 El modelo **lógico** de Umami: qué se guarda, con qué campos, cómo se relaciona y qué pertenece a cada empresa y
 sucursal. **No es SQL**: las migraciones se escriben a partir de este documento, desde la sesión 1.1.1, en
-`backend/internal/store/migrations/` (hoy, de la `00001` a la `00012`: ver «Qué existe hoy en la base»). Si una
+`backend/internal/store/migrations/` (hoy, de la `00001` a la `00013`: ver «Qué existe hoy en la base»). Si una
 migración y este documento no coinciden, se corrige el que esté mal en el mismo cambio. Sale de los casos de
 uso ([Casos de uso](../casos/README.md)), de los estados ([Estados y transiciones](estados.md)), de los ADR 0011, 0012
 y 0013 y del menú real de El Machín.
@@ -94,7 +94,8 @@ y reglas de precio) y [ADR-0023](../adr/0023-convenciones-del-modelo-de-datos.md
 ## Qué existe hoy en la base
 
 Desde la sesión 1.3.4 hay 36 tablas en el esquema `public` (31 con RLS forzado; las 5 sin RLS son catálogos del SAT),
-31 funciones en el esquema `auth` y una en `public` (`open_branch_company`). Lo demás de este documento es diseño y se
+31 funciones en el esquema `auth` y, desde la 1.4.1, dos en `public` (`open_branch_company` y `open_storefront`, las
+puertas que dicen de qué empresa es una sucursal antes de declarar la empresa). Lo demás de este documento es diseño y se
 crea en su sprint.
 
 Este documento es el **diseño**. **Cómo está la base hoy**, tabla por tabla y columna por columna (aunque varias
@@ -117,6 +118,7 @@ coinciden con este documento, manda la base y se corrige aquí.
 | `00010_pin_hardening` | 1.2.3 | Ninguna: `auth.set_pin` revisa la asignación y `auth.revoke_user_pin_sessions` |
 | `00011_menu_api` | 1.3.2 | `idempotency_keys`; `menu_snapshots.format`; la función `open_branch_company` (con su política de lectura en `branches`); nombres únicos solo entre lo no archivado en categorías, productos, presentaciones, grupos, opciones y estaciones |
 | `00012_invitations` | 1.3.4 | `invitations`; la función `auth.invitation_company` y los tipos `invitation_created` e `invitation_accepted` en `auth_events` |
+| `00013_storefront` | 1.4.1 | La página de pedidos (ADR-0029): `companies.logo_url` y `companies.brand_color`; `branches.slug`, única en todo Umami entre las sucursales no archivadas (`branches_slug_key`); la función `open_storefront`, que busca una dirección sin declarar empresa |
 
 El comentario en español del esquema `public` (P-075) no está en una migración sino en `bootstrap/roles.sql`: el
 esquema es del dueño de la base y solo el bootstrap, que corre como superusuario, lo puede comentar.
@@ -202,13 +204,18 @@ erDiagram
 | `closed_days` | [S] | Festivos y cierres |
 
 **`companies`:** `name text`, `legal_name text`, `rfc text null`, `plan text`,
-`archived_at timestamptz`. `UNIQUE (id)`.
+`archived_at timestamptz`. `UNIQUE (id)`. Desde la `00013` (1.4.1, ADR-0029), la marca de la página de pedidos:
+`logo_url text null` (solo `https`, hasta 2048) y `brand_color text null` (`#rrggbb` en minúsculas). La marca es de la
+empresa porque el cliente reconoce al restaurante, no al local.
 
 **`branches`:** `name text`, `folio_prefix text` (`MACH`), `timezone text = 'America/Mexico_City'`,
 `business_day_starts_at time` (cuándo empieza el día de operación), `currency char(3) = 'MXN' → currencies`
 (moneda funcional de la sucursal, del catálogo `c_Moneda` del SAT; las órdenes, los pagos y los movimientos de caja
 guardan una copia al crearse), `address text`, `lat/lng numeric`, `phone text`, `archived_at`.
-`UNIQUE (company_id, folio_prefix)`. La moneda es de la sucursal y no de la empresa porque una misma empresa puede
+`UNIQUE (company_id, folio_prefix)`. Desde la `00013` (1.4.1, ADR-0029), `slug text null`: la dirección pública de su
+página de pedidos (`/la-ola-centro`), de 3 a 40 letras minúsculas, números y guiones; **única en todo Umami** entre las
+sucursales no archivadas (índice parcial `branches_slug_key`), porque el enlace no dice de qué empresa es. Las palabras
+reservadas (`admin`, `v1`…) las revisa Go. La moneda es de la sucursal y no de la empresa porque una misma empresa puede
 tener sucursales que operan en monedas distintas (decisión de Benjamín, 2026-11-29).
 
 **`users`** `[G]` (sin `company_id`, porque una persona puede trabajar en más de una empresa: un contador, un gerente

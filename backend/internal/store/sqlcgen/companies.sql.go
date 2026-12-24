@@ -26,8 +26,20 @@ type CreateCompanyParams struct {
 	CreatedBy *uuid.UUID
 }
 
+type CreateCompanyRow struct {
+	ID         uuid.UUID
+	Name       string
+	LegalName  pgtype.Text
+	Rfc        pgtype.Text
+	Plan       pgtype.Text
+	ArchivedAt pgtype.Timestamptz
+	CreatedAt  pgtype.Timestamptz
+	UpdatedAt  pgtype.Timestamptz
+	CreatedBy  *uuid.UUID
+}
+
 // Crea la empresa declarada en la transacción: RLS exige que id sea esa misma empresa.
-func (q *Queries) CreateCompany(ctx context.Context, arg CreateCompanyParams) (Company, error) {
+func (q *Queries) CreateCompany(ctx context.Context, arg CreateCompanyParams) (CreateCompanyRow, error) {
 	row := q.db.QueryRow(ctx, createCompany,
 		arg.ID,
 		arg.Name,
@@ -35,7 +47,7 @@ func (q *Queries) CreateCompany(ctx context.Context, arg CreateCompanyParams) (C
 		arg.Rfc,
 		arg.CreatedBy,
 	)
-	var i Company
+	var i CreateCompanyRow
 	err := row.Scan(
 		&i.ID,
 		&i.Name,
@@ -56,10 +68,22 @@ FROM companies
 WHERE id = $1
 `
 
+type GetCompanyRow struct {
+	ID         uuid.UUID
+	Name       string
+	LegalName  pgtype.Text
+	Rfc        pgtype.Text
+	Plan       pgtype.Text
+	ArchivedAt pgtype.Timestamptz
+	CreatedAt  pgtype.Timestamptz
+	UpdatedAt  pgtype.Timestamptz
+	CreatedBy  *uuid.UUID
+}
+
 // La empresa por su id; pgx.ErrNoRows si no existe o no es la declarada en la transacción.
-func (q *Queries) GetCompany(ctx context.Context, id uuid.UUID) (Company, error) {
+func (q *Queries) GetCompany(ctx context.Context, id uuid.UUID) (GetCompanyRow, error) {
 	row := q.db.QueryRow(ctx, getCompany, id)
-	var i Company
+	var i GetCompanyRow
 	err := row.Scan(
 		&i.ID,
 		&i.Name,

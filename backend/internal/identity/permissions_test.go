@@ -12,13 +12,14 @@ import (
 func TestEveryRoleAgainstEveryPermission(t *testing.T) {
 	branch := uuid.NewV7()
 	want := map[Permission][]Role{
-		PermManageStaff:     {RoleAdmin},
-		PermManageDevices:   {RoleAdmin},
-		PermRequestApproval: AllRoles,
-		PermDecideApprovals: {RoleAdmin},
-		PermInvite:          {RoleAdmin},
-		PermManageMenu:      {RoleAdmin},
-		PermMarkUnavailable: {RoleAdmin, RoleCashier, RoleCook, RoleBartender},
+		PermManageStaff:      {RoleAdmin},
+		PermManageDevices:    {RoleAdmin},
+		PermRequestApproval:  AllRoles,
+		PermDecideApprovals:  {RoleAdmin},
+		PermInvite:           {RoleAdmin},
+		PermManageMenu:       {RoleAdmin},
+		PermMarkUnavailable:  {RoleAdmin, RoleCashier, RoleCook, RoleBartender},
+		PermManageStorefront: {RoleAdmin},
 	}
 	if len(want) != len(AllPermissions) {
 		t.Fatalf("la prueba revisa %d permisos y hay %d: agrega el nuevo aquí", len(want), len(AllPermissions))

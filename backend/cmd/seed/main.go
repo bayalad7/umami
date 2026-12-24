@@ -12,6 +12,15 @@
 // Si el catálogo trae sucursales (la taquería: centro y norte), se crea una por cada una («Sucursal centro», folio
 // CEN); si no trae, se crea una con --branch y --folio.
 //
+// Con --slug, cada sucursal queda con su página de pedidos (ADR-0029): si hay una sola sucursal, con esa dirección
+// («--slug mariscos-el-machin» → /mariscos-el-machin); si hay varias, con la llave de cada una al final
+// («--slug taqueria» → /taqueria-centro y /taqueria-norte). --logo-url y --brand-color ponen la marca de la empresa:
+//
+//	go run ./backend/cmd/seed --catalog contracts/examples/pricing/el-machin/catalog.json \
+//	  --company "Mariscos El Machín" --branch Matriz --folio MACH --slug mariscos-el-machin --brand-color "#0e7490"
+//
+// Las direcciones son únicas en todo Umami: si otra sucursal ya usa una, la carga entera se cancela.
+//
 // Cada corrida crea una empresa NUEVA: correrla dos veces deja dos empresas con el mismo menú (así se cargan el piloto
 // y la taquería de prueba por separado). Para empezar de cero en desarrollo, ver base-de-datos.md §Desde cero.
 //
@@ -36,6 +45,7 @@ import (
 	"github.com/bayalad7/umami/backend/internal/catalog/catalogfile"
 	"github.com/bayalad7/umami/backend/internal/platform/config"
 	"github.com/bayalad7/umami/backend/internal/store"
+	"github.com/bayalad7/umami/backend/internal/storefront"
 )
 
 func main() {
@@ -48,6 +58,8 @@ func main() {
 // options son los argumentos ya leídos.
 type options struct {
 	catalog, company, branch, folio, timezone, dayStart string
+	// slug, logoURL y brandColor son la página de pedidos (vacíos: sin página ni marca).
+	slug, logoURL, brandColor string
 }
 
 // parse lee los argumentos. flag.NewFlagSet crea un lector propio (y no el global del programa), para que las
@@ -62,13 +74,47 @@ func parse(args []string) (options, error) {
 	fs.StringVar(&o.folio, "folio", "", "prefijo de folios de esa sucursal, en mayúsculas (obligatorio si el catálogo no trae sucursales)")
 	fs.StringVar(&o.timezone, "timezone", "America/Mexico_City", "zona horaria IANA de las sucursales")
 	fs.StringVar(&o.dayStart, "day-start", "05:00", "hora local en que empieza el día de operación (HH:MM)")
+	fs.StringVar(&o.slug, "slug", "", "dirección de la página de pedidos (con varias sucursales, se le agrega la llave de cada una)")
+	fs.StringVar(&o.logoURL, "logo-url", "", "dirección https del logo de la empresa")
+	fs.StringVar(&o.brandColor, "brand-color", "", "color de la marca, como #0e7490")
 	if err := fs.Parse(args); err != nil {
 		return o, err
 	}
 	if o.catalog == "" || o.company == "" {
 		return o, errors.New("faltan --catalog y --company")
 	}
+	// La marca se revisa aquí, con las mismas reglas que la API, para no conectarse a la base si viene mal.
+	if o.logoURL != "" && !storefront.ValidLogoURL(o.logoURL) {
+		return o, fmt.Errorf("--logo-url=%q tiene que ser una dirección https", o.logoURL)
+	}
+	if o.brandColor != "" {
+		color, ok := storefront.NormalizeColor(o.brandColor)
+		if !ok {
+			return o, fmt.Errorf("--brand-color=%q se escribe como #0e7490", o.brandColor)
+		}
+		o.brandColor = color
+	}
 	return o, nil
+}
+
+// slugFor arma la dirección de una sucursal: la de --slug si es la única sucursal, o «<slug>-<llave>» si hay varias.
+// Devuelve un error con la razón si la dirección no es válida o es una palabra reservada.
+func slugFor(base, key string, several bool) (string, error) {
+	slug := base
+	if several {
+		slug = base + "-" + key
+	}
+	// NormalizeSlug devuelve la dirección en minúsculas y, si no sirve, por qué (storefront.SlugProblem).
+	normalized, problem := storefront.NormalizeSlug(slug)
+	switch problem {
+	case storefront.SlugOK:
+		return normalized, nil
+	case storefront.SlugReserved:
+		return "", fmt.Errorf("la dirección %q es una palabra reservada de Umami; elige otra con --slug", slug)
+	default:
+		return "", fmt.Errorf("la dirección %q no sirve: de %d a %d letras minúsculas, números o guiones, sin guion al inicio ni al final",
+			slug, storefront.MinSlugLength, storefront.MaxSlugLength)
+	}
 }
 
 // folioFor arma el prefijo de folios de una sucursal a partir de su llave: hasta tres letras o dígitos en mayúsculas
@@ -130,6 +176,18 @@ func run(args []string, lookup config.LookupFunc, out io.Writer) error {
 		opts.Branches = append(opts.Branches, store.ImportBranch{Key: key, Name: "Sucursal " + key, FolioPrefix: folioFor(key, used)})
 	}
 
+	// Las direcciones de las sucursales, revisadas antes de conectarse a la base (por la Key de cada una).
+	slugs := map[string]string{}
+	if o.slug != "" {
+		for _, b := range opts.Branches {
+			slug, err := slugFor(o.slug, b.Key, len(opts.Branches) > 1)
+			if err != nil {
+				return err
+			}
+			slugs[b.Key] = slug
+		}
+	}
+
 	cfg, err := config.Load(lookup)
 	if err != nil {
 		return err
@@ -142,18 +200,58 @@ func run(args []string, lookup config.LookupFunc, out io.Writer) error {
 	}
 	defer pool.Close()
 
-	report, err := store.New(pool).ImportCatalog(ctx, f, opts)
+	st := store.New(pool)
+	report, err := st.ImportCatalog(ctx, f, opts)
 	if err != nil {
 		return err
+	}
+	if err := setStorefront(ctx, st, report, o, slugs); err != nil {
+		// El menú ya quedó cargado: se dice cuál empresa es para poder ponerle la página desde la API.
+		return fmt.Errorf("el menú quedó cargado en la empresa %s, pero no su página de pedidos: %w", report.CompanyID, err)
 	}
 	fmt.Fprintf(out, "Empresa %q: %s\n", o.company, report.CompanyID)
 	for _, b := range opts.Branches {
 		fmt.Fprintf(out, "  Sucursal %q (folio %s): %s\n", b.Name, b.FolioPrefix, report.Branches[b.Key])
+		if slug, ok := slugs[b.Key]; ok {
+			fmt.Fprintf(out, "    Página de pedidos: /%s\n", slug)
+		}
+	}
+	if o.logoURL != "" || o.brandColor != "" {
+		fmt.Fprintf(out, "Marca: logo %q, color %q.\n", o.logoURL, o.brandColor)
 	}
 	fmt.Fprintf(out, "Cargado: %d productos, %d presentaciones, %d grupos, %d opciones, %d reglas, %d condiciones, %d estaciones; versión del menú %d.\n",
 		report.Products, report.Variants, report.Groups, report.Options, report.Rules, report.Conditions, report.Stations, report.SnapshotVersion)
 	for _, w := range report.Warnings {
 		fmt.Fprintf(out, "  Aviso %s: %s\n", w.Code, w.Message)
+	}
+	return nil
+}
+
+// setStorefront pone la marca de la empresa y la dirección de cada sucursal con las mismas funciones del store que usa
+// la API (UpdateBrand y SetBranchSlug), después de cargar el menú. Sin --slug, --logo-url ni --brand-color no hace nada.
+func setStorefront(ctx context.Context, st *store.Store, report store.ImportReport, o options, slugs map[string]string) error {
+	if o.logoURL != "" || o.brandColor != "" {
+		// Solo se marca lo que vino: un logo sin color deja el color como esté (y al revés).
+		var u storefront.BrandUpdate
+		if o.logoURL != "" {
+			u.SetLogoURL, u.LogoURL = true, &o.logoURL
+		}
+		if o.brandColor != "" {
+			u.SetBrandColor, u.BrandColor = true, &o.brandColor
+		}
+		if _, err := st.UpdateBrand(ctx, report.CompanyID, u); err != nil {
+			return err
+		}
+	}
+	// En orden alfabético de llave, para que un error salga siempre en la misma sucursal.
+	for _, key := range slices.Sorted(maps.Keys(slugs)) {
+		slug := slugs[key]
+		if err := st.SetBranchSlug(ctx, report.CompanyID, report.Branches[key], &slug); err != nil {
+			if errors.Is(err, storefront.ErrSlugInUse) {
+				return fmt.Errorf("otra sucursal ya usa la dirección %q", slug)
+			}
+			return err
+		}
 	}
 	return nil
 }

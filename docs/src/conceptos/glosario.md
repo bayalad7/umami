@@ -81,6 +81,10 @@ código (ADR-0016). Si un término nuevo aparece en una sesión, se agrega aquí
 | Autorización del administrador | `approval_token` | Permiso de un solo uso que da el administrador con su PIN para una acción delicada (CU-024) |
 | Boleto de conexión | `realtime ticket` | Llave de un solo uso y vida corta con la que una pantalla abre el WebSocket |
 | Tarifa de lluvia | `delivery_rate` (`rain`) | Tabla de envío que aplica cuando el proveedor la pide |
+| Página de pedidos | `storefront` | La página pública de una sucursal donde el cliente ve el menú y pide (`apps/pedidos`, ADR-0029) |
+| Dirección (de la página de pedidos) | `slug` | La parte del enlace que identifica a la sucursal (`/la-ola-centro`): única en todo Umami. No es el **domicilio** de entrega |
+| Marca (del restaurante) | `brand` (`logo_url`, `brand_color`) | El logo y el color de la empresa que lleva su página de pedidos |
+| Precio desde | `from_price_cents` | El precio más bajo al que hoy se puede pedir un producto, con lo que no está agotado; lo calcula el servidor («desde $150.00») |
 
 ## Términos que **no** se usan
 

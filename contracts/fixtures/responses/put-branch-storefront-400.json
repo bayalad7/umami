@@ -1,0 +1,22 @@
+{
+  "method": "PUT",
+  "path": "/v1/branches/{branch_id}/storefront",
+  "status": 400,
+  "content_type": "application/problem+json",
+  "body": {
+    "code": "VALIDATION_FAILED",
+    "detail": "Revisa los datos marcados.",
+    "errors": [
+      {
+        "code": "SLUG_IN_USE",
+        "message": "Otra sucursal ya usa esa dirección; elige otra.",
+        "pointer": "/slug"
+      }
+    ],
+    "instance": "/v1/branches/019350a4-0000-7000-8000-000000000001/storefront",
+    "request_id": "req_test",
+    "status": 400,
+    "title": "Datos inválidos",
+    "type": "/problems/validation-failed"
+  }
+}

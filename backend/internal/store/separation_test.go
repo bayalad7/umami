@@ -33,8 +33,8 @@ const (
 
 // tenant es una empresa de prueba con una sucursal.
 type tenant struct {
-	company sqlcgen.Company
-	branch  sqlcgen.Branch
+	company sqlcgen.CreateCompanyRow // Las columnas que devuelve CreateCompany (sin las de la página de pedidos, 00013).
+	branch  sqlcgen.CreateBranchRow
 }
 
 // newTenant crea una empresa y su sucursal como lo hará la API: dentro de InCompany.

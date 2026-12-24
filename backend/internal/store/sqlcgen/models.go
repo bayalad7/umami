@@ -135,6 +135,8 @@ type Branch struct {
 	UpdatedAt pgtype.Timestamptz
 	// Quién creó la sucursal (users.id); nulo si la creó la semilla o el sistema.
 	CreatedBy *uuid.UUID
+	// Dirección pública de la página de pedidos de la sucursal (/el-machin): de 3 a 40 letras minúsculas sin acentos, números y guiones sueltos; única en todo Umami entre las sucursales no archivadas. Nula si la sucursal no tiene página. ADR-0029.
+	Slug pgtype.Text
 }
 
 // Otro precio para una regla en una sucursal. Cambia solo el importe: las condiciones son las de la regla, así que sigue coincidiendo exactamente una regla. RLS por empresa.
@@ -219,6 +221,10 @@ type Company struct {
 	UpdatedAt pgtype.Timestamptz
 	// Quién creó la empresa (users.id); nulo si la creó la semilla o el sistema.
 	CreatedBy *uuid.UUID
+	// Dirección https del logo del restaurante (hasta 2048 caracteres), para la web de pedidos; nula si no tiene y la página muestra solo el nombre. Subir imágenes a Umami llega en la 1.6.1 (P-076). ADR-0029.
+	LogoUrl pgtype.Text
+	// Color del restaurante en hexadecimal y minúsculas (#rrggbb), para la web de pedidos; nulo si no tiene y se usa el acento de Umami. Con poco contraste se usa solo de adorno. ADR-0029.
+	BrandColor pgtype.Text
 }
 
 // Catálogo c_Moneda del SAT (CFDI 4.0): monedas en las que puede operar una sucursal. Global, sin RLS; se actualiza con una migración nueva cuando el SAT publica otra versión.

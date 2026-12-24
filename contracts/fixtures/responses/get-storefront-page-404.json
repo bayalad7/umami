@@ -1,0 +1,15 @@
+{
+  "method": "GET",
+  "path": "/v1/storefronts/{slug}",
+  "status": 404,
+  "content_type": "application/problem+json",
+  "body": {
+    "code": "NOT_FOUND",
+    "detail": "No existe o no tienes acceso.",
+    "instance": "/v1/storefronts/tacos-centro",
+    "request_id": "req_test",
+    "status": 404,
+    "title": "No encontrado",
+    "type": "/problems/not-found"
+  }
+}

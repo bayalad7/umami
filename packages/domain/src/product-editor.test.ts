@@ -24,7 +24,8 @@ describe('previewMenuOf', () => {
   let ran = 0;
   for (const business of businesses()) {
     const products = loadEditorProducts(business);
-    for (const file of caseFiles(business)) {
+    // El «precio desde» lo calcula solo el servidor (ADR-0029): el editor no lo necesita.
+    for (const file of caseFiles(business).filter((f) => f.kind !== 'from_price')) {
       // Los casos de un producto del catálogo sin sucursal: los que el editor puede calcular con un solo producto.
       const cases = file.cases.filter(
         (c) => c.input.branch === undefined && products.has(c.input.product),

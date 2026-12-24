@@ -5,12 +5,13 @@ openapi: 3.1.0
 #
 # Nació como el contrato BASE de la sesión 0.3.4 (convenciones y GET /health). La 1.2.1 agregó la autenticación, los
 # dispositivos, las autorizaciones del administrador y los boletos del WebSocket (ADR-0026). La 1.3.1 agregó el menú
-# (público, cotización, administración, ajustes por sucursal y agotados). Los demás endpoints se agregan en sus
-# sesiones (pedidos en la 1.4 y 1.5…).
+# (público, cotización, administración, ajustes por sucursal y agotados). La 1.4.1 agregó la página de pedidos: la
+# dirección pública de cada sucursal, la marca del restaurante y el «precio desde» (ADR-0029). Los demás endpoints se
+# agregan en sus sesiones (pedidos en la 1.4 y 1.5…).
 
 info:
   title: API de Umami
-  version: 0.6.2
+  version: 0.7.0
   summary: Sistema de operación para restaurantes (punto de venta, pedidos en línea, cocina, caja y reparto).
   description: |
     API REST de Umami. Todo viaja en JSON (`application/json`) y los errores en *Problem Details*
@@ -64,6 +65,10 @@ tags:
     description: Qué vende una sucursal, dónde se prepara, sus precios propios y sus estaciones.
   - name: Agotados
     description: Marcar productos u opciones agotados por día de entrega y volver a ofrecerlos (CU-011).
+  - name: Página de pedidos
+    description: |
+      La dirección pública de cada sucursal y la marca del restaurante (nombre, logo y color) con que se ve su menú en
+      la web de pedidos (ADR-0029).
   - name: Tiempo real
     description: Boletos para abrir el WebSocket de `asyncapi.yaml` (ADR-0026 §12).
 
@@ -1339,6 +1344,7 @@ paths:
                             description: null
                             image_url: null
                             sold_out: false
+                            from_price_cents: 23000
                             variants:
                               - id: 019350a4-7000-7000-8000-0000000000e1
                                 name: Litro
@@ -2674,6 +2680,193 @@ paths:
         '500':
           $ref: '#/components/responses/InternalError'
 
+  /v1/storefronts/{slug}:
+    parameters:
+      - $ref: '#/components/parameters/StorefrontSlug'
+    get:
+      tags: [Página de pedidos]
+      operationId: getStorefront
+      summary: La página de pedidos de una sucursal, por su dirección pública
+      description: |
+        Público. Todo lo que necesita la página del menú en una sola respuesta: el restaurante (nombre, logo y color),
+        la sucursal, las otras sucursales del restaurante que tienen página y el menú público del día de entrega `date`
+        (el mismo de `GET /v1/branches/{branch_id}/menu`, con las mismas reglas de qué entra y de lo agotado). La API
+        también lo pone dentro del HTML de la página cuando la sirve (ADR-0029).
+
+        Una dirección que no existe, de una sucursal archivada o sin página es `404 NOT_FOUND`. Las mayúsculas no
+        cuentan: `El-Machin` encuentra `el-machin`.
+
+        **Caché:** responde `ETag` (cambia si cambia cualquier parte de la respuesta); con `If-None-Match` igual, `304`
+        sin cuerpo.
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/DeliveryDate'
+        - $ref: '#/components/parameters/IfNoneMatch'
+      responses:
+        '200':
+          description: La página de la sucursal.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            ETag:
+              $ref: '#/components/headers/ETag'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Storefront'
+              examples:
+                laOla:
+                  summary: Un restaurante con dos sucursales (menú recortado)
+                  value:
+                    slug: la-ola-centro
+                    restaurant:
+                      name: Mariscos La Ola
+                      logo_url: https://imagenes.example/la-ola/logo.png
+                      brand_color: '#0e7490'
+                    branch:
+                      id: 019350a4-6c1e-7b3a-9d2f-4e8a1c5b7f60
+                      name: Centro
+                      address: null
+                      phone: null
+                    other_branches:
+                      - slug: la-ola-playa
+                        name: Playa
+                    menu:
+                      branch_id: 019350a4-6c1e-7b3a-9d2f-4e8a1c5b7f60
+                      currency: MXN
+                      business_date: '2026-12-24'
+                      menu_version: 7
+                      categories: []
+        '304':
+          description: La página no cambió desde el `ETag` de `If-None-Match`.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            ETag:
+              $ref: '#/components/headers/ETag'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /v1/storefront:
+    get:
+      tags: [Página de pedidos]
+      operationId: getStorefrontSettings
+      summary: La marca del restaurante y la dirección de cada sucursal
+      description: |
+        Permiso `ManageStorefront` en todas las sucursales de la persona. La marca de la empresa (nombre, logo y color) y
+        la dirección pública de cada sucursal no archivada, por nombre.
+      responses:
+        '200':
+          description: La marca y las direcciones.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StorefrontSettings'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    patch:
+      tags: [Página de pedidos]
+      operationId: updateStorefrontBrand
+      summary: Cambiar el logo o el color del restaurante
+      description: |
+        Permiso `ManageStorefront` en todas las sucursales de la persona. Solo cambia los campos que vienen; `null` quita
+        el logo o el color (la página usa entonces los de Umami). El color se guarda en minúsculas. El nombre del
+        restaurante no se cambia aquí.
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StorefrontBrandUpdate'
+      responses:
+        '200':
+          description: Marca cambiada; responde la marca y las direcciones, como el `GET`.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Idempotency-Replayed:
+              $ref: '#/components/headers/IdempotencyReplayed'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StorefrontSettings'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /v1/branches/{branch_id}/storefront:
+    parameters:
+      - $ref: '#/components/parameters/BranchId'
+    put:
+      tags: [Página de pedidos]
+      operationId: setBranchStorefront
+      summary: Poner, cambiar o quitar la dirección pública de una sucursal
+      description: |
+        Permiso `ManageStorefront` en la sucursal. `slug: null` quita la página. La dirección se guarda en minúsculas.
+
+        Si no tiene la forma correcta, está reservada o ya la usa otra sucursal (de cualquier restaurante), responde
+        `400 VALIDATION_FAILED` con `SLUG_INVALID`, `SLUG_RESERVED` o `SLUG_IN_USE` en `errors`.
+
+        **Cambiar la dirección rompe los enlaces que ya se compartieron:** la anterior deja de funcionar (ADR-0029).
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BranchStorefrontInput'
+      responses:
+        '200':
+          description: Dirección guardada.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Idempotency-Replayed:
+              $ref: '#/components/headers/IdempotencyReplayed'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BranchStorefront'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
 components:
   # Los tokens son opacos (ADR-0026 §1): 32 bytes al azar en base64url con un prefijo que dice qué son (ver
   # `OpaqueToken`). El servidor solo guarda su huella SHA-256.
@@ -2847,6 +3040,15 @@ components:
       schema:
         type: integer
         minimum: 1
+    StorefrontSlug:
+      name: slug
+      in: path
+      required: true
+      description: La dirección pública de la sucursal (`el-machin`), sin importar mayúsculas (ADR-0029).
+      schema:
+        type: string
+        minLength: 1
+        maxLength: 80
     DeliveryDate:
       name: date
       in: query
@@ -4028,7 +4230,18 @@ components:
     PublicProduct:
       type: object
       description: Un producto a la venta en la sucursal, con todo lo necesario para armarlo y calcular su precio.
-      required: [id, name, description, image_url, sold_out, variants, option_groups, price_rules]
+      required:
+        [
+          id,
+          name,
+          description,
+          image_url,
+          sold_out,
+          from_price_cents,
+          variants,
+          option_groups,
+          price_rules,
+        ]
       additionalProperties: false
       properties:
         id:
@@ -4049,6 +4262,15 @@ components:
           description: |
             Agotado ese día: el producto está bloqueado, o sus opciones agotadas no dejan ninguna combinación con precio
             (CU-011). Se muestra como «Agotado por hoy» y no se puede pedir.
+        from_price_cents:
+          description: |
+            El «precio desde»: el precio de uno más bajo entre las combinaciones que se pueden pedir ese día en la
+            sucursal, con su precio propio, los recargos de las opciones y sin lo agotado (ADR-0029). Lo calcula el
+            servidor; la pantalla solo lo muestra. Nulo si el producto está agotado o tiene demasiadas combinaciones
+            para revisarlas. Los casos `from_price` de `contracts/examples/pricing/` lo prueban.
+          oneOf:
+            - $ref: '#/components/schemas/Cents'
+            - type: 'null'
         variants:
           type: array
           minItems: 1
@@ -5096,6 +5318,158 @@ components:
           type: boolean
           description: Si hay más elementos después de esta página.
 
+    StorefrontSlugValue:
+      type: string
+      description: |
+        Dirección pública de una sucursal (ADR-0029): de 3 a 40 letras minúsculas sin acentos, números y guiones
+        sueltos, sin guion al principio ni al final. Única en todo Umami. Algunas palabras están reservadas.
+      minLength: 3
+      maxLength: 40
+      pattern: '^[a-z0-9]+(-[a-z0-9]+)*$'
+      examples: ['el-machin']
+    BrandColor:
+      type: string
+      description: Color del restaurante en hexadecimal, en minúsculas (`#rrggbb`). Si tiene poco contraste, la página lo usa solo de adorno.
+      pattern: '^#[0-9a-f]{6}$'
+      examples: ['#0e7490']
+    StorefrontRestaurant:
+      type: object
+      description: La marca del restaurante (de la empresa), como se ve en la página.
+      required: [name, logo_url, brand_color]
+      additionalProperties: false
+      properties:
+        name:
+          type: string
+          description: El nombre del restaurante (`companies.name`).
+        logo_url:
+          description: Dirección `https` del logo; nula si no tiene (la página muestra el nombre).
+          oneOf:
+            - type: string
+              format: uri
+            - type: 'null'
+        brand_color:
+          description: Nulo si no tiene; la página usa el acento de Umami.
+          oneOf:
+            - $ref: '#/components/schemas/BrandColor'
+            - type: 'null'
+    StorefrontBranch:
+      type: object
+      description: La sucursal de la página.
+      required: [id, name, address, phone]
+      additionalProperties: false
+      properties:
+        id:
+          $ref: '#/components/schemas/Uuid'
+        name:
+          type: string
+        address:
+          type:
+            - string
+            - 'null'
+        phone:
+          type:
+            - string
+            - 'null'
+    StorefrontLink:
+      type: object
+      description: Otra sucursal del mismo restaurante que tiene página.
+      required: [slug, name]
+      additionalProperties: false
+      properties:
+        slug:
+          $ref: '#/components/schemas/StorefrontSlugValue'
+        name:
+          type: string
+    Storefront:
+      type: object
+      description: La página de pedidos de una sucursal (`GET /v1/storefronts/{slug}`, ADR-0029).
+      required: [slug, restaurant, branch, other_branches, menu]
+      additionalProperties: false
+      properties:
+        slug:
+          $ref: '#/components/schemas/StorefrontSlugValue'
+        restaurant:
+          $ref: '#/components/schemas/StorefrontRestaurant'
+        branch:
+          $ref: '#/components/schemas/StorefrontBranch'
+        other_branches:
+          type: array
+          description: Las otras sucursales del restaurante con página, por nombre; vacía si es la única.
+          items:
+            $ref: '#/components/schemas/StorefrontLink'
+        menu:
+          $ref: '#/components/schemas/PublicMenu'
+    StorefrontBranchSetting:
+      type: object
+      description: Una sucursal no archivada y su dirección pública.
+      required: [branch_id, name, slug]
+      additionalProperties: false
+      properties:
+        branch_id:
+          $ref: '#/components/schemas/Uuid'
+        name:
+          type: string
+        slug:
+          description: Nula si la sucursal no tiene página.
+          oneOf:
+            - $ref: '#/components/schemas/StorefrontSlugValue'
+            - type: 'null'
+    StorefrontSettings:
+      type: object
+      description: La marca de la empresa y la dirección de cada sucursal (`GET /v1/storefront`).
+      required: [restaurant, branches]
+      additionalProperties: false
+      properties:
+        restaurant:
+          $ref: '#/components/schemas/StorefrontRestaurant'
+        branches:
+          type: array
+          items:
+            $ref: '#/components/schemas/StorefrontBranchSetting'
+    StorefrontBrandUpdate:
+      type: object
+      description: Solo los campos que cambian; al menos uno. `null` quita el logo o el color.
+      minProperties: 1
+      additionalProperties: false
+      properties:
+        logo_url:
+          description: Dirección `https` del logo (hasta 2048 caracteres).
+          oneOf:
+            - type: string
+              format: uri
+              maxLength: 2048
+            - type: 'null'
+        brand_color:
+          description: '`#rrggbb`; se aceptan mayúsculas y se guarda en minúsculas.'
+          oneOf:
+            - type: string
+              pattern: '^#[0-9A-Fa-f]{6}$'
+            - type: 'null'
+    BranchStorefrontInput:
+      type: object
+      required: [slug]
+      additionalProperties: false
+      properties:
+        slug:
+          description: La dirección nueva (se aceptan mayúsculas y se guarda en minúsculas) o `null` para quitar la página.
+          oneOf:
+            - type: string
+              minLength: 1
+              maxLength: 80
+            - type: 'null'
+    BranchStorefront:
+      type: object
+      description: La dirección pública de una sucursal.
+      required: [branch_id, slug]
+      additionalProperties: false
+      properties:
+        branch_id:
+          $ref: '#/components/schemas/Uuid'
+        slug:
+          oneOf:
+            - $ref: '#/components/schemas/StorefrontSlugValue'
+            - type: 'null'
+
     ErrorCode:
       type: string
       description: |
@@ -5161,6 +5535,10 @@ components:
         # Datos inválidos del menú (van en `errors` de VALIDATION_FAILED)
         - NAME_IN_USE
         - ID_IN_USE
+        # Datos inválidos de la página de pedidos (van en `errors` de VALIDATION_FAILED; ADR-0029)
+        - SLUG_INVALID
+        - SLUG_RESERVED
+        - SLUG_IN_USE
 
     FieldError:
       type: object

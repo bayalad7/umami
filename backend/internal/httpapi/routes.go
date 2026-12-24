@@ -167,6 +167,13 @@ func routeTable() []routeSpec {
 		{Method: "POST", Path: "/v1/branches/{branch_id}/availability-blocks", Access: accessPermission, Permission: identity.PermMarkUnavailable, Idempotent: true, handler: withBranchMenu(func(h *handlers) http.HandlerFunc { return h.createAvailabilityBlocks })},
 		{Method: "POST", Path: "/v1/branches/{branch_id}/availability-blocks/{block_id}/release", Access: accessPermission, Permission: identity.PermMarkUnavailable, Idempotent: true, handler: withBranchMenu(func(h *handlers) http.HandlerFunc { return h.releaseAvailabilityBlock })},
 
+		// Página de pedidos (ADR-0029, 1.4.1): pública por su dirección; la marca, de la empresa (ManageStorefront en todas
+		// las sucursales de la persona); la dirección, de cada sucursal.
+		{Method: "GET", Path: "/v1/storefronts/{slug}", Access: accessPublic, handler: withPublicStorefront(func(h *handlers) http.HandlerFunc { return h.getStorefront })},
+		{Method: "GET", Path: "/v1/storefront", Access: accessPermission, Permission: identity.PermManageStorefront, AllBranches: true, handler: withStorefront(func(h *handlers) http.HandlerFunc { return h.getStorefrontSettings })},
+		{Method: "PATCH", Path: "/v1/storefront", Access: accessPermission, Permission: identity.PermManageStorefront, AllBranches: true, Idempotent: true, handler: withStorefront(func(h *handlers) http.HandlerFunc { return h.updateStorefrontBrand })},
+		{Method: "PUT", Path: "/v1/branches/{branch_id}/storefront", Access: accessPermission, Permission: identity.PermManageStorefront, Idempotent: true, handler: withStorefront(func(h *handlers) http.HandlerFunc { return h.setBranchStorefront })},
+
 		// Tiempo real (1.5.1).
 		{Method: "POST", Path: "/v1/realtime/tickets", Access: accessSession, Since: "1.5.1"},
 		{Method: "POST", Path: "/v1/tracking/{tracking_token}/realtime-tickets", Access: accessPublic, LimitByIP: true, Since: "1.5.1"},

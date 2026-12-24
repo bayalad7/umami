@@ -376,6 +376,8 @@ func Check(kind string, c Case, menu catalog.Menu, keys *Keys) error {
 		return checkPrice(c, menu, keys)
 	case "offered_options":
 		return checkOffered(c, menu, keys)
+	case "from_price":
+		return checkFromPrice(c, menu, keys)
 	}
 	return fmt.Errorf("tipo de archivo de casos desconocido %q", kind)
 }
@@ -447,6 +449,40 @@ func checkOffered(c Case, menu catalog.Menu, keys *Keys) error {
 		if wantNames := want.Offered[keys.Key(gid)]; !slices.Equal(names, wantNames) {
 			return fmt.Errorf("grupo %s: se ofrecen %v, se esperaba %v", keys.Key(gid), names, wantNames)
 		}
+	}
+	return nil
+}
+
+// checkFromPrice corre un caso del «precio desde» (ADR-0029): el precio de uno más bajo, nulo si no se puede pedir, o
+// el error esperado.
+func checkFromPrice(c Case, menu catalog.Menu, keys *Keys) error {
+	var want struct {
+		expectedError
+		// Un puntero distingue «null» (nil: sin precio desde) de un número.
+		FromPriceCents *int64 `json:"from_price_cents"`
+	}
+	if err := json.Unmarshal(c.Expected, &want); err != nil {
+		return err
+	}
+	req, err := c.Request(keys)
+	var cents int64
+	var ok bool
+	if err == nil {
+		cents, ok, err = menu.FromPrice(req.BranchID, req.ProductID)
+	}
+	if want.Error != nil {
+		return checkError(err, want.expectedError, keys)
+	}
+	if err != nil {
+		return fmt.Errorf("error inesperado: %w", err)
+	}
+	switch {
+	case want.FromPriceCents == nil && ok:
+		return fmt.Errorf("precio desde = %d, se esperaba null", cents)
+	case want.FromPriceCents != nil && !ok:
+		return fmt.Errorf("precio desde = null, se esperaba %d", *want.FromPriceCents)
+	case want.FromPriceCents != nil && cents != *want.FromPriceCents:
+		return fmt.Errorf("precio desde = %d, se esperaba %d", cents, *want.FromPriceCents)
 	}
 	return nil
 }

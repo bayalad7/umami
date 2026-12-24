@@ -71,6 +71,29 @@ function holds(condition, selection) {
   throw new Error(`Condición desconocida: ${JSON.stringify(condition)}`);
 }
 
+/** Las formas de terminar un grupo a partir de lo ya elegido (`chosen`), respetando su mínimo y su máximo. */
+function finishes(group, chosen) {
+  const out = [];
+  const keys = group.options.map((o) => o.key);
+  // extend(start, current): agrega opciones a `current` sin volver atrás en la lista (así no sale dos veces la
+  // misma combinación). Con `allow_repeats` se puede volver a tomar la misma opción.
+  function extend(start, current) {
+    if (current.length >= group.min) out.push(current);
+    if (current.length === group.max) return;
+    for (let i = start; i < keys.length; i += 1) {
+      if (!group.allow_repeats && current.includes(keys[i])) continue;
+      extend(group.allow_repeats ? i : i + 1, [...current, keys[i]]);
+    }
+  }
+  extend(0, chosen);
+  // Un grupo que se queda vacío toma su opción por omisión (igual que `priceItem`): «vacío» no es otra
+  // posibilidad, es la opción por omisión.
+  if (chosen.length === 0 && group.default) {
+    return [...out.filter((f) => f.length > 0), [group.default]];
+  }
+  return out;
+}
+
 /**
  * Precio de un artículo.
  *
@@ -247,29 +270,6 @@ export function offeredOptions(catalog, input) {
   const priced = (selection) =>
     rules.filter((r) => r.when.every((c) => holds(c, selection))).length === 1;
 
-  /** Las formas de terminar un grupo a partir de lo ya elegido (`chosen`), respetando su mínimo y su máximo. */
-  function finishes(group, chosen) {
-    const out = [];
-    const keys = group.options.map((o) => o.key);
-    // extend(start, current): agrega opciones a `current` sin volver atrás en la lista (así no sale dos veces la
-    // misma combinación). Con `allow_repeats` se puede volver a tomar la misma opción.
-    function extend(start, current) {
-      if (current.length >= group.min) out.push(current);
-      if (current.length === group.max) return;
-      for (let i = start; i < keys.length; i += 1) {
-        if (!group.allow_repeats && current.includes(keys[i])) continue;
-        extend(group.allow_repeats ? i : i + 1, [...current, keys[i]]);
-      }
-    }
-    extend(0, chosen);
-    // Un grupo que se queda vacío toma su opción por omisión (igual que `priceItem`): «vacío» no es otra
-    // posibilidad, es la opción por omisión.
-    if (chosen.length === 0 && group.default) {
-      return [...out.filter((f) => f.length > 0), [group.default]];
-    }
-    return out;
-  }
-
   /** ¿Se puede completar esta selección (grupo → elegidas) hasta tener precio? Recorre las combinaciones. */
   function completable(selection) {
     const choices = groups.map((g) => finishes(g, selection[g.key] ?? []));
@@ -308,4 +308,64 @@ export function offeredOptions(catalog, input) {
   }
   complete = complete && priced(selection);
   return { offered, complete };
+}
+
+/**
+ * El «precio desde» de un producto (ADR-0029, sesión 1.4.1): el precio de uno más bajo entre todas las combinaciones
+ * completas que se pueden pedir, en la sucursal si se da (con su precio propio y sin lo agotado). Es lo que la web de
+ * pedidos muestra junto a cada producto; lo calcula solo el servidor (Go, `catalog.FromPrice`).
+ *
+ * Recorre cada variante y cada combinación completa (las formas de terminar cada grupo, sin lo agotado) y, en las que
+ * tienen exactamente una regla, calcula el precio como `priceItem`: la regla (o el precio de la sucursal) más los
+ * recargos de las opciones. No basta con la regla más barata: puede no cumplirse con lo que queda, o los recargos de
+ * opciones obligatorias pueden subirla.
+ *
+ * @param catalog  El catálogo (formato de `catalog.json`).
+ * @param input    `{ product, branch? }`.
+ * @returns        `{ from_price_cents }` (nulo si está agotado o no queda ninguna combinación con precio) o
+ *                 `{ error: { code } }` si el producto o la sucursal no existen, o la sucursal no lo vende.
+ */
+export function fromPrice(catalog, input) {
+  const product = catalog.products.find((p) => p.key === input.product);
+  if (!product) return fail('UNKNOWN_PRODUCT');
+  let branch = null;
+  if (input.branch !== undefined) {
+    branch = catalog.branches?.[input.branch] ?? null;
+    if (branch === null) return fail('UNKNOWN_BRANCH');
+    if ((branch.disabled_products ?? []).includes(product.key)) return fail('NOT_OFFERED');
+    if ((branch.sold_out_products ?? []).includes(product.key)) return { from_price_cents: null };
+  }
+
+  let best = null;
+  for (const variant of product.variants) {
+    const groups = product.option_groups
+      .filter((g) => g.applies_to_variants === null || g.applies_to_variants.includes(variant.key))
+      .map((g) => availableGroup(g, soldOutOptions(branch, product, g)));
+    const rules = product.price_rules.filter(
+      (r) => r.variant === null || r.variant === variant.key,
+    );
+    const choices = groups.map((g) => finishes(g, []));
+
+    // walk(i, picked, surcharge): elige una forma de terminar el grupo i y sigue con el siguiente.
+    function walk(i, picked, surcharge) {
+      if (i === groups.length) {
+        const matching = rules.filter((r) => r.when.every((c) => holds(c, picked)));
+        if (matching.length !== 1) return; // sin precio, o ambigua: no se puede pedir así
+        const price =
+          (branch?.price_overrides?.[matching[0].key] ?? matching[0].price_cents) + surcharge;
+        if (best === null || price < best) best = price;
+        return;
+      }
+      const group = groups[i];
+      for (const finish of choices[i]) {
+        const extra = finish.reduce(
+          (sum, key) => sum + group.options.find((o) => o.key === key).price_delta_cents,
+          0,
+        );
+        walk(i + 1, { ...picked, [group.key]: finish }, surcharge + extra);
+      }
+    }
+    walk(0, {}, 0);
+  }
+  return { from_price_cents: best };
 }

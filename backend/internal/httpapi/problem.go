@@ -49,6 +49,11 @@ const (
 	CodeNameInUse                ErrorCode = "NAME_IN_USE"
 	CodeIDInUse                  ErrorCode = "ID_IN_USE"
 	CodeStationInUse             ErrorCode = "STATION_IN_USE"
+	// Datos inválidos de la página de pedidos (van en errors de VALIDATION_FAILED; ADR-0029). SLUG_INVALID y
+	// SLUG_RESERVED son también los valores de storefront.SlugProblem.
+	CodeSlugInvalid  ErrorCode = "SLUG_INVALID"
+	CodeSlugReserved ErrorCode = "SLUG_RESERVED"
+	CodeSlugInUse    ErrorCode = "SLUG_IN_USE"
 )
 
 // FieldError es un dato inválido de la petición (FieldError del contrato).

@@ -28,10 +28,20 @@ import {
  * caso no obliga a cambiar esta prueba.
  */
 function casesOnDisk(): number {
-  return readdirSync(pricingDir, { recursive: true, encoding: 'utf8' })
-    .filter((f) => f.endsWith('.json'))
-    .map((f) => JSON.parse(readFileSync(join(pricingDir, f), 'utf8')) as { cases?: unknown[] })
-    .reduce((sum, doc) => sum + (doc.cases?.length ?? 0), 0);
+  return (
+    readdirSync(pricingDir, { recursive: true, encoding: 'utf8' })
+      .filter((f) => f.endsWith('.json'))
+      .map(
+        (f) =>
+          JSON.parse(readFileSync(join(pricingDir, f), 'utf8')) as {
+            kind?: string;
+            cases?: unknown[];
+          },
+      )
+      // El «precio desde» lo calcula solo el servidor (ADR-0029): esos casos no son de este paquete.
+      .filter((doc) => doc.kind !== 'from_price')
+      .reduce((sum, doc) => sum + (doc.cases?.length ?? 0), 0)
+  );
 }
 
 let ran = 0;
@@ -50,7 +60,8 @@ describe('casos compartidos de precio', () => {
 
   for (const business of businesses()) {
     const menu = loadCatalog(business);
-    for (const file of caseFiles(business)) {
+    // El «precio desde» lo calcula solo el servidor (ADR-0029); la pantalla lo muestra tal cual.
+    for (const file of caseFiles(business).filter((f) => f.kind !== 'from_price')) {
       describe(`${business}/${file.name}`, () => {
         it.each(file.cases.map((c): [string, Case] => [c.id, c]))('%s', (_, c) => {
           ran += 1;

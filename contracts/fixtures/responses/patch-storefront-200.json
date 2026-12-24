@@ -1,0 +1,25 @@
+{
+  "method": "PATCH",
+  "path": "/v1/storefront",
+  "status": 200,
+  "content_type": "application/json; charset=utf-8",
+  "body": {
+    "branches": [
+      {
+        "branch_id": "019350a4-0000-7000-8000-000000000001",
+        "name": "Centro",
+        "slug": "tacos-del-centro"
+      },
+      {
+        "branch_id": "019350a4-0000-7000-8000-000000000002",
+        "name": "Norte",
+        "slug": "tacos-norte"
+      }
+    ],
+    "restaurant": {
+      "brand_color": "#0e7490",
+      "logo_url": "https://imagenes.example/taqueria.png",
+      "name": "Taquería (ficticia)"
+    }
+  }
+}

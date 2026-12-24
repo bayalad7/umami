@@ -33,7 +33,7 @@ func TestSampleDataRunsEveryFlowAndReportsWhatWasStored(t *testing.T) {
 		"user_credentials: 4 personas", // Ana, Carla, Gerardo y Nora (la creó al aceptar su invitación).
 		// Gerardo en El Faro, Ana en las escenas devices y catalogo, y en la escena invitaciones: Nora, Ana (ya en El
 		// Faro) y Gerardo.
-		"sessions:         6 abiertas",
+		"sessions:         9 abiertas", // Y en la escena pedidos: Ana, Carla y Gerardo otra vez.
 		"login_succeeded",
 		"login_failed",
 		"login_locked",
@@ -58,6 +58,11 @@ func TestSampleDataRunsEveryFlowAndReportsWhatWasStored(t *testing.T) {
 		"aceptó: Nora Ficticia (MES)",
 		"invitation_created         3",
 		"invitation_accepted        2",
+		// Escena pedidos (1.4.1): La Ola con logo y color, El Faro solo con color; Centro, Playa y El Faro con dirección.
+		"companies:        1 con logo y 2 con color de marca",
+		"branches.slug:    3 sucursales con página de pedidos",
+		// El pulpo agotado es solo una opción: los 16 productos se pueden pedir con otra y todos traen su precio desde.
+		"(la página trae 16 productos, 16 con «desde $X», y 1 sucursal(es) más de La Ola)",
 	} {
 		if !strings.Contains(report, want) {
 			t.Errorf("el reporte no dice %q:\n%s", want, report)
@@ -98,7 +103,7 @@ func TestSampleDataRunsOnlyTheChosenScenes(t *testing.T) {
 	if strings.Contains(out.String(), "Escena «devices»") || !strings.Contains(out.String(), "Escena «auth»") {
 		t.Errorf("con --only auth:\n%s", out.String())
 	}
-	if err := run([]string{"--only", "pedidos"}, env, &bytes.Buffer{}); err == nil || !strings.Contains(err.Error(), "pedidos") {
+	if err := run([]string{"--only", "reparto"}, env, &bytes.Buffer{}); err == nil || !strings.Contains(err.Error(), "reparto") {
 		t.Errorf("escena inexistente: %v", err)
 	}
 }
