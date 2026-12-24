@@ -244,7 +244,7 @@ paso. Antes de empezar un sprint, léelo y confirma con Benjamín en qué sprint
 
 ## Estructura
 
-Lo que ya existe (sesión 1.3.4). Lo marcado con «(sprint X)» se crea en ese sprint (las carpetas vacías de apps y
+Lo que ya existe (sesión 1.3.5). Lo marcado con «(sprint X)» se crea en ese sprint (las carpetas vacías de apps y
 paquetes ya están, para que el workspace las conozca).
 
 ```
@@ -268,6 +268,7 @@ backend/                 Go — módulo github.com/bayalad7/umami/backend
   internal/identity/     roles y permisos por sucursal (Permission, Access.Can y CanEverywhere)
   internal/catalog/      el menú: precio (Quote, OfferedOptions), agotados, validación, menú de la sucursal, plan del editor y el formato umami.menu/1; catalogfile/ lee los catálogos de ejemplo
   internal/money/        centavos e IVA incluido (ADR-0012)
+  internal/text/         limpia y revisa los nombres y descripciones que escribe una persona (CleanName, CleanText)
   internal/idempotency/  reglas de Idempotency-Key (ADR-0013): huella, repetir, en curso u otra petición
   internal/businessday/  día de operación de una sucursal (zona horaria y hora de inicio)
   internal/realtime/     WebSocket y difusión de eventos (sprint 1.5)
@@ -279,13 +280,13 @@ backend/                 Go — módulo github.com/bayalad7/umami/backend
     storetest/           una base de PostgreSQL desechable por prueba
   internal/<dominio>/    ordering, kitchen, billing, delivery, channels, invoicing, inventory (por sprint)
   Dockerfile             imagen de producción: compila con golang:1.27.4, corre en distroless nonroot
-contracts/               openapi.yaml (0.6.1), asyncapi.yaml, examples/pricing/ (casos de precio en dos negocios), fixtures/ (respuestas reales del backend y routes.json) y scripts/ (las pruebas del contrato)
+contracts/               openapi.yaml (0.6.2), asyncapi.yaml, examples/pricing/ (casos de precio en dos negocios), fixtures/ (respuestas reales del backend y routes.json) y scripts/ (las pruebas del contrato)
 packages/config          TS — configuración compartida de TypeScript y ESLint (@umami/config): tsconfig base y de React, umamiEslint()
-packages/ui              TS — sistema de diseño Umami UI (@umami/ui): botones, campos, opciones, PinPad, insignias de estado y LateBadge; @umami/ui/tokens en hexadecimal; formatMoney viene de @umami/domain
+packages/ui              TS — sistema de diseño Umami UI (@umami/ui): botones, campos (también MoneyField, Select, Switch y TextArea), opciones, PinPad, ConfirmDialog, insignias de estado y LateBadge; @umami/ui/tokens en hexadecimal; formatMoney viene de @umami/domain
 packages/api-client      TS — cliente de la API (openapi-fetch) y tipos generados desde contracts/openapi.yaml en src/schema.ts (no se edita a mano); withIdempotencyKey, newId (UUIDv7) e isProblem
-packages/domain          TS — lógica sin pantalla: dinero (formatMoney, taxBreakdown) y vista previa de precio (priceItem, offeredOptions, fromPublicMenu) con los mismos casos que Go; estados (después)
+packages/domain          TS — lógica sin pantalla: dinero (formatMoney, parseMoney, taxBreakdown), vista previa de precio (priceItem, offeredOptions, fromPublicMenu) con los mismos casos que Go, y la tabla de precios y el resumen de cambios del editor; estados (después)
 apps/bocetos             bocetos de pantallas por rol con @umami/ui (sprint 0.2; capturas en docs/src/ux/bocetos/)
-apps/web                 personal (1.3.4): entrada, empresa y sucursal, guardas por rol, tablet con PIN, invitaciones y PWA (HTTPS en :5180, proxy /v1 a la API; ADR-0027); las áreas de cada rol llegan por sprint
+apps/web                 personal: entrada, empresa y sucursal, guardas por rol, tablet con PIN, invitaciones y PWA (1.3.4, HTTPS en :5180, proxy /v1 a la API; ADR-0027); administración del menú: secciones, editor de productos con tabla de precios y vista previa, historial con «Restaurar», ajustes de la sucursal y estaciones (1.3.5, ADR-0028); las demás áreas llegan por sprint
 apps/pedidos             clientes: menú y pedidos en línea (sprint 1.4)
 apps/desktop             Wails v3: envuelve apps/web (sprint 2.5)
 apps/mobile              Expo (sprint 3.5)
@@ -330,7 +331,7 @@ pnpm --filter @umami/ui design-system # arma el bundle del Design System «Umami
 pnpm --filter @umami/bocetos dev      # bocetos por rol (5173, o 5174 si otro Vite ya corre); #id = una pantalla
 pnpm --filter @umami/bocetos capturas # rehace las capturas de docs/src/ux/bocetos/ (necesita Firefox)
 scripts/servicios/certificado-web.sh  # una vez: certificado HTTPS de apps/web (antes: brew install mkcert && mkcert -install)
-pnpm --filter @umami/web dev          # la app del personal en https://localhost:5180 (con la API de levantar.sh)
+pnpm --filter @umami/web dev          # la app del personal en https://localhost:5180 (con la API de levantar.sh; para probar el editor del menú, antes datos-ficticios.sh: apps.md)
 pnpm --filter @umami/web build        # compila apps/web en apps/web/dist/; `preview` lo sirve en el mismo puerto
 pnpm --filter @umami/web iconos       # rehace los íconos de la PWA (necesita Firefox y @umami/ui compilado)
 mdbook serve docs --open              # sitio de documentación (necesita `mdbook-mermaid` en el PATH: ADR-0021, instalacion.md)
@@ -343,8 +344,8 @@ Guía completa de las apps de TypeScript (puertos, compilar, mantenimiento y fal
 
 - **Fase actual:** 1 — pedidos en línea. **La fase 0 terminó el 2026-11-28** (sprints 0.1, 0.2 y 0.3 cerrados; criterio de
   terminado cumplido). **El sprint 1.1** (base de datos, multiempresa y catálogo) **se cerró el 2026-11-30** y **el sprint
-  1.2** (autenticación y permisos) **el 2026-12-02**. Sigue el **sprint 1.3** (API del catálogo y administración del menú); sus sesiones 1.3.1 (contrato 0.6.0 del catálogo) 1.3.2 (los endpoints) 1.3.3 (cliente y dominio de TypeScript) y 1.3.4 (`apps/web`: base y entrada) se terminaron el 2026-12-23.
-- **Hecho:** documentación base, los **27 ADR aceptados**, entorno instalado, esqueleto del monorepo (backend en Go con
+  1.2** (autenticación y permisos) **el 2026-12-02**. Sigue el **sprint 1.3** (API del catálogo y administración del menú); sus sesiones 1.3.1 (contrato 0.6.0 del catálogo) 1.3.2 (los endpoints) 1.3.3 (cliente y dominio de TypeScript) y 1.3.4 (`apps/web`: base y entrada) se terminaron el 2026-12-23, y la 1.3.5 (editor de menú) el 2026-12-24. Falta su cierre (1.3.6).
+- **Hecho:** documentación base, los **28 ADR aceptados**, entorno instalado, esqueleto del monorepo (backend en Go con
   `GET /health` en el puerto 8090, PostgreSQL 19 en Docker en el 5434, workspace de TypeScript con Turbo y Prettier,
   imagen Docker de la API) y **CI en verde** en GitHub. Repositorio `bayalad7/umami` (público) con `main` y `develop`,
   *secret scanning* y alertas de Dependabot activos. Sprint 0.2: marca (isotipo y logotipo «Los cinco sabores» en
@@ -364,19 +365,18 @@ Guía completa de las apps de TypeScript (puertos, compilar, mantenimiento y fal
   `auth`), responde errores `problem+json` y trae los datos ficticios (`cmd/sampledata`). Sesión 1.2.3: permisos por rol en cada ruta
   (`routeTable`, ninguna sin permiso declarado), dispositivos emparejados, entrada con PIN, alta del personal con PIN y
   autorización local del administrador (migraciones `00008` a `00010`, contrato 0.5.0, 21 de 29 rutas); datos ficticios por
-  escenas (`--only`). Sesión 1.3.1: contrato 0.6.0 con el menú público, la cotización, la administración del menú (producto completo, versiones, restaurar), los ajustes por sucursal, las estaciones y los agotados (58 operaciones), y los permisos `ManageMenu` y `MarkUnavailable`; Sesión 1.3.2: las 29 rutas del menú (50 de 58 operaciones implementadas) con idempotencia, versiones del menú `umami.menu/1`, agotados por día y la escena `catalogo` de los datos ficticios (migración `00011`). Sesión 1.3.3: `@umami/config`, `@umami/api-client` (generado del contrato) y `@umami/domain` (dinero y vista previa de precio con los mismos casos que Go). Sesión 1.3.4: la primera app, `apps/web` (entrada, sucursal, guardas por rol, tablet con PIN e invitaciones; sus áreas todavía son avisos), invitaciones por correo en la API (migración `00012`, 53 de 58 operaciones) y más piezas en `@umami/ui`.
+  escenas (`--only`). Sesión 1.3.1: contrato 0.6.0 con el menú público, la cotización, la administración del menú (producto completo, versiones, restaurar), los ajustes por sucursal, las estaciones y los agotados (58 operaciones), y los permisos `ManageMenu` y `MarkUnavailable`; Sesión 1.3.2: las 29 rutas del menú (50 de 58 operaciones implementadas) con idempotencia, versiones del menú `umami.menu/1`, agotados por día y la escena `catalogo` de los datos ficticios (migración `00011`). Sesión 1.3.3: `@umami/config`, `@umami/api-client` (generado del contrato) y `@umami/domain` (dinero y vista previa de precio con los mismos casos que Go). Sesión 1.3.4: la primera app, `apps/web` (entrada, sucursal, guardas por rol, tablet con PIN e invitaciones; sus áreas todavía son avisos), invitaciones por correo en la API (migración `00012`, 53 de 58 operaciones) y más piezas en `@umami/ui`. Sesión 1.3.5: el editor de menú en `apps/web` (secciones, productos, tabla de precios, vista previa, historial, ajustes de sucursal y estaciones; ADR-0028) y contrato 0.6.2.
 - **Nivel de comentarios Go:** máximo (casi cada línea). Benjamín se siente cómodo (cierre del sprint 1.2) y prefiere
   mantenerlo así.
 - **Nivel de comentarios TypeScript:** máximo desde el primer paquete (0.2.4), igual que Go: explicar los conceptos de
   TypeScript y React la primera vez que aparecen.
-- **Siguiente paso:** sesión 1.3.5 (editor de menú en `apps/web`); antes, P-084 (probar la app en el navegador). Con ella
-  van P-076, P-080 y P-083. Modelo sugerido: ver `docs/src/prompts.md`.
-- **Pendientes:** registro completo en `docs/src/pendientes.md`. Los de Benjamín: P-084
-  (instalar `mkcert` y probar la app), P-085 (republicar el Design System), P-054
-  (caché de build de Docker), P-061 (a qué hora empieza el día de operación), P-040 (`mdbook-mermaid` ya está en tu Mac: se puede cerrar), P-031 (qué significa el corte de las 21 h), P-035 (valores de fábrica), P-030 (nombre
+- **Siguiente paso:** sesión 1.3.6 (`/cerrar-sprint 1.3`); después, 1.4.1. Modelo sugerido: ver `docs/src/prompts.md`.
+- **Pendientes:** registro completo en `docs/src/pendientes.md`. Los de Benjamín: P-084 (probar en el navegador la
+  tablet con PIN, la invitación y la PWA), P-054 (caché de build de Docker), P-061 (a qué hora empieza el día de
+  operación), P-031 (qué significa el corte de las 21 h; antes de la 1.4.1), P-035 (valores de fábrica), P-030 (nombre
   comercial con un especialista antes de la fase 4) y P-015 (comando `code`, opcional). Decisiones: P-032 (programados
   y agotado en la fase 1, antes de la 1.5). Decisión aplazada: P-021 (protección de `main`, antes de `v0.1.0`).
-- **Última sesión:** 2026-12-23, sesión 1.3.4 (`apps/web`: base, tablet e invitaciones, en cuatro tramos y con su revisión); antes, la 1.3.3 (cliente generado y `packages/domain`, en dos tramos y con su revisión); antes, la 1.3.2 (endpoints del catálogo); antes, la 1.3.1 (contrato del catálogo); antes, 2026-12-02, cierre del sprint 1.2; antes, la 1.2.3 (permisos, dispositivos con PIN y autorizaciones, en tres tramos, más las
+- **Última sesión:** 2026-12-24, sesión 1.3.5 (editor de menú, en cuatro tramos y con su revisión); antes, 2026-12-23, la 1.3.4 (`apps/web`: base, tablet e invitaciones, en cuatro tramos y con su revisión); antes, la 1.3.3 (cliente generado y `packages/domain`, en dos tramos y con su revisión); antes, la 1.3.2 (endpoints del catálogo); antes, la 1.3.1 (contrato del catálogo); antes, 2026-12-02, cierre del sprint 1.2; antes, la 1.2.3 (permisos, dispositivos con PIN y autorizaciones, en tres tramos, más las
   correcciones de su revisión); antes, la 1.2.2 (inicio de sesión y sesiones, datos ficticios); antes, la 1.2.1 (diseño de la autenticación, ADR-0026 y contrato 0.2.0); antes, 2026-11-30, cierre del sprint 1.1; antes, la sesión 1.1.4 (semilla del menú de El Machín); antes, el mismo día, la 1.1.3 (catálogo,
   cálculo de precio e impuestos del SAT) y la 1.1.2 (usuarios, roles y dispositivos). Antes, 2026-11-29: sesión 1.1.1
   (migraciones, sqlc y separación por empresa) y, fuera del plan, moneda por sucursal, `LICENSE` propietario y respuestas a P-031, P-032, P-033, P-036 y P-045. Antes: 2026-11-28, cierre del sprint 0.3 y de la fase 0, después de la 0.3.4 (contratos base). Antes:

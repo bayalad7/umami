@@ -157,7 +157,7 @@ tiempo real. La app el-machin se apaga.
 
 - [x] Endpoints de catálogo (público y administración) primero en el contrato.
 - [x] `packages/api-client` generado y `packages/domain` con dinero y vista previa de precio (mismos casos que Go).
-- [ ] `apps/web` con Umami UI: entrada, selección de sucursal y editor de menú (productos, opciones, precios,
+- [x] `apps/web` con Umami UI: entrada, selección de sucursal y editor de menú (productos, opciones, precios,
       disponibilidad, historial de versiones).
 
 ### Sprint 1.4 — Web de pedidos para clientes

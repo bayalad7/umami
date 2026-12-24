@@ -7,6 +7,10 @@ Todos los cambios importantes del proyecto se anotan aquí. Formato basado en
 
 ### Agregado
 
+- Sesión 1.3.5: el editor de menú en `apps/web` (CU-022, ADR-0028): secciones, productos, presentaciones, grupos de
+  opciones, tabla de precios, vista previa del cliente, historial con «Restaurar», lo de cada sucursal y estaciones.
+  `Select`, `Switch`, `TextArea`, `MoneyField` y `ConfirmDialog` en `@umami/ui`; la tabla de precios y el resumen de
+  cambios en `@umami/domain`. Contrato 0.6.2. Pendientes P-086 a P-088.
 - Sesión 1.3.4: `apps/web`, la primera app: entrada con correo, empresa y sucursal, guardas por rol, PWA, la tablet con
   PIN y la pantalla para aceptar invitaciones (ADR-0027). Invitaciones por correo en la API (CU-040, migración `00012`,
   53 de 58 operaciones) y su escena de datos ficticios. En `@umami/ui`: `TextField`, `ChoiceGroup`, `Stepper`, `Card`,
@@ -96,6 +100,9 @@ Todos los cambios importantes del proyecto se anotan aquí. Formato basado en
 
 ### Corregido
 
+- Sesión 1.3.5: los nombres y la descripción del menú se guardan sin espacios sobrantes ni caracteres de control, y dos
+  piezas pueden intercambiar nombres en un guardado. Si un producto cambia de tipo de estación, la estación que una
+  sucursal le eligió de otro tipo vuelve a la de siempre. El CI ya no falla según la hora del día.
 - Sesión 1.3.4: un correo con espacios invisibles en una invitación respondía `500` (ahora `400`); invitar varias veces
   a la vez al mismo correo dejaba varios enlaces activos; y en `apps/web`, salir sin red, bloqueos de PIN vencidos,
   formularios que se borraban y enlaces que faltaban en celular.
