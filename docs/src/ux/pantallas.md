@@ -147,6 +147,34 @@ mano) y su **única acción principal** (el único botón `primary`).
   «Mixto» y dónde se vende.
 - **Acción principal:** «Guardar producto».
 
+### Lo que ya existe en `apps/web` (sesión 1.3.5)
+
+El boceto se volvió las pantallas de verdad de la administración ([ADR-0028](../adr/0028-editor-de-menu-y-tabla-de-precios.md),
+CU-022). Lo que cambió respecto al boceto: la acción principal se llama «Guardar cambios» («Crear producto» si es
+nuevo) y pide confirmación con el resumen de lo que cambia; «dónde se vende» es la tarjeta de la sucursal, que se guarda
+al momento.
+
+| Pantalla | Dirección | A un metro | Acción principal |
+|---|---|---|---|
+| Portada de administración | `/s/<id>/admin` | Tarjetas «Menú» y «Estaciones»; lo que llega después | — (son enlaces) |
+| Menú de la empresa | `/s/<id>/admin/menu` | Las secciones en orden con sus productos («2 presentaciones · desde $150.00»), «Ver archivados» | «Agregar sección» |
+| Editor de producto | `/s/<id>/admin/menu/<producto>` y `…/menu/nuevo?seccion=<id>` | Datos, presentaciones, grupos y opciones, la tabla de precios, «Así lo ve el cliente» y «En {sucursal}»; arriba, lo que impide guardar | «Guardar cambios» (barra inferior fija) |
+| Historial del menú | `/s/<id>/admin/menu/historial` | Cada versión con quién y cuándo; la actual marcada | «Restaurar la versión N» (con confirmación) |
+| Estaciones de la sucursal | `/s/<id>/admin/estaciones` | Cada estación con su tipo y su aviso de retraso | «Agregar estación» |
+
+Reglas que salieron de construirlas:
+
+- **Guardar es publicar, así que se confirma.** La ventana dice qué cambia («1 precio cambia», «Producto nuevo con
+  1 presentación y 1 precio») y que lo ya pedido conserva su precio. «Cancelar» recibe el foco.
+- **Los problemas van junto a su pieza.** La revisión del servidor llega medio segundo después de dejar de escribir.
+  Cada problema sale junto a la presentación, el grupo, la opción o la celda que lo tiene, y arriba en un resumen:
+  primero «Para guardar, corrige esto» y luego «Avisos (se puede guardar)».
+- **Salir con cambios pregunta** («¿Salir sin guardar?»), también al cerrar la pestaña.
+- **Lo de la sucursal no espera.** Si se vende, la estación, los precios propios y «Agotar por hoy» se guardan al
+  momento: el título de su tarjeta lo dice («Se guarda al momento»).
+- **Quien no puede, sabe por qué.** Sin `ADM` en todas sus sucursales, el menú muestra «El menú es de toda la empresa»
+  y en qué sucursales le falta.
+
 ## Piezas de los bocetos
 
 Desde la sesión 1.3.4 (P-028), los bocetos solo usan componentes de `@umami/ui`: las piezas propias que tenían

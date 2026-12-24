@@ -21,6 +21,12 @@ export type AppIconName =
   | 'subtract'
   | 'delete'
   | 'edit'
+  | 'copy'
+  | 'moveUp'
+  | 'moveDown'
+  | 'archive'
+  | 'unarchive'
+  | 'history'
   | 'backspace'
   | 'close'
   | 'back'
@@ -40,7 +46,9 @@ export type AppIconName =
   | 'phone'
   | 'location'
   | 'message'
+  | 'image'
   | 'menu'
+  | 'expand'
   | 'user'
   | 'settings';
 
@@ -159,6 +167,84 @@ export interface PinPadProps {
   className?: string;
 }
 export declare function PinPad(props: PinPadProps): React.ReactElement;
+
+/** Una opción de `Select`. */
+export interface SelectOption {
+  id: string;
+  label: string;
+  description?: string;
+  isDisabled?: boolean;
+}
+/** Elegir uno de una lista corta; etiqueta obligatoria. */
+export interface SelectProps {
+  label: string;
+  options: readonly SelectOption[];
+  value: string | null;
+  onChange: (id: string) => void;
+  placeholder?: string;
+  description?: string;
+  errorMessage?: string;
+  size?: ControlSize;
+  isDisabled?: boolean;
+  className?: string;
+}
+export declare function Select(props: SelectProps): React.ReactElement;
+
+/** Sí o no que aplica de inmediato; dice «Sí» o «No» junto al interruptor. */
+export interface SwitchProps {
+  label: string;
+  isSelected: boolean;
+  onChange: (isSelected: boolean) => void;
+  description?: string;
+  isDisabled?: boolean;
+  className?: string;
+}
+export declare function Switch(props: SwitchProps): React.ReactElement;
+
+/** Texto de varias líneas con contador cuando hay `maxLength`. */
+export interface TextAreaProps {
+  label: string;
+  value?: string;
+  onChange?: (value: string) => void;
+  maxLength?: number;
+  placeholder?: string;
+  description?: string;
+  errorMessage?: string;
+  rows?: number;
+  isDisabled?: boolean;
+  className?: string;
+}
+export declare function TextArea(props: TextAreaProps): React.ReactElement;
+
+/** Importe en pesos; entrega centavos enteros o `null` (con `allowEmpty`). */
+export interface MoneyFieldProps {
+  label: string;
+  valueCents: number | null;
+  onChange: (cents: number | null) => void;
+  allowEmpty?: boolean;
+  minCents?: number;
+  hideLabel?: boolean;
+  description?: string;
+  errorMessage?: string;
+  size?: ControlSize;
+  isDisabled?: boolean;
+  className?: string;
+}
+export declare function MoneyField(props: MoneyFieldProps): React.ReactElement;
+
+/** Pregunta antes de una acción que publica o no se deshace sola; «Cancelar» recibe el foco. */
+export interface ConfirmDialogProps {
+  isOpen: boolean;
+  title: string;
+  children?: React.ReactNode;
+  confirmLabel: string;
+  cancelLabel?: string;
+  variant?: 'primary' | 'danger';
+  isPending?: boolean;
+  onConfirm: () => void;
+  onCancel: () => void;
+}
+export declare function ConfirmDialog(props: ConfirmDialogProps): React.ReactElement;
 
 /** Tarjeta: superficie elevada con borde sutil. */
 export interface CardProps {

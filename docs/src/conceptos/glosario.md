@@ -31,7 +31,7 @@ código (ADR-0016). Si un término nuevo aparece en una sesión, se agrega aquí
 | Mesa | `table` | Mesa física con número |
 | Categoría | `category` | Sección del menú (Ceviches, Aguachiles, Bebidas) |
 | Producto / platillo | `product` | Lo que se vende |
-| Variante / tamaño | `variant` | Presentación con su propio precio base (½ litro, litro, kilo, pieza) |
+| Presentación (antes «variante» o «tamaño») | `variant` | Cómo se vende un producto, con su propio precio (½ litro, litro, kilo, pieza); la pantalla y el contrato dicen «presentación» desde la 1.3.1 |
 | Grupo de opciones | `modifier_group` | Pregunta al pedir (¿qué marisco?, ¿qué sabor?, ¿picor?), con mínimo y máximo |
 | Opción | `modifier` | Respuesta de un grupo (Camarón, Pulpo; Rojo, Verde, Negro) |
 | Regla de precio | `price_rule` | Precio según la combinación de variante y opciones (incluye la regla «Mixto») |
@@ -72,6 +72,10 @@ código (ADR-0016). Si un término nuevo aparece en una sesión, se agrega aquí
 | Aviso al cliente | `notice` | Mensaje preparado para el cliente (WhatsApp) sobre el estado de su pedido |
 | Caja registradora | `cash_register` | Una caja; cada turno pertenece a una |
 | Condición de regla de precio | `price_rule_condition` | Lo que debe cumplir una combinación para que aplique una regla (incluye una opción, cuenta N, cuenta N o más) |
+| Tabla de precios | `PriceTable` (`@umami/domain`) | Cómo se ven y se editan las reglas de un producto: una columna por presentación, una fila por combinación y el importe en cada celda (ADR-0028); lo que se guarda siguen siendo las reglas |
+| Fila de precios | `PriceRow` | Una combinación de condiciones de la tabla («Pescado», «Mixto», «Cualquier combinación») con su precio en cada presentación; una celda vacía no se vende |
+| Crear filas faltantes | `addMissingRows` | Agregar, vacías, las filas de las opciones de un grupo que no tienen la suya, para ponerles precio o quitarlas |
+| Precio propio (de la sucursal) | `branch_price_overrides` | Otro importe para una regla en una sucursal, con las mismas condiciones de la empresa |
 | Ajuste de sucursal | `branch_products` / `branch_price_overrides` | Lo que una sucursal cambia del menú de la empresa: qué productos vende, dónde se preparan y otro precio para una regla |
 | Secuencia de eventos | `event.seq` | Número creciente por empresa en cada evento (puede tener huecos; el servidor no publica el N antes que los menores); una pantalla que se reconecta pide solo lo posterior al último que procesó |
 | Autorización del administrador | `approval_token` | Permiso de un solo uso que da el administrador con su PIN para una acción delicada (CU-024) |

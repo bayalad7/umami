@@ -187,7 +187,8 @@ cancelado, **información** = en preparación (`--color-success-*`, `--color-war
 
 Viven en `packages/ui` (`@umami/ui`); su guía de uso detallada está en el Design System «Umami UI» (cada componente
 con su README y su vista previa) y en `packages/ui/README.md`. Todos son de presentación: no hablan con la API ni
-guardan estado global. Los controles (campo, opciones y contador) usan React Aria Components para el teclado, el
+guardan estado global. Los controles (campo, opciones, contador, lista, interruptor, ventana de confirmación y
+importe) usan React Aria Components para el teclado, el
 tacto y el lector de pantalla; desde la sesión 1.3.4 también son las piezas de los bocetos (P-028).
 
 | Componente | Para qué | Reglas |
@@ -200,6 +201,11 @@ tacto y el lector de pantalla; desde la sesión 1.3.4 también son las piezas de
 | `ChoiceGroup` y `Choice` | Opciones elegibles, de una (`single`) o de varias (`multiple`) | La elección siempre es una lista; elegida lleva palomita y negritas, no solo color; `extraCents` llega calculado |
 | `Stepper` | Contador de cantidad | De 1 a 99 por omisión; llegar a 1 no borra el platillo (quitarlo es otra acción) |
 | `PinPad` | Teclado del PIN en tablets y pantallas de la sucursal (1.3.4) | Puntos, nunca los números; de 4 a 6; teclas de 64 px; el error con ícono y texto |
+| `ConfirmDialog` | Pregunta antes de una acción que publica o no se deshace sola (1.3.5) | `alertdialog` con título en forma de pregunta; «Cancelar» va primero y recibe el foco; el botón que confirma dice verbo + objeto («Guardar y publicar»); `variant="danger"` para descartar o archivar; con `isPending` no se cierra |
+| `Select` | Elegir uno de una lista corta (sección, estación, impuestos) (1.3.5) | Etiqueta obligatoria; cada opción con `label` y, si ayuda, `description`; para dos o tres opciones visibles, mejor `ChoiceGroup` |
+| `Switch` | Sí o no que aplica de inmediato en el formulario («A la venta», «Ver archivados») (1.3.5) | Dice «Sí» o «No» junto al interruptor (nunca solo el color); `description` explica qué pasa al apagarlo |
+| `TextArea` | Texto de varias líneas (la descripción de un producto) (1.3.5) | Contador de caracteres visible cuando hay `maxLength`; cuenta como la API (puntos de código) |
+| `MoneyField` | Escribir un importe en pesos (precios, recargos, precios propios) (1.3.5) | Entrega centavos enteros o `null` (con `allowEmpty`); `minCents={1}` para precios; acepta «230», «230.50» o «1,250» y al salir muestra dos decimales; en una tabla, `hideLabel` con una etiqueta que diga fila y columna |
 | `Card` y `SectionTitle` | Tarjeta y título de sección | La tarjeta no se toca; el título es un encabezado de verdad (`h2` o `h3`) |
 | `SumRow` | Renglón de un resumen de importes | Centavos; no suma nada |
 | `BottomBar` | Barra inferior fija del celular | La acción principal al alcance del pulgar |

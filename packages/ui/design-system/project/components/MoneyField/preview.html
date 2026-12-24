@@ -1,0 +1,38 @@
+<!-- @dsCard group="Controles" height=240 -->
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <title>MoneyField — vista previa</title>
+  </head>
+  <body style="margin: 0">
+    <div
+      id="root"
+      style="
+        display: grid;
+        max-width: 320px;
+        gap: var(--space-3);
+        padding: var(--space-4);
+        background: var(--color-surface-canvas);
+        color: var(--color-ink);
+        font-family: var(--font-sans);
+      "
+    ></div>
+    <script>
+      // El bundle trae React 19 y los componentes en window.UmamiUI (React 19 no tiene versión de CDN).
+      var U = window.UmamiUI;
+      var h = U.React.createElement;
+      function Demo() {
+        var state = U.React.useState(23000);
+        return h(U.MoneyField, {
+          label: 'Precio de Pescado, Litro',
+          description: 'IVA incluido',
+          valueCents: state[0],
+          onChange: state[1],
+          minCents: 1,
+        });
+      }
+      U.createRoot(document.getElementById('root')).render(h(Demo));
+    </script>
+  </body>
+</html>

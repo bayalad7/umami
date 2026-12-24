@@ -100,6 +100,11 @@ Los componentes de `@umami/ui` son de presentación: no hablan con la API ni gua
 - `ChoiceGroup` y `Choice`: opciones elegibles, de una o de varias; la elección siempre es una lista.
 - `Stepper`: contador de cantidad, de 1 a 99 por omisión.
 - `PinPad`: el teclado del PIN en las tablets; muestra puntos, nunca los números.
+- `Select`: elegir uno de una lista corta (sección, estación, impuestos).
+- `Switch`: sí o no que aplica de inmediato; dice «Sí» o «No», no solo el color.
+- `TextArea`: texto de varias líneas con contador.
+- `MoneyField`: escribir un importe en pesos; entrega centavos enteros.
+- `ConfirmDialog`: pregunta antes de publicar o de algo que no se deshace solo; «Cancelar» recibe el foco.
 - `Card` y `SectionTitle`: la tarjeta y el título de una sección.
 - `SumRow`: un renglón de un resumen de importes.
 - `BottomBar`: la barra inferior fija del celular, con la acción principal.

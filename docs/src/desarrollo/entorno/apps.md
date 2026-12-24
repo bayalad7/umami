@@ -72,6 +72,8 @@ los correos de su corrida; la contraseña es «mariscos de la costa 2026» ([Dat
 | Entrar | `/entrar` |
 | Elegir empresa o sucursal | `/empresa`, `/sucursal` (solo si trabajas en varias) |
 | La portada de una sucursal y sus áreas | `/s/<id>`, `/s/<id>/admin`, `/caja`, `/mesas`, `/cocina`, `/reparto` |
+| El menú de la empresa, un producto, uno nuevo y el historial | `/s/<id>/admin/menu`, `…/menu/<producto>`, `…/menu/nuevo`, `…/menu/historial` |
+| Las estaciones de la sucursal | `/s/<id>/admin/estaciones` |
 | La tablet: emparejar, «¿Quién eres?» y el PIN | `/tablet` |
 | Cambiar el PIN (obligatorio si es temporal) | `/tablet/cambiar-pin` |
 | Aceptar una invitación | `/invitacion#umi_…` (el enlace que da la API) |
@@ -105,7 +107,28 @@ la protección contra CSRF:
 
 Para dejar de usar la ventana como tablet, cierra la ventana privada: la cookie del dispositivo se va con ella.
 
-Las áreas todavía muestran en qué sesión llegan sus pantallas; las guardas ya deciden quién entra a cada una
+### Probar el editor del menú
+
+Con la escena `catalogo` de los datos ficticios, La Ola ya tiene el menú de El Machín (9 secciones y 16 productos).
+Ana es administradora en Centro y en Playa, así que puede editar el menú de la empresa:
+
+1. Entra con Ana y abre **Administración → Menú** (`/s/<id>/admin/menu`).
+2. Abre el ceviche, cambia un precio de la tabla y mira «Así lo ve el cliente»: el precio cambia al elegir esa
+   combinación.
+3. Toca «Guardar cambios», lee el resumen («1 precio cambia») y confirma con «Guardar y publicar».
+4. Comprueba que la API lo devuelve: en la consola del navegador,
+   `await (await fetch('/v1/branches/<id>/menu')).json()` trae el menú público de la sucursal con el precio nuevo. Es
+   el criterio de terminado de la 1.3.5.
+5. Para ver un conflicto, abre el mismo producto en dos pestañas, guarda en una y luego en la otra: la segunda pide
+   «Volver a abrir».
+6. En **Historial del menú** (`…/menu/historial`), restaura la versión de antes del cambio: queda como una versión
+   nueva.
+
+Carla (solo `CAJ`) no entra a la administración. El aviso «El menú es de toda la empresa» sale para quien es `ADM` en
+una sucursal y no en otra; nadie de los datos ficticios está así (lo cubre `areas/admin/menu.test.tsx`). Las
+estaciones solo piden ser `ADM` de esa sucursal.
+
+Las áreas que no son la administración todavía muestran en qué sesión llegan sus pantallas; las guardas ya deciden quién entra a cada una
 (`apps/web/src/access.ts`). `pnpm --filter @umami/web build` deja lo compilado en `apps/web/dist/` (cada área en su
 propio archivo) y `pnpm --filter @umami/web preview` lo sirve en la misma dirección, con el service worker de la PWA.
 

@@ -353,6 +353,13 @@ const productRoute = createRoute({
   component: lazyRouteComponent(() => import('./areas/admin/ProductEditor'), 'EditProductScreen'),
 });
 
+/** `/s/$branchId/admin/menu/historial`: las versiones guardadas del menú, con «Restaurar». Fija, gana sobre `$productId`. */
+const historyRoute = createRoute({
+  getParentRoute: () => adminRoute,
+  path: 'menu/historial',
+  component: lazyRouteComponent(() => import('./areas/admin/HistoryScreen'), 'HistoryScreen'),
+});
+
 /** `/s/$branchId/admin/estaciones`: las estaciones de la sucursal (basta con ser administrador de ella). */
 const stationsRoute = createRoute({
   getParentRoute: () => adminRoute,
@@ -376,6 +383,7 @@ const routeTree = rootRoute.addChildren([
       menuRoute,
       newProductRoute,
       productRoute,
+      historyRoute,
       stationsRoute,
     ]),
     // Concepto — filtro que estrecha el tipo: `(a): a is …` le dice a TypeScript que lo que queda ya no es 'admin'.

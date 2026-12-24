@@ -28,6 +28,8 @@ export function menuErrorMessage(error: unknown): string {
       return 'El producto tiene errores: corrige los marcados para guardar.';
     case 'NOT_FOUND':
       return 'Ya no existe: alguien más lo quitó. La lista se actualizó.';
+    case 'MENU_VERSION_NOT_RESTORABLE':
+      return 'Esa versión no se puede restaurar: es la actual o viene de la carga inicial del menú.';
     case 'STATION_IN_USE':
       return 'La estación está en uso: un producto la tiene elegida o es la única de su tipo con productos a la venta. Cambia esos productos primero.';
     case 'RATE_LIMITED':

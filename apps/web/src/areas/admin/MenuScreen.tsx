@@ -100,13 +100,23 @@ function MenuList() {
               ` Versión ${String(menu.data.menu_version)} del menú.`}
           </p>
         </div>
-        <Switch
-          label="Ver archivados"
-          isSelected={archivados}
-          onChange={(on) => {
-            void navigate({ search: on ? { archivados: true } : {} });
-          }}
-        />
+        <div className="flex flex-wrap items-center gap-4">
+          <Link
+            to="/s/$branchId/admin/menu/historial"
+            params={{ branchId: branch.id }}
+            className={cx('flex items-center gap-1 font-semibold underline', focusRingNative)}
+          >
+            <Icon name="history" />
+            Historial de versiones
+          </Link>
+          <Switch
+            label="Ver archivados"
+            isSelected={archivados}
+            onChange={(on) => {
+              void navigate({ search: on ? { archivados: true } : {} });
+            }}
+          />
+        </div>
       </header>
 
       {change.isError && (

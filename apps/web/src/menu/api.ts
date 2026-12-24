@@ -18,7 +18,7 @@
 import type { Schemas, UmamiClient } from '@umami/api-client';
 import { withIdempotencyKey } from '@umami/api-client';
 import type { EditorProduct } from '@umami/domain';
-import { queryOptions, type QueryClient } from '@tanstack/react-query';
+import { infiniteQueryOptions, queryOptions, type QueryClient } from '@tanstack/react-query';
 
 import { ApiError } from '../messages';
 
@@ -34,6 +34,8 @@ export type TaxProfile = Schemas['TaxProfile'];
 export type MenuProblem = Schemas['MenuProblem'];
 /** Lo que responde guardar o crear un producto: la versión del menú, el producto guardado y sus avisos. */
 export type ProductSaved = Schemas['ProductSaved'];
+/** Una versión del historial del menú, sin su contenido. */
+export type MenuVersionSummary = Schemas['MenuVersionSummary'];
 
 /** La raíz de las llaves del menú en la caché: invalidarla marca viejo todo lo del menú. */
 export const menuKey = ['menu'] as const;
@@ -230,5 +232,47 @@ export async function validateProduct(
 ): Promise<Schemas['MenuValidation']> {
   return unwrap(
     await api.POST('/v1/menu/products/validate', { body: doc, ...(signal ? { signal } : {}) }),
+  );
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Historial de versiones
+// ---------------------------------------------------------------------------------------------------------------
+
+/** Cuántas versiones se piden por página (el máximo del contrato es 100). */
+const VERSIONS_PAGE = 25;
+
+/**
+ * El historial de versiones del menú, de la más nueva a la más vieja, por páginas.
+ *
+ * Concepto — `infiniteQueryOptions`: una consulta que junta varias páginas. `pageParam` es el cursor de la página que se
+ * pide (`null` en la primera) y `getNextPageParam` dice cuál sigue; si regresa `undefined`, ya no hay más.
+ */
+export function menuVersionsQuery(api: UmamiClient) {
+  return infiniteQueryOptions({
+    queryKey: [...menuKey, 'versions'],
+    queryFn: async ({ pageParam }: { pageParam: string | null }) =>
+      unwrap(
+        await api.GET('/v1/menu/versions', {
+          params: {
+            query: { limit: VERSIONS_PAGE, ...(pageParam === null ? {} : { cursor: pageParam }) },
+          },
+        }),
+      ),
+    initialPageParam: null as string | null,
+    getNextPageParam: (last) =>
+      last.page.has_more && last.page.next_cursor !== null ? last.page.next_cursor : undefined,
+  });
+}
+
+/**
+ * Restaura una versión del menú (`POST …/versions/{version}/restore`). No reescribe la historia: crea una versión nueva
+ * con el contenido de la vieja. La de la semilla o la actual responden `422 MENU_VERSION_NOT_RESTORABLE`.
+ */
+export async function restoreVersion(api: UmamiClient, key: string, version: number) {
+  return unwrap(
+    await api.POST('/v1/menu/versions/{version}/restore', {
+      params: { header: withIdempotencyKey(key), path: { version } },
+    }),
   );
 }

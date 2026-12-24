@@ -1,0 +1,61 @@
+<!-- @dsCard group="Controles" height=360 -->
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <title>ConfirmDialog — vista previa</title>
+  </head>
+  <body style="margin: 0">
+    <div
+      id="root"
+      style="
+        display: grid;
+        max-width: 520px;
+        gap: var(--space-3);
+        padding: var(--space-4);
+        background: var(--color-surface-canvas);
+        color: var(--color-ink);
+        font-family: var(--font-sans);
+      "
+    ></div>
+    <script>
+      // El bundle trae React 19 y los componentes en window.UmamiUI (React 19 no tiene versión de CDN).
+      var U = window.UmamiUI;
+      var h = U.React.createElement;
+      function Demo() {
+        var state = U.React.useState(true);
+        return h(
+          'div',
+          null,
+          h(
+            U.Button,
+            {
+              variant: 'secondary',
+              onPress: function () {
+                state[1](true);
+              },
+            },
+            'Guardar cambios',
+          ),
+          h(
+            U.ConfirmDialog,
+            {
+              isOpen: state[0],
+              title: '¿Guardar los cambios del ceviche?',
+              confirmLabel: 'Guardar y publicar',
+              onConfirm: function () {
+                state[1](false);
+              },
+              onCancel: function () {
+                state[1](false);
+              },
+            },
+            h('p', null, '1 precio cambia.'),
+            h('p', null, 'Aplica en cuanto guardes; lo ya pedido conserva su precio.'),
+          ),
+        );
+      }
+      U.createRoot(document.getElementById('root')).render(h(Demo));
+    </script>
+  </body>
+</html>

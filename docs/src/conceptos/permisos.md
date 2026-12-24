@@ -108,7 +108,7 @@ acción ([ADR-0027](../adr/0027-apps-web-base.md)).
 
 | Área | Dirección | Roles que entran | Sus pantallas llegan en |
 |---|---|---|---|
-| Administración | `/s/<id>/admin` | `ADM` | 1.3.5 |
+| Administración | `/s/<id>/admin` | `ADM` | 1.3.5: el menú, su historial y las estaciones |
 | Caja | `/s/<id>/caja` | `CAJ`, `ADM` | 2.3 |
 | Mesas | `/s/<id>/mesas` | `MES`, `ADM` | 2.1 |
 | Cocina y barra | `/s/<id>/cocina` | `COC`, `BAR`, `ADM` | 2.2 |
@@ -129,6 +129,11 @@ flowchart TD
     R -->|no| D["«No tienes acceso a esta área»"]
     R -->|sí| OK["La pantalla del área"]
 ```
+
+Dentro de la administración, el menú de la empresa (`/admin/menu`, el editor y el historial) pide además `ADM` en
+**todas** las sucursales de la persona, como `CanEverywhere` en la API (`menuEditAccess` en `access.ts`); si le falta
+alguna, la pantalla dice en cuáles en lugar de pedir el menú. Las estaciones (`/admin/estaciones`) son de la sucursal:
+basta con `ADM` en ella (sesión 1.3.5, [ADR-0028](../adr/0028-editor-de-menu-y-tabla-de-precios.md)).
 
 El administrador entra a todas: supervisa la operación y cubre a quien falte. La guarda usa los roles que trae la
 sesión (se vuelve a pedir cada 30 segundos como máximo); si un rol se quitó hace un momento, la API ya lo niega aunque
