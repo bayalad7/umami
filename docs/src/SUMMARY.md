@@ -137,6 +137,7 @@
 
 - [Bitácora](bitacora/README.md)
   - [Diciembre 2026]()
+    - [23 · La primera app: entrada, tablet con PIN e invitaciones](bitacora/2026-12-23-apps-web-base-y-entrada.md)
     - [23 · Cliente generado y dominio de TypeScript](bitacora/2026-12-23-cliente-y-dominio.md)
     - [23 · Endpoints del catálogo](bitacora/2026-12-23-endpoints-del-catalogo.md)
     - [23 · Contrato del catálogo](bitacora/2026-12-23-contrato-del-catalogo.md)

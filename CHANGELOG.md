@@ -7,6 +7,10 @@ Todos los cambios importantes del proyecto se anotan aquí. Formato basado en
 
 ### Agregado
 
+- Sesión 1.3.4: `apps/web`, la primera app: entrada con correo, empresa y sucursal, guardas por rol, PWA, la tablet con
+  PIN y la pantalla para aceptar invitaciones (ADR-0027). Invitaciones por correo en la API (CU-040, migración `00012`,
+  53 de 58 operaciones) y su escena de datos ficticios. En `@umami/ui`: `TextField`, `ChoiceGroup`, `Stepper`, `Card`,
+  `SumRow`, `BottomBar`, `DishTile`, `PinPad` y `LateBadge`. Pendientes P-081 a P-085.
 - Sesión 1.3.3: paquetes de TypeScript `@umami/config` (configuración compartida), `@umami/api-client` (cliente y tipos
   generados desde el contrato, revisados en `pnpm lint`) y `@umami/domain` (dinero y vista previa de precio, con los
   mismos casos que Go). `formatMoney` pasa de `@umami/ui` a `domain`.
@@ -92,6 +96,9 @@ Todos los cambios importantes del proyecto se anotan aquí. Formato basado en
 
 ### Corregido
 
+- Sesión 1.3.4: un correo con espacios invisibles en una invitación respondía `500` (ahora `400`); invitar varias veces
+  a la vez al mismo correo dejaba varios enlaces activos; y en `apps/web`, salir sin red, bloqueos de PIN vencidos,
+  formularios que se borraban y enlaces que faltaban en celular.
 - Un grupo de opciones donde había que elegir todas o casi todas dejaba calculando al servidor al revisar el producto o
   mostrar el menú (`catalog`, y la misma lógica en `@umami/domain`).
 - `cmd/seed` guarda, además de la versión `seed` del menú, una `umami.menu/1` que sí se puede restaurar. El comentario
@@ -101,6 +108,8 @@ Todos los cambios importantes del proyecto se anotan aquí. Formato basado en
 
 ### Cambiado
 
+- Sesión 1.3.4: «retrasado» ya no es un estado de `StatusBadge` sino la insignia `LateBadge`. La API quita los espacios
+  de las orillas de los nombres de personas y dispositivos, y rechaza los vacíos o con caracteres de control.
 - La regla `no-unused-components` de Redocly está encendida (P-049); las excepciones, con su motivo, están en
   `contracts/.redocly.lint-ignore.yaml`.
 - `docs/src/conceptos/` al día con lo implementado hasta el sprint 1.2: diagramas nuevos de lo que existe hoy, del

@@ -95,8 +95,8 @@ flowchart TB
     end
 
     subgraph pg["PostgreSQL 19 (umami-db-1)"]
-        PUB["esquema public<br/>35 tablas, RLS forzado"]
-        AUTHS["esquema auth<br/>30 funciones SECURITY DEFINER"]
+        PUB["esquema public<br/>36 tablas, RLS en las de negocio"]
+        AUTHS["esquema auth<br/>31 funciones SECURITY DEFINER"]
     end
 
     API --> HTTP

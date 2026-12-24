@@ -10,6 +10,7 @@ detalle vive en [Pendientes](../pendientes.md)).
 
 | Fecha | Tema | Sesión | Área | Pendientes |
 |---|---|---|---|---|
+| 2026-12-23 | [La primera app: entrada, tablet con PIN e invitaciones](2026-12-23-apps-web-base-y-entrada.md) | 1.3.4 | web, ui, api, bd, contratos, docs | P-081 a P-085; P-028, P-037 y P-073 (cerrados) |
 | 2026-12-23 | [Cliente generado y dominio de TypeScript](2026-12-23-cliente-y-dominio.md) | 1.3.3 | paquetes, ui, dominio, docs | P-011, P-029 y P-060 (cerrados) |
 | 2026-12-23 | [Endpoints del catálogo](2026-12-23-endpoints-del-catalogo.md) | 1.3.2 | api, dominio, bd, contratos, docs | P-080; P-046, P-058, P-059 y P-075 (cerrados) |
 | 2026-12-23 | [Contrato del catálogo](2026-12-23-contrato-del-catalogo.md) | 1.3.1 | contratos, dominio, docs | P-076 a P-079; P-049 (cerrado); P-028, P-029, P-037, P-042 y P-059 (reprogramados) |
