@@ -68,6 +68,9 @@ export interface PieceChanges {
 export type ProductField =
   'name' | 'description' | 'category' | 'station' | 'tax' | 'image' | 'active' | 'sort';
 
+/** Las listas del producto que tienen un orden: el cliente las ve y las responde en él. */
+export type OrderedList = 'variants' | 'groups' | 'options';
+
 /** Lo que cambia entre lo guardado y lo que se va a guardar. */
 export interface ProductChanges {
   /** `true` si el producto es nuevo (no hay nada guardado). */
@@ -77,6 +80,11 @@ export interface ProductChanges {
   readonly variants: PieceChanges;
   readonly groups: PieceChanges;
   readonly options: PieceChanges;
+  /**
+   * Las listas cuyas piezas de antes cambiaron de lugar entre sí. Agregar o quitar una pieza no cuenta: las demás
+   * siguen en el mismo orden.
+   */
+  readonly reordered: readonly OrderedList[];
   /**
    * Los precios: `changed` son reglas que conservan su combinación con otro precio; `reshaped`, reglas que cambian de
    * combinación (el servidor las reemplaza por una nueva, ADR-0022); `added` y `removed`, combinaciones que ganan o
@@ -101,6 +109,22 @@ function compareById<T extends { readonly id: Id }>(
     old.delete(x.id); // Lo que quede al final es lo que se quitó.
   }
   return { added, removed: old.size, changed };
+}
+
+/**
+ * Si las piezas que están en las dos listas cambiaron de lugar entre sí.
+ *
+ * Concepto — `Set`: un conjunto; `has` responde de inmediato si un id está, sin recorrer la lista.
+ */
+function orderChanged(
+  before: readonly { readonly id: Id }[],
+  after: readonly { readonly id: Id }[],
+): boolean {
+  const was = new Set(before.map((x) => x.id));
+  const is = new Set(after.map((x) => x.id));
+  const old = before.filter((x) => is.has(x.id));
+  const now = after.filter((x) => was.has(x.id));
+  return old.some((x, i) => x.id !== now[i]?.id);
 }
 
 /** Si dos listas tienen los mismos elementos (en cualquier orden), comparados como texto. */
@@ -155,6 +179,14 @@ export function summarizeChanges(
     (a, b) => !sameShape(a, b) || a.price_cents === b.price_cents,
   );
   const reshaped = compareById(was.price_rules, after.price_rules, sameShape).changed;
+  // El orden de las reglas no cuenta (el servidor no lo usa); el de las presentaciones, grupos y opciones sí: es el
+  // orden en que el cliente los ve, y el servidor lo guarda (`sort`).
+  const reordered: OrderedList[] = [];
+  if (orderChanged(was.variants, after.variants)) reordered.push('variants');
+  if (orderChanged(was.option_groups, after.option_groups)) reordered.push('groups');
+  const groupsBefore = new Map(was.option_groups.map((g) => [g.id, g.options]));
+  if (after.option_groups.some((g) => orderChanged(groupsBefore.get(g.id) ?? [], g.options)))
+    reordered.push('options');
   return {
     isNew: before === null,
     fields,
@@ -179,6 +211,7 @@ export function summarizeChanges(
       optionsOf(after),
       (a, b) => a.name === b.name && a.price_delta_cents === b.price_delta_cents,
     ),
+    reordered,
     prices: { ...prices, reshaped },
   };
 }
@@ -193,6 +226,13 @@ const FIELD_LABELS: Readonly<Record<ProductField, string>> = {
   image: 'foto',
   active: 'a la venta',
   sort: 'posición',
+};
+
+/** Cómo se llama cada lista en «Cambia el orden de: …». */
+const LIST_LABELS: Readonly<Record<OrderedList, string>> = {
+  variants: 'presentaciones',
+  groups: 'grupos',
+  options: 'opciones',
 };
 
 /** Una cantidad con su palabra en singular o plural: `count(1, 'precio', 'precios')` → «1 precio». */
@@ -232,7 +272,7 @@ function pieceSentences(c: PieceChanges, noun: Noun, changedVerb = 'cambia'): st
 
 /**
  * El resumen en frases, para la confirmación de «Guardar»: primero los precios (lo que más importa al cobrar), después
- * las piezas y al final los datos. Una lista vacía quiere decir que no hay nada que guardar.
+ * las piezas, después su orden y al final los datos. Una lista vacía quiere decir que no hay nada que guardar.
  *
  * Ejemplo: `['3 precios cambian', '1 precio nuevo', '1 opción nueva', 'Cambia: nombre y foto']`.
  */
@@ -253,6 +293,8 @@ export function describeChanges(c: ProductChanges): string[] {
     ...pieceSentences(c.groups, GROUP),
     ...pieceSentences(c.options, OPTION),
   );
+  if (c.reordered.length > 0)
+    out.push(`Cambia el orden de: ${joinSpanish(c.reordered.map((l) => LIST_LABELS[l]))}`);
   if (c.fields.length > 0) out.push(`Cambia: ${joinSpanish(c.fields.map((f) => FIELD_LABELS[f]))}`);
   return out;
 }

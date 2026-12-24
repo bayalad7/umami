@@ -391,6 +391,12 @@ func applyProductPlan(ctx context.Context, q *sqlcgen.Queries, companyID, actor 
 		if err != nil {
 			return productConflict(err)
 		}
+		// Si cambió el tipo de estación, la estación que una sucursal había elegido de otro tipo ya no sirve: vuelve a la
+		// de siempre (revisión de la 1.3.5). Si no cambió, la consulta no encuentra nada que tocar.
+		if err := q.ClearOtherKindBranchStations(ctx, sqlcgen.ClearOtherKindBranchStationsParams{CompanyID: companyID,
+			ProductID: p.ID, StationKind: p.StationKind}); err != nil {
+			return err
+		}
 	}
 
 	if len(plan.ArchiveOptions) > 0 {

@@ -63,6 +63,10 @@ type Querier interface {
 	// (más de 24 horas) o abandonada en curso (el servidor se cayó a la mitad; stale_before). Devuelve true si la tomó;
 	// si la llave existe y no estaba libre, no devuelve fila (pgx.ErrNoRows) y quien llama la lee con GetIdempotencyKey.
 	ClaimIdempotencyKey(ctx context.Context, arg ClaimIdempotencyKeyParams) (bool, error)
+	// Cuando un producto cambia de tipo de estación (station_kind), las sucursales que le habían elegido una estación del
+	// tipo anterior vuelven a la de siempre (station_id nulo): un ajuste nunca apunta a una estación de otro tipo, la misma
+	// regla que revisa SetBranchProduct. Las que eligieron una del tipo nuevo se quedan con ella.
+	ClearOtherKindBranchStations(ctx context.Context, arg ClearOtherKindBranchStationsParams) error
 	// Guarda la respuesta final (200 a 499) de una llave en curso.
 	CompleteIdempotencyKey(ctx context.Context, arg CompleteIdempotencyKeyParams) (int64, error)
 	// Usa el token de una autorización: solo cambia la fila si es de esa acción, ese objetivo, esa sucursal y esa sesión,

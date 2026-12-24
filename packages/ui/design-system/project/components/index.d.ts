@@ -329,6 +329,11 @@ declare global {
       Choice: typeof Choice;
       Stepper: typeof Stepper;
       PinPad: typeof PinPad;
+      Select: typeof Select;
+      Switch: typeof Switch;
+      TextArea: typeof TextArea;
+      MoneyField: typeof MoneyField;
+      ConfirmDialog: typeof ConfirmDialog;
       Card: typeof Card;
       SectionTitle: typeof SectionTitle;
       SumRow: typeof SumRow;

@@ -417,8 +417,9 @@ export function conditionLabels(
  * quitados con sus reglas), sin perder lo que solo vive en la tabla: las filas vacías (una fila recién creada, o una a
  * la que se le quitaron todos sus precios) y el id de cada fila, que la pantalla usa como llave.
  *
- * Cómo funciona: arma la tabla nueva con `priceTableOf(doc)` y recorre las filas de la anterior en su orden. Cada una
- * toma las celdas de la fila nueva con sus mismas condiciones (y conserva su id); una fila anterior sin pareja se
+ * Cómo funciona: arma la tabla nueva con `priceTableOf(doc)` y recorre las filas de la anterior en su orden, con sus
+ * condiciones puestas en el orden de ahora (si se movió un grupo o una opción, piden lo mismo pero se leen en otro
+ * orden; sin esto, cada fila saldría dos veces: la vieja vacía y la nueva con sus precios). Cada una toma las celdas de la fila nueva con sus mismas condiciones (y conserva su id); una fila anterior sin pareja se
  * queda vacía si todas sus condiciones siguen teniendo sentido (su grupo y su opción existen), y si no, sale. Las filas
  * nuevas que no tenían pareja van al final.
  *
@@ -427,6 +428,7 @@ export function conditionLabels(
  */
 export function reconcileTable(previous: PriceTable, doc: EditorProduct): PriceTable {
   const fresh = priceTableOf(doc);
+  const p = positionsOf(doc);
   const groups = new Map(doc.option_groups.map((g) => [g.id, new Set(g.options.map((o) => o.id))]));
   const stillMakesSense = (row: PriceRow) =>
     row.conditions.every((c) => {
@@ -436,12 +438,13 @@ export function reconcileTable(previous: PriceTable, doc: EditorProduct): PriceT
   const pending = [...fresh.rows];
   const rows: PriceRow[] = [];
   for (const old of previous.rows) {
-    const sig = signature(old.conditions);
+    const conditions = sortConditions(p, old.conditions);
+    const sig = signature(conditions);
     const at = pending.findIndex((r) => signature(r.conditions) === sig);
     const match = at < 0 ? undefined : pending.splice(at, 1)[0];
     if (match !== undefined)
       rows.push({ id: old.id, conditions: match.conditions, cells: match.cells });
-    else if (stillMakesSense(old)) rows.push({ id: old.id, conditions: old.conditions, cells: {} });
+    else if (stillMakesSense(old)) rows.push({ id: old.id, conditions, cells: {} });
   }
   return { columns: fresh.columns, rows: [...rows, ...pending] };
 }

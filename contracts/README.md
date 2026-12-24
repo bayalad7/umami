@@ -20,7 +20,8 @@ menú: el menú público de una sucursal y la cotización de un carrito, la admi
 La `0.6.1` (sesión 1.3.4) solo precisa cómo se comportan las invitaciones (CU-040): el enlace con el token en el
 fragmento, el reemplazo de una invitación anterior y las respuestas de aceptar con y sin sesión.
 La `0.6.2` (sesión 1.3.5) solo precisa los nombres y la descripción del menú: se guardan sin espacios en las orillas,
-no llevan caracteres de control y dos piezas pueden intercambiar sus nombres en un mismo guardado.
+no llevan caracteres de control y dos piezas pueden intercambiar sus nombres en un mismo guardado; y si un producto
+cambia de tipo de estación, la estación que una sucursal le eligió de otro tipo vuelve a la de siempre.
 Los demás endpoints se agregan en sus sesiones (pedidos en la 1.4 y 1.5…). La versión del contrato es `0.x`; mientras sea `0.x`, un cambio que
 rompe compatibilidad sube la versión menor, y uno que solo agrega, también.
 

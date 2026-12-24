@@ -4,7 +4,8 @@
  *
  * Cómo funciona:
  * - Lee `GET /v1/menu/versions` por páginas (de la más nueva a la más vieja) con «Ver versiones anteriores».
- * - «Restaurar la versión N» pide confirmación y manda `POST …/versions/N/restore` con su `Idempotency-Key`. El
+ * - «Restaurar la versión N» pide confirmación y manda `POST …/versions/N/restore` con su `Idempotency-Key` (la misma
+ *   si se reintenta después de perder la respuesta: no restaura dos veces). El
  *   servidor no borra nada de la historia: crea una versión nueva con el contenido de la vieja. Si el menú que resulta
  *   tiene errores (`422 MENU_INVALID`), no restaura nada y se muestran los problemas.
  * - La versión de la carga inicial (`format: seed`) y la actual no se restauran: su botón no aparece.
@@ -15,9 +16,8 @@
  * @packageDocumentation
  */
 
-import { newId } from '@umami/api-client';
 import { Button, Card, ConfirmDialog, Icon } from '@umami/ui';
-import { useInfiniteQuery, useMutation } from '@tanstack/react-query';
+import { useInfiniteQuery } from '@tanstack/react-query';
 import { Link, useRouteContext } from '@tanstack/react-router';
 import { useState } from 'react';
 
@@ -30,6 +30,7 @@ import {
 } from '../../menu/api';
 import { menuErrorMessage } from '../../menu/messages';
 import { menuProblemsOf } from '../../menu/problems';
+import { useWrite } from '../../menu/useWrite';
 import { ErrorScreen, PendingScreen } from '../../screens/common';
 import { ProblemNote } from './editor/ProblemNote';
 import { MenuDenied } from './MenuDenied';
@@ -50,23 +51,31 @@ function History() {
   const versions = useInfiniteQuery(menuVersionsQuery(api));
   const [asked, setAsked] = useState<MenuVersionSummary | null>(null);
   const [done, setDone] = useState<string | null>(null);
-  const restore = useMutation({
-    mutationFn: (version: number) => restoreVersion(api, newId(), version),
-    onSuccess: (result) => {
-      setAsked(null);
-      setDone(
-        `Listo: el menú quedó como en la versión ${String(result.restored_from)}. Se guardó como la versión ${String(result.menu_version)}.`,
-      );
-    },
-    onError: () => {
-      setAsked(null);
-    },
-    // Bien o mal, se vuelve a pedir todo lo del menú: el historial trae la versión nueva y los productos cambiaron.
-    onSettled: () => invalidateMenu(queryClient),
-  });
+  // Bien o mal, al terminar se vuelve a pedir lo del menú: el historial trae la versión nueva y los productos cambiaron.
+  const restore = useWrite<Awaited<ReturnType<typeof restoreVersion>>>(() =>
+    invalidateMenu(queryClient),
+  );
+  /** Restaura la versión elegida y dice cuál quedó. */
+  const confirmRestore = (version: number) => {
+    restore.mutate(
+      { id: `restaurar:${String(version)}`, run: (key) => restoreVersion(api, key, version) },
+      {
+        onSuccess: (result) => {
+          setAsked(null);
+          setDone(
+            `Listo: el menú quedó como en la versión ${String(result.restored_from)}. Se guardó como la versión ${String(result.menu_version)}.`,
+          );
+        },
+        onError: () => {
+          setAsked(null);
+        },
+      },
+    );
+  };
 
   if (versions.isPending) return <PendingScreen />;
-  if (versions.isError) {
+  // Solo sin datos se cambia la pantalla por el error: si falla una actualización de fondo, se sigue viendo la lista.
+  if (versions.data === undefined) {
     return (
       <ErrorScreen
         error={versions.error}
@@ -183,7 +192,7 @@ function History() {
         }
         isPending={restore.isPending}
         onConfirm={() => {
-          if (asked !== null) restore.mutate(asked.version);
+          if (asked !== null) confirmRestore(asked.version);
         }}
         onCancel={() => {
           setAsked(null);

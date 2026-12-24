@@ -126,6 +126,27 @@ func (q *Queries) CategoryExists(ctx context.Context, arg CategoryExistsParams) 
 	return exists, err
 }
 
+const clearOtherKindBranchStations = `-- name: ClearOtherKindBranchStations :exec
+UPDATE branch_products bp SET station_id = NULL, updated_at = now()
+FROM stations s
+WHERE bp.company_id = $1 AND bp.product_id = $2 AND s.company_id = bp.company_id AND s.id = bp.station_id
+  AND s.kind <> $3
+`
+
+type ClearOtherKindBranchStationsParams struct {
+	CompanyID   uuid.UUID
+	ProductID   uuid.UUID
+	StationKind string
+}
+
+// Cuando un producto cambia de tipo de estación (station_kind), las sucursales que le habían elegido una estación del
+// tipo anterior vuelven a la de siempre (station_id nulo): un ajuste nunca apunta a una estación de otro tipo, la misma
+// regla que revisa SetBranchProduct. Las que eligieron una del tipo nuevo se quedan con ella.
+func (q *Queries) ClearOtherKindBranchStations(ctx context.Context, arg ClearOtherKindBranchStationsParams) error {
+	_, err := q.db.Exec(ctx, clearOtherKindBranchStations, arg.CompanyID, arg.ProductID, arg.StationKind)
+	return err
+}
+
 const countActiveProductsInCategory = `-- name: CountActiveProductsInCategory :one
 SELECT count(*) FROM products WHERE company_id = $1 AND category_id = $2 AND archived_at IS NULL
 `

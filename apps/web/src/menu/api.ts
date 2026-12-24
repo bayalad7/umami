@@ -6,11 +6,13 @@
  * Cómo funciona:
  * - **Leer:** `adminMenuQuery` (las secciones y los productos), `productQuery` (un producto con su `ETag`) y
  *   `taxProfilesQuery` (los perfiles de impuestos). Las tres guardan su respuesta en la caché bajo `['menu', …]`.
- * - **Escribir:** cada escritura lleva una `Idempotency-Key` (ADR-0013) que la pantalla crea al empezar la acción y
- *   repite si reintenta; así un reintento después de que se cortó la red no crea dos secciones.
+ * - **Escribir:** cada escritura lleva una `Idempotency-Key` (ADR-0013). Las pantallas la toman de `useWrite`, que la
+ *   repite si se reintenta la misma escritura sin haber recibido una respuesta definitiva; así un reintento después de
+ *   que se cortó la red no crea dos secciones.
  * - **Ediciones simultáneas:** guardar un producto manda en `If-Match` el `ETag` que se leyó. Si alguien más lo guardó
  *   después, la API responde `412 EDIT_CONFLICT` y no guarda nada.
- * - Después de cada escritura se marca vieja la caché del menú (`invalidateMenu`), para que la lista se vuelva a pedir.
+ * - Después de cada escritura se marca vieja la caché del menú (`invalidateMenu`), para que la lista se vuelva a pedir;
+ *   nunca el producto que se está editando ni sus revisiones (ver `invalidateMenu`).
  *
  * @packageDocumentation
  */
@@ -74,6 +76,9 @@ export interface LoadedProduct {
 /**
  * Un producto con su `ETag`. `staleTime: Infinity` y sin volver a pedir al regresar a la pestaña: mientras alguien
  * edita, el producto no se cambia solo bajo sus manos; se vuelve a leer a propósito («Volver a abrir»).
+ *
+ * `gcTime: 0`: al salir del editor, el producto sale de la caché. Abrirlo después lo lee fresco, con el `ETag` de
+ * ahora; si se quedara en la caché, se editaría lo de hace rato y guardar respondería «alguien más lo guardó».
  */
 export function productQuery(api: UmamiClient, productId: string) {
   return queryOptions({
@@ -90,6 +95,7 @@ export function productQuery(api: UmamiClient, productId: string) {
       return { product, etag };
     },
     staleTime: Number.POSITIVE_INFINITY,
+    gcTime: 0,
     refetchOnWindowFocus: false,
   });
 }
@@ -103,9 +109,22 @@ export function taxProfilesQuery(api: UmamiClient) {
   });
 }
 
-/** Marca viejo todo lo del menú en la caché (la lista se vuelve a pedir al verla). */
+/**
+ * Marca viejo lo del menú en la caché (la lista, el historial y lo de las sucursales se vuelven a pedir), salvo dos
+ * cosas:
+ * - **los productos** (`['menu','product',id]`): volver a pedir el que está abierto rehace el formulario si llega otro
+ *   `ETag`, y se perdería lo que no se ha guardado. Al guardar, el producto nuevo ya viene en la respuesta; al abrir
+ *   otra vez un producto se lee fresco (`gcTime: 0` en {@link productQuery});
+ * - **las revisiones** (`['menu','validate',…]`): dependen solo del documento revisado, no de lo guardado.
+ *
+ * Concepto — `predicate`: TanStack Query llama a esta función con cada consulta bajo `menuKey` e invalida las que
+ * responden `true`.
+ */
 export function invalidateMenu(queryClient: QueryClient): Promise<void> {
-  return queryClient.invalidateQueries({ queryKey: menuKey });
+  return queryClient.invalidateQueries({
+    queryKey: menuKey,
+    predicate: (query) => query.queryKey[1] !== 'product' && query.queryKey[1] !== 'validate',
+  });
 }
 
 // ---------------------------------------------------------------------------------------------------------------

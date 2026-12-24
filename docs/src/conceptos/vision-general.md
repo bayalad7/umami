@@ -26,9 +26,10 @@ donde venga: la mesa, el mostrador, la web, WhatsApp, el teléfono o una platafo
 | 3 · Integraciones | CFDI, pagos en línea y terminales, plataformas de reparto, repartidores, app móvil, sin conexión | El Machín completo |
 | 4 · SaaS | Otras empresas y sucursales, planes, lealtad, reservaciones, analítica | Otros restaurantes |
 
-**Dónde va (2026-12-02):** fase 1. Los sprints 1.1 (base de datos, multiempresa y catálogo) y 1.2 (autenticación y
-permisos) están cerrados: existen el backend, la base de datos y los contratos, todavía sin apps. Lo que ya existe y cómo
-encaja está en [Arquitectura](arquitectura.md#lo-que-existe-hoy-sprint-12-cerrado).
+**Dónde va (2026-12-24):** fase 1. Los sprints 1.1 (base de datos, multiempresa y catálogo) y 1.2 (autenticación y
+permisos) están cerrados, y al 1.3 (API del catálogo y administración del menú) solo le falta su cierre: existen el
+backend, la base de datos, los contratos y la primera app, `apps/web`, con la entrada del personal y el editor del menú.
+Lo que ya existe y cómo encaja está en [Arquitectura](arquitectura.md#lo-que-existe-hoy).
 
 ## Lo que Umami no es (por ahora)
 

@@ -2,8 +2,8 @@
  * Cómo habla el editor con la API para lo de **una sucursal** (contrato 0.6.2, CU-022 y CU-011): si vende un producto
  * y en qué estación se prepara, sus precios propios, lo agotado del día y sus estaciones.
  *
- * Cómo funciona: como `api.ts`, cada consulta guarda su respuesta en la caché de TanStack Query y cada escritura lleva
- * su `Idempotency-Key`. Las llaves de la caché van bajo `['menu', 'branch', <id>]` ({@link branchMenuKey}): después de
+ * Cómo funciona: como `api.ts`, cada consulta guarda su respuesta en la caché de TanStack Query (las listas, con todas
+ * sus páginas: {@link allPages}) y cada escritura lleva su `Idempotency-Key`. Las llaves de la caché van bajo `['menu', 'branch', <id>]` ({@link branchMenuKey}): después de
  * un cambio de la sucursal se marca vieja solo esa parte, nunca el producto que se está editando (volver a pedirlo
  * rehace el formulario y perdería lo que no se ha guardado).
  *
@@ -26,8 +26,35 @@ export type Station = Schemas['Station'];
 /** Un bloqueo de lo agotado: un producto o una opción que no se ofrece en la sucursal. */
 export type AvailabilityBlock = Schemas['AvailabilityBlock'];
 
-/** Lo que pide el contrato como máximo por página (`Limit`): una sucursal tiene pocas estaciones y pocos agotados. */
+/** Lo que pide el contrato como máximo por página (`Limit`). */
 const PAGE_LIMIT = 100;
+
+/** Una página de una lista del contrato: sus elementos y si hay más. */
+interface Page<T> {
+  readonly data: readonly T[];
+  readonly page: { readonly next_cursor: string | null; readonly has_more: boolean };
+}
+
+/**
+ * Pide todas las páginas de una lista, una tras otra, y las junta. Una sucursal suele tener pocas estaciones y pocos
+ * agotados, pero si un día pasan de una página (`PAGE_LIMIT`), la lista no se corta sin avisar.
+ *
+ * @param fetchPage Pide una página con el cursor de la anterior (`undefined` en la primera).
+ */
+export async function allPages<T>(
+  fetchPage: (cursor: string | undefined) => Promise<Page<T>>,
+): Promise<T[]> {
+  const out: T[] = [];
+  let cursor: string | undefined;
+  // Concepto — `for (;;)` con `break`: repetir hasta que la API diga que ya no hay más.
+  for (;;) {
+    const page = await fetchPage(cursor);
+    out.push(...page.data);
+    if (!page.page.has_more || page.page.next_cursor === null) break;
+    cursor = page.page.next_cursor;
+  }
+  return out;
+}
 
 /** La raíz de las llaves de una sucursal en la caché. */
 export function branchMenuKey(branchId: string) {
@@ -56,15 +83,21 @@ export function branchSettingsQuery(api: UmamiClient, branchId: string) {
 export function stationsQuery(api: UmamiClient, branchId: string, includeArchived: boolean) {
   return queryOptions({
     queryKey: [...branchMenuKey(branchId), 'stations', { includeArchived }],
-    queryFn: async () =>
-      unwrap(
-        await api.GET('/v1/branches/{branch_id}/stations', {
-          params: {
-            path: { branch_id: branchId },
-            query: { include_archived: includeArchived, limit: PAGE_LIMIT },
-          },
-        }),
-      ).data,
+    queryFn: () =>
+      allPages(async (cursor) =>
+        unwrap(
+          await api.GET('/v1/branches/{branch_id}/stations', {
+            params: {
+              path: { branch_id: branchId },
+              query: {
+                include_archived: includeArchived,
+                limit: PAGE_LIMIT,
+                ...(cursor === undefined ? {} : { cursor }),
+              },
+            },
+          }),
+        ),
+      ),
   });
 }
 
@@ -72,12 +105,17 @@ export function stationsQuery(api: UmamiClient, branchId: string, includeArchive
 export function availabilityQuery(api: UmamiClient, branchId: string) {
   return queryOptions({
     queryKey: [...branchMenuKey(branchId), 'availability'],
-    queryFn: async () =>
-      unwrap(
-        await api.GET('/v1/branches/{branch_id}/availability-blocks', {
-          params: { path: { branch_id: branchId }, query: { limit: PAGE_LIMIT } },
-        }),
-      ).data,
+    queryFn: () =>
+      allPages(async (cursor) =>
+        unwrap(
+          await api.GET('/v1/branches/{branch_id}/availability-blocks', {
+            params: {
+              path: { branch_id: branchId },
+              query: { limit: PAGE_LIMIT, ...(cursor === undefined ? {} : { cursor }) },
+            },
+          }),
+        ),
+      ),
   });
 }
 

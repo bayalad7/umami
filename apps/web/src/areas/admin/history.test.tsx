@@ -5,7 +5,13 @@ import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
-import { ids, problem, sessionWith, type FakeResponse } from '../../test/fake-api';
+import {
+  ids,
+  idempotencyKeyOf,
+  problem,
+  sessionWith,
+  type FakeResponse,
+} from '../../test/fake-api';
 import { renderApp } from '../../test/render-app';
 
 const historyPath = `/s/${ids.centro}/admin/menu/historial`;
@@ -130,5 +136,52 @@ describe('el historial del menú', () => {
       expect(screen.getByRole('alert')).toHaveTextContent('La tostada de pulpo no tiene precio.');
     });
     expect(screen.getByRole('alert')).toHaveTextContent(/No se restauró/);
+  });
+});
+
+describe('restaurar con la red mala', () => {
+  it('si la primera vez el servidor falla (5xx), el reintento repite la llave y no restaura dos veces', async () => {
+    let attempts = 0;
+    // Una sola página: después del fallo el historial se vuelve a pedir y tiene que seguir mostrando la versión 8.
+    const restore = historyApi(() =>
+      ++attempts === 1
+        ? { status: 503, body: problem(503, 'SERVICE_UNAVAILABLE') }
+        : {
+            status: 200,
+            body: {
+              menu_version: 10,
+              restored_from: 8,
+              problems: [],
+            } satisfies Schemas['MenuRestored'],
+          },
+    );
+    const { calls } = renderApp(historyPath, (route) =>
+      route === 'GET /v1/menu/versions'
+        ? {
+            status: 200,
+            body: { data: [version(9), version(8)], page: { next_cursor: null, has_more: false } },
+          }
+        : restore(route),
+    );
+    for (let i = 0; i < 2; i++) {
+      await userEvent.click(await screen.findByRole('button', { name: 'Restaurar la versión 8' }));
+      await userEvent.click(
+        within(await screen.findByRole('alertdialog')).getByRole('button', {
+          name: 'Restaurar la versión 8',
+        }),
+      );
+      await waitFor(() => {
+        expect(attempts).toBe(i + 1);
+      });
+    }
+    expect(
+      await screen.findByText(/Listo: el menú quedó como en la versión 8/),
+    ).toBeInTheDocument();
+    const keys = calls
+      .filter((c) => c.method === 'POST' && c.path === '/v1/menu/versions/8/restore')
+      .map(idempotencyKeyOf);
+    expect(keys).toHaveLength(2);
+    expect(keys[0]).not.toBeNull();
+    expect(keys[1]).toBe(keys[0]);
   });
 });

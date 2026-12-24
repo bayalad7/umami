@@ -23,6 +23,19 @@ export interface FakeCall {
   readonly body: unknown;
 }
 
+/**
+ * La `Idempotency-Key` de cada petición. Va aparte de {@link FakeCall} para que las pruebas que comparan la petición
+ * completa (`toContainEqual({ method, path, body })`) no tengan que repetirla.
+ *
+ * Concepto — `WeakMap`: un diccionario cuyas llaves son objetos; cuando la petición ya no se usa, su entrada se va sola.
+ */
+const idempotencyKeys = new WeakMap<FakeCall, string | null>();
+
+/** La `Idempotency-Key` con la que llegó una petición, o `null` si no llevó (para ver que un reintento la repite). */
+export function idempotencyKeyOf(call: FakeCall): string | null {
+  return idempotencyKeys.get(call) ?? null;
+}
+
 /** Cómo responde la API falsa: una función que recibe «MÉTODO /ruta» y el cuerpo, y regresa la respuesta. */
 export type FakeHandler = (route: string, body: unknown) => FakeResponse | undefined;
 
@@ -40,7 +53,9 @@ export function fakeApi(handler: FakeHandler): { api: UmamiClient; calls: FakeCa
       const path = new URL(request.url).pathname;
       const text = await request.text();
       const body: unknown = text === '' ? undefined : JSON.parse(text);
-      calls.push({ method: request.method, path, body });
+      const call: FakeCall = { method: request.method, path, body };
+      idempotencyKeys.set(call, request.headers.get('Idempotency-Key'));
+      calls.push(call);
       const route = `${request.method} ${path}`;
       const answer = handler(route, body) ?? fallback(route);
       return new Response(answer.body === undefined ? null : JSON.stringify(answer.body), {

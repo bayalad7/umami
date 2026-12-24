@@ -172,6 +172,15 @@ WHERE company_id = $1 AND id = ANY(sqlc.arg(ids)::uuid[]) AND archived_at IS NUL
 UPDATE options SET name = '~' || id::text
 WHERE company_id = $1 AND id = ANY(sqlc.arg(ids)::uuid[]) AND archived_at IS NULL;
 
+-- name: ClearOtherKindBranchStations :exec
+-- Cuando un producto cambia de tipo de estación (station_kind), las sucursales que le habían elegido una estación del
+-- tipo anterior vuelven a la de siempre (station_id nulo): un ajuste nunca apunta a una estación de otro tipo, la misma
+-- regla que revisa SetBranchProduct. Las que eligieron una del tipo nuevo se quedan con ella.
+UPDATE branch_products bp SET station_id = NULL, updated_at = now()
+FROM stations s
+WHERE bp.company_id = $1 AND bp.product_id = $2 AND s.company_id = bp.company_id AND s.id = bp.station_id
+  AND s.kind <> sqlc.arg(station_kind);
+
 -- name: ArchiveProductGroupVariants :exec
 -- Quita todas las presentaciones a las que aplican los grupos de un producto (el guardado las vuelve a poner con
 -- ApplyGroupToVariant, que reactiva las que siguen).

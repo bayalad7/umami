@@ -14,6 +14,8 @@
  *   `Idempotency-Key` (la misma si se reintenta el mismo documento) y, al editar, el `ETag` leído en `If-Match`: si
  *   alguien más guardó el producto mientras tanto, la API responde `412 EDIT_CONFLICT` y se pide volver a abrirlo.
  * - **Salir sin guardar:** si hay cambios, la pantalla pregunta antes de irse (también al cerrar la pestaña).
+ * - **Lo escrito no se pierde solo:** el formulario se rehace únicamente al guardar, al descartar o al volver a abrir
+ *   a propósito. Una actualización de fondo del menú (o una que falla) no lo toca.
  *
  * Por qué así: guardar el producto entero (ADR-0022) evita que un menú quede a medias en la caja mientras alguien lo
  * edita; la confirmación con el resumen evita publicar por accidente un precio equivocado en todas las sucursales.
@@ -33,7 +35,7 @@ import {
   useRouteContext,
   useSearch,
 } from '@tanstack/react-router';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import { menuEditAccess } from '../../access';
 import {
@@ -58,6 +60,7 @@ import { adjustmentsOf, availabilityQuery, branchSettingsQuery } from '../../men
 import { menuErrorMessage } from '../../menu/messages';
 import { fieldErrorsOf, hasErrors, menuProblemsOf } from '../../menu/problems';
 import { useDebounced } from '../../menu/useDebounced';
+import { isFinalAnswer, useWrite } from '../../menu/useWrite';
 import { ApiError } from '../../messages';
 import { ErrorScreen, Notice, PendingScreen } from '../../screens/common';
 import { DataSection } from './editor/DataSection';
@@ -68,6 +71,11 @@ import { PricesSection } from './editor/PricesSection';
 import { ProblemSummary } from './editor/ProblemNote';
 import { VariantsSection } from './editor/VariantsSection';
 import { MenuDenied } from './MenuDenied';
+
+/** Si el producto tiene nombre (sin contar espacios): sin él no se revisa ni se guarda. */
+function hasName(doc: EditorProduct): boolean {
+  return doc.name.trim() !== '';
+}
 
 /** Cuánto se espera después de la última tecla para revisar el producto con el servidor (milisegundos). */
 const VALIDATE_DELAY_MS = 500;
@@ -89,8 +97,11 @@ export function NewProductScreen() {
 /** «Editar producto»: el producto guardado, con su `ETag`. */
 export function EditProductScreen() {
   const { session } = useRouteContext({ from: '/s/$branchId/admin' });
+  const { productId } = useParams({ from: '/s/$branchId/admin/menu/$productId' });
   const access = menuEditAccess(session);
-  return access.ok ? <EditProduct /> : <MenuDenied missingIn={access.missingIn} />;
+  // `key={productId}`: pasar de un producto a otro es la misma ruta, así que React conservaría el aviso y el estado del
+  // anterior; con la llave, cada producto empieza de cero.
+  return access.ok ? <EditProduct key={productId} /> : <MenuDenied missingIn={access.missingIn} />;
 }
 
 /** Carga el menú y los impuestos y arma un producto en blanco. */
@@ -102,10 +113,12 @@ function NewProduct() {
   const taxes = useQuery(taxProfilesQuery(api));
 
   if (menu.isPending || taxes.isPending) return <PendingScreen />;
-  if (menu.isError || taxes.isError) {
+  // Solo sin datos se cambia la pantalla por el error: si falla una actualización de fondo, el formulario (y lo que
+  // ya se escribió) se queda.
+  if (menu.data === undefined || taxes.data === undefined) {
     return (
       <ErrorScreen
-        error={menu.error ?? taxes.error}
+        error={menu.error ?? taxes.error ?? new Error('Sin datos')}
         reset={() => {
           void menu.refetch();
           void taxes.refetch();
@@ -144,8 +157,10 @@ function NewProduct() {
 
   return (
     <ProductForm
-      // Concepto — `key`: si cambia, React desmonta el formulario y monta uno nuevo, con su estado desde cero.
-      key={category.id}
+      // Concepto — `key`: si cambia, React desmonta el formulario y monta uno nuevo, con su estado desde cero. Va la
+      // sección pedida en la dirección, no la elegida: si el menú se actualiza de fondo y cambia la primera sección, lo
+      // escrito no se pierde (el formulario toma `initial` solo al montarse).
+      key={seccion ?? ''}
       initial={blankProduct(category.id, taxProfile.id, sort, newId)}
       saved={null}
       categories={menu.data.categories}
@@ -173,6 +188,7 @@ function EditProduct() {
   const { api, queryClient } = useRouteContext({ from: '/s/$branchId/admin' });
   const { productId } = useParams({ from: '/s/$branchId/admin/menu/$productId' });
   const { creado = false } = useSearch({ from: '/s/$branchId/admin/menu/$productId' });
+  const navigate = useNavigate({ from: '/s/$branchId/admin/menu/$productId' });
   const product = useQuery(productQuery(api, productId));
   // Con lo archivado: la sección del producto puede estar archivada y aun así se tiene que poder mostrar.
   const menu = useQuery(adminMenuQuery(api, true));
@@ -182,12 +198,19 @@ function EditProduct() {
   );
   // Cuántas veces se volvió a abrir a propósito: va en la llave del formulario para rehacerlo aunque el ETag no cambie.
   const [reloads, setReloads] = useState(0);
+  // `?creado=true` ya hizo su trabajo (el aviso de arriba): se quita de la dirección, para que recargar la página no
+  // vuelva a decir «Producto creado». `replace`: no agrega un paso al botón «atrás».
+  // Concepto — `useEffect`: corre después de pintar; aquí, una sola vez por producto.
+  useEffect(() => {
+    if (creado) void navigate({ search: {}, replace: true });
+  }, [creado, navigate]);
 
   if (product.isPending || menu.isPending || taxes.isPending) return <PendingScreen />;
-  if (product.isError || menu.isError || taxes.isError) {
+  // Solo sin datos se cambia la pantalla por el error (ver NewProduct).
+  if (product.data === undefined || menu.data === undefined || taxes.data === undefined) {
     return (
       <ErrorScreen
-        error={product.error ?? menu.error ?? taxes.error}
+        error={product.error ?? menu.error ?? taxes.error ?? new Error('Sin datos')}
         reset={() => {
           void product.refetch();
           void menu.refetch();
@@ -216,11 +239,14 @@ function EditProduct() {
         setNotice(message);
         void invalidateMenu(queryClient);
       }}
-      onReload={() => {
+      onReload={async () => {
+        // `refetch` no lanza si falla: regresa el resultado. Solo con lo guardado en la mano se rehace el formulario;
+        // si no, lo escrito se queda y la pantalla dice que no se pudo.
+        const result = await product.refetch();
+        if (!result.isSuccess) return false;
         setNotice(null);
-        void product.refetch().then(() => {
-          setReloads((n) => n + 1);
-        });
+        setReloads((n) => n + 1);
+        return true;
       }}
     />
   );
@@ -244,8 +270,8 @@ interface ProductFormProps {
   readonly notice?: string | null;
   /** Se guardó (o se archivó): la respuesta y el aviso que se muestra. */
   readonly onSaved: (result: SavedProduct, message: string) => void;
-  /** «Volver a abrir» después de un conflicto: leer otra vez lo guardado. */
-  readonly onReload?: () => void;
+  /** «Volver a abrir» después de un conflicto: leer otra vez lo guardado. Responde si lo pudo leer. */
+  readonly onReload?: () => Promise<boolean>;
 }
 
 /** Lo que se mandó al guardar: el documento y su llave de idempotencia. */
@@ -305,7 +331,7 @@ function ProductForm({
     // `signal` cancela la petición si llega otra versión del documento antes de que responda.
     queryFn: ({ signal }) => validateProduct(api, checked, signal),
     // Sin nombre todavía no hay nada útil que decir (el producto recién creado está en blanco).
-    enabled: checked.name.trim() !== '',
+    enabled: hasName(checked),
     // Mientras llega la revisión nueva, se siguen viendo los problemas de la anterior (no parpadean).
     placeholderData: keepPreviousData,
     staleTime: Number.POSITIVE_INFINITY,
@@ -313,8 +339,12 @@ function ProductForm({
     retry: false,
   });
 
+  // Lo que dijo la revisión, si es de un documento con nombre: con el nombre vacío la revisión se apaga, pero
+  // `keepPreviousData` seguiría mostrando los problemas de antes (y dejaría «Guardar» apagado por un error viejo).
+  const liveProblems = hasName(checked) ? (validation.data?.problems ?? []) : [];
+
   // -- Guardar ---------------------------------------------------------------------------------------------------
-  // `leaving`: ya se guardó (o se va a volver a abrir) y salir no pierde nada; el bloqueo de abajo no pregunta.
+  // `leaving`: ya se guardó y salir no pierde nada; el bloqueo de abajo no pregunta.
   // Concepto — `useRef`: una caja que conserva su valor entre renders sin volver a pintar la pantalla al cambiarlo.
   const leaving = useRef(false);
   // La llave se conserva mientras el documento sea el mismo: reintentar lo mismo no guarda dos veces (ADR-0013); si el
@@ -330,33 +360,45 @@ function ProductForm({
       leaving.current = true; // Ya no hay nada sin guardar: que el bloqueo no pregunte al cambiar de pantalla.
       onSaved(result, isNew ? 'Producto creado y publicado.' : 'Cambios guardados y publicados.');
     },
-    onError: () => {
+    onError: (error) => {
       setConfirm(null);
+      // Con una respuesta definitiva (un nombre ocupado, un conflicto), esa llave ya tiene su respuesta guardada en el
+      // servidor: el siguiente intento lleva otra, aunque el documento sea el mismo (useWrite explica por qué).
+      if (isFinalAnswer(error)) attempt.current = null;
     },
   });
-  const archive = useMutation({
-    mutationFn: (to: boolean) => {
-      if (saved === null) throw new Error('Un producto nuevo no se archiva');
-      return setProductArchived(api, newId(), saved.product.id, to);
-    },
-    onSuccess: (result, to) => {
-      setConfirm(null);
-      onSaved(
-        result,
-        to ? 'Producto archivado: ya no sale en el menú.' : 'Producto de regreso en el menú.',
-      );
-    },
-    onError: () => {
-      setConfirm(null);
-    },
-  });
+  // Archivar y regresar: con useWrite, la misma llave si se reintenta después de perder la respuesta.
+  const archive = useWrite<SavedProduct>(() => Promise.resolve());
+  const setArchived = (to: boolean) => {
+    if (saved === null) return; // Un producto nuevo no se archiva.
+    archive.mutate(
+      {
+        id: `archivar:${saved.product.id}:${String(to)}`,
+        run: (key) => setProductArchived(api, key, saved.product.id, to),
+      },
+      {
+        onSuccess: (result) => {
+          setConfirm(null);
+          onSaved(
+            result,
+            to ? 'Producto archivado: ya no sale en el menú.' : 'Producto de regreso en el menú.',
+          );
+        },
+        onError: () => {
+          setConfirm(null);
+        },
+      },
+    );
+  };
+  // «Volver a abrir»: si no se pudo leer lo guardado, se dice aquí y lo escrito se queda.
+  const [reloadFailed, setReloadFailed] = useState(false);
+  const [reloading, setReloading] = useState(false);
 
   // Los errores del último guardado solo cuentan si el documento no ha cambiado desde entonces.
   const saveError = save.error !== null && save.variables.doc === doc ? save.error : null;
   const conflict = saveError instanceof ApiError && saveError.code === 'EDIT_CONFLICT';
   const savedProblems = menuProblemsOf(saveError);
-  const problems: readonly MenuProblem[] =
-    savedProblems.length > 0 ? savedProblems : (validation.data?.problems ?? []);
+  const problems: readonly MenuProblem[] = savedProblems.length > 0 ? savedProblems : liveProblems;
   const fieldErrors = new Map([...fieldErrorsOf(validation.error), ...fieldErrorsOf(saveError)]);
   const otherError =
     saveError !== null &&
@@ -408,7 +450,7 @@ function ProductForm({
                 // Con cambios sin guardar no se archiva: el formulario se rehace con lo guardado y se perderían.
                 isDisabled={dirty || archive.isPending}
                 onPress={() => {
-                  if (archived) archive.mutate(false);
+                  if (archived) setArchived(false);
                   else setConfirm('archive');
                 }}
               >
@@ -448,13 +490,26 @@ function ProductForm({
               <Button
                 variant="secondary"
                 className="justify-self-start"
+                isPending={reloading}
                 onPress={() => {
-                  leaving.current = true;
-                  onReload();
+                  setReloading(true);
+                  setReloadFailed(false);
+                  // Si lo pudo leer, el formulario se rehace (otra llave) y este estado se va con él.
+                  void onReload().then((ok) => {
+                    setReloading(false);
+                    setReloadFailed(!ok);
+                  });
                 }}
               >
                 Volver a abrir
               </Button>
+            )}
+            {reloadFailed && (
+              <p className="flex items-center gap-2">
+                <Icon name="error" />
+                No pudimos leer lo guardado. Revisa la conexión e inténtalo otra vez; lo que
+                escribiste sigue aquí.
+              </p>
             )}
           </div>
         )}
@@ -527,7 +582,11 @@ function ProductForm({
             Descartar cambios
           </Button>
         )}
-        <Button isDisabled={!dirty || hasErrors(problems) || save.isPending} onPress={openSave}>
+        <Button
+          // Sin nombre tampoco: el servidor lo rechazaría (y la revisión en vivo no corre sin nombre).
+          isDisabled={!dirty || !hasName(doc) || hasErrors(problems) || save.isPending}
+          onPress={openSave}
+        >
           {isNew ? 'Crear producto' : 'Guardar cambios'}
         </Button>
       </BottomBar>
@@ -576,7 +635,7 @@ function ProductForm({
         variant="danger"
         isPending={archive.isPending}
         onConfirm={() => {
-          archive.mutate(true);
+          setArchived(true);
         }}
         onCancel={() => {
           setConfirm(null);

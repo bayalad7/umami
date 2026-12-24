@@ -53,9 +53,18 @@ cuántas proteínas se eligen. Una lista de reglas sueltas es exacta, pero nadie
    y no del producto de la empresa. Trabajan con el producto **guardado**, porque un precio propio apunta a una regla
    que ya existe. Después de una de esas escrituras solo se vuelven a pedir los datos de la sucursal
    (`['menu','branch',id]`), nunca el producto, para no rehacer el formulario a media edición.
+
+   Por lo mismo, ninguna actualización de fondo toca el formulario: las escrituras del menú no vuelven a pedir el
+   producto abierto ni sus revisiones (`invalidateMenu`), una actualización que falla no cambia la pantalla por un
+   error si ya hay datos, y el producto sale de la caché al cerrar el editor (`gcTime: 0`), para que abrirlo otra vez
+   lo lea con su `ETag` de ahora. El formulario solo se rehace al guardar, al descartar o con «Volver a abrir».
 5. **El permiso se explica antes de intentar.** Las pantallas del menú se abren solo con `ADM` en todas las sucursales
    de la persona (`menuEditAccess`, igual que `CanEverywhere` en Go). A los demás se les dice en qué sucursales les
    falta. Las estaciones son de cada sucursal: basta con ser `ADM` de ella.
+6. **Un reintento repite su llave.** Las escrituras de las pantallas del menú pasan por `useWrite`: si se repite la
+   misma escritura y la anterior no recibió una respuesta definitiva (se cortó la red, un `5xx` o
+   `409 IDEMPOTENCY_IN_PROGRESS`), va la misma `Idempotency-Key` y el servidor no la hace dos veces. Después de una
+   respuesta definitiva (un `4xx`), la llave cambia: el servidor ya guardó esa respuesta con ella y la repetiría.
 
 ## Alternativas consideradas
 

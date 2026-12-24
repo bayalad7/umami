@@ -3,7 +3,7 @@
 import type { Schemas } from '@umami/api-client';
 import { describe, expect, it } from 'vitest';
 
-import { adjustmentsOf } from './branch-api';
+import { adjustmentsOf, allPages } from './branch-api';
 
 /** Un bloqueo de ejemplo; `archived` = ya se quitó. */
 function block(
@@ -45,5 +45,21 @@ describe('adjustmentsOf', () => {
     expect([...adjustments.priceOverrides]).toEqual([['r1', 25000]]);
     expect([...adjustments.soldOutProducts]).toEqual(['p3']);
     expect([...adjustments.soldOutOptions]).toEqual(['o1']);
+  });
+});
+
+describe('allPages', () => {
+  it('pide las páginas una tras otra con el cursor de la anterior y las junta', async () => {
+    const asked: (string | undefined)[] = [];
+    const items = await allPages(async (cursor) => {
+      asked.push(cursor);
+      return Promise.resolve(
+        cursor === undefined
+          ? { data: ['a', 'b'], page: { next_cursor: 'p2', has_more: true } }
+          : { data: ['c'], page: { next_cursor: null, has_more: false } },
+      );
+    });
+    expect(items).toEqual(['a', 'b', 'c']);
+    expect(asked).toEqual([undefined, 'p2']);
   });
 });

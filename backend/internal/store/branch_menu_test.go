@@ -174,3 +174,59 @@ func TestAvailabilityBlocksExtendAndRelease(t *testing.T) {
 		t.Errorf("volver a ofrecer dos veces: err = %v", err)
 	}
 }
+
+// TestProductKindChangeClearsOtherKindStation comprueba que si un producto cambia de tipo de estación (de frío a
+// caliente), la sucursal que le había elegido una estación del tipo anterior vuelve a la de siempre: si no, el ajuste
+// apuntaría a una estación de otro tipo y la sucursal ya no podría ni dejar de venderlo sin elegir otra estación.
+// Una estación del tipo nuevo sí se conserva.
+func TestProductKindChangeClearsOtherKindStation(t *testing.T) {
+	db := storetest.New(t)
+	ctx := t.Context()
+	a := newTenant(t, db.Store, "Mariscos A", "AAA")
+	m := saveSmallMenu(t, db, a)
+	c, br := a.company.ID, a.branch.ID
+
+	cold, err := db.Store.CreateStation(ctx, c, uuid.Nil(), br, catalog.StationChange{Name: ptrTo("Fría 2"), Kind: "cold"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Store.SetBranchProduct(ctx, c, uuid.Nil(), br, catalog.BranchProductDoc{ProductID: m.ceviche, Enabled: true, StationID: &cold.ID}); err != nil {
+		t.Fatal(err)
+	}
+	// stationOf lee la estación elegida para el ceviche en la sucursal.
+	stationOf := func() *uuid.UUID {
+		settings, _, err := db.Store.LoadBranchSettings(ctx, c, br)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, p := range settings.Products {
+			if p.ProductID == m.ceviche {
+				return p.StationID
+			}
+		}
+		t.Fatal("el ceviche no tiene ajuste en la sucursal")
+		return nil
+	}
+	// save guarda el ceviche con otro tipo de estación.
+	save := func(kind string) {
+		p, err := db.Store.LoadAdminProduct(ctx, c, m.ceviche)
+		if err != nil {
+			t.Fatal(err)
+		}
+		updated := p.UpdatedAt
+		p.StationKind = kind
+		if _, err := db.Store.SaveProduct(ctx, catalog.SaveProductParams{CompanyID: c, ActorID: uuid.Nil(), ProductID: m.ceviche,
+			Product: p, IfMatch: &updated}); err != nil {
+			t.Fatalf("guardar con estación %s: %v", kind, err)
+		}
+	}
+
+	save("cold") // El mismo tipo: la estación elegida sigue.
+	if got := stationOf(); got == nil || *got != cold.ID {
+		t.Errorf("con el mismo tipo, la estación = %v; se esperaba la fría 2", got)
+	}
+	save("hot")
+	if got := stationOf(); got != nil {
+		t.Errorf("con otro tipo, la estación = %v; se esperaba la de siempre (nil)", got)
+	}
+}

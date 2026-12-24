@@ -126,6 +126,22 @@ describe('summarizeChanges y describeChanges', () => {
     ]);
   });
 
+  it('mover una presentación, un grupo o una opción sí es un cambio: el cliente los ve en ese orden', () => {
+    const after: EditorProduct = structuredClone(ceviche);
+    after.variants.reverse();
+    after.option_groups[0]?.options.reverse();
+    const changes = summarizeChanges(ceviche, after);
+    expect(changes.reordered).toEqual(['variants', 'options']);
+    expect(describeChanges(changes)).toEqual(['Cambia el orden de: presentaciones y opciones']);
+  });
+
+  it('agregar o quitar una pieza no cuenta además como cambio de orden', () => {
+    const after: EditorProduct = structuredClone(ceviche);
+    after.variants.shift();
+    after.option_groups[0]?.options.push({ id: 'o:callo', name: 'Callo', price_delta_cents: 0 });
+    expect(summarizeChanges(ceviche, after).reordered).toEqual([]);
+  });
+
   it('el orden de las condiciones o de las reglas no es un cambio', () => {
     const after: EditorProduct = structuredClone(ceviche);
     for (const r of after.price_rules) r.conditions.reverse();

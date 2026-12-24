@@ -13,12 +13,12 @@
           "id": "019350a4-0000-7000-8000-000000000002",
           "name": "gerente@taqueria.example"
         },
-        "from_date": "2026-12-23",
+        "from_date": "2026-12-02",
         "id": "019350a4-0000-7000-8000-000000000003",
         "option_id": "019350a4-0000-7000-8000-000000000004",
         "product_id": null,
         "reason": "Se acabó el suadero",
-        "to_date": "2026-12-23"
+        "to_date": "2026-12-02"
       }
     ],
     "page": {

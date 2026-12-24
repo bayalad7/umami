@@ -13,10 +13,9 @@
  * @packageDocumentation
  */
 
-import { newId } from '@umami/api-client';
 import { conditionLabels, formatMoney, type EditorProduct } from '@umami/domain';
 import { Button, Card, Icon, MoneyField, SectionTitle, Select, Switch } from '@umami/ui';
-import { useMutation, useQuery } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import { useRouteContext } from '@tanstack/react-router';
 import { useState } from 'react';
 
@@ -37,6 +36,7 @@ import {
 import { docOfProduct } from '../../../menu/doc';
 import { stationKindLabels } from '../../../menu/labels';
 import { menuErrorMessage } from '../../../menu/messages';
+import { useWrite } from '../../../menu/useWrite';
 
 /** El valor del `Select` de estación que quiere decir «la estación por omisión de su tipo». */
 const DEFAULT_STATION = 'default';
@@ -62,12 +62,9 @@ export function BranchSection({ product }: BranchSectionProps) {
   const stations = useQuery(stationsQuery(api, branch.id, false));
   const blocks = useQuery(availabilityQuery(api, branch.id));
 
-  // Una sola mutación para todos los cambios de aquí: la llave se crea en cada intento y, al terminar (bien o mal), se
-  // vuelve a pedir lo de la sucursal para mostrar lo que guardó el servidor.
-  const change = useMutation({
-    mutationFn: (action: (key: string) => Promise<unknown>) => action(newId()),
-    onSettled: () => invalidateBranchMenu(queryClient, branch.id),
-  });
+  // Una sola escritura para todos los cambios de aquí (useWrite repite la llave si se reintenta lo mismo) y, al terminar
+  // (bien o mal), se vuelve a pedir lo de la sucursal para mostrar lo que guardó el servidor.
+  const change = useWrite(() => invalidateBranchMenu(queryClient, branch.id));
 
   const title = <SectionTitle aside="Se guarda al momento">{`En ${branch.name}`}</SectionTitle>;
   if (settings.isPending || stations.isPending || blocks.isPending) {
@@ -80,7 +77,8 @@ export function BranchSection({ product }: BranchSectionProps) {
       </Card>
     );
   }
-  if (settings.isError || stations.isError || blocks.isError) {
+  // Solo sin datos se muestra el error en lugar de la tarjeta: un fallo al actualizar de fondo deja ver lo de antes.
+  if (settings.data === undefined || stations.data === undefined || blocks.data === undefined) {
     return (
       <Card className="grid gap-3">
         {title}
@@ -111,16 +109,23 @@ export function BranchSection({ product }: BranchSectionProps) {
     station_id: null,
     sort: null,
   };
+  const ofKind = stations.data.filter((s) => s.kind === product.station_kind);
+  // La estación elegida solo cuenta si sigue vigente y es del tipo del producto. Si no (la archivaron, o la eligieron
+  // con otro tipo), se manda «la de siempre»: la API rechazaría una estación que ya no sirve y ni siquiera se podría
+  // dejar de vender el producto.
+  const chosenStation = ofKind.some((s) => s.id === current.station_id) ? current.station_id : null;
   const save = (patch: Partial<Pick<BranchProduct, 'enabled' | 'station_id'>>) => {
     const input = {
       enabled: current.enabled,
-      station_id: current.station_id,
+      station_id: chosenStation,
       sort: current.sort,
       ...patch,
     };
-    change.mutate((key) => setBranchProduct(api, key, branch.id, product.id, input));
+    change.mutate({
+      id: `producto:${product.id}:${JSON.stringify(input)}`,
+      run: (key) => setBranchProduct(api, key, branch.id, product.id, input),
+    });
   };
-  const ofKind = stations.data.filter((s) => s.kind === product.station_kind);
   const overrides = new Map(settings.data.price_overrides.map((o) => [o.rule_id, o.price_cents]));
   const active = blocks.data.filter((b) => b.archived_at === null);
   const productBlock = active.find((b) => b.product_id === product.id);
@@ -149,7 +154,7 @@ export function BranchSection({ product }: BranchSectionProps) {
       />
       <Select
         label="Se prepara en"
-        value={current.station_id ?? DEFAULT_STATION}
+        value={chosenStation ?? DEFAULT_STATION}
         isDisabled={change.isPending}
         onChange={(id) => {
           save({ station_id: id === DEFAULT_STATION ? null : id });
@@ -161,6 +166,9 @@ export function BranchSection({ product }: BranchSectionProps) {
           },
           ...ofKind.map((s) => ({ id: s.id, label: s.name })),
         ]}
+        {...(current.station_id !== null && chosenStation === null
+          ? { description: 'La estación que tenía ya no está o es de otro tipo: elige otra.' }
+          : {})}
       />
 
       <div className="grid gap-2">
@@ -170,12 +178,16 @@ export function BranchSection({ product }: BranchSectionProps) {
           block={productBlock}
           isPending={change.isPending}
           onSoldOut={() => {
-            change.mutate((key) =>
-              soldOutForToday(api, key, branch.id, { productIds: [product.id] }),
-            );
+            change.mutate({
+              id: `agotar:${product.id}`,
+              run: (key) => soldOutForToday(api, key, branch.id, { productIds: [product.id] }),
+            });
           }}
           onRelease={(block) => {
-            change.mutate((key) => releaseBlock(api, key, branch.id, block.id));
+            change.mutate({
+              id: `ofrecer:${block.id}`,
+              run: (key) => releaseBlock(api, key, branch.id, block.id),
+            });
           }}
         />
         {doc.option_groups.flatMap((g) =>
@@ -186,10 +198,16 @@ export function BranchSection({ product }: BranchSectionProps) {
               block={active.find((b) => b.option_id === o.id)}
               isPending={change.isPending}
               onSoldOut={() => {
-                change.mutate((key) => soldOutForToday(api, key, branch.id, { optionIds: [o.id] }));
+                change.mutate({
+                  id: `agotar:${o.id}`,
+                  run: (key) => soldOutForToday(api, key, branch.id, { optionIds: [o.id] }),
+                });
               }}
               onRelease={(block) => {
-                change.mutate((key) => releaseBlock(api, key, branch.id, block.id));
+                change.mutate({
+                  id: `ofrecer:${block.id}`,
+                  run: (key) => releaseBlock(api, key, branch.id, block.id),
+                });
               }}
             />
           )),
@@ -214,10 +232,16 @@ export function BranchSection({ product }: BranchSectionProps) {
                 override={override}
                 isPending={change.isPending}
                 onSave={(cents) => {
-                  change.mutate((key) => setPriceOverride(api, key, branch.id, rule.id, cents));
+                  change.mutate({
+                    id: `precio:${rule.id}:${String(cents)}`,
+                    run: (key) => setPriceOverride(api, key, branch.id, rule.id, cents),
+                  });
                 }}
                 onRemove={() => {
-                  change.mutate((key) => removePriceOverride(api, key, branch.id, rule.id));
+                  change.mutate({
+                    id: `quitar-precio:${rule.id}`,
+                    run: (key) => removePriceOverride(api, key, branch.id, rule.id),
+                  });
                 }}
               />
             );

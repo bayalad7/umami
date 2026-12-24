@@ -4,7 +4,7 @@
   "status": 200,
   "content_type": "application/json; charset=utf-8",
   "body": {
-    "business_date": "2026-12-23",
+    "business_date": "2026-12-02",
     "currency": "MXN",
     "items": [
       {

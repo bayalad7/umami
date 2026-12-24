@@ -4443,6 +4443,9 @@ components:
             - type: 'null'
         station_kind:
           $ref: '#/components/schemas/StationKind'
+          description: |
+            Si cambia, las sucursales que le habían elegido una estación del tipo anterior vuelven a la de siempre de su
+            tipo (`BranchProduct.station_id` nulo); las que eligieron una del tipo nuevo la conservan.
         tax_profile_id:
           $ref: '#/components/schemas/Uuid'
         image_url:

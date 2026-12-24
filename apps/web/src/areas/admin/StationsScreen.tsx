@@ -4,8 +4,8 @@
  *
  * Cómo funciona:
  * - Lee `GET /v1/branches/{id}/stations` (con «Ver archivadas», también las archivadas).
- * - Crear, cambiar (nombre y aviso de retraso) y archivar son escrituras con su `Idempotency-Key`; al terminar se
- *   vuelve a pedir la lista. El tipo de una estación no cambia: para otro tipo se crea otra.
+ * - Crear, cambiar (nombre y aviso de retraso) y archivar son escrituras con su `Idempotency-Key` (`useWrite`, que la
+ *   repite si se reintenta lo mismo); al terminar se vuelve a pedir la lista. El tipo de una estación no cambia: para otro tipo se crea otra.
  * - Archivar una estación en uso responde `409 STATION_IN_USE` y se explica qué hacer.
  *
  * Por qué aquí y no en el menú: las estaciones son de la operación de cada sucursal, no del menú de la empresa. Basta
@@ -14,9 +14,9 @@
  * @packageDocumentation
  */
 
-import { newId, type Schemas } from '@umami/api-client';
+import type { Schemas } from '@umami/api-client';
 import { Button, Card, Icon, IconButton, Select, Stepper, Switch, TextField } from '@umami/ui';
-import { useMutation, useQuery } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import { useRouteContext } from '@tanstack/react-router';
 import { useState, type SubmitEvent } from 'react';
 
@@ -30,6 +30,7 @@ import {
 } from '../../menu/branch-api';
 import { optionsOf, stationKindLabels } from '../../menu/labels';
 import { menuErrorMessage } from '../../menu/messages';
+import { useWrite } from '../../menu/useWrite';
 import { ErrorScreen, PendingScreen } from '../../screens/common';
 
 /** Los minutos para avisar de retraso cuando se crea una estación (se pueden cambiar después). */
@@ -40,13 +41,11 @@ export function StationsScreen() {
   const { api, queryClient, branch } = useRouteContext({ from: '/s/$branchId/admin' });
   const [showArchived, setShowArchived] = useState(false);
   const stations = useQuery(stationsQuery(api, branch.id, showArchived));
-  const change = useMutation({
-    mutationFn: (action: (key: string) => Promise<unknown>) => action(newId()),
-    onSettled: () => invalidateBranchMenu(queryClient, branch.id),
-  });
+  const change = useWrite(() => invalidateBranchMenu(queryClient, branch.id));
 
   if (stations.isPending) return <PendingScreen />;
-  if (stations.isError) {
+  // Solo sin datos se cambia la pantalla por el error: si falla una actualización de fondo, se sigue viendo la lista.
+  if (stations.data === undefined) {
     return (
       <ErrorScreen
         error={stations.error}
@@ -84,7 +83,13 @@ export function StationsScreen() {
       <NewStation
         isPending={change.isPending}
         onCreate={(input, done) => {
-          change.mutate((key) => createStation(api, key, branch.id, input), { onSuccess: done });
+          change.mutate(
+            {
+              id: `crear:${JSON.stringify(input)}`,
+              run: (key) => createStation(api, key, branch.id, input),
+            },
+            { onSuccess: done },
+          );
         }}
       />
 
@@ -101,10 +106,16 @@ export function StationsScreen() {
               station={s}
               isPending={change.isPending}
               onSave={(patch) => {
-                change.mutate((key) => updateStation(api, key, branch.id, s.id, patch));
+                change.mutate({
+                  id: `cambiar:${s.id}:${JSON.stringify(patch)}`,
+                  run: (key) => updateStation(api, key, branch.id, s.id, patch),
+                });
               }}
               onArchive={() => {
-                change.mutate((key) => archiveStation(api, key, branch.id, s.id));
+                change.mutate({
+                  id: `archivar:${s.id}`,
+                  run: (key) => archiveStation(api, key, branch.id, s.id),
+                });
               }}
             />
           </li>

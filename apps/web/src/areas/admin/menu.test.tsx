@@ -8,7 +8,14 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
 import type { Session } from '../../access';
-import { ids, problem, sessionWith, type FakeCall, type FakeResponse } from '../../test/fake-api';
+import {
+  ids,
+  idempotencyKeyOf,
+  problem,
+  sessionWith,
+  type FakeCall,
+  type FakeResponse,
+} from '../../test/fake-api';
 import { renderApp } from '../../test/render-app';
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -622,6 +629,160 @@ describe('la tabla de precios, la vista previa y la sucursal', () => {
       until: 'end_of_day',
       product_ids: [menuIds.ceviche],
       option_ids: [],
+    });
+  });
+});
+
+// ---------------------------------------------------------------------------------------------------------------
+// Lo que encontró la revisión de la 1.3.5: no perder lo escrito, llaves al reintentar y la estación de la sucursal
+// ---------------------------------------------------------------------------------------------------------------
+
+describe('el editor no pierde lo escrito', () => {
+  it('si falla una actualización de fondo del menú, el formulario se queda con lo escrito', async () => {
+    let menuDown = false;
+    const { router } = renderApp(
+      cevichePath,
+      menuApi(admin, (route) =>
+        menuDown && route === 'GET /v1/menu'
+          ? { status: 503, body: problem(503, 'SERVICE_UNAVAILABLE') }
+          : undefined,
+      ),
+    );
+    const name = await screen.findByRole('textbox', { name: 'Nombre' });
+    await userEvent.type(name, ' fresco');
+    menuDown = true;
+    await router.options.context.queryClient.invalidateQueries({ queryKey: ['menu', 'admin'] });
+    expect(screen.queryByText('Algo salió mal')).not.toBeInTheDocument();
+    expect(screen.getByRole('textbox', { name: 'Nombre' })).toHaveValue(
+      'Ceviche de pescado fresco',
+    );
+  });
+
+  it('si «Volver a abrir» no puede leer lo guardado, lo dice y deja lo escrito', async () => {
+    let reads = 0;
+    renderApp(
+      cevichePath,
+      menuApi(admin, (route) => {
+        if (route === `PUT /v1/menu/products/${menuIds.ceviche}`)
+          return { status: 412, body: problem(412, 'EDIT_CONFLICT') };
+        if (route === `GET /v1/menu/products/${menuIds.ceviche}` && ++reads > 1)
+          return { status: 503, body: problem(503, 'SERVICE_UNAVAILABLE') };
+        return undefined;
+      }),
+    );
+    const name = await screen.findByRole('textbox', { name: 'Nombre' });
+    await userEvent.type(name, ' fresco');
+    await userEvent.click(screen.getByRole('button', { name: 'Guardar cambios' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Guardar y publicar' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Volver a abrir' }));
+    expect(await screen.findByText(/No pudimos leer lo guardado/)).toBeInTheDocument();
+    expect(screen.getByRole('textbox', { name: 'Nombre' })).toHaveValue(
+      'Ceviche de pescado fresco',
+    );
+  });
+
+  it('con el nombre vacío no se quedan los problemas de una revisión anterior', async () => {
+    renderApp(
+      cevichePath,
+      menuApi(admin, (route) =>
+        route === 'POST /v1/menu/products/validate'
+          ? {
+              status: 200,
+              body: {
+                valid: false,
+                problems: [variantProblem(menuIds.litro, 'El litro tiene un problema.')],
+              } satisfies Schemas['MenuValidation'],
+            }
+          : undefined,
+      ),
+    );
+    expect(
+      await screen.findByText('Para guardar, corrige esto:', {}, { timeout: 2000 }),
+    ).toBeInTheDocument();
+    await userEvent.clear(screen.getByRole('textbox', { name: 'Nombre' }));
+    await waitFor(
+      () => {
+        expect(screen.queryByText('Para guardar, corrige esto:')).not.toBeInTheDocument();
+      },
+      { timeout: 2000 },
+    );
+    // Sin nombre tampoco se guarda.
+    expect(screen.getByRole('button', { name: 'Guardar cambios' })).toBeDisabled();
+  });
+
+  it('«Producto creado» sale de la dirección (recargar no lo repite) y otro producto empieza sin aviso', async () => {
+    const { router } = renderApp(`${cevichePath}?creado=true`, menuApi(admin));
+    expect(await screen.findByText('Producto creado y publicado.')).toBeInTheDocument();
+    await waitFor(() => {
+      expect(router.state.location.search).toEqual({});
+    });
+    router.history.push(`${menuPath}/${tostadaIds.product}`);
+    expect(await screen.findByRole('heading', { name: 'Tostada' })).toBeInTheDocument();
+    expect(screen.queryByText('Producto creado y publicado.')).not.toBeInTheDocument();
+  });
+});
+
+describe('llaves de idempotencia al reintentar', () => {
+  it('después de una respuesta definitiva (400), el siguiente intento lleva otra llave', async () => {
+    let attempts = 0;
+    const { calls } = renderApp(
+      menuPath,
+      menuApi(admin, (route) =>
+        route === 'POST /v1/menu/categories' && ++attempts === 1
+          ? {
+              status: 400,
+              body: {
+                ...problem(400, 'VALIDATION_FAILED'),
+                errors: [
+                  { pointer: '/name', code: 'NAME_IN_USE', message: 'Ese nombre ya existe.' },
+                ],
+              },
+            }
+          : undefined,
+      ),
+    );
+    const field = await screen.findByRole('textbox', { name: 'Sección nueva' });
+    await userEvent.type(field, 'Postres');
+    await userEvent.click(screen.getByRole('button', { name: 'Agregar sección' }));
+    expect(await screen.findByText('Ese nombre ya existe.')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Agregar sección' }));
+    await waitFor(() => {
+      expect(field).toHaveValue('');
+    });
+    const keys = callsTo(calls, 'POST', '/v1/menu/categories').map(idempotencyKeyOf);
+    expect(keys).toHaveLength(2);
+    expect(keys[1]).not.toBe(keys[0]);
+  });
+});
+
+describe('la estación de la sucursal', () => {
+  it('si la estación elegida ya no sirve, lo dice y dejar de venderlo manda «la de siempre»', async () => {
+    const gone = '019350a4-8000-7000-8000-0000000000f9';
+    const { calls } = renderApp(
+      cevichePath,
+      menuApi(admin, (route) =>
+        route === `GET /v1/branches/${ids.centro}/menu/settings`
+          ? {
+              status: 200,
+              body: {
+                branch_id: ids.centro,
+                menu_version: 7,
+                products: [
+                  { product_id: menuIds.ceviche, enabled: true, station_id: gone, sort: null },
+                ],
+                price_overrides: [],
+              } satisfies Schemas['BranchMenuSettings'],
+            }
+          : undefined,
+      ),
+    );
+    expect(await screen.findByText(/La estación que tenía ya no está/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('switch', { name: 'Se vende en Centro' }));
+    await waitFor(() => {
+      expect(
+        callsTo(calls, 'PUT', `/v1/branches/${ids.centro}/menu/products/${menuIds.ceviche}`)[0]
+          ?.body,
+      ).toEqual({ enabled: false, station_id: null, sort: null });
     });
   });
 });

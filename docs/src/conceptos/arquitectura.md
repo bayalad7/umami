@@ -51,17 +51,20 @@ El diagrama de arriba es la **meta**. Lo que ya existe está en «Lo que existe 
 6. **El backend es un solo binario.** El mismo código corre en el VPS y, en la fase 3, dentro de la app de
    escritorio como servidor local del restaurante.
 
-## Lo que existe hoy (sesión 1.3.4)
+## Lo que existe hoy
 
-Existen el backend, la base de datos, los contratos, los paquetes de TypeScript y la primera app: `apps/web`, con la
-entrada del personal (correo y contraseña, la tablet con PIN y las invitaciones), la elección de empresa y sucursal y
-las guardas por rol ([ADR-0027](../adr/0027-apps-web-base.md)). Las áreas de cada rol todavía son pantallas vacías que
-se llenan en los sprints siguientes. Lo marcado con línea punteada se diseñó y llega en el sprint indicado.
+Al terminar la sesión 1.3.5 existen el backend, la base de datos, los contratos, los paquetes de TypeScript y la
+primera app: `apps/web`, con la entrada del personal (correo y contraseña, la tablet con PIN y las invitaciones), la
+elección de empresa y sucursal, las guardas por rol ([ADR-0027](../adr/0027-apps-web-base.md)) y la administración del
+menú: las secciones, el editor de productos con su tabla de precios y la vista previa del cliente, el historial con
+«Restaurar», lo de cada sucursal y sus estaciones ([ADR-0028](../adr/0028-editor-de-menu-y-tabla-de-precios.md)). Las
+áreas de caja, mesas, cocina y reparto todavía son avisos que se llenan en los sprints siguientes. Lo marcado con línea
+punteada se diseñó y llega en el sprint indicado.
 
 ```mermaid
 flowchart TB
     subgraph contracts["contracts/"]
-        OA["openapi.yaml 0.6.1<br/>58 operaciones, 53 implementadas"]
+        OA["openapi.yaml 0.6.2<br/>58 operaciones, 53 implementadas"]
         AA["asyncapi.yaml"]
         FX["fixtures/<br/>responses/ y routes.json"]
         EX["examples/pricing<br/>92 casos de precio"]
@@ -70,7 +73,7 @@ flowchart TB
     subgraph ts["packages/ (TypeScript)"]
         CFG["config<br/>tsconfig y ESLint compartidos"]
         APIC["api-client<br/>tipos generados + openapi-fetch"]
-        DOM["domain<br/>dinero y vista previa de precio"]
+        DOM["domain<br/>dinero, vista previa de precio<br/>y tabla de precios del editor"]
         UI["ui<br/>Umami UI"]
     end
 
@@ -90,6 +93,7 @@ flowchart TB
             IDEM["idempotency<br/>Idempotency-Key"]
             BDAY["businessday<br/>día de operación"]
             MONEY["money<br/>centavos e IVA"]
+            TEXT["text<br/>nombres y descripciones limpios"]
             STORE["store<br/>pgx + sqlc, InCompany"]
         end
     end
@@ -106,7 +110,9 @@ flowchart TB
     HTTP --> CAT
     HTTP --> IDEM
     HTTP --> BDAY
+    HTTP --> TEXT
     AUTH --> ID
+    AUTH --> TEXT
     IDEM -. "interfaz" .-> STORE
     CAT -. "interfaz (MenuSource)" .-> STORE
     CAT --> MONEY
@@ -123,16 +129,16 @@ flowchart TB
     OA -->|"openapi-typescript"| APIC
     DOM -->|"tipos del contrato"| APIC
     DOM -. "pasa los mismos casos" .-> EX
-    UI -->|"formatMoney"| DOM
+    UI -->|"formatMoney y parseMoney"| DOM
     CFG -. "heredan" .-> UI
 
     subgraph apps["apps/"]
-        WEB["web<br/>entrada, tablet con PIN, invitación,<br/>empresa, sucursal y guardas por rol"]
+        WEB["web<br/>entrada, tablet con PIN, invitación,<br/>empresa, sucursal, guardas por rol<br/>y administración del menú"]
     end
 
     WEB --> APIC
     WEB --> UI
-    WEB -. "dinero y vista previa (editor, 1.3.5)" .-> DOM
+    WEB -->|"tabla de precios, vista previa<br/>y resumen de cambios"| DOM
     WEB -->|"HTTPS :5180, proxy /v1<br/>(mismo origen)"| HTTP
     PED["apps/pedidos (1.4)"]:::futuro -.-> APIC
     RT["realtime, WebSocket (1.5.1)"]:::futuro -.-> AA

@@ -55,7 +55,13 @@ export {
   previewMenuOf,
   summarizeChanges,
 } from './product-editor';
-export type { PieceChanges, PreviewOptions, ProductChanges, ProductField } from './product-editor';
+export type {
+  OrderedList,
+  PieceChanges,
+  PreviewOptions,
+  ProductChanges,
+  ProductField,
+} from './product-editor';
 export type {
   BranchAdjustments,
   Condition,

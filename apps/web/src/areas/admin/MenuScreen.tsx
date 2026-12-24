@@ -5,18 +5,18 @@
  * Cómo funciona:
  * - Lee `GET /v1/menu` con TanStack Query ({@link adminMenuQuery}). Con «Ver archivados» (`?archivados=true` en la
  *   dirección, para que un enlace lo conserve) pide también lo archivado.
- * - Cada cambio es una escritura con su `Idempotency-Key` y, al terminar, se vuelve a pedir el menú: la lista siempre
- *   muestra lo que guardó el servidor, nunca una suposición de la pantalla.
+ * - Cada cambio es una escritura con su `Idempotency-Key` (`useWrite`, que la repite si se reintenta lo mismo) y, al
+ *   terminar, se vuelve a pedir el menú: la lista siempre muestra lo que guardó el servidor, nunca una suposición de
+ *   la pantalla.
  * - Quien no es administrador en todas sus sucursales ve por qué no puede ({@link MenuDenied}); la API respondería
  *   `403` de todos modos.
  *
  * @packageDocumentation
  */
 
-import { newId } from '@umami/api-client';
 import { formatMoney } from '@umami/domain';
 import { Button, Card, cx, focusRingNative, Icon, IconButton, Switch, TextField } from '@umami/ui';
-import { useMutation, useQuery } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import { Link, useNavigate, useRouteContext, useSearch } from '@tanstack/react-router';
 import { useState, type SubmitEvent } from 'react';
 
@@ -33,6 +33,7 @@ import {
   type MenuProduct,
 } from '../../menu/api';
 import { menuErrorMessage } from '../../menu/messages';
+import { useWrite } from '../../menu/useWrite';
 import { ErrorScreen, PendingScreen } from '../../screens/common';
 import { MenuDenied } from './MenuDenied';
 
@@ -56,16 +57,14 @@ function MenuList() {
   const navigate = useNavigate({ from: '/s/$branchId/admin/menu' });
   const menu = useQuery(adminMenuQuery(api, archivados));
 
-  // Concepto — useMutation: una escritura con su estado (en curso, error). `mutationFn` recibe lo que se pasa a
-  // `mutate`; la llave de idempotencia se crea en cada intento. Si la respuesta se pierde y la persona vuelve a tocar,
-  // el servidor responde «ya existe» o «ya estaba así» en lugar de repetir el cambio.
-  const change = useMutation({
-    mutationFn: (action: (key: string) => Promise<unknown>) => action(newId()),
-    onSettled: () => invalidateMenu(queryClient),
-  });
+  // Concepto — useMutation (dentro de useWrite): una escritura con su estado (en curso, error). Cada `mutate` dice qué
+  // escritura es (`id`) y cómo se hace con su llave (`run`); si se pierde la respuesta y la persona vuelve a tocar lo
+  // mismo, va la misma llave y el servidor no repite el cambio.
+  const change = useWrite(() => invalidateMenu(queryClient));
 
   if (menu.isPending) return <PendingScreen />;
-  if (menu.isError) {
+  // Solo sin datos se cambia la pantalla por el error: si falla una actualización de fondo, se sigue viendo la lista.
+  if (menu.data === undefined) {
     return (
       <ErrorScreen
         error={menu.error}
@@ -86,7 +85,7 @@ function MenuList() {
     const to = from + delta;
     if (from < 0 || to < 0 || to >= ids.length) return;
     [ids[from], ids[to]] = [ids[to] ?? id, id];
-    change.mutate((key) => reorderCategories(api, key, ids));
+    change.mutate({ id: `orden:${ids.join(',')}`, run: (key) => reorderCategories(api, key, ids) });
   };
 
   return (
@@ -132,7 +131,10 @@ function MenuList() {
       <NewCategory
         onCreate={(name, done) => {
           // El segundo argumento de mutate lleva lo que se hace solo con ESTE intento: vaciar el campo si salió bien.
-          change.mutate((key) => createCategory(api, key, name), { onSuccess: done });
+          change.mutate(
+            { id: `crear:${name}`, run: (key) => createCategory(api, key, name) },
+            { onSuccess: done },
+          );
         }}
         isPending={change.isPending}
       />
@@ -157,10 +159,16 @@ function MenuList() {
             moveCategory(c.id, delta);
           }}
           onRename={(name) => {
-            change.mutate((key) => renameCategory(api, key, c.id, name));
+            change.mutate({
+              id: `nombre:${c.id}:${name}`,
+              run: (key) => renameCategory(api, key, c.id, name),
+            });
           }}
           onArchive={(archived) => {
-            change.mutate((key) => setCategoryArchived(api, key, c.id, archived));
+            change.mutate({
+              id: `archivar:${c.id}:${String(archived)}`,
+              run: (key) => setCategoryArchived(api, key, c.id, archived),
+            });
           }}
         />
       ))}

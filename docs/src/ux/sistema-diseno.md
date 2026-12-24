@@ -315,7 +315,9 @@ o proyecto.
   marca blanca), los tokens (`tokens.json`, con los temas claro, oscuro y cocina), la fuente con su licencia, los
   siete SVG del isotipo y la portada.
 - **Cómo crece:** la 0.2.4 sumó los componentes de `@umami/ui` (README, vista previa y bundle con React 19); la
-  0.2.5 suma los patrones por rol y la guía de voz.
+  0.2.5, los patrones por rol y la guía de voz; la 1.3.5 (P-085), las fichas de los controles de la 1.3.4 y del editor
+  de menú (22 componentes). Se actualiza solo con el sí de Benjamín, mandando únicamente los archivos de `project/`
+  que cambiaron y el índice (`design-system.json`) al final.
 - **Cómo se genera:** los archivos viven en `packages/ui/design-system/project/`. `tokens.json` lo genera
   `scripts/tokens.mjs` desde `tokens.css` (y `pnpm lint` falla si quedó viejo); el bundle de componentes lo arma
   `pnpm --filter @umami/ui design-system`. Después se publican en el artifact.

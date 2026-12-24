@@ -2135,6 +2135,10 @@ export interface components {
              *     vacía (o de solo espacios) se guarda como `null`.
              */
             description: string | null;
+            /**
+             * @description Si cambia, las sucursales que le habían elegido una estación del tipo anterior vuelven a la de siempre de su
+             *     tipo (`BranchProduct.station_id` nulo); las que eligieron una del tipo nuevo la conservan.
+             */
             station_kind: components["schemas"]["StationKind"];
             tax_profile_id: components["schemas"]["Uuid"];
             /**

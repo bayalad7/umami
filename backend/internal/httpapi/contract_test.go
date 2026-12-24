@@ -92,19 +92,21 @@ func checkContract(t *testing.T, name, method, path string, rec *httptest.Respon
 var (
 	uuidInRE  = regexp.MustCompile(`[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}`)
 	timeRE    = regexp.MustCompile(`^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z$`)
+	dateRE    = regexp.MustCompile(`^\d{4}-\d{2}-\d{2}$`) // Una fecha sin hora: el día de operación de un agotado.
 	pairingRE = regexp.MustCompile(`^[0-9A-HJKMNP-TV-Z]{4}-[0-9A-HJKMNP-TV-Z]{4}$`)
 	tokenRE   = regexp.MustCompile(`^(um[sdatir]_)[A-Za-z0-9_-]{43}$`)
 	// tokenInRE es un token dentro de un texto: el enlace de una invitación (https://…/invitacion#umi_…) o la ruta de
 	// un error («instance»: /v1/invitations/umi_…/accept). El grupo 2 es lo que sigue al token (o nada, al final).
 	tokenInRE   = regexp.MustCompile(`(um[sdatir]_)[A-Za-z0-9_-]{43}([^A-Za-z0-9_-]|$)`)
 	fixedTime   = "2026-12-02T19:40:00Z"
+	fixedDate   = "2026-12-02"
 	fixedCode   = "K7QX-3M9P"
 	fixedSecret = "q3J9x0bVQe1m4kZpW8rT2yN6aH5cL7dF0gS1uE3iO9w"
 )
 
 // checkContractNormalized es checkContract para respuestas que salen de PostgreSQL real: antes de guardar o comparar,
 // cambia cada UUID distinto por uno fijo (en orden de aparición: el mismo id se vuelve siempre el mismo), cada fecha
-// por una fija, cada código de emparejamiento y cada token por uno fijo con el mismo formato. Así el archivo no cambia
+// (con hora o sin ella) por una fija, cada código de emparejamiento y cada token por uno fijo con el mismo formato. Así el archivo no cambia
 // entre corridas y sigue cumpliendo el esquema del contrato.
 func checkContractNormalized(t *testing.T, name, method, path string, rec *httptest.ResponseRecorder) {
 	t.Helper()
@@ -140,6 +142,8 @@ func checkContractNormalized(t *testing.T, name, method, path string, rec *httpt
 				})
 			case timeRE.MatchString(x):
 				return fixedTime
+			case dateRE.MatchString(x):
+				return fixedDate // Sin esto, la prueba solo pasaba el día en que se guardó el archivo.
 			case pairingRE.MatchString(x):
 				return fixedCode
 			case tokenRE.MatchString(x):

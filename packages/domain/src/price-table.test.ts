@@ -322,6 +322,36 @@ describe('reconcileTable', () => {
     expect(after.rows.map((r) => r.id)).toEqual(table.rows.map((r) => r.id));
   });
 
+  it('mover un grupo o una opción no parte las filas: cada precio sigue en la suya', () => {
+    const conditions = (first: string, second: string) => [
+      { group_id: 'g:a', kind: 'includes' as const, option_id: first },
+      { group_id: 'g:b', kind: 'includes' as const, option_id: second },
+    ];
+    const doc = docWith(
+      [
+        { id: 'r:1', variant_id: null, price_cents: 1000, conditions: conditions('o:1', 'o:3') },
+        { id: 'r:2', variant_id: null, price_cents: 2000, conditions: conditions('o:2', 'o:3') },
+      ],
+      [group('g:a', ['o:1', 'o:2']), group('g:b', ['o:3'])],
+    );
+    const table = priceTableOf(doc);
+    // El grupo b pasa a ser el primero: las condiciones se leen en otro orden, pero piden lo mismo.
+    const moved = reconcileTable(table, {
+      ...doc,
+      option_groups: [...doc.option_groups].reverse(),
+    });
+    expect(moved.rows.map((r) => r.id)).toEqual(table.rows.map((r) => r.id));
+    expect(moved.rows.every((r) => Object.keys(r.cells).length === 1)).toBe(true);
+    expect(moved.rows[0]?.conditions.map((c) => c.group_id)).toEqual(['g:b', 'g:a']);
+    // Una fila vacía también se reordena, para que «Crear filas faltantes» la reconozca.
+    const empty = addRow(table, doc, conditions('o:2', 'o:3').slice(1), 'f1');
+    const after = reconcileTable(empty, {
+      ...doc,
+      option_groups: [...doc.option_groups].reverse(),
+    });
+    expect(after.rows.map((r) => r.id)).toEqual(['r:1', 'r:2', 'f1']);
+  });
+
   it('una fila vacía cuya opción se quitó sale de la tabla', () => {
     const doc = docWith([], [group('g:a', ['o:1', 'o:2'])]);
     const table = addRow(
