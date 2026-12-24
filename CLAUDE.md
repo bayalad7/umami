@@ -344,7 +344,8 @@ Guía completa de las apps de TypeScript (puertos, compilar, mantenimiento y fal
 
 - **Fase actual:** 1 — pedidos en línea. **La fase 0 terminó el 2026-11-28** (sprints 0.1, 0.2 y 0.3 cerrados; criterio de
   terminado cumplido). **El sprint 1.1** (base de datos, multiempresa y catálogo) **se cerró el 2026-11-30** y **el sprint
-  1.2** (autenticación y permisos) **el 2026-12-02**. Sigue el **sprint 1.3** (API del catálogo y administración del menú); sus sesiones 1.3.1 (contrato 0.6.0 del catálogo) 1.3.2 (los endpoints) 1.3.3 (cliente y dominio de TypeScript) y 1.3.4 (`apps/web`: base y entrada) se terminaron el 2026-12-23, y la 1.3.5 (editor de menú) el 2026-12-24. Falta su cierre (1.3.6).
+  1.2** (autenticación y permisos) **el 2026-12-02**. **El sprint 1.3** (API del catálogo y
+  administración del menú) **se cerró el 2026-12-24**. Sigue el **sprint 1.4** (web de pedidos para clientes).
 - **Hecho:** documentación base, los **28 ADR aceptados**, entorno instalado, esqueleto del monorepo (backend en Go con
   `GET /health` en el puerto 8090, PostgreSQL 19 en Docker en el 5434, workspace de TypeScript con Turbo y Prettier,
   imagen Docker de la API) y **CI en verde** en GitHub. Repositorio `bayalad7/umami` (público) con `main` y `develop`,
@@ -370,13 +371,13 @@ Guía completa de las apps de TypeScript (puertos, compilar, mantenimiento y fal
   mantenerlo así.
 - **Nivel de comentarios TypeScript:** máximo desde el primer paquete (0.2.4), igual que Go: explicar los conceptos de
   TypeScript y React la primera vez que aparecen.
-- **Siguiente paso:** sesión 1.3.6 (`/cerrar-sprint 1.3`); después, 1.4.1. Modelo sugerido: ver `docs/src/prompts.md`.
+- **Siguiente paso:** sesión 1.4.1 (estructura y menú de `apps/pedidos`). Modelo sugerido: ver `docs/src/prompts.md`.
 - **Pendientes:** registro completo en `docs/src/pendientes.md`. Los de Benjamín: P-084 (probar en el navegador la
   tablet con PIN, la invitación y la PWA), P-054 (caché de build de Docker), P-061 (a qué hora empieza el día de
   operación), P-031 (qué significa el corte de las 21 h; antes de la 1.4.1), P-035 (valores de fábrica), P-030 (nombre
   comercial con un especialista antes de la fase 4) y P-015 (comando `code`, opcional). Decisiones: P-032 (programados
   y agotado en la fase 1, antes de la 1.5). Decisión aplazada: P-021 (protección de `main`, antes de `v0.1.0`).
-- **Última sesión:** 2026-12-24, sesión 1.3.5 (editor de menú, en cuatro tramos y con su revisión); antes, 2026-12-23, la 1.3.4 (`apps/web`: base, tablet e invitaciones, en cuatro tramos y con su revisión); antes, la 1.3.3 (cliente generado y `packages/domain`, en dos tramos y con su revisión); antes, la 1.3.2 (endpoints del catálogo); antes, la 1.3.1 (contrato del catálogo); antes, 2026-12-02, cierre del sprint 1.2; antes, la 1.2.3 (permisos, dispositivos con PIN y autorizaciones, en tres tramos, más las
+- **Última sesión:** 2026-12-24, cierre del sprint 1.3; antes, la sesión 1.3.5 (editor de menú, en cuatro tramos y con su revisión); antes, 2026-12-23, la 1.3.4 (`apps/web`: base, tablet e invitaciones, en cuatro tramos y con su revisión); antes, la 1.3.3 (cliente generado y `packages/domain`, en dos tramos y con su revisión); antes, la 1.3.2 (endpoints del catálogo); antes, la 1.3.1 (contrato del catálogo); antes, 2026-12-02, cierre del sprint 1.2; antes, la 1.2.3 (permisos, dispositivos con PIN y autorizaciones, en tres tramos, más las
   correcciones de su revisión); antes, la 1.2.2 (inicio de sesión y sesiones, datos ficticios); antes, la 1.2.1 (diseño de la autenticación, ADR-0026 y contrato 0.2.0); antes, 2026-11-30, cierre del sprint 1.1; antes, la sesión 1.1.4 (semilla del menú de El Machín); antes, el mismo día, la 1.1.3 (catálogo,
   cálculo de precio e impuestos del SAT) y la 1.1.2 (usuarios, roles y dispositivos). Antes, 2026-11-29: sesión 1.1.1
   (migraciones, sqlc y separación por empresa) y, fuera del plan, moneda por sucursal, `LICENSE` propietario y respuestas a P-031, P-032, P-033, P-036 y P-045. Antes: 2026-11-28, cierre del sprint 0.3 y de la fase 0, después de la 0.3.4 (contratos base). Antes:
