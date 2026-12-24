@@ -5433,11 +5433,14 @@ components:
       additionalProperties: false
       properties:
         logo_url:
-          description: Dirección `https` del logo (hasta 2048 caracteres).
+          description: >-
+            Dirección `https` del logo (hasta 2048 caracteres), que empieza con `https://` en minúsculas y no lleva
+            espacios.
           oneOf:
             - type: string
               format: uri
               maxLength: 2048
+              pattern: '^https://\S+$'
             - type: 'null'
         brand_color:
           description: '`#rrggbb`; se aceptan mayúsculas y se guarda en minúsculas.'

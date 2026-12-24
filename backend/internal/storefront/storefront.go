@@ -12,7 +12,8 @@ import (
 	"errors"  // Los errores que el store devuelve y httpapi traduce.
 	"net/url" // Revisar la dirección del logo.
 	"regexp"  // La forma de una dirección pública.
-	"strings" // Minúsculas y espacios.
+	"strings" // Minúsculas, prefijos y espacios.
+	"unicode" // unicode.IsSpace y unicode.IsControl: qué caracteres no caben en una dirección.
 
 	"uuid" // Ids.
 )
@@ -97,19 +98,25 @@ func NormalizeColor(s string) (string, bool) {
 	return strings.ToLower(s), colorPattern.MatchString(s)
 }
 
-// ValidLogoURL dice si la dirección del logo sirve: absoluta, https, con servidor, sin espacios y de hasta
-// MaxLogoURLLength caracteres (la misma regla que la foto de un producto).
+// ValidLogoURL dice si la dirección del logo sirve: empieza con «https://» (en minúsculas), tiene servidor, no tiene
+// espacios y mide hasta MaxLogoURLLength caracteres.
+//
+// Por qué se revisa el texto y no solo lo que entiende url.Parse: url.Parse pasa el esquema a minúsculas, así que
+// «HTTPS://x.example/logo.png» saldría con Scheme "https" y pasaría, pero el CHECK de companies.logo_url
+// (`^https://[^\s]+$`, migración 00013) distingue mayúsculas y la rechazaría: el administrador vería un error 500 en
+// lugar de un 400. Con las dos revisiones, lo que acepta Go es justo lo que acepta la base.
 func ValidLogoURL(s string) bool {
-	if len(s) > MaxLogoURLLength || strings.ContainsFunc(s, isSpaceOrControl) {
+	if len(s) > MaxLogoURLLength || !strings.HasPrefix(s, "https://") || strings.ContainsFunc(s, isSpaceOrControl) {
 		return false
 	}
 	u, err := url.Parse(s)
-	return err == nil && u.Scheme == "https" && u.Host != ""
+	return err == nil && u.Host != ""
 }
 
-// isSpaceOrControl dice si un carácter no cabe en una dirección: un espacio o uno de control.
+// isSpaceOrControl dice si un carácter no cabe en una dirección: un espacio (también los de Unicode, como el espacio
+// ideográfico U+3000, que el `\s` de PostgreSQL también rechaza) o uno de control.
 func isSpaceOrControl(r rune) bool {
-	return r <= ' ' || r == 0x7f
+	return unicode.IsSpace(r) || unicode.IsControl(r)
 }
 
 // Brand es la marca del restaurante (de la empresa), como se ve en la página.

@@ -2562,7 +2562,7 @@ export interface components {
         };
         /** @description Solo los campos que cambian; al menos uno. `null` quita el logo o el color. */
         StorefrontBrandUpdate: {
-            /** @description Dirección `https` del logo (hasta 2048 caracteres). */
+            /** @description Dirección `https` del logo (hasta 2048 caracteres), que empieza con `https://` en minúsculas y no lleva espacios. */
             logo_url?: string | null;
             /** @description `#rrggbb`; se aceptan mayúsculas y se guarda en minúsculas. */
             brand_color?: string | null;

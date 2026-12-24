@@ -98,7 +98,8 @@ func TestStorefrontOverHTTP(t *testing.T) {
 	if s := decode[storefrontSettingsJSON](t, rec.Body.Bytes()); rec.Code != http.StatusOK || s.Restaurant.LogoURL != nil || s.Restaurant.BrandColor == nil {
 		t.Errorf("null quita el logo y deja el color: %d %s", rec.Code, rec.Body)
 	}
-	for _, body := range []string{`{}`, `{"brand_color":"azul"}`, `{"logo_url":"http://imagenes.example/x.png"}`} {
+	// «HTTPS://» en mayúsculas: Go lo rechaza igual que el CHECK de la base, así que es un 400 y no un 500.
+	for _, body := range []string{`{}`, `{"brand_color":"azul"}`, `{"logo_url":"http://imagenes.example/x.png"}`, `{"logo_url":"HTTPS://imagenes.example/x.png"}`} {
 		if rec = e.write(http.MethodPatch, "/v1/storefront", body); rec.Code != http.StatusBadRequest {
 			t.Errorf("marca %s: %d", body, rec.Code)
 		}

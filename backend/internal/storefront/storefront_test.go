@@ -65,6 +65,11 @@ func TestNormalizeColorAndLogoURL(t *testing.T) {
 	}{
 		{"https://imagenes.example/logo.png", true},
 		{"http://imagenes.example/logo.png", false},
+		// url.Parse la aceptaría (pasa el esquema a minúsculas), pero el CHECK de la base no: tiene que salir 400, no 500.
+		{"HTTPS://imagenes.example/logo.png", false},
+		// Un espacio de Unicode (el ideográfico) tampoco cabe: el `\s` del CHECK lo rechaza.
+		{"https://imagenes.example/mi\u3000logo.png", false},
+		{"https://imagenes.example/logo.png\n", false},
 		{"https:///logo.png", false},
 		{"https://imagenes.example/mi logo.png", false},
 		{"javascript:alert(1)", false},

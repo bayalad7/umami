@@ -2,6 +2,7 @@ package storefront
 
 import (
 	"encoding/json" // Leer los casos compartidos.
+	"math"          // math.Abs: comparar números con decimales con una tolerancia.
 	"os"            // Los archivos de los casos y de los tokens.
 	"path/filepath" // Sus rutas.
 	"regexp"        // Los colores del tema claro en tokens.ts.
@@ -116,7 +117,9 @@ func TestThemeRulesMatchTheTokens(t *testing.T) {
 
 // TestContrastRatioIsSymmetric: el contraste no depende del orden, y negro con blanco da 21.
 func TestContrastRatioIsSymmetric(t *testing.T) {
-	if r := ContrastRatio("#000000", "#ffffff"); r != 21 {
+	// Con una tolerancia y no con `!=`: un float64 guarda las fracciones en binario (0.05 no cabe exacto), así que una
+	// cuenta que en papel da 21 puede salir con una diferencia en el último dígito si cambia la forma de calcularla.
+	if r := ContrastRatio("#000000", "#ffffff"); math.Abs(r-21) > 1e-9 {
 		t.Errorf("negro y blanco: %v", r)
 	}
 	if ContrastRatio("#0e7490", "#ffffff") != ContrastRatio("#ffffff", "#0e7490") {

@@ -19,7 +19,9 @@
 //	go run ./backend/cmd/seed --catalog contracts/examples/pricing/el-machin/catalog.json \
 //	  --company "Mariscos El Machín" --branch Matriz --folio MACH --slug mariscos-el-machin --brand-color "#0e7490"
 //
-// Las direcciones son únicas en todo Umami: si otra sucursal ya usa una, la carga entera se cancela.
+// Las direcciones se revisan antes de conectarse a la base (forma y palabras reservadas). Que no las use otra sucursal
+// solo se sabe al guardarlas, después de cargar el menú: si una ya está en uso, el menú queda cargado sin página y el
+// error dice en qué empresa, para ponerle otra dirección desde la API (PUT /v1/branches/{id}/storefront).
 //
 // Cada corrida crea una empresa NUEVA: correrla dos veces deja dos empresas con el mismo menú (así se cargan el piloto
 // y la taquería de prueba por separado). Para empezar de cero en desarrollo, ver base-de-datos.md §Desde cero.

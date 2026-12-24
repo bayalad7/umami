@@ -5,6 +5,7 @@ import (
 	"context"           // La firma de FindStorefront en el doble sin base.
 	"encoding/json"     // Los datos dentro del HTML.
 	"errors"            // El error de la base que no contesta.
+	"log/slog"          // Un registro que descarta todo (slog.DiscardHandler) para el handler sin servidor.
 	"net/http"          // Métodos y códigos.
 	"net/http/httptest" // Peticiones sin servidor.
 	"os"                // Leer el index.html real de apps/pedidos.
@@ -309,5 +310,26 @@ func TestPedidosPageWithoutTheDatabaseStillServesThePage(t *testing.T) {
 	body := rec.Body.String()
 	if rec.Code != http.StatusOK || !strings.Contains(body, "<title>Pedidos en línea</title>") || embeddedData.MatchString(body) {
 		t.Errorf("sin base: %d\n%s", rec.Code, body)
+	}
+}
+
+// TestPedidosAssetStaysInsideAssets comprueba que GET /assets/{file...} nunca sirve algo fuera de assets/, aunque el
+// nombre traiga «..». En la API completa el mux de Go ya redirige esas rutas antes del handler; aquí se llama al handler
+// directo, con el valor de {file...} puesto a mano (SetPathValue), para probar su propia revisión: index.html no debe
+// salir guardado un año como si fuera un archivo con huella.
+func TestPedidosAssetStaysInsideAssets(t *testing.T) {
+	app, err := NewPedidosApp(pedidosFiles(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := &handlers{logger: slog.New(slog.DiscardHandler), pedidos: app}
+	for _, file := range []string{"../index.html", "../../index.html", "a/../../index.html"} {
+		r := httptest.NewRequest(http.MethodGet, "/assets/x", nil)
+		r.SetPathValue("file", file)
+		rec := httptest.NewRecorder()
+		h.pedidosAsset(rec, r)
+		if rec.Code != http.StatusNotFound || strings.Contains(rec.Header().Get("Cache-Control"), "immutable") {
+			t.Errorf("{file...}=%q: %d %q", file, rec.Code, rec.Header().Get("Cache-Control"))
+		}
 	}
 }

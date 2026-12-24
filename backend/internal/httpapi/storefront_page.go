@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"bytes"         // Armar el HTML de cada página.
+	"context"       // El contexto de la petición, para armar los datos de la página.
 	"crypto/sha256" // La huella del HTML para el ETag.
 	"encoding/hex"  // La huella en texto.
 	"encoding/json" // Los datos de la página dentro del HTML.
@@ -12,9 +13,10 @@ import (
 	"net/http"      // Handlers.
 	"path"          // La ruta de un archivo dentro de la carpeta.
 	"regexp"        // Encontrar <title>, la descripción y los comentarios de index.html.
-	"strings"       // Partir index.html.
+	"strings"       // Partir index.html y revisar que un archivo esté dentro de assets/.
 
 	"github.com/bayalad7/umami/backend/internal/businessday"
+	"github.com/bayalad7/umami/backend/internal/catalog"
 	"github.com/bayalad7/umami/backend/internal/storefront"
 )
 
@@ -215,27 +217,44 @@ func (h *handlers) pedidosPage(w http.ResponseWriter, r *http.Request) {
 		h.writePage(w, r, http.StatusNotFound, h.pedidos.shell.render(pedidosNotFoundMeta, nil, nil))
 		return
 	}
+	var out storefrontJSON
+	var data []byte
 	if err == nil {
-		var clock businessday.Clock
-		if clock, err = businessday.NewClock(branch.Timezone, branch.DayStart); err == nil {
-			var out storefrontJSON
-			if out, err = h.storefrontBody(r.Context(), page, branch, clock.Date(h.now())); err == nil {
-				var data []byte
-				if data, err = json.Marshal(out); err == nil {
-					// La primera vista (el menú ya escrito en HTML) es para que se vea antes de que llegue el
-					// JavaScript. Si no se puede escribir, la página sigue sirviendo: React la pinta con los datos.
-					view, viewErr := renderStorefrontPage(out)
-					if viewErr != nil {
-						h.logger.Error("no se pudo escribir la primera vista de la página de pedidos", "error", viewErr, "slug", raw)
-					}
-					h.writePage(w, r, http.StatusOK, h.pedidos.shell.render(storefrontMeta(out), view, data))
-					return
-				}
-			}
-		}
+		out, data, err = h.storefrontPageData(r.Context(), page, branch)
 	}
-	h.logger.Error("no se pudo armar la página de pedidos; se manda sin datos", "error", err, "slug", raw)
-	h.writePage(w, r, http.StatusOK, h.pedidos.shell.render(pedidosHomeMeta, nil, nil))
+	if err != nil {
+		h.logger.Error("no se pudo armar la página de pedidos; se manda sin datos", "error", err, "slug", raw)
+		h.writePage(w, r, http.StatusOK, h.pedidos.shell.render(pedidosHomeMeta, nil, nil))
+		return
+	}
+	// La primera vista (el menú ya escrito en HTML) es para que se vea antes de que llegue el JavaScript. Si no se
+	// puede escribir, la página sigue sirviendo: React la pinta con los datos.
+	view, err := renderStorefrontPage(out)
+	if err != nil {
+		h.logger.Error("no se pudo escribir la primera vista de la página de pedidos", "error", err, "slug", raw)
+	}
+	h.writePage(w, r, http.StatusOK, h.pedidos.shell.render(storefrontMeta(out), view, data))
+}
+
+// storefrontPageData arma los datos de la página de una sucursal ya abierta: los mismos de GET /v1/storefronts/{slug}
+// para el día de operación de hoy en esa sucursal, y su JSON para ponerlo dentro del HTML.
+//
+// Por qué aparte: cada paso puede fallar (la zona horaria, la base, el JSON) y todos terminan igual en pedidosPage
+// (la página sin datos). Con un `return` por paso, la función se lee de arriba abajo, sin un `if` dentro de otro.
+func (h *handlers) storefrontPageData(ctx context.Context, page storefront.Page, branch catalog.Branch) (storefrontJSON, []byte, error) {
+	clock, err := businessday.NewClock(branch.Timezone, branch.DayStart)
+	if err != nil {
+		return storefrontJSON{}, nil, err
+	}
+	out, err := h.storefrontBody(ctx, page, branch, clock.Date(h.now()))
+	if err != nil {
+		return storefrontJSON{}, nil, err
+	}
+	data, err := json.Marshal(out)
+	if err != nil {
+		return storefrontJSON{}, nil, err
+	}
+	return out, data, nil
 }
 
 // writePage responde una página HTML con su ETag (la huella del HTML) y no-cache: el navegador la guarda, pero pregunta
@@ -265,8 +284,15 @@ func (h *handlers) writePage(w http.ResponseWriter, r *http.Request, status int,
 // se guarda un año sin preguntar (immutable). Lo que no existe responde 404 en problem+json, sin ese encabezado: un
 // 404 guardado un año sería un archivo perdido para siempre en ese celular.
 func (h *handlers) pedidosAsset(w http.ResponseWriter, r *http.Request) {
+	// path.Join limpia la ruta: «assets/../index.html» queda «index.html». El mux de Go ya redirige las rutas con «..»
+	// antes de llegar aquí, pero no se depende de eso: si lo que queda no está dentro de assets/, es 404 (si no,
+	// index.html saldría guardado un año como si fuera un archivo con huella).
 	name := path.Join("assets", r.PathValue("file"))
-	// fs.Stat rechaza rutas inválidas («..»): no se sale de la carpeta. Una carpeta tampoco se lista.
+	if !strings.HasPrefix(name, "assets/") {
+		h.notFound(w, r)
+		return
+	}
+	// fs.Stat rechaza rutas inválidas: no se sale de la carpeta. Una carpeta tampoco se lista.
 	info, err := fs.Stat(h.pedidos.files, name)
 	if err != nil || info.IsDir() {
 		h.notFound(w, r)
