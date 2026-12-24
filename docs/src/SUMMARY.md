@@ -131,6 +131,7 @@
 - [ADR-0024 · Herramientas y convenciones de los contratos](adr/0024-herramientas-y-convenciones-de-contratos.md)
 - [ADR-0025 · Migraciones con goose](adr/0025-migraciones-con-goose.md)
 - [ADR-0026 · Autenticación, sesiones y autorizaciones](adr/0026-autenticacion-sesiones-y-autorizaciones.md)
+- [ADR-0027 · La base de apps/web](adr/0027-apps-web-base.md)
 
 # Bitácora
 

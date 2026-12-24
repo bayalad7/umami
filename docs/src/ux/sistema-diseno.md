@@ -199,6 +199,7 @@ tacto y el lector de pantalla; desde la sesión 1.3.4 también son las piezas de
 | `TextField` | Campo de texto | Etiqueta obligatoria (el marcador no la sustituye); `errorMessage` marca el campo inválido, con ícono y texto; `size` como en `Button` |
 | `ChoiceGroup` y `Choice` | Opciones elegibles, de una (`single`) o de varias (`multiple`) | La elección siempre es una lista; elegida lleva palomita y negritas, no solo color; `extraCents` llega calculado |
 | `Stepper` | Contador de cantidad | De 1 a 99 por omisión; llegar a 1 no borra el platillo (quitarlo es otra acción) |
+| `PinPad` | Teclado del PIN en tablets y pantallas de la sucursal (1.3.4) | Puntos, nunca los números; de 4 a 6; teclas de 64 px; el error con ícono y texto |
 | `Card` y `SectionTitle` | Tarjeta y título de sección | La tarjeta no se toca; el título es un encabezado de verdad (`h2` o `h3`) |
 | `SumRow` | Renglón de un resumen de importes | Centavos; no suma nada |
 | `BottomBar` | Barra inferior fija del celular | La acción principal al alcance del pulgar |

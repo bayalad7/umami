@@ -27,7 +27,7 @@ export interface FakeCall {
 export type FakeHandler = (route: string, body: unknown) => FakeResponse | undefined;
 
 /**
- * Crea el cliente con la API falsa. Lo que el manejador no conoce responde `404`.
+ * Crea el cliente con la API falsa. Lo que el manejador no conoce responde como {@link fallback}.
  *
  * `baseUrl` es un dominio inventado (`.test`, reservado para pruebas): en Node, una petición necesita una dirección
  * completa.
@@ -41,10 +41,8 @@ export function fakeApi(handler: FakeHandler): { api: UmamiClient; calls: FakeCa
       const text = await request.text();
       const body: unknown = text === '' ? undefined : JSON.parse(text);
       calls.push({ method: request.method, path, body });
-      const answer = handler(`${request.method} ${path}`, body) ?? {
-        status: 404,
-        body: problem(404, 'NOT_FOUND'),
-      };
+      const route = `${request.method} ${path}`;
+      const answer = handler(route, body) ?? fallback(route);
       return new Response(answer.body === undefined ? null : JSON.stringify(answer.body), {
         status: answer.status,
         headers: { 'Content-Type': 'application/json', ...answer.headers },
@@ -52,6 +50,17 @@ export function fakeApi(handler: FakeHandler): { api: UmamiClient; calls: FakeCa
     },
   });
   return { api, calls };
+}
+
+/**
+ * Lo que responde la API falsa a lo que la prueba no maneja: este navegador no es un dispositivo emparejado (como
+ * cualquier computadora) y todo lo demás no existe.
+ */
+function fallback(route: string): FakeResponse {
+  if (route === 'GET /v1/device') {
+    return { status: 401, body: problem(401, 'UNAUTHENTICATED') };
+  }
+  return { status: 404, body: problem(404, 'NOT_FOUND') };
 }
 
 /** Un Problem Details (RFC 9457) como los de la API. */

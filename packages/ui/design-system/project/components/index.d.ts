@@ -21,6 +21,7 @@ export type AppIconName =
   | 'subtract'
   | 'delete'
   | 'edit'
+  | 'backspace'
   | 'close'
   | 'back'
   | 'forward'
@@ -143,6 +144,22 @@ export interface StepperProps {
 }
 export declare function Stepper(props: StepperProps): React.ReactElement;
 
+/** Teclado del PIN (4 a 6 números): un punto por lugar, nunca los números; teclas de 64 px. */
+export interface PinPadProps {
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+  onSubmit: () => void;
+  submitLabel?: string;
+  minLength?: number;
+  maxLength?: number;
+  errorMessage?: string;
+  isPending?: boolean;
+  isDisabled?: boolean;
+  className?: string;
+}
+export declare function PinPad(props: PinPadProps): React.ReactElement;
+
 /** Tarjeta: superficie elevada con borde sutil. */
 export interface CardProps {
   children: React.ReactNode;
@@ -225,6 +242,7 @@ declare global {
       ChoiceGroup: typeof ChoiceGroup;
       Choice: typeof Choice;
       Stepper: typeof Stepper;
+      PinPad: typeof PinPad;
       Card: typeof Card;
       SectionTitle: typeof SectionTitle;
       SumRow: typeof SumRow;

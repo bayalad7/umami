@@ -22,6 +22,8 @@ código (ADR-0016). Si un término nuevo aparece en una sesión, se agrega aquí
 | Tabla de rutas | `routeTable` | La lista de todas las operaciones del contrato con lo que pide cada una; el router solo registra rutas desde ella |
 | Datos ficticios / escena | `sampledata` / `scene` | Datos inventados que se cargan a propósito en la base de desarrollo recorriendo un flujo real de la API; cada flujo es una escena |
 | Invitación | `invitation` | Enlace de un solo uso para agregar a una persona con correo a una sucursal |
+| Área (de `apps/web`) | `area` | Parte de la app del personal para un trabajo: administración, caja, mesas, cocina y barra, reparto |
+| Guarda | `beforeLoad` / `canEnter` | Revisión que hace `apps/web` antes de mostrar una pantalla: decide si se entra o a dónde se lleva a la persona; no da permisos (los da la API) |
 | Autorización (del administrador) | `approval` | Permiso de un solo uso para una acción delicada (CU-024); va en `X-Approval-Token` |
 | Boleto | `ticket` (WebSocket) | Pase de 30 segundos para abrir el WebSocket. No confundir con la comanda (`ticket` de cocina) |
 | Enlace de seguimiento | `tracking_token` | El enlace con el que el cliente sigue su pedido, sin cuenta |

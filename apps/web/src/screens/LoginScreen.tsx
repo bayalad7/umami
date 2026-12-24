@@ -18,6 +18,7 @@ import { useNavigate, useRouteContext, useSearch } from '@tanstack/react-router'
 import { useState, type SubmitEvent } from 'react';
 
 import { isSafeRedirect } from '../access';
+import { ApiError, waitText } from '../messages';
 import { sessionKey } from '../session';
 import { CenteredPage } from './common';
 
@@ -36,22 +37,10 @@ export function loginErrorMessage(error: unknown, retryAfter: string | null): st
       return 'El correo o la contraseña no coinciden.';
     }
     if (error.code === 'RATE_LIMITED') {
-      // Se redondea hacia arriba: «espera 1 minuto» aunque falten 20 segundos.
-      const minutes = Math.max(1, Math.ceil(Number(retryAfter ?? '60') / 60));
-      return `Demasiados intentos. Espera ${String(minutes)} ${minutes === 1 ? 'minuto' : 'minutos'} y vuelve a intentarlo.`;
+      return `Demasiados intentos. Espera ${waitText(retryAfter)} y vuelve a intentarlo.`;
     }
   }
   return 'No pudimos entrar. Revisa la conexión e inténtalo otra vez.';
-}
-
-/** Error de la entrada con el encabezado `Retry-After` (para el mensaje de «demasiados intentos»). */
-class LoginError extends Error {
-  constructor(
-    readonly problem: unknown,
-    readonly retryAfter: string | null,
-  ) {
-    super('No se pudo entrar');
-  }
 }
 
 /** La pantalla de entrada. */
@@ -76,7 +65,7 @@ export function LoginScreen() {
     mutationFn: async (credentials: Credentials) => {
       const { data, error, response } = await api.POST('/v1/auth/login', { body: credentials });
       if (data === undefined) {
-        throw new LoginError(error, response.headers.get('Retry-After'));
+        throw new ApiError(error, response.headers.get('Retry-After'));
       }
       return data;
     },
@@ -98,7 +87,7 @@ export function LoginScreen() {
   };
 
   const failure =
-    login.error instanceof LoginError
+    login.error instanceof ApiError
       ? loginErrorMessage(login.error.problem, login.error.retryAfter)
       : login.error === null
         ? undefined

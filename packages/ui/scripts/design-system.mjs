@@ -35,6 +35,7 @@ const COMPONENTS = [
   'ChoiceGroup',
   'Choice',
   'Stepper',
+  'PinPad',
   'Card',
   'SectionTitle',
   'SumRow',

@@ -14,7 +14,8 @@ real).
 | Dispositivos: registrar, emparejar, listar y dar de baja; personal con PIN; entrar con PIN; cambiar y resetear el PIN | Implementado (1.2.3) | `internal/auth/device_service.go`, migraciones `00008` y `00010` |
 | Autorización del administrador en modo **local** | Implementado (1.2.3) | `internal/auth/approvals.go`, migración `00009` |
 | Autorización en modo **remoto** (`grant`, `deny`, `claim`, avisos en tiempo real) | Diseñado; hoy responde `400` en `/mode` | Sesión 2.2.3 (P-066) |
-| Invitaciones por correo: invitar, ver la invitación y aceptarla con la cuenta que ya existe o creando la contraseña | Implementado en la API (1.3.4, CU-040); la pantalla para aceptar llega en el tramo C2 de la misma sesión | `internal/auth/invitations.go`, `/v1/invitations/*`, migración `00012` |
+| Invitaciones por correo: invitar, ver la invitación y aceptarla con la cuenta que ya existe o creando la contraseña | Implementado (1.3.4, CU-040) | `internal/auth/invitations.go`, `/v1/invitations/*`, migración `00012`; pantalla `/invitacion` de `apps/web` |
+| Pantallas de entrada en `apps/web`: correo y contraseña, elegir empresa y sucursal, la tablet (emparejar, «¿Quién eres?», PIN y cambio del PIN temporal) y las guardas por rol | Implementado (1.3.4) | `apps/web/src/screens/`, `access.ts`, `router.tsx`; `PinPad` de `@umami/ui` ([ADR-0027](../adr/0027-apps-web-base.md)) |
 | Boletos del WebSocket | Diseñado | Sesión 1.5.1 |
 | Código del cliente por WhatsApp o SMS, segundo factor | Diseñado o pendiente | «Lo que todavía no existe», abajo |
 
@@ -127,6 +128,22 @@ Reglas del PIN:
 - **Una sesión de PIN solo actúa en la sucursal de su dispositivo**, aunque la persona trabaje en otras.
 - **El PIN no tiene límite por IP:** todas las tablets de un restaurante salen a internet con la misma IP y cambian de
   usuario todo el día; lo protegen los límites por persona y por dispositivo.
+
+### Cómo se ve en `apps/web` (1.3.4)
+
+La tablet usa la misma app del personal, no otra ([ADR-0027](../adr/0027-apps-web-base.md)):
+
+| Dirección | Qué muestra |
+|---|---|
+| `/tablet` sin emparejar | El campo «Código de emparejamiento» y el botón «Emparejar tablet» |
+| `/tablet` emparejada | «¿Quién eres?»: la lista del personal con PIN. Un PIN bloqueado o deshabilitado aparece con su motivo y no se puede tocar; al elegir a alguien sale el teclado del PIN (`PinPad` de `@umami/ui`) |
+| `/tablet/cambiar-pin` | Tres pasos con el mismo teclado: PIN actual, PIN nuevo y confirmarlo. Si la sesión tiene `must_change_pin`, todas las rutas llevan aquí |
+
+- **A dónde va cada quien al abrir la app:** sin sesión, una tablet emparejada va a `/tablet` y cualquier otro equipo a
+  `/entrar` (la app pregunta `GET /v1/device`: `200` si está emparejada, `401` si no).
+- **Salir en una sesión de PIN** se llama «Cambiar de usuario» y vuelve a «¿Quién eres?»; la tablet sigue emparejada.
+- **El teclado del PIN** muestra puntos y nunca los números, tiene teclas de al menos 64 px, acepta el teclado físico y
+  anuncia a los lectores de pantalla cuántos números van.
 
 ### El ciclo de vida de un PIN
 
@@ -267,8 +284,19 @@ de su enlace y solo puede abrir el canal de su pedido.
 
 ## Invitar a una persona con correo (CU-040)
 
-Implementado en la API en la sesión 1.3.4; la pantalla de `apps/web` que abre el enlace llega en el tramo C2 de la misma
-sesión.
+Implementado en la sesión 1.3.4: la API y la pantalla `/invitacion` de `apps/web`, que abre el enlace.
+
+La pantalla elige qué mostrar según quién la abre:
+
+| Quién abre el enlace | Qué ve |
+|---|---|
+| Nadie con sesión | «¿Ya usas Umami?»: **Crear mi contraseña** (nombre y contraseña de 15 a 128 caracteres) o **Ya tengo cuenta** (contraseña; entra y acepta con un solo botón) |
+| La persona invitada, con su sesión de contraseña | «Aceptar invitación» |
+| Otra persona con sesión (o una sesión de PIN) | «Salir para aceptarla»: cierra esa sesión y se queda en la invitación |
+| Un enlace vencido, usado, reemplazado o mal copiado | «Este enlace ya no sirve» |
+
+Si «Crear mi contraseña» responde que el correo ya tiene cuenta, la pantalla pasa sola a «Ya tengo cuenta» con un aviso.
+Al aceptar, la sesión ya está en la empresa que invitó y la app lleva a la sucursal.
 
 ```mermaid
 sequenceDiagram
@@ -300,8 +328,14 @@ sequenceDiagram
         else cuenta nueva
             API-->>W: 200 Session ya en la empresa + Set-Cookie
         end
-    else «Ya tengo cuenta» (con su sesión)
-        P->>W: entra con su correo y su contraseña, y toca «Aceptar invitación»
+    else «Ya tengo cuenta»
+        alt sin sesión
+            P->>W: su contraseña (el correo es el de la invitación)
+            W->>API: POST /v1/auth/login
+            API-->>W: 200 Session + Set-Cookie
+        else ya con su sesión de contraseña
+            P->>W: toca «Aceptar invitación»
+        end
         W->>API: POST /v1/invitations/{token}/accept {} con su cookie
         Note over API: La sesión tiene que ser con contraseña<br/>y del correo de la invitación; si no, 403.
         API->>DB: en UNA transacción: aceptar, crear o reactivar la asignación, roles exactos
@@ -341,5 +375,7 @@ pendiente tampoco sirve.
   restablece el superadministrador desde el servidor.
 - **Código del cliente por WhatsApp o SMS:** diseñado, sin proveedor elegido.
 - **Segundo factor** para el administrador: antes de vender Umami a otros negocios (fase 4).
+- **La tablet en la red local:** las pantallas de la tablet se probaron en la computadora; abrirlas desde una tablet
+  real pide un certificado con la IP de la computadora (P-081).
 
 Están en `pendientes.md`.

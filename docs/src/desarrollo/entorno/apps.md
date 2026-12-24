@@ -72,6 +72,38 @@ los correos de su corrida; la contraseña es «mariscos de la costa 2026» ([Dat
 | Entrar | `/entrar` |
 | Elegir empresa o sucursal | `/empresa`, `/sucursal` (solo si trabajas en varias) |
 | La portada de una sucursal y sus áreas | `/s/<id>`, `/s/<id>/admin`, `/caja`, `/mesas`, `/cocina`, `/reparto` |
+| La tablet: emparejar, «¿Quién eres?» y el PIN | `/tablet` |
+| Cambiar el PIN (obligatorio si es temporal) | `/tablet/cambiar-pin` |
+| Aceptar una invitación | `/invitacion#umi_…` (el enlace que da la API) |
+
+### Probar la tablet y las invitaciones
+
+Todavía no hay pantallas para registrar una tablet ni para invitar, así que
+el código y el enlace se piden a la API (P-082). La forma más corta es la consola del navegador, porque va con tu sesión y pasa
+la protección contra CSRF:
+
+1. Entra en `https://localhost:5180/entrar` con la administradora de los datos ficticios y copia el id de la sucursal
+   de la dirección (`/s/<id>`).
+2. Abre la consola (Cmd+Opt+K en Firefox) y pide lo que vas a probar:
+
+   ```js
+   const branch = '<id de la sucursal>';
+   const post = (path, body) =>
+     fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+       .then((r) => r.json());
+   // Una tablet: la respuesta trae pairing_code (sirve 10 minutos, una vez).
+   await post(`/v1/branches/${branch}/devices`, { name: 'Tablet de prueba', kind: 'tablet' });
+   // Una invitación: la respuesta trae invite_url (sirve 7 días, una vez).
+   await post(`/v1/branches/${branch}/invitations`, { email: 'nueva@umami.example', name: 'Nueva', roles: ['MES'] });
+   ```
+
+3. **La tablet:** abre `/tablet` en una ventana privada (para no mezclar tu sesión), escribe el código y elige a
+   alguien. Mario tiene el PIN temporal `5937`, así que te lleva a cambiarlo; Lupe ya tiene `602815`
+   ([Datos ficticios](datos-ficticios.md), escena `devices`).
+4. **La invitación:** abre el `invite_url` en otra ventana privada: con un correo nuevo verás «Crear mi contraseña»;
+   con el de alguien que ya tiene cuenta, «Ya tengo cuenta».
+
+Para dejar de usar la ventana como tablet, cierra la ventana privada: la cookie del dispositivo se va con ella.
 
 Las áreas todavía muestran en qué sesión llegan sus pantallas; las guardas ya deciden quién entra a cada una
 (`apps/web/src/access.ts`). `pnpm --filter @umami/web build` deja lo compilado en `apps/web/dist/` (cada área en su

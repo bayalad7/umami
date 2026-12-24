@@ -382,7 +382,8 @@ pantalla a llevarlo sin agregar protección real a una API JSON con `SameSite=St
 - **El log de errores guarda el patrón de la ruta** (`/v1/invitations/{token}`), no la ruta real: la real llevaba el
   token. Las rutas no llevan `Idempotency-Key` porque la respuesta trae un secreto.
 - **Registro de accesos**: `invitation_created` (quien invita) e `invitation_accepted` (quien acepta).
-- **Falta**: la pantalla de `apps/web` que abre el enlace (tramo C2 de la 1.3.4) y el envío por correo (P-063).
+- **Falta**: la pantalla para invitar (P-082) y el envío por correo (P-063). La que abre el enlace ya existe
+  (`/invitacion` de `apps/web`, 1.3.4, ADR-0027).
 
 ## Alternativas consideradas
 

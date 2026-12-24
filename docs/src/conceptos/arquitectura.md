@@ -51,11 +51,12 @@ El diagrama de arriba es la **meta**. Lo que ya existe está en «Lo que existe 
 6. **El backend es un solo binario.** El mismo código corre en el VPS y, en la fase 3, dentro de la app de
    escritorio como servidor local del restaurante.
 
-## Lo que existe hoy (sesión 1.3.3)
+## Lo que existe hoy (sesión 1.3.4)
 
-Todavía no hay apps: existen el backend, la base de datos, los contratos y los paquetes de TypeScript que usarán las
-apps (desde la 1.3.3, el cliente generado y la lógica sin pantalla). Lo marcado con línea punteada se diseñó y
-llega en el sprint indicado.
+Existen el backend, la base de datos, los contratos, los paquetes de TypeScript y la primera app: `apps/web`, con la
+entrada del personal (correo y contraseña, la tablet con PIN y las invitaciones), la elección de empresa y sucursal y
+las guardas por rol ([ADR-0027](../adr/0027-apps-web-base.md)). Las áreas de cada rol todavía son pantallas vacías que
+se llenan en los sprints siguientes. Lo marcado con línea punteada se diseñó y llega en el sprint indicado.
 
 ```mermaid
 flowchart TB
@@ -125,10 +126,14 @@ flowchart TB
     UI -->|"formatMoney"| DOM
     CFG -. "heredan" .-> UI
 
-    WEB["apps/web (1.3.4)"]:::futuro -.-> APIC
-    WEB -.-> DOM
-    WEB -.-> UI
-    APIC -. "HTTP" .-> HTTP
+    subgraph apps["apps/"]
+        WEB["web<br/>entrada, tablet con PIN, invitación,<br/>empresa, sucursal y guardas por rol"]
+    end
+
+    WEB --> APIC
+    WEB --> UI
+    WEB -. "dinero y vista previa (editor, 1.3.5)" .-> DOM
+    WEB -->|"HTTPS :5180, proxy /v1<br/>(mismo origen)"| HTTP
     PED["apps/pedidos (1.4)"]:::futuro -.-> APIC
     RT["realtime, WebSocket (1.5.1)"]:::futuro -.-> AA
     classDef futuro stroke-dasharray: 5 5
@@ -195,8 +200,9 @@ flowchart LR
     C -->|"misma huella, terminada"| RP["Repetir respuesta<br/>Idempotency-Replayed: true"]
     C -->|"misma huella, en curso"| E409["409 + Retry-After"]
     C -->|"otra huella"| E422["422 IDEMPOTENCY_KEY_REUSED"]
-``` Detalle en
-[Permisos por rol](permisos.md) y [Autenticación](autenticacion.md).
+```
+
+Detalle en [Permisos por rol](permisos.md) y [Autenticación](autenticacion.md).
 
 ## Cómo se comprueba que el backend cumple el contrato
 

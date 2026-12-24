@@ -17,6 +17,7 @@ import {
   LateBadge,
   Logo,
   Money,
+  PinPad,
   SectionTitle,
   StatusBadge,
   Stepper,
@@ -135,6 +136,10 @@ function Panel({ theme, title, use }: { theme: ThemeName; title: string; use: st
         <Stepper label="Cantidad" defaultValue={2} />
       </Card>
 
+      <Card>
+        <PinDemo />
+      </Card>
+
       <div className="grid grid-cols-2 gap-2">
         <DishTile name="Aguachile verde" cents={30000} />
         <DishTile name="Tostada de pulpo" cents={9500} soldOut />
@@ -162,6 +167,21 @@ function Panel({ theme, title, use }: { theme: ThemeName; title: string; use: st
         </div>
       </div>
     </section>
+  );
+}
+
+/** El teclado del PIN con su estado; «Entrar» lo borra, como haría la pantalla tras revisarlo. */
+function PinDemo() {
+  const [pin, setPin] = useState('');
+  return (
+    <PinPad
+      label="PIN de ejemplo"
+      value={pin}
+      onChange={setPin}
+      onSubmit={() => {
+        setPin('');
+      }}
+    />
   );
 }
 

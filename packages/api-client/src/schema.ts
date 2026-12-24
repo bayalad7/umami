@@ -269,8 +269,6 @@ export interface paths {
          * Aceptar una invitación
          * @description Dos formas:
          *
-         *     Dos formas:
-         *
          *     - **Ya tiene cuenta:** con su sesión con contraseña (inició sesión antes con el correo de la invitación). El
          *       cuerpo no lleva `name` ni `password` (`{}` o solo `delivery`). Si el correo de la sesión no es el de la
          *       invitación, o la sesión es de PIN, `403 FORBIDDEN`. Mandar `name` y `password` junto con una sesión es

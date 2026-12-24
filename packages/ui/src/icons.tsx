@@ -12,6 +12,7 @@ import {
   CircleX,
   Clock,
   CreditCard,
+  Delete,
   Flame,
   Info,
   LoaderCircle,
@@ -72,6 +73,8 @@ export const appIcons = {
   subtract: Minus,
   delete: Trash2,
   edit: Pencil,
+  // El último carácter escrito (teclado del PIN): la tecla de retroceso, no el bote de basura de `delete`.
+  backspace: Delete,
   close: X,
   back: ArrowLeft,
   forward: ArrowRight,

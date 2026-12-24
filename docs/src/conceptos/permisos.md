@@ -99,6 +99,41 @@ flowchart TD
     C -->|sí| OK["El handler hace la acción"]
 ```
 
+## Qué área ve cada rol en `apps/web` (1.3.4)
+
+La app del personal tiene una **guarda** por área (`apps/web/src/access.ts`): antes de mostrar una pantalla revisa la
+sesión y decide si se entra o a dónde se lleva a la persona. La guarda solo decide **qué se ve**; lo que se puede
+**hacer** dentro lo sigue decidiendo la API con los permisos de arriba, así que una guarda equivocada nunca abre una
+acción ([ADR-0027](../adr/0027-apps-web-base.md)).
+
+| Área | Dirección | Roles que entran | Sus pantallas llegan en |
+|---|---|---|---|
+| Administración | `/s/<id>/admin` | `ADM` | 1.3.5 |
+| Caja | `/s/<id>/caja` | `CAJ`, `ADM` | 2.3 |
+| Mesas | `/s/<id>/mesas` | `MES`, `ADM` | 2.1 |
+| Cocina y barra | `/s/<id>/cocina` | `COC`, `BAR`, `ADM` | 2.2 |
+| Reparto | `/s/<id>/reparto` | `REP`, `ADM` | 3.5 |
+
+```mermaid
+flowchart TD
+    A["Abrir /s/&lt;id&gt;/&lt;área&gt;"] --> S{"¿Hay sesión?"}
+    S -->|"no, y es una tablet emparejada"| T["/tablet"]
+    S -->|"no"| L["/entrar?redirect=…"]
+    S -->|sí| P{"¿PIN temporal?"}
+    P -->|sí| CP["/tablet/cambiar-pin"]
+    P -->|no| C{"¿Eligió empresa?"}
+    C -->|no| E["/empresa"]
+    C -->|sí| B{"¿Trabaja en esa sucursal?"}
+    B -->|no| NF["«No encontramos esa sucursal»"]
+    B -->|sí| R{"¿Alguno de sus roles<br/>abre el área?"}
+    R -->|no| D["«No tienes acceso a esta área»"]
+    R -->|sí| OK["La pantalla del área"]
+```
+
+El administrador entra a todas: supervisa la operación y cubre a quien falte. La guarda usa los roles que trae la
+sesión (se vuelve a pedir cada 30 segundos como máximo); si un rol se quitó hace un momento, la API ya lo niega aunque
+la pantalla todavía se vea.
+
 ## Agregar un permiso o una ruta
 
 1. Si es una ruta nueva, primero el contrato (`/cambiar-contrato`).

@@ -167,21 +167,35 @@ export function canEnter(session: Session | null, branchId: string, area?: AreaI
 }
 
 /**
- * A dónde lleva la raíz (`/`) según la sesión: la entrada, elegir empresa, elegir sucursal o la única sucursal.
+ * A dónde lleva la raíz (`/`) según la sesión: la entrada, «¿Quién eres?» en una tablet, cambiar el PIN temporal, elegir
+ * empresa, elegir sucursal o la única sucursal.
  *
  * Concepto — tipo de retorno como unión de objetos: cada caso dice a qué ruta ir y, si la ruta lleva la sucursal,
  * cuál; el router lo convierte en una redirección.
  */
 export type Landing =
   | { readonly to: '/entrar' }
+  | { readonly to: '/tablet' }
+  | { readonly to: '/tablet/cambiar-pin' }
   | { readonly to: '/empresa' }
   | { readonly to: '/sucursal' }
   | { readonly to: '/s/$branchId'; readonly branchId: string };
 
-/** Calcula {@link Landing}. Con una sola sucursal va directo a ella; con varias (o ninguna), a elegir. */
-export function landing(session: Session | null): Landing {
-  if (session === null || session.must_change_pin) {
-    return { to: '/entrar' };
+/**
+ * Calcula {@link Landing}.
+ *
+ * @param session La sesión, o `null` si no hay.
+ * @param paired Si este navegador es un dispositivo emparejado de la sucursal (`GET /v1/device`): sin sesión, una
+ *   tablet va a elegir a la persona y a su PIN; cualquier otro equipo, a la entrada con correo.
+ *
+ * Con una sola sucursal va directo a ella; con varias (o ninguna), a elegir.
+ */
+export function landing(session: Session | null, paired = false): Landing {
+  if (session === null) {
+    return paired ? { to: '/tablet' } : { to: '/entrar' };
+  }
+  if (session.must_change_pin) {
+    return { to: '/tablet/cambiar-pin' };
   }
   if (session.company === null) {
     return { to: '/empresa' };

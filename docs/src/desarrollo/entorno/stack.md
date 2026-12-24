@@ -23,13 +23,13 @@ Umami no es una sola app: son varias piezas de tipos distintos, y el tipo decide
 | Pieza | Tipo | Quién la usa | Dónde corre | Se crea en |
 |---|---|---|---|---|
 | `backend/` (API) | Servidor: un binario de Go con API REST, WebSocket y trabajos | Todas las apps | VPS, en Docker, detrás de Caddy | Existe (0.1.3) |
-| `apps/web` | Aplicación web de una sola página (SPA) e instalable (PWA) | Personal: mesero, cocina, caja, administrador | Navegador de tablet, celular y computadora | 1.3.4 |
+| `apps/web` | Aplicación web de una sola página (SPA) e instalable (PWA) | Personal: mesero, cocina, caja, administrador | Navegador de tablet, celular y computadora | Existe (1.3.4): entrada, tablet con PIN, invitaciones y guardas por rol |
 | `apps/pedidos` | Aplicación web ligera (PWA), con el menú prerenderizado | Clientes | Navegador del celular | 1.4.1 |
 | `apps/desktop` | Aplicación de escritorio (Wails) que envuelve `apps/web` y agrega Go nativo (impresoras, cajón, modo sin conexión) | Caja | Computadora de la sucursal (Windows o macOS) | 2.5.2 |
 | `apps/mobile` | Aplicación nativa (Expo y React Native) | Clientes; después, repartidores | iOS y Android | 3.5.1 |
 | `packages/ui` | Librería de componentes (solo presentación) | `apps/web`, `apps/pedidos`, `apps/desktop` (vía web), bocetos | Dentro de cada app | Existe (0.2.4) |
-| `packages/api-client` | Librería generada del contrato | Todas las apps | Dentro de cada app | 1.3.3 |
-| `packages/domain` | Librería sin pantalla: dinero, vista previa de precio, estados | Todas las apps | Dentro de cada app | 1.3.3 |
+| `packages/api-client` | Librería generada del contrato | Todas las apps | Dentro de cada app | Existe (1.3.3) |
+| `packages/domain` | Librería sin pantalla: dinero, vista previa de precio, estados | Todas las apps | Dentro de cada app | Existe (1.3.3) |
 | `apps/bocetos` | Prototipo de pantallas (no va a producción) | Diseño y revisión | Navegador en desarrollo | Existe (0.2.5) |
 | `contracts/` | Contratos (YAML) y sus validadores (Node) | Backend y apps | CI y desarrollo | Existe (0.3.4) |
 
@@ -191,7 +191,8 @@ servicio `postgres:19.0`.
 
 Comprobado el 2026-12-02 con `--version`: Go 1.27.4, Node 26.13.1, pnpm 12.23.0, Docker 29.9.3, Docker Compose
 v5.7.0, mdBook 0.5.4, mdbook-mermaid 0.17.1 (en `~/.local/bin`), sqlc 1.31.1 (Homebrew, `/opt/homebrew/bin`),
-git 2.56.1 y Python 3.9.6.
+git 2.56.1 y Python 3.9.6. **Falta mkcert** (1.4.4, para `apps/web` desde la 1.3.4): `brew install mkcert && mkcert -install`
+y después `scripts/servicios/certificado-web.sh` ([Instalación](instalacion.md)).
 
 La medida de argon2id con los parámetros de fábrica en esta Mac (Apple M4): unos **18 ms** y 19 MB por hash
 (`go test ./internal/auth -bench HashWithDefault -run '^$'`, sesión 1.2.2).

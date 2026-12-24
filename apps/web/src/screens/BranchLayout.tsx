@@ -36,17 +36,19 @@ export function BranchLayout() {
   const { session, branch } = useRouteContext({ from: '/s/$branchId' });
   const logout = useLogout();
   const severalBranches = session.branches.length > 1;
+  // En una tablet (sesión de PIN), salir es «Cambiar de usuario»: la tablet sigue emparejada (ADR-0026 §5).
+  const pin = session.kind === 'pin';
 
   const exit = (
     <Button
       variant="ghost"
-      icon="back"
+      icon={pin ? 'user' : 'back'}
       isPending={logout.isPending}
       onPress={() => {
         logout.mutate();
       }}
     >
-      Salir
+      {pin ? 'Cambiar de usuario' : 'Salir'}
     </Button>
   );
 
@@ -100,6 +102,11 @@ export function BranchLayout() {
           {severalBranches ? (
             <Link to="/sucursal" className={cx(navLink, 'px-0')}>
               Cambiar sucursal
+            </Link>
+          ) : null}
+          {pin ? (
+            <Link to="/tablet/cambiar-pin" className={cx(navLink, 'px-0')}>
+              Cambiar mi PIN
             </Link>
           ) : null}
           {exit}

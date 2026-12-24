@@ -51,7 +51,7 @@ como un enlace del router) dan las clases del foco de Umami; así un enlace se m
 | `src/fonts/` | Atkinson Hyperlegible Next (woff2) y su licencia `OFL.txt` | No |
 | `src/brand/` | Isotipo, logotipo (horizontal y apilado), favicons e ícono de app (SVG y PNG) | No: el logotipo lo genera `scripts/logotipo.py` |
 | `src/logotype-paths.ts` | Los trazos del nombre para `<Logo>` | No: lo genera `scripts/logotipo.py` |
-| `src/*.tsx` | Componentes: `Button`, `IconButton`, `StatusBadge` y `LateBadge`, `Money`, `Logo`, `Icon`; controles `TextField`, `ChoiceGroup` y `Choice`, `Stepper`; piezas de pantalla `Card` y `SectionTitle`, `SumRow`, `BottomBar`, `DishTile` | Sí |
+| `src/*.tsx` | Componentes: `Button`, `IconButton`, `StatusBadge` y `LateBadge`, `Money`, `Logo`, `Icon`; controles `TextField`, `ChoiceGroup` y `Choice`, `Stepper`, `PinPad`; piezas de pantalla `Card` y `SectionTitle`, `SumRow`, `BottomBar`, `DishTile` | Sí |
 | `src/focus.ts` | El anillo de foco que comparten todos los componentes que se pueden tocar | Sí |
 | `src/*.test.ts(x)` | Pruebas (Vitest + Testing Library) | Sí |
 | `preview/` | Vista previa de todos los componentes en los tres temas | Sí |

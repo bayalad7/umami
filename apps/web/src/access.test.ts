@@ -115,6 +115,16 @@ describe('landing', () => {
     expect(landing(session).to).toBe(to);
   });
 
+  it('sin sesión, una tablet emparejada va a «¿Quién eres?»', () => {
+    expect(landing(null, true).to).toBe('/tablet');
+  });
+
+  it('con PIN temporal, a cambiarlo antes que nada', () => {
+    expect(landing(sessionWith(['MES'], { kind: 'pin', must_change_pin: true }), true).to).toBe(
+      '/tablet/cambiar-pin',
+    );
+  });
+
   it('con una sola sucursal, directo a ella', () => {
     expect(landing(sessionWith(['CAJ']))).toEqual({ to: '/s/$branchId', branchId: ids.centro });
   });

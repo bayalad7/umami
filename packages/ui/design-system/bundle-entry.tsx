@@ -26,6 +26,7 @@ export {
   ChoiceGroup,
   Choice,
   Stepper,
+  PinPad,
   Card,
   SectionTitle,
   SumRow,

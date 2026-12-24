@@ -17,6 +17,9 @@
  * |---|---|
  * | `/` | Lleva a donde toca según la sesión ({@link landing}) |
  * | `/entrar` | Entrar con correo y contraseña |
+ * | `/tablet` | La tablet de la sucursal: emparejarla, «¿Quién eres?» y el PIN |
+ * | `/tablet/cambiar-pin` | Cambiar el PIN (obligatorio si es temporal, `PIN_CHANGE_REQUIRED`) |
+ * | `/invitacion#<token>` | Aceptar una invitación por correo (CU-040) |
  * | `/empresa` | Elegir empresa (quien trabaja en varias) |
  * | `/sucursal` | Elegir sucursal (quien trabaja en varias) |
  * | `/s/$branchId` | La portada de la sucursal: sus áreas |
@@ -60,7 +63,11 @@ import { BranchHome } from './screens/BranchHome';
 import { BranchLayout } from './screens/BranchLayout';
 import { ChooseBranch } from './screens/ChooseBranch';
 import { ChooseCompany } from './screens/ChooseCompany';
+import { ChangePinScreen } from './screens/ChangePinScreen';
+import { InvitationScreen } from './screens/InvitationScreen';
 import { LoginScreen } from './screens/LoginScreen';
+import { TabletScreen } from './screens/TabletScreen';
+import { deviceQuery } from './device';
 import { sessionQuery } from './session';
 
 /**
@@ -84,6 +91,14 @@ function currentSession(context: RouterContext): Promise<Session | null> {
 }
 
 /**
+ * Si este navegador es un dispositivo emparejado de la sucursal (la respuesta guardada dura 5 minutos). Solo se pregunta
+ * cuando no hay sesión, para decidir entre «¿Quién eres?» y la entrada con correo.
+ */
+async function isPaired(context: RouterContext): Promise<boolean> {
+  return (await context.queryClient.query(deviceQuery(context.api))) !== null;
+}
+
+/**
  * La guarda de las rutas de una sucursal: deja pasar y entrega la sesión y la sucursal, o lanza lo que corresponde.
  *
  * Concepto — `throw redirect(…)`: en TanStack Router, `beforeLoad` «lanza» una redirección o un «no encontrado» como si
@@ -101,11 +116,14 @@ async function guardBranch(
   }
   switch (result.reason) {
     case 'no-session':
-      // Después de entrar, regresa a donde iba (`location.href` es la ruta con su búsqueda, sin el dominio).
+      // En una tablet emparejada, a «¿Quién eres?»; en otro equipo, a la entrada, y después de entrar regresa a donde
+      // iba (`location.href` es la ruta con su búsqueda, sin el dominio).
+      if (await isPaired(context)) {
+        throw redirect({ to: '/tablet' });
+      }
       throw redirect({ to: '/entrar', search: { redirect: location.href } });
     case 'pin-change':
-      // El cambio del PIN temporal es de la tablet (tramo C2): mientras, a la entrada.
-      throw redirect({ to: '/entrar' });
+      throw redirect({ to: '/tablet/cambiar-pin' });
     case 'no-company':
       throw redirect({ to: '/empresa' });
     case 'no-branch':
@@ -127,7 +145,8 @@ const indexRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/',
   beforeLoad: async ({ context }) => {
-    const target = landing(await currentSession(context));
+    const session = await currentSession(context);
+    const target = landing(session, session === null && (await isPaired(context)));
     if (target.to === '/s/$branchId') {
       throw redirect({ to: target.to, params: { branchId: target.branchId } });
     }
@@ -140,7 +159,10 @@ export interface LoginSearch {
   readonly redirect?: string;
 }
 
-/** `/entrar`: la entrada con correo y contraseña. Con sesión, se va a la raíz. */
+/**
+ * `/entrar`: la entrada con correo y contraseña. Con sesión, se va a la raíz. También se puede usar en una tablet
+ * emparejada (el administrador entra con su contraseña desde ahí).
+ */
 export const loginRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: 'entrar',
@@ -148,8 +170,7 @@ export const loginRoute = createRoute({
   validateSearch: (search: Record<string, unknown>): LoginSearch =>
     typeof search.redirect === 'string' ? { redirect: search.redirect } : {},
   beforeLoad: async ({ context }) => {
-    const session = await currentSession(context);
-    if (session !== null && landing(session).to !== '/entrar') {
+    if ((await currentSession(context)) !== null) {
       throw redirect({ to: '/' });
     }
   },
@@ -162,8 +183,9 @@ const companyRoute = createRoute({
   path: 'empresa',
   beforeLoad: async ({ context }) => {
     const session = await currentSession(context);
+    // Sin sesión o con PIN temporal, la raíz decide a dónde va (entrada, tablet o cambiar el PIN).
     if (session === null || session.must_change_pin) {
-      throw redirect({ to: '/entrar' });
+      throw redirect({ to: '/' });
     }
     return { session };
   },
@@ -177,7 +199,7 @@ const branchChoiceRoute = createRoute({
   beforeLoad: async ({ context }) => {
     const session = await currentSession(context);
     if (session === null || session.must_change_pin) {
-      throw redirect({ to: '/entrar' });
+      throw redirect({ to: '/' });
     }
     if (session.company === null) {
       throw redirect({ to: '/empresa' });
@@ -185,6 +207,40 @@ const branchChoiceRoute = createRoute({
     return { session };
   },
   component: ChooseBranch,
+});
+
+/**
+ * `/tablet`: la tablet de la sucursal. Sin guarda: la pantalla pregunta si este navegador está emparejado y muestra el
+ * código para emparejarlo o «¿Quién eres?» con el PIN. Con una sesión abierta también se entra (cambiar de usuario).
+ */
+const tabletRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: 'tablet',
+  component: TabletScreen,
+});
+
+/** `/tablet/cambiar-pin`: cambiar el PIN. Pide una sesión de PIN (en una sesión con contraseña no hay PIN que cambiar). */
+const changePinRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: 'tablet/cambiar-pin',
+  beforeLoad: async ({ context }) => {
+    const session = await currentSession(context);
+    if (session?.kind !== 'pin') {
+      throw redirect({ to: '/' });
+    }
+    return { session };
+  },
+  component: ChangePinScreen,
+});
+
+/**
+ * `/invitacion#<token>`: aceptar una invitación (CU-040). Sin guarda: se abre con o sin sesión. El token va después de
+ * `#` (el navegador no lo manda al servidor web ni en `Referer`, ADR-0026 §4) y lo lee la pantalla.
+ */
+const invitationRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: 'invitacion',
+  component: InvitationScreen,
 });
 
 /** `/s/$branchId`: el marco de una sucursal (encabezado y navegación por áreas). Pide trabajar en ella. */
@@ -232,6 +288,9 @@ function areaRoute(area: AreaId) {
 const routeTree = rootRoute.addChildren([
   indexRoute,
   loginRoute,
+  tabletRoute,
+  changePinRoute,
+  invitationRoute,
   companyRoute,
   branchChoiceRoute,
   branchRoute.addChildren([branchIndexRoute, ...areaIds.map(areaRoute)]),

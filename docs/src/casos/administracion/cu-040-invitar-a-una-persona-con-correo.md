@@ -1,7 +1,8 @@
 # CU-040 · Invitar a una persona con correo
 
 - **Rol:** Administrador (invita) y la persona invitada (acepta) · **Canal / modalidad:** — · **Sprint:** 1.3 (sesión
-  1.3.4) · **Estado:** Implementado en la 1.3.4 (API); la pantalla para aceptar llega en el tramo C2 de la misma sesión
+  1.3.4) · **Estado:** Implementado en la 1.3.4: la API y la pantalla para aceptar (`/invitacion` de `apps/web`); la
+  pantalla para invitar llega con la administración del personal (P-082)
 
 ## Situación
 

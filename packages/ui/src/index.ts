@@ -5,7 +5,7 @@
  * - Componentes de presentación: {@link Button}, {@link IconButton}, {@link StatusBadge}, {@link LateBadge},
  *   {@link Money}, {@link Logo} e {@link Icon}; los controles {@link TextField}, {@link ChoiceGroup} con
  *   {@link Choice} y {@link Stepper}; y las piezas de pantalla {@link Card}, {@link SectionTitle}, {@link SumRow},
- *   {@link BottomBar} y {@link DishTile} (sesión 1.3.4, P-028). No hablan con la API ni guardan estado global
+ *   {@link BottomBar} y {@link DishTile} (sesión 1.3.4, P-028); y el teclado del PIN, {@link PinPad} (1.3.4). No hablan con la API ni guardan estado global
  *   (CLAUDE.md, reglas de diseño).
  * - {@link formatMoney}: el formato de dinero de Umami.
  * - Los tokens como datos de TypeScript (`colors`, `text`, `space`…) para React Native.
@@ -36,6 +36,8 @@ export { Choice, ChoiceGroup } from './Choice';
 export type { ChoiceGroupProps, ChoiceProps, ChoiceSelectionMode } from './Choice';
 export { DishTile } from './DishTile';
 export type { DishTileProps } from './DishTile';
+export { PinPad } from './PinPad';
+export type { PinPadProps } from './PinPad';
 export { Stepper } from './Stepper';
 export type { StepperProps } from './Stepper';
 export { SumRow } from './SumRow';
