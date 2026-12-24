@@ -31,7 +31,10 @@ describe('las guardas del router', () => {
     renderApp(`/s/${ids.centro}/admin`, withSession(sessionWith(['ADM'])));
     // El área se carga bajo demanda: `findBy` espera a que llegue su código.
     expect(await screen.findByRole('heading', { name: 'Administración' })).toBeInTheDocument();
-    expect(screen.getByText('Sus pantallas llegan en la sesión 1.3.5.')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /Menú/ })).toHaveAttribute(
+      'href',
+      `/s/${ids.centro}/admin/menu`,
+    );
   });
 
   it('un mesero no entra a la administración: ve «sin acceso» dentro de su sucursal', async () => {
@@ -45,7 +48,7 @@ describe('las guardas del router', () => {
     expect(
       await screen.findByRole('heading', { name: 'No tienes acceso a esta área' }),
     ).toBeInTheDocument();
-    expect(screen.queryByText(/Sus pantallas llegan/)).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /Secciones, productos/ })).not.toBeInTheDocument();
     // Sigue en el marco de la sucursal, con su navegación.
     expect(screen.getByRole('navigation', { name: 'Áreas de la sucursal' })).toBeInTheDocument();
     quiet.forEach((spy) => {

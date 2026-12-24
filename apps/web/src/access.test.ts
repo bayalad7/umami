@@ -8,6 +8,7 @@ import {
   canEnter,
   isSafeRedirect,
   landing,
+  menuEditAccess,
   type AreaId,
   type BranchRole,
 } from './access';
@@ -144,5 +145,35 @@ describe('isSafeRedirect', () => {
     { path: 'javascript:alert(1)', safe: false },
   ])('$path → $safe', ({ path, safe }) => {
     expect(isSafeRedirect(path)).toBe(safe);
+  });
+});
+
+describe('menuEditAccess', () => {
+  const playa = { id: ids.playa, name: 'Playa', can_take_orders: false };
+  it.each([
+    ['administrador en su única sucursal', [{ ...playa, roles: ['ADM' as const] }], true, []],
+    [
+      'administrador en las dos',
+      [
+        { ...playa, roles: ['ADM' as const] },
+        { ...playa, id: ids.centro, name: 'Centro', roles: ['ADM' as const, 'CAJ' as const] },
+      ],
+      true,
+      [],
+    ],
+    [
+      'administrador en una y cajero en otra',
+      [
+        { ...playa, roles: ['ADM' as const] },
+        { ...playa, id: ids.centro, name: 'Centro', roles: ['CAJ' as const] },
+      ],
+      false,
+      ['Centro'],
+    ],
+    ['sin sucursales', [], false, []],
+  ])('%s', (_, branches, ok, missing) => {
+    const access = menuEditAccess(sessionWith([], { branches }));
+    expect(access.ok).toBe(ok);
+    expect(access.ok ? [] : access.missingIn.map((b) => b.name)).toEqual(missing);
   });
 });

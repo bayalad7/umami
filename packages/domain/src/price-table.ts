@@ -255,6 +255,41 @@ export function setCell(
   };
 }
 
+/** La combinación de una regla o una celda como texto, sin importar el orden de sus condiciones. */
+function shapeKey(variantId: Id | null, conditions: readonly EditorCondition[]): string {
+  return `${columnKeyOf(variantId)}#${conditions.map(conditionKey).sort().join('&')}`;
+}
+
+/**
+ * El id de regla para llenar una celda: el de su regla si ya tiene; si no, el de la regla **guardada** con la misma
+ * combinación (si ninguna otra celda lo usa); si no, `newRuleId`.
+ *
+ * Por qué así: vaciar una celda y volver a escribirla es cambiar un precio, no quitar uno y crear otro. Con el mismo
+ * id, el resumen de «Guardar» dice «1 precio cambia» y el servidor actualiza la regla en lugar de reemplazarla
+ * (ADR-0022), como lo haría con cualquier otro cambio de precio.
+ *
+ * @param saved Las reglas del producto como está guardado (vacío si es nuevo).
+ */
+export function ruleIdForCell(
+  table: PriceTable,
+  saved: readonly EditorRule[],
+  rowId: string,
+  columnKey: string,
+  newRuleId: Id,
+): Id {
+  const row = table.rows.find((r) => r.id === rowId);
+  const column = table.columns.find((c) => c.key === columnKey);
+  if (row === undefined || column === undefined) return newRuleId;
+  const current = row.cells[columnKey];
+  if (current !== undefined) return current.ruleId;
+  const inUse = new Set(table.rows.flatMap((r) => Object.values(r.cells).map((c) => c.ruleId)));
+  const shape = shapeKey(column.variantId, row.conditions);
+  const match = saved.find(
+    (r) => !inUse.has(r.id) && shapeKey(r.variant_id, r.conditions) === shape,
+  );
+  return match?.id ?? newRuleId;
+}
+
 /** Dónde está la regla `ruleId` en la tabla (para marcar la celda de un problema de la validación), o `null`. */
 export function cellOfRule(
   table: PriceTable,
@@ -371,4 +406,66 @@ export function conditionLabels(
     if (c.kind === 'count') return c.n === 0 ? `${name}: ninguno` : `${name}: ${String(c.n)}`;
     return `${name}: ${String(c.n)} o más`;
   });
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Rehacer la tabla cuando cambia el producto
+// ---------------------------------------------------------------------------------------------------------------
+
+/**
+ * Rehace la tabla con el documento cuando cambian sus piezas (una presentación nueva o quitada, una opción o un grupo
+ * quitados con sus reglas), sin perder lo que solo vive en la tabla: las filas vacías (una fila recién creada, o una a
+ * la que se le quitaron todos sus precios) y el id de cada fila, que la pantalla usa como llave.
+ *
+ * Cómo funciona: arma la tabla nueva con `priceTableOf(doc)` y recorre las filas de la anterior en su orden. Cada una
+ * toma las celdas de la fila nueva con sus mismas condiciones (y conserva su id); una fila anterior sin pareja se
+ * queda vacía si todas sus condiciones siguen teniendo sentido (su grupo y su opción existen), y si no, sale. Las filas
+ * nuevas que no tenían pareja van al final.
+ *
+ * Por qué así: las reglas del documento son lo que se guarda, pero una fila sin precios no es una regla; sin esto,
+ * quitar el último precio de una fila la haría desaparecer mientras la persona la está llenando.
+ */
+export function reconcileTable(previous: PriceTable, doc: EditorProduct): PriceTable {
+  const fresh = priceTableOf(doc);
+  const groups = new Map(doc.option_groups.map((g) => [g.id, new Set(g.options.map((o) => o.id))]));
+  const stillMakesSense = (row: PriceRow) =>
+    row.conditions.every((c) => {
+      const options = groups.get(c.group_id);
+      return options !== undefined && (c.kind !== 'includes' || options.has(c.option_id));
+    });
+  const pending = [...fresh.rows];
+  const rows: PriceRow[] = [];
+  for (const old of previous.rows) {
+    const sig = signature(old.conditions);
+    const at = pending.findIndex((r) => signature(r.conditions) === sig);
+    const match = at < 0 ? undefined : pending.splice(at, 1)[0];
+    if (match !== undefined)
+      rows.push({ id: old.id, conditions: match.conditions, cells: match.cells });
+    else if (stillMakesSense(old)) rows.push({ id: old.id, conditions: old.conditions, cells: {} });
+  }
+  return { columns: fresh.columns, rows: [...rows, ...pending] };
+}
+
+/**
+ * Agrega al final una fila vacía con esas condiciones (las ordena como el editor), si no pasa de `MAX_PRICE_ROWS`.
+ * Con condiciones vacías es «Cualquier combinación»: el precio de un producto sin preguntas, o uno solo para todo.
+ */
+export function addRow(
+  table: PriceTable,
+  doc: EditorProduct,
+  conditions: readonly EditorCondition[],
+  rowId: string,
+): PriceTable {
+  if (table.rows.length >= MAX_PRICE_ROWS) return table;
+  const row: PriceRow = {
+    id: rowId,
+    conditions: sortConditions(positionsOf(doc), conditions),
+    cells: {},
+  };
+  return { columns: table.columns, rows: [...table.rows, row] };
+}
+
+/** Quita una fila y, con ella, sus precios. */
+export function removeRow(table: PriceTable, rowId: string): PriceTable {
+  return { columns: table.columns, rows: table.rows.filter((r) => r.id !== rowId) };
 }

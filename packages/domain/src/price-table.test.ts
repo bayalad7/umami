@@ -6,12 +6,16 @@ import { describe, expect, it } from 'vitest';
 
 import {
   addMissingRows,
+  addRow,
   ANY_VARIANT,
   cellOfRule,
   conditionLabels,
   MAX_PRICE_ROWS,
   priceTableOf,
+  reconcileTable,
+  removeRow,
   rulesOfTable,
+  ruleIdForCell,
   setCell,
   type EditorProduct,
   type EditorRule,
@@ -277,6 +281,116 @@ describe('conditionLabels', () => {
         doc,
       ),
     ).toEqual(['Extras: ninguno', 'Extras: 2 o más', '(opción borrada)', '(grupo borrado): 1']);
+  });
+});
+
+describe('reconcileTable', () => {
+  const load = () => {
+    const ceviche = loadEditorProducts('el-machin').get('ceviche');
+    if (ceviche === undefined) throw new Error('falta el ceviche');
+    return ceviche;
+  };
+
+  it('sin cambios, es la misma tabla', () => {
+    const doc = load();
+    const table = priceTableOf(doc);
+    expect(reconcileTable(table, doc)).toEqual(table);
+  });
+
+  it('una fila que se quedó sin precios no desaparece', () => {
+    const doc = load();
+    let table = priceTableOf(doc);
+    const row = table.rows[0];
+    if (row === undefined) throw new Error('faltan filas');
+    for (const column of table.columns) table = setCell(table, row.id, column.key, null, 'x');
+    const after = reconcileTable(table, { ...doc, price_rules: rulesOfTable(table) });
+    expect(after.rows[0]).toEqual({ ...row, cells: {} });
+    expect(after.rows).toHaveLength(5);
+  });
+
+  it('quitar una presentación quita su columna y conserva los ids de las filas', () => {
+    const doc = load();
+    const table = priceTableOf(doc);
+    const kilo = variantId('ceviche', 'kilo');
+    const next = {
+      ...doc,
+      variants: doc.variants.filter((v) => v.id !== kilo),
+      price_rules: doc.price_rules.filter((r) => r.variant_id !== kilo),
+    };
+    const after = reconcileTable(table, next);
+    expect(after.columns.map((c) => c.key)).not.toContain(kilo);
+    expect(after.rows.map((r) => r.id)).toEqual(table.rows.map((r) => r.id));
+  });
+
+  it('una fila vacía cuya opción se quitó sale de la tabla', () => {
+    const doc = docWith([], [group('g:a', ['o:1', 'o:2'])]);
+    const table = addRow(
+      priceTableOf(doc),
+      doc,
+      [{ group_id: 'g:a', kind: 'includes', option_id: 'o:2' }],
+      'f1',
+    );
+    const without = { ...doc, option_groups: [group('g:a', ['o:1'])] };
+    expect(reconcileTable(table, without).rows).toEqual([]);
+    expect(reconcileTable(table, doc).rows.map((r) => r.id)).toEqual(['f1']);
+  });
+
+  it('agregar y quitar una fila', () => {
+    const doc = docWith([]);
+    const table = addRow(priceTableOf(doc), doc, [], 'f1');
+    expect(table.rows).toEqual([{ id: 'f1', conditions: [], cells: {} }]);
+    expect(removeRow(table, 'f1').rows).toEqual([]);
+  });
+});
+
+describe('ruleIdForCell', () => {
+  // Vaciar una celda y volver a escribirla es cambiar el precio: la regla guardada conserva su id. Se prueba con los
+  // dos catálogos de ejemplo (regla 10 de CLAUDE.md).
+  it.each(businesses())(
+    '%s: una celda vaciada y vuelta a llenar recupera el id de su regla guardada',
+    (business) => {
+      for (const doc of loadEditorProducts(business).values()) {
+        const saved = doc.price_rules;
+        const first = saved[0];
+        if (first === undefined) continue;
+        let table = priceTableOf(doc);
+        const where = cellOfRule(table, first.id);
+        if (where === null)
+          throw new Error(`${business}: la regla ${first.id} no está en la tabla`);
+        table = setCell(table, where.rowId, where.columnKey, null, 'nunca');
+        const id = ruleIdForCell(table, saved, where.rowId, where.columnKey, 'nueva');
+        expect(id).toBe(first.id);
+      }
+    },
+  );
+
+  it('una celda con precio conserva su regla; una combinación que no estaba guardada lleva un id nuevo', () => {
+    const doc = loadEditorProducts('el-machin').get('ceviche');
+    if (doc === undefined) throw new Error('falta el ceviche');
+    const table = priceTableOf(doc);
+    const row = table.rows[0];
+    const column = table.columns[0];
+    if (row === undefined || column === undefined) throw new Error('tabla vacía');
+    const cell = row.cells[column.key];
+    if (cell === undefined) throw new Error('celda vacía');
+    expect(ruleIdForCell(table, doc.price_rules, row.id, column.key, 'nueva')).toBe(cell.ruleId);
+    // Un producto nuevo no tiene reglas guardadas: siempre id nuevo.
+    const empty = setCell(table, row.id, column.key, null, 'x');
+    expect(ruleIdForCell(empty, [], row.id, column.key, 'nueva')).toBe('nueva');
+  });
+
+  it('no reutiliza un id que ya usa otra celda', () => {
+    const doc = docWith([]);
+    let table = addRow(priceTableOf(doc), doc, [], 'f1');
+    const column = table.columns[0];
+    if (column === undefined) throw new Error('sin columnas');
+    const key = column.key;
+    const saved: EditorRule[] = [
+      { id: 'r1', variant_id: column.variantId, price_cents: 100, conditions: [] },
+    ];
+    table = setCell(table, 'f1', key, 100, 'r1');
+    table = addRow(table, doc, [], 'f2');
+    expect(ruleIdForCell(table, saved, 'f2', key, 'nueva')).toBe('nueva');
   });
 });
 

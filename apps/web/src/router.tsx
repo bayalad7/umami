@@ -24,6 +24,9 @@
  * | `/sucursal` | Elegir sucursal (quien trabaja en varias) |
  * | `/s/$branchId` | La portada de la sucursal: sus áreas |
  * | `/s/$branchId/<área>` | Administración, caja, mesas, cocina y reparto |
+ * | `/s/$branchId/admin/menu` | El menú de la empresa: secciones y productos (sesión 1.3.5) |
+ * | `/s/$branchId/admin/menu/nuevo?seccion=<id>` | Dar de alta un producto en una sección |
+ * | `/s/$branchId/admin/menu/$productId` | El editor de un producto |
  *
  * @packageDocumentation
  */
@@ -272,7 +275,7 @@ const areaModules = {
 } satisfies Record<AreaId, () => Promise<{ default: () => JSX.Element }>>;
 
 /** Una ruta por área: revisa el rol antes de descargar su código. */
-function areaRoute(area: AreaId) {
+function areaRoute(area: Exclude<AreaId, 'admin'>) {
   return createRoute({
     getParentRoute: () => branchRoute,
     path: area,
@@ -284,6 +287,72 @@ function areaRoute(area: AreaId) {
   });
 }
 
+/**
+ * `/s/$branchId/admin`: la administración. Desde la 1.3.5 tiene pantallas propias, así que su ruta solo revisa el rol
+ * y pinta la hija que toque (sin `component`, el router pinta un `<Outlet />`).
+ */
+const adminRoute = createRoute({
+  getParentRoute: () => branchRoute,
+  path: 'admin',
+  beforeLoad: ({ context, location, params }) =>
+    guardBranch(context, location, params.branchId, 'admin'),
+  errorComponent: AreaError,
+});
+
+/** `/s/$branchId/admin/`: la portada de la administración. */
+const adminIndexRoute = createRoute({
+  getParentRoute: () => adminRoute,
+  path: '/',
+  component: lazyRouteComponent(areaModules.admin),
+});
+
+/** Lo que acepta el menú en la búsqueda: si se ven también las secciones y los productos archivados. */
+export interface MenuSearch {
+  readonly archivados?: boolean;
+}
+
+/**
+ * `/s/$branchId/admin/menu`: las secciones y los productos del menú de la empresa.
+ *
+ * Concepto — `lazyRouteComponent(import, 'Nombre')`: el segundo argumento dice qué exportación del archivo es la
+ * pantalla, cuando no es la `default`.
+ */
+const menuRoute = createRoute({
+  getParentRoute: () => adminRoute,
+  path: 'menu',
+  validateSearch: (search: Record<string, unknown>): MenuSearch =>
+    search.archivados === true ? { archivados: true } : {},
+  component: lazyRouteComponent(() => import('./areas/admin/MenuScreen'), 'MenuScreen'),
+});
+
+/** Lo que acepta «producto nuevo» en la búsqueda: en qué sección se crea. */
+export interface NewProductSearch {
+  readonly seccion?: string;
+}
+
+/** `/s/$branchId/admin/menu/nuevo`: dar de alta un producto. */
+const newProductRoute = createRoute({
+  getParentRoute: () => adminRoute,
+  path: 'menu/nuevo',
+  validateSearch: (search: Record<string, unknown>): NewProductSearch =>
+    typeof search.seccion === 'string' ? { seccion: search.seccion } : {},
+  component: lazyRouteComponent(() => import('./areas/admin/ProductEditor'), 'NewProductScreen'),
+});
+
+/** Lo que acepta el editor en la búsqueda: si el producto se acaba de crear (para decirlo). */
+export interface ProductSearch {
+  readonly creado?: boolean;
+}
+
+/** `/s/$branchId/admin/menu/$productId`: editar un producto. «nuevo» gana sobre `$productId` (es una ruta fija). */
+const productRoute = createRoute({
+  getParentRoute: () => adminRoute,
+  path: 'menu/$productId',
+  validateSearch: (search: Record<string, unknown>): ProductSearch =>
+    search.creado === true ? { creado: true } : {},
+  component: lazyRouteComponent(() => import('./areas/admin/ProductEditor'), 'EditProductScreen'),
+});
+
 /** El árbol completo de rutas. */
 const routeTree = rootRoute.addChildren([
   indexRoute,
@@ -293,7 +362,12 @@ const routeTree = rootRoute.addChildren([
   invitationRoute,
   companyRoute,
   branchChoiceRoute,
-  branchRoute.addChildren([branchIndexRoute, ...areaIds.map(areaRoute)]),
+  branchRoute.addChildren([
+    branchIndexRoute,
+    adminRoute.addChildren([adminIndexRoute, menuRoute, newProductRoute, productRoute]),
+    // Concepto — filtro que estrecha el tipo: `(a): a is …` le dice a TypeScript que lo que queda ya no es 'admin'.
+    ...areaIds.filter((a): a is Exclude<AreaId, 'admin'> => a !== 'admin').map(areaRoute),
+  ]),
 ]);
 
 /** Cómo se crea el router: el contexto y, en las pruebas, un historial en memoria. */

@@ -223,3 +223,23 @@ export function isSafeRedirect(path: string | undefined): path is string {
     new URL(path, here).origin === here
   );
 }
+
+/**
+ * Si la persona puede editar el menú de la empresa, y si no, en qué sucursales le falta: el menú es uno para todas
+ * las sucursales, así que la API lo deja cambiar solo a quien es administrador (`ADM`, permiso `ManageMenu`) en
+ * **todas** las sucursales donde trabaja (`CanEverywhere` en Go, conceptos/permisos.md). El administrador de una sola
+ * sucursal sí cambia lo de la suya: sus precios propios, agotados y estaciones (tramo C de la 1.3.5).
+ *
+ * Concepto — unión discriminada otra vez: con `ok: false` viene la lista de sucursales donde no es administrador, para
+ * que la pantalla explique por qué no puede, con nombres.
+ */
+export type MenuEditAccess =
+  { readonly ok: true } | { readonly ok: false; readonly missingIn: readonly SessionBranch[] };
+
+/** Calcula {@link MenuEditAccess} con la sesión (sin sucursales, no puede: no hay dónde aplicar el menú). */
+export function menuEditAccess(session: Session): MenuEditAccess {
+  const missingIn = session.branches.filter((b) => !b.roles.includes('ADM'));
+  return session.branches.length > 0 && missingIn.length === 0
+    ? { ok: true }
+    : { ok: false, missingIn };
+}

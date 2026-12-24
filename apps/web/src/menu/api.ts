@@ -1,0 +1,233 @@
+/**
+ * Cómo habla el editor del menú con la API (contrato 0.6.2, CU-022): las consultas de TanStack Query y las escrituras.
+ * Las pantallas no llaman a `api.GET`/`api.POST` directamente: usan estas funciones, que dicen qué llave de la caché
+ * guarda cada respuesta y convierten un error de la API en un {@link ApiError}.
+ *
+ * Cómo funciona:
+ * - **Leer:** `adminMenuQuery` (las secciones y los productos), `productQuery` (un producto con su `ETag`) y
+ *   `taxProfilesQuery` (los perfiles de impuestos). Las tres guardan su respuesta en la caché bajo `['menu', …]`.
+ * - **Escribir:** cada escritura lleva una `Idempotency-Key` (ADR-0013) que la pantalla crea al empezar la acción y
+ *   repite si reintenta; así un reintento después de que se cortó la red no crea dos secciones.
+ * - **Ediciones simultáneas:** guardar un producto manda en `If-Match` el `ETag` que se leyó. Si alguien más lo guardó
+ *   después, la API responde `412 EDIT_CONFLICT` y no guarda nada.
+ * - Después de cada escritura se marca vieja la caché del menú (`invalidateMenu`), para que la lista se vuelva a pedir.
+ *
+ * @packageDocumentation
+ */
+
+import type { Schemas, UmamiClient } from '@umami/api-client';
+import { withIdempotencyKey } from '@umami/api-client';
+import type { EditorProduct } from '@umami/domain';
+import { queryOptions, type QueryClient } from '@tanstack/react-query';
+
+import { ApiError } from '../messages';
+
+/** El menú de la empresa como lo ve el editor (`GET /v1/menu`). */
+export type AdminMenu = Schemas['AdminMenu'];
+/** Una sección del menú. */
+export type MenuCategory = Schemas['MenuCategory'];
+/** Un producto del menú tal como está guardado. */
+export type MenuProduct = Schemas['MenuProduct'];
+/** Un perfil de impuestos de la empresa. */
+export type TaxProfile = Schemas['TaxProfile'];
+/** Un problema del menú que encontró la validación del servidor. */
+export type MenuProblem = Schemas['MenuProblem'];
+/** Lo que responde guardar o crear un producto: la versión del menú, el producto guardado y sus avisos. */
+export type ProductSaved = Schemas['ProductSaved'];
+
+/** La raíz de las llaves del menú en la caché: invalidarla marca viejo todo lo del menú. */
+export const menuKey = ['menu'] as const;
+
+/**
+ * Lanza un {@link ApiError} si la respuesta no fue buena; si fue buena, regresa sus datos.
+ *
+ * Concepto — genérico `<T>`: la función sirve para cualquier respuesta; TypeScript sabe que regresa el mismo tipo `T`
+ * que traía `data`.
+ */
+function unwrap<T>(result: { data?: T; error?: unknown; response: Response }): T {
+  if (result.data === undefined) {
+    throw new ApiError(result.error, result.response.headers.get('Retry-After'));
+  }
+  return result.data;
+}
+
+/** El menú de la empresa, con o sin lo archivado. */
+export function adminMenuQuery(api: UmamiClient, includeArchived: boolean) {
+  return queryOptions({
+    queryKey: [...menuKey, 'admin', { includeArchived }],
+    queryFn: async () =>
+      unwrap(
+        await api.GET('/v1/menu', { params: { query: { include_archived: includeArchived } } }),
+      ),
+  });
+}
+
+/** Un producto leído para editarlo: el producto y su `ETag` (lo que va en `If-Match` al guardar). */
+export interface LoadedProduct {
+  readonly product: MenuProduct;
+  readonly etag: string;
+}
+
+/**
+ * Un producto con su `ETag`. `staleTime: Infinity` y sin volver a pedir al regresar a la pestaña: mientras alguien
+ * edita, el producto no se cambia solo bajo sus manos; se vuelve a leer a propósito («Volver a abrir»).
+ */
+export function productQuery(api: UmamiClient, productId: string) {
+  return queryOptions({
+    queryKey: [...menuKey, 'product', productId],
+    queryFn: async (): Promise<LoadedProduct> => {
+      const result = await api.GET('/v1/menu/products/{product_id}', {
+        params: { path: { product_id: productId } },
+      });
+      const product = unwrap(result);
+      const etag = result.response.headers.get('ETag');
+      if (etag === null) {
+        throw new Error('El producto llegó sin ETag');
+      }
+      return { product, etag };
+    },
+    staleTime: Number.POSITIVE_INFINITY,
+    refetchOnWindowFocus: false,
+  });
+}
+
+/** Los perfiles de impuestos de la empresa (para elegir el de un producto). Cambian muy poco. */
+export function taxProfilesQuery(api: UmamiClient) {
+  return queryOptions({
+    queryKey: [...menuKey, 'tax-profiles'],
+    queryFn: async () => unwrap(await api.GET('/v1/menu/tax-profiles')).data,
+    staleTime: 5 * 60_000,
+  });
+}
+
+/** Marca viejo todo lo del menú en la caché (la lista se vuelve a pedir al verla). */
+export function invalidateMenu(queryClient: QueryClient): Promise<void> {
+  return queryClient.invalidateQueries({ queryKey: menuKey });
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Secciones
+// ---------------------------------------------------------------------------------------------------------------
+
+/** Crea una sección (`POST /v1/menu/categories`). */
+export async function createCategory(api: UmamiClient, key: string, name: string) {
+  return unwrap(
+    await api.POST('/v1/menu/categories', {
+      params: { header: withIdempotencyKey(key) },
+      body: { name },
+    }),
+  );
+}
+
+/** Cambia el nombre de una sección. */
+export async function renameCategory(api: UmamiClient, key: string, id: string, name: string) {
+  return unwrap(
+    await api.PATCH('/v1/menu/categories/{category_id}', {
+      params: { header: withIdempotencyKey(key), path: { category_id: id } },
+      body: { name },
+    }),
+  );
+}
+
+/** Ordena las secciones: manda los ids de las secciones vigentes en el orden nuevo. */
+export async function reorderCategories(api: UmamiClient, key: string, ids: readonly string[]) {
+  return unwrap(
+    await api.PUT('/v1/menu/categories/order', {
+      params: { header: withIdempotencyKey(key) },
+      body: { category_ids: [...ids] },
+    }),
+  );
+}
+
+/** Archiva una sección (`archive`) o la regresa (`unarchive`). Una sección con productos no se archiva (`409`). */
+export async function setCategoryArchived(
+  api: UmamiClient,
+  key: string,
+  id: string,
+  archived: boolean,
+) {
+  const params = { header: withIdempotencyKey(key), path: { category_id: id } };
+  return unwrap(
+    archived
+      ? await api.POST('/v1/menu/categories/{category_id}/archive', { params })
+      : await api.POST('/v1/menu/categories/{category_id}/unarchive', { params }),
+  );
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Productos
+// ---------------------------------------------------------------------------------------------------------------
+
+/** Lo que responde guardar o crear: lo guardado y el `ETag` nuevo. */
+export interface SavedProduct {
+  readonly saved: ProductSaved;
+  readonly etag: string;
+}
+
+/** Saca el `ETag` de una respuesta que lo debe traer. */
+function etagOf(response: Response): string {
+  const etag = response.headers.get('ETag');
+  if (etag === null) {
+    throw new Error('La respuesta llegó sin ETag');
+  }
+  return etag;
+}
+
+/** Crea un producto (`POST /v1/menu/products`). */
+export async function createProduct(
+  api: UmamiClient,
+  key: string,
+  doc: EditorProduct,
+): Promise<SavedProduct> {
+  const result = await api.POST('/v1/menu/products', {
+    params: { header: withIdempotencyKey(key) },
+    body: doc,
+  });
+  return { saved: unwrap(result), etag: etagOf(result.response) };
+}
+
+/** Guarda un producto completo (`PUT …/{product_id}`) con el `ETag` que se leyó en `If-Match`. */
+export async function saveProduct(
+  api: UmamiClient,
+  key: string,
+  productId: string,
+  etag: string,
+  doc: EditorProduct,
+): Promise<SavedProduct> {
+  const result = await api.PUT('/v1/menu/products/{product_id}', {
+    params: {
+      header: { ...withIdempotencyKey(key), 'If-Match': etag },
+      path: { product_id: productId },
+    },
+    body: doc,
+  });
+  return { saved: unwrap(result), etag: etagOf(result.response) };
+}
+
+/** Archiva un producto (sale del menú de todas las sucursales) o lo regresa. */
+export async function setProductArchived(
+  api: UmamiClient,
+  key: string,
+  productId: string,
+  archived: boolean,
+): Promise<SavedProduct> {
+  const params = { header: withIdempotencyKey(key), path: { product_id: productId } };
+  const result = archived
+    ? await api.POST('/v1/menu/products/{product_id}/archive', { params })
+    : await api.POST('/v1/menu/products/{product_id}/unarchive', { params });
+  return { saved: unwrap(result), etag: etagOf(result.response) };
+}
+
+/**
+ * Revisa un producto sin guardarlo (`POST /v1/menu/products/validate`): los problemas que tendría. No revisa que el
+ * nombre esté libre (eso solo se sabe al guardar). `signal` cancela una revisión vieja cuando se escribe otra vez.
+ */
+export async function validateProduct(
+  api: UmamiClient,
+  doc: EditorProduct,
+  signal?: AbortSignal,
+): Promise<Schemas['MenuValidation']> {
+  return unwrap(
+    await api.POST('/v1/menu/products/validate', { body: doc, ...(signal ? { signal } : {}) }),
+  );
+}

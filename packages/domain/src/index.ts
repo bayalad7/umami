@@ -6,7 +6,8 @@
  * - Vista previa de precio (ADR-0022): `priceItem`, `offeredOptions` y `fromPublicMenu`. Pasa los mismos casos de
  *   `contracts/examples/pricing/` que el servidor.
  * - Editor del menú (sesión 1.3.5, ADR-0028): `parseMoney` y `formatMoneyInput` (el campo de precio), la tabla de precios
- *   (`priceTableOf`, `rulesOfTable`, `setCell`, `addMissingRows`, `conditionLabels`), la vista previa del producto en
+ *   (`priceTableOf`, `rulesOfTable`, `setCell`, `addMissingRows`, `reconcileTable`, `addRow`, `removeRow`,
+ *   `conditionLabels`), la vista previa del producto en
  *   edición (`previewMenuOf`) y el resumen de cambios para la confirmación (`summarizeChanges`, `describeChanges`).
  *
  * @packageDocumentation
@@ -25,12 +26,16 @@ export {
 } from './pricing';
 export {
   addMissingRows,
+  addRow,
   ANY_VARIANT,
   cellOfRule,
   conditionLabels,
   MAX_PRICE_ROWS,
   priceTableOf,
+  reconcileTable,
+  removeRow,
   rulesOfTable,
+  ruleIdForCell,
   setCell,
 } from './price-table';
 export type {

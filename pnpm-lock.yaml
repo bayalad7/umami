@@ -249,6 +249,9 @@ importers:
       '@umami/api-client':
         specifier: workspace:*
         version: link:../../packages/api-client
+      '@umami/domain':
+        specifier: workspace:*
+        version: link:../../packages/domain
       '@umami/ui':
         specifier: workspace:*
         version: link:../../packages/ui
