@@ -18,11 +18,11 @@ import type { Schemas } from '@umami/api-client';
 import { Button, Card, Icon, Logo, PinPad, TextField } from '@umami/ui';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { Link, useNavigate, useRouteContext } from '@tanstack/react-router';
-import { useState, type SubmitEvent } from 'react';
+import { useEffect, useState, type SubmitEvent } from 'react';
 
 import { deviceKey, deviceQuery, type PairedDevice } from '../device';
 import { ApiError, networkMessage, waitText } from '../messages';
-import { sessionKey } from '../session';
+import { replaceSession } from '../session';
 import { CenteredPage, Notice, PendingScreen } from './common';
 import { rolesText } from './roles';
 
@@ -37,7 +37,9 @@ export function TabletScreen() {
   if (device.isPending) {
     return <PendingScreen />;
   }
-  if (device.isError) {
+  // Solo si nunca hubo respuesta: si ya se sabe qué dispositivo es y falla una actualización de fondo (la red se cortó
+  // un segundo), se sigue con lo que hay en lugar de quitarle a la persona el teclado del PIN.
+  if (device.data === undefined) {
     return (
       <Notice icon="error" title="No pudimos revisar esta tablet">
         <p>{networkMessage}</p>
@@ -81,6 +83,8 @@ function PairDevice() {
     },
     onSuccess: (device) => {
       // La respuesta ya es el dispositivo: se guarda y la pantalla pasa sola a «¿Quién eres?».
+      // El personal guardado se olvida: pudo ser de otra sucursal donde esta tablet estuvo antes.
+      queryClient.removeQueries({ queryKey: staffKey });
       queryClient.setQueryData(deviceKey, device);
     },
   });
@@ -127,6 +131,34 @@ function PairDevice() {
   );
 }
 
+/** La llave del personal con PIN de este dispositivo en la caché de Query. */
+const staffKey = [...deviceKey, 'staff'] as const;
+
+/** Cada cuánto se revisa la lista del personal mientras la tablet espera en «¿Quién eres?». */
+const REFRESH_MS = 60_000;
+
+/**
+ * La hora actual, que se actualiza sola cada `everyMs`.
+ *
+ * Por qué: React solo vuelve a pintar cuando algo cambia, y que pase el tiempo no es un cambio. Sin esto, un PIN
+ * bloqueado hasta las 14:05 seguiría deshabilitado a las 14:10 en una tablet que nadie ha tocado.
+ *
+ * Concepto — `useEffect`: corre código al aparecer el componente (aquí, poner un reloj con `setInterval`); la función que
+ * regresa corre al desaparecer (quitar el reloj, para que no siga andando sin pantalla).
+ */
+function useNow(everyMs: number): Date {
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    const timer = setInterval(() => {
+      setNow(new Date());
+    }, everyMs);
+    return () => {
+      clearInterval(timer);
+    };
+  }, [everyMs]);
+  return now;
+}
+
 /** Hasta qué hora está bloqueado un PIN, como «14:05». */
 function timeOf(iso: string): string {
   return new Intl.DateTimeFormat('es-MX', { timeStyle: 'short' }).format(new Date(iso));
@@ -148,9 +180,12 @@ function WhoAreYou({ device }: { device: PairedDevice }) {
   const { api, queryClient } = useRouteContext({ from: '__root__' });
   const [chosen, setChosen] = useState<StaffMember | null>(null);
 
+  const now = useNow(REFRESH_MS);
+
   const staff = useQuery({
-    // Bajo la llave del dispositivo: si se olvida el dispositivo, también su personal.
-    queryKey: [...deviceKey, 'staff'],
+    queryKey: staffKey,
+    // La tablet pasa horas en esta pantalla: así se entera de un alta, un PIN nuevo o que la dieron de baja.
+    refetchInterval: REFRESH_MS,
     queryFn: async () => {
       // 100 es el máximo por página del contrato; una sucursal no tiene tanto personal con PIN.
       const { data, response } = await api.GET('/v1/device/staff', {
@@ -200,7 +235,7 @@ function WhoAreYou({ device }: { device: PairedDevice }) {
           {/* Dos columnas en tablet, tres en pantallas grandes: los nombres se tocan con el dedo. */}
           <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {staff.data?.map((member) => {
-              const blocked = blockedReason(member, new Date());
+              const blocked = blockedReason(member, now);
               return (
                 <li key={member.user_id}>
                   <Button
@@ -271,9 +306,7 @@ function PinEntry({ member, onBack }: { member: StaffMember; onBack: () => void 
       return data;
     },
     onSuccess: async (session) => {
-      // Lo que se guardó de la persona anterior ya no sirve; el dispositivo sí (sigue emparejado).
-      queryClient.removeQueries({ predicate: (query) => query.queryKey[0] !== deviceKey[0] });
-      queryClient.setQueryData(sessionKey, session);
+      replaceSession(queryClient, session);
       // La raíz decide: cambiar el PIN temporal o su sucursal.
       await navigate({ to: '/' });
     },

@@ -1,13 +1,15 @@
 // Pruebas de la tablet: emparejar, «¿Quién eres?», el PIN y el cambio obligatorio del PIN temporal (CU-023).
 
 import type { Schemas } from '@umami/api-client';
-import { screen } from '@testing-library/react';
+import { act, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { Session } from '../access';
 import { ids, problem, sessionWith, type FakeResponse } from '../test/fake-api';
+import { ApiError } from '../messages';
 import { renderApp } from '../test/render-app';
+import { changePinFailure } from './ChangePinScreen';
 
 const lupe = '019350a4-7a00-7000-8000-0000000000b2';
 const mario = '019350a4-7a00-7000-8000-0000000000b3';
@@ -127,7 +129,73 @@ async function typePin(digits: string, submit: string) {
   await userEvent.click(screen.getByRole('button', { name: submit }));
 }
 
+afterEach(() => {
+  // Por si una prueba usó el reloj falso.
+  vi.useRealTimers();
+});
+
 describe('la tablet', () => {
+  it('cuando vence un bloqueo, la persona se puede elegir sin recargar la tablet', async () => {
+    // Reloj falso: `advanceTimersByTimeAsync` adelanta siete minutos sin esperarlos.
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const { handler } = tabletWorld({ paired: true });
+    const locked = {
+      user_id: mario,
+      name: 'Mario Ficticio',
+      roles: ['MES'],
+      locked_until: new Date(Date.now() + 5 * 60_000).toISOString(),
+      pin_disabled: false,
+    };
+    renderApp('/tablet', (route, body) =>
+      route === 'GET /v1/device/staff'
+        ? { status: 200, body: { data: [locked], page: { next_cursor: null, has_more: false } } }
+        : handler(route, body),
+    );
+    expect(await screen.findByRole('button', { name: /Mario Ficticio/ })).toBeDisabled();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(7 * 60_000);
+    });
+    expect(screen.getByRole('button', { name: /Mario Ficticio/ })).toBeEnabled();
+  });
+
+  it('elegir el mismo PIN que ya se tiene se dice sin llamar a la API', async () => {
+    const { handler } = tabletWorld({ paired: true, session: lupeSession(true) });
+    const { calls } = renderApp('/tablet/cambiar-pin', handler);
+    await screen.findByRole('heading', { name: 'Cambia tu PIN temporal' });
+    await typePin('4826', 'Siguiente');
+    await typePin('4826', 'Siguiente');
+    expect(await screen.findByRole('alert')).toHaveTextContent('Ese es el PIN que ya tienes');
+    expect(calls.some((call) => call.method === 'PUT')).toBe(false);
+  });
+
+  it('si la sesión vence mientras cambia el PIN, vuelve a «¿Quién eres?»', async () => {
+    const { handler, state } = tabletWorld({ paired: true, session: lupeSession(true) });
+    renderApp('/tablet/cambiar-pin', (route, body) =>
+      route === 'PUT /v1/device/session/pin'
+        ? { status: 401, body: problem(401, 'UNAUTHENTICATED') }
+        : handler(route, body),
+    );
+    await screen.findByRole('heading', { name: 'Cambia tu PIN temporal' });
+    state.session = null;
+    await typePin('4826', 'Siguiente');
+    await typePin('602815', 'Siguiente');
+    await typePin('602815', 'Cambiar PIN');
+    expect(await screen.findByRole('heading', { name: '¿Quién eres?' })).toBeInTheDocument();
+  });
+
+  it.each([
+    { status: 403, code: 'PIN_DISABLED' as const, says: 'se deshabilitó' },
+    { status: 429, code: 'PIN_LOCKED' as const, says: 'Espera 5 minutos' },
+    { status: 429, code: 'RATE_LIMITED' as const, says: 'en esta tablet' },
+  ])(
+    'al cambiar el PIN, $code dice qué hacer, no «revisa la conexión»',
+    ({ status, code, says }) => {
+      const failure = changePinFailure(new ApiError(problem(status, code), '300'));
+      expect(failure.step).toBe('current');
+      expect(failure.message).toContain(says);
+    },
+  );
+
   it('sin emparejar pide el código; uno inventado no sirve y el bueno lleva a «¿Quién eres?»', async () => {
     const { handler } = tabletWorld({ paired: false });
     renderApp('/tablet', handler);

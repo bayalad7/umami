@@ -209,11 +209,17 @@ export function landing(session: Session | null, paired = false): Landing {
 
 /**
  * Si una dirección de regreso (`?redirect=…` de la entrada) es de esta misma app. Evita que un enlace armado por otro
- * mande a la persona, ya con sesión, a un sitio ajeno («redirección abierta»): solo se aceptan rutas que empiezan con
- * una sola «/» (`//otro.sitio` es otro sitio para el navegador) y sin «\» (algunos navegadores la tratan como «/»).
+ * mande a la persona, ya con sesión, a un sitio ajeno («redirección abierta»).
+ *
+ * Cómo funciona: se resuelve como lo haría el navegador (`new URL`) sobre un dominio inventado y se revisa que siga en
+ * él. Así también caen `//otro.sitio`, `/\otro.sitio` y las rutas con tabuladores o saltos de línea, que el navegador
+ * quita antes de leerlas (`/<tab>/otro.sitio` es `//otro.sitio`), sin tener que adivinar cada truco.
  */
 export function isSafeRedirect(path: string | undefined): path is string {
+  const here = 'https://umami.invalid';
   return (
-    path !== undefined && path.startsWith('/') && !path.startsWith('//') && !path.includes('\\')
+    path?.startsWith('/') === true &&
+    URL.canParse(path, here) &&
+    new URL(path, here).origin === here
   );
 }

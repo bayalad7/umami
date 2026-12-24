@@ -1,11 +1,10 @@
 package auth
 
 import (
-	"context"      // Cancelación de cada operación.
-	"errors"       // Errores con nombre y errors.Is.
-	"strings"      // Revisar el correo y compararlo sin importar mayúsculas.
-	"time"         // Instantes.
-	"unicode/utf8" // Contar caracteres del nombre.
+	"context" // Cancelación de cada operación.
+	"errors"  // Errores con nombre y errors.Is.
+	"strings" // Revisar el correo y compararlo sin importar mayúsculas.
+	"time"    // Instantes.
 
 	"uuid" // Ids.
 )
@@ -87,7 +86,7 @@ type InvitationAcceptance struct {
 // declarada (InCompany). Sus pruebas corren contra PostgreSQL.
 type InvitationRepository interface {
 	// CreateInvitation reemplaza las pendientes al mismo correo en la sucursal y guarda la nueva, en una
-	// transacción; devuelve su id.
+	// transacción; devuelve su id. Dos a la vez al mismo correo se forman en fila: solo la última queda pendiente.
 	CreateInvitation(ctx context.Context, n NewInvitation) (uuid.UUID, error)
 	// InvitationByToken busca la invitación por la huella de su token (sirva o no); found es false si no existe.
 	InvitationByToken(ctx context.Context, tokenHash string) (inv StoredInvitation, found bool, err error)
@@ -120,12 +119,13 @@ func NewInvitationService(svc *Service, repo InvitationRepository) *InvitationSe
 }
 
 // validEmail hace la revisión mínima de un correo (la misma que el CHECK de users.email e invitations.email, más el
-// largo del contrato): de 3 a 254 bytes, una sola @ con algo antes y después, sin espacios. Que el correo exista lo
+// largo del contrato): de 3 a 254 bytes, una sola @ con algo antes y después, sin espacios de ningún tipo ni caracteres
+// de control (isSpaceOrControl, en names.go: el CHECK también los rechaza, y ahí ya sería un error 500). Que el correo exista lo
 // sabrá la persona cuando reciba el enlace.
 func validEmail(email string) bool {
 	local, domain, ok := strings.Cut(email, "@") // Cut parte el texto en la primera @ y dice si la había.
 	return ok && len(email) <= 254 && local != "" && domain != "" && !strings.Contains(domain, "@") &&
-		!strings.ContainsAny(email, " \t\r\n")
+		!strings.ContainsFunc(email, isSpaceOrControl)
 }
 
 // Create crea una invitación a la sucursal y devuelve su token, que se entrega una sola vez. Que actor tenga el
@@ -139,7 +139,8 @@ func (s *InvitationService) Create(ctx context.Context, actor Principal, branchI
 	if !validEmail(email) {
 		fields = append(fields, FieldError{"/email", "VALIDATION_FAILED", "Escribe un correo válido («nombre@dominio.mx»)."})
 	}
-	if n := utf8.RuneCountInString(name); n < 1 || n > 120 {
+	name, ok := cleanName(name, 120)
+	if !ok {
 		fields = append(fields, FieldError{"/name", "VALIDATION_FAILED", "Escribe el nombre (1 a 120 caracteres)."})
 	}
 	if len(fields) > 0 {
@@ -224,7 +225,8 @@ func (s *InvitationService) AcceptWithSession(ctx context.Context, p Principal, 
 // lo mismo.
 func (s *InvitationService) AcceptNewAccount(ctx context.Context, token, name, password string, req RequestInfo) (Issued, error) {
 	var fields []FieldError
-	if n := utf8.RuneCountInString(name); n < 1 || n > 120 {
+	name, ok := cleanName(name, 120)
+	if !ok {
 		fields = append(fields, FieldError{"/name", "VALIDATION_FAILED", "Escribe tu nombre (1 a 120 caracteres)."})
 	}
 	if fe := ValidateNewPassword("/password", password); fe != nil {

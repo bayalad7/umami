@@ -22,10 +22,14 @@ import (
 var _ auth.InvitationRepository = (*Store)(nil)
 
 // CreateInvitation cumple auth.InvitationRepository: reemplaza las pendientes al mismo correo en la sucursal y guarda la
-// nueva, en UNA transacción (si guardar falla, las anteriores siguen sirviendo).
+// nueva, en UNA transacción (si guardar falla, las anteriores siguen sirviendo). Antes toma el candado de ese correo en
+// esa sucursal: de dos a la vez, la segunda espera a la primera, la ve y la reemplaza.
 func (s *Store) CreateInvitation(ctx context.Context, n auth.NewInvitation) (uuid.UUID, error) {
 	var id uuid.UUID
 	err := s.inCompanyTx(ctx, n.CompanyID, func(_ pgx.Tx, q *sqlcgen.Queries) error {
+		if err := q.LockInvitationsTo(ctx, sqlcgen.LockInvitationsToParams{BranchID: n.BranchID, Email: n.Email}); err != nil {
+			return err
+		}
 		if _, err := q.SupersedeInvitations(ctx, sqlcgen.SupersedeInvitationsParams{Now: ts(n.Now), CompanyID: n.CompanyID,
 			BranchID: n.BranchID, Email: n.Email}); err != nil {
 			return err

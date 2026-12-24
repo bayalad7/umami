@@ -5,17 +5,16 @@
  * @packageDocumentation
  */
 
-import { Button, Icon } from '@umami/ui';
+import { Icon } from '@umami/ui';
 import { Link, useRouteContext } from '@tanstack/react-router';
 
-import { useLogout } from '../logout';
 import { CenteredPage } from './common';
+import { LogoutButton } from './LogoutButton';
 import { rolesText } from './roles';
 
 /** La pantalla para elegir sucursal. */
 export function ChooseBranch() {
   const { session } = useRouteContext({ from: '/sucursal' });
-  const logout = useLogout();
 
   return (
     <CenteredPage title="¿En qué sucursal?">
@@ -49,14 +48,7 @@ export function ChooseBranch() {
           Cambiar de empresa
         </Link>
       ) : null}
-      <Button
-        variant="ghost"
-        onPress={() => {
-          logout.mutate();
-        }}
-      >
-        Salir
-      </Button>
+      <LogoutButton kind={session.kind} />
     </CenteredPage>
   );
 }

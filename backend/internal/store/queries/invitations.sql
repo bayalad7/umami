@@ -1,3 +1,9 @@
+-- name: LockInvitationsTo :exec
+-- Forma en fila a quienes invitan al mismo correo en la misma sucursal, hasta que termine la transacción. Sin esto, dos
+-- invitaciones a la vez (un doble toque en el botón) no se ven entre sí y las dos quedan pendientes: dos enlaces que
+-- sirven. Es el mismo tipo de candado que LockCompanyMenu (catalog.sql); aquí la llave es la sucursal y el correo.
+SELECT pg_advisory_xact_lock(hashtextextended('invite:' || sqlc.arg(branch_id)::uuid::text || ':' || lower(sqlc.arg(email)::text), 0));
+
 -- name: SupersedeInvitations :execrows
 -- Reemplaza las invitaciones pendientes al mismo correo (sin importar mayúsculas) en la misma sucursal: invitar otra
 -- vez deja sin efecto los enlaces anteriores que no se usaron. Devuelve cuántas reemplazó.

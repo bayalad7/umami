@@ -165,7 +165,12 @@ func TestInviteRejectsAnInvalidEmailOrName(t *testing.T) {
 		{"correo sin arroba", "nueva.ejemplo.mx", "Nora", "/email"},
 		{"correo con espacios", "nueva @ejemplo.mx", "Nora", "/email"},
 		{"correo con dos arrobas", "a@b@ejemplo.mx", "Nora", "/email"},
+		{"correo con un espacio duro (pegado de otra app)", "nue\u00a0va@ejemplo.mx", "Nora", "/email"},
+		{"correo con un carácter de control", "nue\vva@ejemplo.mx", "Nora", "/email"},
+		{"correo con un nulo", "nue\x00va@ejemplo.mx", "Nora", "/email"},
 		{"nombre vacío", "nueva@ejemplo.mx", "", "/name"},
+		{"nombre de solo espacios", "nueva@ejemplo.mx", "   ", "/name"},
+		{"nombre con un nulo", "nueva@ejemplo.mx", "No\x00ra", "/name"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -175,6 +180,30 @@ func TestInviteRejectsAnInvalidEmailOrName(t *testing.T) {
 				t.Errorf("error = %v; se esperaba un dato inválido en %s", err, tc.field)
 			}
 		})
+	}
+}
+
+// TestInvitingTwiceAtOnceLeavesOnlyOneLinkWorking comprueba que, si cuatro peticiones invitan al mismo correo a la vez
+// (un doble toque en el botón, dos administradores), solo queda pendiente una: las demás se reemplazan aunque hayan
+// llegado juntas y con otras mayúsculas.
+func TestInvitingTwiceAtOnceLeavesOnlyOneLinkWorking(t *testing.T) {
+	w := newInviteWorld(t)
+	var wg sync.WaitGroup // Espera a que terminen todas las goroutines.
+	for _, mail := range []string{"nueva@ejemplo.mx", "Nueva@ejemplo.mx", "NUEVA@ejemplo.mx", "nueva@Ejemplo.mx"} {
+		wg.Go(func() { // wg.Go lanza la función en una goroutine y la cuenta.
+			if _, err := w.invitations.Create(t.Context(), adminOf(w.a), w.a.branch, mail, "Nora", []string{"MES"}, false, w.req); err != nil {
+				t.Errorf("invitar a %s: %v", mail, err)
+			}
+		})
+	}
+	wg.Wait()
+	var pending, superseded int
+	if err := w.db.Admin.QueryRow(t.Context(), `SELECT count(*) FILTER (WHERE superseded_at IS NULL),
+		count(*) FILTER (WHERE superseded_at IS NOT NULL) FROM invitations`).Scan(&pending, &superseded); err != nil {
+		t.Fatal(err)
+	}
+	if pending != 1 || superseded != 3 {
+		t.Errorf("quedaron %d pendientes y %d reemplazadas; se esperaban 1 y 3", pending, superseded)
 	}
 }
 

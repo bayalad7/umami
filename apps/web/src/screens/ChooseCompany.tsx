@@ -12,16 +12,15 @@ import { Button } from '@umami/ui';
 import { useMutation } from '@tanstack/react-query';
 import { useNavigate, useRouteContext } from '@tanstack/react-router';
 
-import { useLogout } from '../logout';
-import { sessionKey } from '../session';
+import { replaceSession } from '../session';
 import { CenteredPage } from './common';
+import { LogoutButton } from './LogoutButton';
 
 /** La pantalla para elegir empresa. */
 export function ChooseCompany() {
   // `session` lo agregó la guarda de esta ruta a su contexto.
   const { api, queryClient, session } = useRouteContext({ from: '/empresa' });
   const navigate = useNavigate();
-  const logout = useLogout();
 
   const choose = useMutation({
     mutationFn: async (companyId: string) => {
@@ -35,8 +34,7 @@ export function ChooseCompany() {
     },
     onSuccess: async (next) => {
       // Las consultas de la empresa anterior ya no sirven: se olvidan antes de guardar la sesión nueva.
-      queryClient.clear();
-      queryClient.setQueryData(sessionKey, next);
+      replaceSession(queryClient, next);
       await navigate({ to: '/' });
     },
   });
@@ -68,14 +66,7 @@ export function ChooseCompany() {
           No pudimos abrir esa empresa. Inténtalo otra vez.
         </p>
       ) : null}
-      <Button
-        variant="ghost"
-        onPress={() => {
-          logout.mutate();
-        }}
-      >
-        Salir
-      </Button>
+      <LogoutButton kind={session.kind} />
     </CenteredPage>
   );
 }

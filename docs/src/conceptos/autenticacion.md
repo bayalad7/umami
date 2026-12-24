@@ -142,6 +142,11 @@ La tablet usa la misma app del personal, no otra ([ADR-0027](../adr/0027-apps-we
 - **A dónde va cada quien al abrir la app:** sin sesión, una tablet emparejada va a `/tablet` y cualquier otro equipo a
   `/entrar` (la app pregunta `GET /v1/device`: `200` si está emparejada, `401` si no).
 - **Salir en una sesión de PIN** se llama «Cambiar de usuario» y vuelve a «¿Quién eres?»; la tablet sigue emparejada.
+- **Si la API no pudo cerrar la sesión** (se cortó la red), la app no finge que salió: se queda donde está y lo dice. La
+  cookie es `HttpOnly` y solo la API la puede quitar; si la pantalla dijera «ya saliste», la siguiente persona entraría
+  con la cuenta anterior.
+- **La lista de «¿Quién eres?» se actualiza sola cada minuto:** se entera de un alta, de un PIN nuevo, de que venció un
+  bloqueo o de que dieron de baja la tablet, sin que nadie la recargue.
 - **El teclado del PIN** muestra puntos y nunca los números, tiene teclas de al menos 64 px, acepta el teclado físico y
   anuncia a los lectores de pantalla cuántos números van.
 
@@ -347,6 +352,8 @@ sequenceDiagram
 - **Por qué una sola transacción:** aceptar marca la invitación con un `UPDATE` que solo la toma si sigue pendiente.
   Si dos personas aceptan a la vez, la segunda espera el candado de la fila y ya no la encuentra: `404`. Si algo falla
   (el correo ya existía), no queda nada: ni la persona, ni la contraseña, ni la invitación aceptada.
+- **Invitar dos veces a la vez** al mismo correo en la misma sucursal (un doble toque) deja sirviendo un solo enlace: las
+  dos peticiones se forman en fila con un candado de PostgreSQL y la segunda reemplaza a la primera.
 - **Por qué el token va después de `#`:** el fragmento de una dirección no se manda al servidor web ni en el encabezado
   `Referer`, así que el enlace no queda en los registros de Caddy. La pantalla lo lee y lo manda a la API.
 - **Por qué la función devuelve solo la empresa:** igual que al iniciar sesión, antes de saber la empresa la única puerta

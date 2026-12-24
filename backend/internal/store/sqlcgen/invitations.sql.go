@@ -165,6 +165,23 @@ func (q *Queries) GetInvitationByToken(ctx context.Context, arg GetInvitationByT
 	return i, err
 }
 
+const lockInvitationsTo = `-- name: LockInvitationsTo :exec
+SELECT pg_advisory_xact_lock(hashtextextended('invite:' || $1::uuid::text || ':' || lower($2::text), 0))
+`
+
+type LockInvitationsToParams struct {
+	BranchID uuid.UUID
+	Email    string
+}
+
+// Forma en fila a quienes invitan al mismo correo en la misma sucursal, hasta que termine la transacción. Sin esto, dos
+// invitaciones a la vez (un doble toque en el botón) no se ven entre sí y las dos quedan pendientes: dos enlaces que
+// sirven. Es el mismo tipo de candado que LockCompanyMenu (catalog.sql); aquí la llave es la sucursal y el correo.
+func (q *Queries) LockInvitationsTo(ctx context.Context, arg LockInvitationsToParams) error {
+	_, err := q.db.Exec(ctx, lockInvitationsTo, arg.BranchID, arg.Email)
+	return err
+}
+
 const supersedeInvitations = `-- name: SupersedeInvitations :execrows
 UPDATE invitations
 SET superseded_at = $1

@@ -13,14 +13,15 @@
  * @packageDocumentation
  */
 
-import { Button, Card, PinPad } from '@umami/ui';
+import { Card, PinPad } from '@umami/ui';
 import { useMutation } from '@tanstack/react-query';
 import { useNavigate, useRouteContext } from '@tanstack/react-router';
 import { useState } from 'react';
 
-import { useLogout } from '../logout';
-import { ApiError, firstFieldCode, firstFieldMessage, networkMessage, waitText } from '../messages';
-import { sessionKey } from '../session';
+import { ApiError, firstFieldCode, firstFieldMessage } from '../messages';
+import { replaceSession, sessionKey } from '../session';
+import { LogoutButton } from './LogoutButton';
+import { pinErrorMessage } from './TabletScreen';
 
 /** Los pasos del cambio. */
 type Step = 'current' | 'new' | 'confirm';
@@ -42,12 +43,6 @@ export function changePinFailure(error: unknown): { step: Step; message: string 
     if (error.code === 'INVALID_PIN') {
       return { step: 'current', message: 'Ese no es tu PIN actual. Vuelve a intentarlo.' };
     }
-    if (error.code === 'PIN_LOCKED') {
-      return {
-        step: 'current',
-        message: `Demasiados intentos. Espera ${waitText(error.retryAfter)}.`,
-      };
-    }
     if (error.code === 'VALIDATION_FAILED') {
       const field = firstFieldCode(error.problem);
       if (field === 'PIN_TOO_SIMPLE') {
@@ -62,14 +57,14 @@ export function changePinFailure(error: unknown): { step: Step; message: string 
       return { step: 'new', message: firstFieldMessage(error.problem) ?? 'Elige otro PIN.' };
     }
   }
-  return { step: 'current', message: networkMessage };
+  // Bloqueado, deshabilitado, la tablet en pausa o sin red: los mismos mensajes que al entrar con PIN.
+  return { step: 'current', message: pinErrorMessage(error) };
 }
 
 /** La pantalla para cambiar el PIN. */
 export function ChangePinScreen() {
   const { api, queryClient, session } = useRouteContext({ from: '/tablet/cambiar-pin' });
   const navigate = useNavigate();
-  const logout = useLogout();
 
   const [step, setStep] = useState<Step>('current');
   const [current, setCurrent] = useState('');
@@ -91,7 +86,13 @@ export function ChangePinScreen() {
       queryClient.setQueryData(sessionKey, next);
       await navigate({ to: '/' });
     },
-    onError: (error) => {
+    onError: async (error) => {
+      if (error instanceof ApiError && error.code === 'UNAUTHENTICATED') {
+        // La sesión venció mientras escribía: no hay PIN que corregir, hay que volver a entrar.
+        replaceSession(queryClient, null);
+        await navigate({ to: '/' });
+        return;
+      }
       const failure = changePinFailure(error);
       // Se borra desde el paso al que hay que volver: lo escrito después ya no sirve.
       if (failure.step === 'current') setCurrent('');
@@ -107,6 +108,10 @@ export function ChangePinScreen() {
     setMessage(undefined);
     if (step === 'current') {
       setStep('new');
+    } else if (step === 'new' && fresh === current) {
+      // La API también lo rechaza, pero con el mismo código que un PIN fácil de adivinar: aquí se dice cuál es el problema.
+      setFresh('');
+      setMessage('Ese es el PIN que ya tienes. Elige uno distinto.');
     } else if (step === 'new') {
       setStep('confirm');
     } else if (again !== fresh) {
@@ -139,20 +144,17 @@ export function ChangePinScreen() {
           key={step}
           label={stepLabels[step]}
           value={value}
-          onChange={setValue}
+          onChange={(digits) => {
+            setValue(digits);
+            // Al escribir de nuevo, el mensaje anterior ya no aplica.
+            setMessage(undefined);
+          }}
           onSubmit={next}
           submitLabel={step === 'confirm' ? 'Cambiar PIN' : 'Siguiente'}
           isPending={change.isPending}
           errorMessage={message}
         />
-        <Button
-          variant="ghost"
-          onPress={() => {
-            logout.mutate();
-          }}
-        >
-          Cambiar de usuario
-        </Button>
+        <LogoutButton kind={session.kind} />
       </Card>
     </main>
   );

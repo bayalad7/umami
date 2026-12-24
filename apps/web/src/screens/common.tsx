@@ -73,7 +73,8 @@ export function NotFoundScreen() {
   return (
     <Notice icon="info" title="No encontramos esta página">
       <p>La dirección no existe o no tienes acceso a esta sucursal.</p>
-      <Link to=".." className="font-semibold text-accent-text underline">
+      {/* A la raíz, que decide a dónde va cada quien; «..» desde una sucursal ajena regresaba a esa misma sucursal. */}
+      <Link to="/" className="font-semibold text-accent-text underline">
         Ir al inicio
       </Link>
     </Notice>

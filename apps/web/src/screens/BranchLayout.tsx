@@ -3,7 +3,8 @@
  *
  * Cómo se adapta (solo con clases de Tailwind sobre los tokens, sin medidas a mano):
  * - **Celular y tablet vertical:** arriba, el encabezado con la sucursal y «Salir»; debajo, las áreas en una fila que
- *   se desliza de lado si no caben.
+ *   se desliza de lado si no caben. «Cambiar sucursal» y «Cambiar mi PIN» van en la portada ({@link BranchHome}), para
+ *   no quitarle alto a la pantalla de trabajo.
  * - **Tablet horizontal y computadora (`lg:`):** una columna a la izquierda con el encabezado, las áreas una debajo de
  *   otra y, al final, la persona, «Cambiar sucursal» y «Salir».
  *
@@ -13,11 +14,12 @@
  * @packageDocumentation
  */
 
-import { Button, cx, focusRingNative, Icon, Logo } from '@umami/ui';
+import { cx, focusRingNative, Icon, Logo } from '@umami/ui';
 import { Link, Outlet, useRouteContext } from '@tanstack/react-router';
 
 import { areas, areasOf } from '../access';
-import { useLogout } from '../logout';
+import { AccountLinks } from './AccountLinks';
+import { LogoutButton } from './LogoutButton';
 import { rolesText } from './roles';
 
 /**
@@ -34,23 +36,6 @@ const navLink = cx(
 export function BranchLayout() {
   // `session` y `branch` los dejó la guarda de `/s/$branchId` en el contexto: aquí ya se sabe que trabaja aquí.
   const { session, branch } = useRouteContext({ from: '/s/$branchId' });
-  const logout = useLogout();
-  const severalBranches = session.branches.length > 1;
-  // En una tablet (sesión de PIN), salir es «Cambiar de usuario»: la tablet sigue emparejada (ADR-0026 §5).
-  const pin = session.kind === 'pin';
-
-  const exit = (
-    <Button
-      variant="ghost"
-      icon={pin ? 'user' : 'back'}
-      isPending={logout.isPending}
-      onPress={() => {
-        logout.mutate();
-      }}
-    >
-      {pin ? 'Cambiar de usuario' : 'Salir'}
-    </Button>
-  );
 
   return (
     <div className="flex min-h-dvh flex-col bg-surface-canvas lg:flex-row">
@@ -62,7 +47,9 @@ export function BranchLayout() {
             <span className="truncate font-bold">{branch.name}</span>
             <span className="truncate text-sm text-ink-secondary">{session.company?.name}</span>
           </div>
-          <div className="lg:hidden">{exit}</div>
+          <div className="lg:hidden">
+            <LogoutButton kind={session.kind} />
+          </div>
         </header>
 
         <nav aria-label="Áreas de la sucursal">
@@ -99,17 +86,8 @@ export function BranchLayout() {
             <span className="font-semibold">{session.user.name}</span>
             <span className="text-sm text-ink-secondary">{rolesText(branch.roles)}</span>
           </div>
-          {severalBranches ? (
-            <Link to="/sucursal" className={cx(navLink, 'px-0')}>
-              Cambiar sucursal
-            </Link>
-          ) : null}
-          {pin ? (
-            <Link to="/tablet/cambiar-pin" className={cx(navLink, 'px-0')}>
-              Cambiar mi PIN
-            </Link>
-          ) : null}
-          {exit}
+          <AccountLinks session={session} />
+          <LogoutButton kind={session.kind} />
         </div>
       </aside>
 

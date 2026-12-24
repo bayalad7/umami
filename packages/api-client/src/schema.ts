@@ -1655,7 +1655,10 @@ export interface components {
         };
         InvitationRequest: {
             email: components["schemas"]["Email"];
-            /** @description Cómo se llamará en esta empresa mientras acepta. Si ya tiene cuenta, se queda el nombre que ella puso. */
+            /**
+             * @description Cómo se llamará en esta empresa mientras acepta. Si ya tiene cuenta, se queda el nombre que ella puso.
+             *     No puede ser solo espacios ni llevar caracteres de control; los espacios de las orillas se quitan.
+             */
             name: string;
             /** @description Roles en la sucursal. */
             roles: components["schemas"]["BranchRole"][];
@@ -1690,6 +1693,7 @@ export interface components {
          *     cuenta.
          */
         InvitationAccept: {
+            /** @description No puede ser solo espacios ni llevar caracteres de control; los espacios de las orillas se quitan. */
             name?: string;
             password?: components["schemas"]["NewPassword"];
             delivery?: components["schemas"]["TokenDelivery"];
@@ -1714,6 +1718,7 @@ export interface components {
             created_at: components["schemas"]["Timestamp"];
         };
         DeviceRequest: {
+            /** @description No puede ser solo espacios ni llevar caracteres de control; los espacios de las orillas se quitan. */
             name: string;
             kind: components["schemas"]["DeviceKind"];
         };
@@ -1757,7 +1762,10 @@ export interface components {
         };
         /** @description Una persona que solo entra con PIN, con sus roles en la sucursal y su PIN temporal (CU-023). */
         StaffRequest: {
-            /** @description Como la verá el personal en la lista del dispositivo, en las comandas y en el registro. */
+            /**
+             * @description Como la verá el personal en la lista del dispositivo, en las comandas y en el registro.
+             *     No puede ser solo espacios ni llevar caracteres de control; los espacios de las orillas se quitan.
+             */
             name: string;
             roles: components["schemas"]["BranchRole"][];
             /**

@@ -274,6 +274,10 @@ type Querier interface {
 	// forman en fila en vez de tomar el mismo número de versión. pg_advisory_xact_lock recibe un número; hashtextextended
 	// convierte el texto «menu:<empresa>» en uno de 64 bits.
 	LockCompanyMenu(ctx context.Context, companyID uuid.UUID) error
+	// Forma en fila a quienes invitan al mismo correo en la misma sucursal, hasta que termine la transacción. Sin esto, dos
+	// invitaciones a la vez (un doble toque en el botón) no se ven entre sí y las dos quedan pendientes: dos enlaces que
+	// sirven. Es el mismo tipo de candado que LockCompanyMenu (catalog.sql); aquí la llave es la sucursal y el correo.
+	LockInvitationsTo(ctx context.Context, arg LockInvitationsToParams) error
 	// Pasa los precios propios vigentes de cada sucursal de una regla reemplazada a la nueva.
 	MoveRuleOverrides(ctx context.Context, arg MoveRuleOverridesParams) error
 	// La posición que sigue a la última estación vigente de la sucursal.

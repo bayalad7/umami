@@ -2,7 +2,8 @@
 // que ya no sirve.
 
 import type { Schemas } from '@umami/api-client';
-import { screen } from '@testing-library/react';
+import { focusManager } from '@tanstack/react-query';
+import { act, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
@@ -147,6 +148,42 @@ describe('la invitación', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Salir para aceptarla' }));
     expect(await screen.findByLabelText('Tu nombre')).toBeInTheDocument();
     expect(state.session).toBeNull();
+  });
+
+  it('si no se pudo cerrar la sesión de la otra persona, lo dice y no ofrece crear la cuenta', async () => {
+    const { handler } = invitationWorld({ session: sessionWith(['ADM']) });
+    renderApp(link, (route, body) =>
+      route === 'POST /v1/auth/logout'
+        ? { status: 500, body: problem(500, 'INTERNAL_ERROR') }
+        : handler(route, body),
+    );
+    await userEvent.click(await screen.findByRole('button', { name: 'Salir para aceptarla' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('sigue abierta en este equipo');
+    expect(screen.queryByLabelText('Tu nombre')).not.toBeInTheDocument();
+  });
+
+  it('si al volver a la pestaña falla la actualización, no se pierde lo escrito', async () => {
+    const { handler } = invitationWorld({});
+    const state = { limited: false };
+    const { calls } = renderApp(link, (route, body) =>
+      state.limited && route.startsWith('GET /v1/invitations/')
+        ? { status: 429, body: problem(429, 'RATE_LIMITED') }
+        : handler(route, body),
+    );
+    await userEvent.type(await screen.findByLabelText('Tu nombre'), 'Nora');
+    state.limited = true;
+    const before = calls.length;
+    // `focusManager` es como Query se entera de que la pestaña volvió a verse; aquí se simula irse y regresar.
+    act(() => {
+      focusManager.setFocused(false);
+      focusManager.setFocused(true);
+    });
+    await waitFor(() => {
+      expect(calls.length).toBeGreaterThan(before);
+    });
+    focusManager.setFocused(undefined);
+    expect(await screen.findByLabelText('Tu nombre')).toHaveValue('Nora');
+    expect(screen.queryByText('No pudimos abrir la invitación')).not.toBeInTheDocument();
   });
 
   it('un enlace usado, vencido o reemplazado dice que ya no sirve', async () => {

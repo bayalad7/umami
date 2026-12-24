@@ -19,7 +19,7 @@ import { useState, type SubmitEvent } from 'react';
 
 import { isSafeRedirect } from '../access';
 import { ApiError, waitText } from '../messages';
-import { sessionKey } from '../session';
+import { replaceSession } from '../session';
 import { CenteredPage } from './common';
 
 /** Lo que se escribe en la entrada. */
@@ -70,7 +70,7 @@ export function LoginScreen() {
       return data;
     },
     onSuccess: async (session) => {
-      queryClient.setQueryData(sessionKey, session);
+      replaceSession(queryClient, session);
       // A donde iba, si es de esta app; si no, a la raíz, que decide (empresa, sucursal o la única sucursal).
       await (isSafeRedirect(redirect) ? navigate({ href: redirect }) : navigate({ to: '/' }));
     },

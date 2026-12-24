@@ -145,4 +145,47 @@ describe('las guardas del router', () => {
       true,
     );
   });
+
+  it('si la API no pudo cerrar la sesión, no finge que salió: se queda y lo dice', async () => {
+    // La cookie es HttpOnly: si la petición falla, la sesión sigue abierta y la siguiente persona entraría con ella.
+    const { router } = renderApp(`/s/${ids.centro}`, (route) => {
+      if (route === 'GET /v1/auth/session') return { status: 200, body: sessionWith(['ADM']) };
+      if (route === 'POST /v1/auth/logout') {
+        return { status: 500, body: problem(500, 'INTERNAL_ERROR') };
+      }
+      return undefined;
+    });
+    await screen.findByRole('heading', { name: 'Hola, Ana Ficticia' });
+    const [exit] = screen.getAllByRole('button', { name: 'Salir' });
+    if (exit === undefined) throw new Error('falta el botón «Salir»');
+    await userEvent.click(exit);
+    expect(await screen.findByRole('alert')).toHaveTextContent('sigue abierta en este equipo');
+    expect(router.state.location.pathname).toBe(`/s/${ids.centro}`);
+  });
+
+  it('desde una sucursal ajena, «Ir al inicio» lleva a la suya', async () => {
+    const { router } = renderApp(`/s/${ids.playa}/admin`, withSession(sessionWith(['ADM'])));
+    await userEvent.click(await screen.findByRole('link', { name: 'Ir al inicio' }));
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe(`/s/${ids.centro}`);
+    });
+  });
+
+  it('la portada ofrece cambiar de sucursal a quien trabaja en varias (en el celular no hay columna)', async () => {
+    const several = sessionWith(['MES'], {
+      branches: [
+        { id: ids.centro, name: 'Centro', roles: ['MES'], can_take_orders: true },
+        { id: ids.playa, name: 'Playa', roles: ['MES'], can_take_orders: true },
+      ],
+    });
+    const { router } = renderApp(`/s/${ids.centro}`, withSession(several));
+    await screen.findByRole('heading', { name: 'Hola, Ana Ficticia' });
+    // `main` es la parte de la portada, sin la columna de la izquierda.
+    const home = within(screen.getByRole('main'));
+    expect(home.queryByRole('link', { name: 'Cambiar mi PIN' })).not.toBeInTheDocument();
+    await userEvent.click(home.getByRole('link', { name: 'Cambiar sucursal' }));
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe('/sucursal');
+    });
+  });
 });

@@ -26,9 +26,10 @@ import { useLocation, useNavigate, useRouteContext } from '@tanstack/react-route
 import { useState, type SubmitEvent } from 'react';
 
 import type { Session } from '../access';
-import { ApiError, firstFieldMessage, networkMessage } from '../messages';
-import { sessionKey, sessionQuery } from '../session';
+import { ApiError, firstFieldMessage, networkMessage, waitText } from '../messages';
+import { closeSession, replaceSession, sessionKey, sessionQuery } from '../session';
 import { CenteredPage, Notice, PendingScreen } from './common';
+import { logoutErrorMessage } from './LogoutButton';
 import { loginErrorMessage } from './LoginScreen';
 import { rolesText } from './roles';
 
@@ -89,7 +90,9 @@ export function InvitationScreen() {
   if (preview.isPending || session.isPending) {
     return <PendingScreen />;
   }
-  if (preview.isError || session.isError) {
+  // Solo si nunca hubo respuesta: al volver a la pestaña (de copiar la contraseña, por ejemplo) se pregunta otra vez, y
+  // si esa vez falla no se le borra a la persona lo que ya escribió.
+  if (preview.data === undefined || session.data === undefined) {
     return (
       <Notice icon="error" title="No pudimos abrir la invitación">
         <p>{networkMessage}</p>
@@ -138,8 +141,7 @@ function Invitation({
 
   /** Después de aceptar: se olvida lo anterior, se guarda la sesión nueva y se va a la raíz sin dejar el enlace atrás. */
   const enter = async (next: Session) => {
-    queryClient.clear();
-    queryClient.setQueryData(sessionKey, next);
+    replaceSession(queryClient, next);
     await navigate({ to: '/', replace: true });
   };
 
@@ -194,16 +196,27 @@ interface AcceptProps {
 
 /** Ya entró con el correo de la invitación: solo confirma. */
 function AcceptWithSession({ accept, enter, onLinkGone }: AcceptProps) {
+  const { queryClient } = useRouteContext({ from: '__root__' });
   const mutation = useMutation({
     mutationFn: () => accept({}),
     onSuccess: enter,
-    onError: onLinkGone,
+    onError: (error) => {
+      onLinkGone(error);
+      // La sesión venció o cambió en otra pestaña: se vuelve a preguntar y la pantalla ofrece el camino que toque.
+      if (error instanceof ApiError && error.code !== 'NOT_FOUND') {
+        void queryClient.invalidateQueries({ queryKey: sessionKey });
+      }
+    },
   });
+  const failure =
+    mutation.error instanceof ApiError && mutation.error.code === 'RATE_LIMITED'
+      ? `Demasiados intentos. Espera ${waitText(mutation.error.retryAfter)} y vuelve a intentarlo.`
+      : networkMessage;
   return (
     <>
       {mutation.isError ? (
         <p role="alert" className="text-error-text">
-          {networkMessage}
+          {failure}
         </p>
       ) : null}
       <Button
@@ -223,11 +236,10 @@ function AcceptWithSession({ accept, enter, onLinkGone }: AcceptProps) {
 function SignedInAsSomeoneElse({ session, email }: { session: Session; email: string }) {
   const { api, queryClient } = useRouteContext({ from: '__root__' });
   const logout = useMutation({
-    mutationFn: async () => {
-      await api.POST('/v1/auth/logout');
-    },
-    // Se queda en esta pantalla: sin sesión, ofrece los dos caminos.
-    onSettled: () => {
+    mutationFn: () => closeSession(api),
+    // Se queda en esta pantalla: sin sesión, ofrece los dos caminos. Si no se pudo cerrar, lo dice: con la cookie de la
+    // otra persona todavía viva, la API rechazaría crear la cuenta.
+    onSuccess: () => {
       queryClient.setQueryData(sessionKey, null);
     },
   });
@@ -246,6 +258,11 @@ function SignedInAsSomeoneElse({ session, email }: { session: Session; email: st
       >
         Salir para aceptarla
       </Button>
+      {logout.isError ? (
+        <p role="alert" className="text-error-text">
+          {logoutErrorMessage}
+        </p>
+      ) : null}
     </>
   );
 }

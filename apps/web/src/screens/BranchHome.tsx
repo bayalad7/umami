@@ -8,6 +8,7 @@ import { cx, focusRingNative, Icon } from '@umami/ui';
 import { Link, useRouteContext } from '@tanstack/react-router';
 
 import { areas, areasOf } from '../access';
+import { AccountLinks } from './AccountLinks';
 import { rolesText } from './roles';
 
 /** La portada de la sucursal. */
@@ -44,6 +45,10 @@ export function BranchHome() {
           </li>
         ))}
       </ul>
+      {/* En computadora estos enlaces ya están en la columna de la izquierda (BranchLayout). */}
+      <div className="grid justify-items-start lg:hidden">
+        <AccountLinks session={session} />
+      </div>
     </div>
   );
 }

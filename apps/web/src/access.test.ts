@@ -138,6 +138,9 @@ describe('isSafeRedirect', () => {
     { path: 'https://otro.example/robar', safe: false },
     { path: '//otro.example/robar', safe: false },
     { path: '/\\otro.example', safe: false },
+    // El navegador quita tabuladores y saltos de línea: estas dos son «//otro.example» para él.
+    { path: '/\t/otro.example', safe: false },
+    { path: '/\n/otro.example', safe: false },
     { path: 'javascript:alert(1)', safe: false },
   ])('$path → $safe', ({ path, safe }) => {
     expect(isSafeRedirect(path)).toBe(safe);

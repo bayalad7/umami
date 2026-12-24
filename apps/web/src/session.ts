@@ -13,9 +13,11 @@
  */
 
 import type { UmamiClient } from '@umami/api-client';
-import { queryOptions } from '@tanstack/react-query';
+import { queryOptions, type QueryClient } from '@tanstack/react-query';
 
 import type { Session } from './access';
+import { deviceKey } from './device';
+import { ApiError } from './messages';
 
 /**
  * La llave de la sesión en la caché de Query.
@@ -60,4 +62,33 @@ export function sessionQuery(api: UmamiClient) {
     queryFn: () => fetchSession(api),
     staleTime: 30_000,
   });
+}
+
+/**
+ * Cambia la sesión guardada por otra (o por `null`, sin sesión) y olvida todo lo que se guardó con la anterior: la
+ * siguiente persona, u otra empresa, no debe ver nada de la de antes. Lo del dispositivo se queda: la tablet sigue
+ * emparejada, entre quien entre.
+ *
+ * Por qué una sola función: entrar con correo, con PIN, elegir empresa, aceptar una invitación y salir hacen lo mismo;
+ * si cada pantalla lo hiciera a su manera, bastaría que una olvidara borrar para mostrar datos de otra persona.
+ */
+export function replaceSession(queryClient: QueryClient, session: Session | null): void {
+  queryClient.removeQueries({
+    predicate: ({ queryKey }) => queryKey[0] !== deviceKey[0] && queryKey[0] !== sessionKey[0],
+  });
+  queryClient.setQueryData(sessionKey, session);
+}
+
+/**
+ * Cierra la sesión en la API (`POST /v1/auth/logout`). Si no se pudo, lanza un {@link ApiError}.
+ *
+ * Por qué la falla no se ignora: la cookie de la sesión es `HttpOnly` y solo la API la puede quitar. Si la petición no
+ * llegó, la sesión SIGUE abierta aunque la pantalla diga lo contrario, y la siguiente persona que abra la app en ese
+ * equipo entraría con la cuenta anterior. Un `401` sí cuenta como cerrada: esa sesión ya no existía.
+ */
+export async function closeSession(api: UmamiClient): Promise<void> {
+  const { error, response } = await api.POST('/v1/auth/logout');
+  if (!response.ok && response.status !== 401) {
+    throw new ApiError(error, response.headers.get('Retry-After'));
+  }
 }
