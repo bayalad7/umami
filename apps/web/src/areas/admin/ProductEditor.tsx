@@ -54,6 +54,7 @@ import {
 } from '../../menu/api';
 import { blankProduct, docOfProduct } from '../../menu/doc';
 import { editorStateOf, withDoc, withTable, type EditorState } from '../../menu/editor-state';
+import { adjustmentsOf, availabilityQuery, branchSettingsQuery } from '../../menu/branch-api';
 import { menuErrorMessage } from '../../menu/messages';
 import { fieldErrorsOf, hasErrors, menuProblemsOf } from '../../menu/problems';
 import { useDebounced } from '../../menu/useDebounced';
@@ -61,6 +62,8 @@ import { ApiError } from '../../messages';
 import { ErrorScreen, Notice, PendingScreen } from '../../screens/common';
 import { DataSection } from './editor/DataSection';
 import { GroupsSection } from './editor/GroupsSection';
+import { BranchSection } from './editor/BranchSection';
+import { CustomerPreview, type PreviewBranch } from './editor/CustomerPreview';
 import { PricesSection } from './editor/PricesSection';
 import { ProblemSummary } from './editor/ProblemNote';
 import { VariantsSection } from './editor/VariantsSection';
@@ -263,6 +266,22 @@ function ProductForm({
   onReload,
 }: ProductFormProps) {
   const { api, branch } = useRouteContext({ from: '/s/$branchId/admin' });
+  // Los ajustes de la sucursal, para ver el precio «como en la sucursal» (solo de un producto guardado: los precios
+  // propios apuntan a sus reglas). Son las mismas consultas que usa la tarjeta de la sucursal: TanStack Query las pide
+  // una sola vez.
+  const branchSettings = useQuery({
+    ...branchSettingsQuery(api, branch.id),
+    enabled: saved !== null,
+  });
+  const branchBlocks = useQuery({ ...availabilityQuery(api, branch.id), enabled: saved !== null });
+  const previewBranch: PreviewBranch | undefined =
+    branchSettings.data !== undefined && branchBlocks.data !== undefined
+      ? {
+          id: branch.id,
+          name: branch.name,
+          adjustments: adjustmentsOf(branchSettings.data, branchBlocks.data),
+        }
+      : undefined;
 
   // Concepto — `useState(() => …)`: la función solo corre en el primer render; el estado inicial no se recalcula cada
   // vez que la pantalla se vuelve a pintar.
@@ -485,6 +504,12 @@ function ProductForm({
           savedRules={isNew ? [] : start.price_rules}
           problems={problems}
         />
+        <CustomerPreview
+          doc={doc}
+          {...(saved === null ? {} : { productId: saved.product.id })}
+          {...(previewBranch === undefined ? {} : { branch: previewBranch })}
+        />
+        {saved !== null && <BranchSection product={saved.product} />}
       </div>
 
       <BottomBar className="flex flex-wrap items-center justify-end gap-3">

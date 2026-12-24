@@ -27,22 +27,21 @@ export default function AdminHome() {
         {label}
       </h1>
       <div className="grid gap-3 md:grid-cols-2">
-        {/* La tarjeta entera es el enlace: más fácil de tocar en una tablet. */}
-        <Link
+        {/* Cada tarjeta entera es el enlace: más fácil de tocar en una tablet. */}
+        <AdminCard
           to="/s/$branchId/admin/menu"
-          params={{ branchId: branch.id }}
-          className={cx('rounded-lg', focusRingNative)}
-        >
-          <Card className="grid h-full gap-1 hover:bg-surface-sunken">
-            <span className="flex items-center gap-2 text-lg font-bold">
-              <Icon name="menu" />
-              Menú
-            </span>
-            <span className="text-ink-secondary">
-              Secciones, productos, presentaciones, opciones y precios.
-            </span>
-          </Card>
-        </Link>
+          branchId={branch.id}
+          icon="menu"
+          title="Menú"
+          text="Secciones, productos, presentaciones, opciones y precios (de toda la empresa)."
+        />
+        <AdminCard
+          to="/s/$branchId/admin/estaciones"
+          branchId={branch.id}
+          icon="kitchen"
+          title="Estaciones"
+          text={`Dónde se prepara cada cosa en ${branch.name} y cuándo avisar que va tarde.`}
+        />
       </div>
       <ul className="grid gap-2 text-ink-secondary">
         {comingSoon.map((item) => (
@@ -53,5 +52,32 @@ export default function AdminHome() {
         ))}
       </ul>
     </section>
+  );
+}
+
+/** Una tarjeta enlace de la portada de administración. */
+function AdminCard({
+  to,
+  branchId,
+  icon,
+  title,
+  text,
+}: {
+  to: '/s/$branchId/admin/menu' | '/s/$branchId/admin/estaciones';
+  branchId: string;
+  icon: AppIconName;
+  title: string;
+  text: string;
+}) {
+  return (
+    <Link to={to} params={{ branchId }} className={cx('rounded-lg', focusRingNative)}>
+      <Card className="grid h-full gap-1 hover:bg-surface-sunken">
+        <span className="flex items-center gap-2 text-lg font-bold">
+          <Icon name={icon} />
+          {title}
+        </span>
+        <span className="text-ink-secondary">{text}</span>
+      </Card>
+    </Link>
   );
 }

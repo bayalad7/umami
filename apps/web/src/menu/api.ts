@@ -39,12 +39,13 @@ export type ProductSaved = Schemas['ProductSaved'];
 export const menuKey = ['menu'] as const;
 
 /**
- * Lanza un {@link ApiError} si la respuesta no fue buena; si fue buena, regresa sus datos.
+ * Lanza un {@link ApiError} si la respuesta no fue buena; si fue buena, regresa sus datos. También la usan las
+ * consultas de la sucursal (`branch-api.ts`).
  *
  * Concepto — genérico `<T>`: la función sirve para cualquier respuesta; TypeScript sabe que regresa el mismo tipo `T`
  * que traía `data`.
  */
-function unwrap<T>(result: { data?: T; error?: unknown; response: Response }): T {
+export function unwrap<T>(result: { data?: T; error?: unknown; response: Response }): T {
   if (result.data === undefined) {
     throw new ApiError(result.error, result.response.headers.get('Retry-After'));
   }

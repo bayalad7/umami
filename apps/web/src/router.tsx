@@ -353,6 +353,13 @@ const productRoute = createRoute({
   component: lazyRouteComponent(() => import('./areas/admin/ProductEditor'), 'EditProductScreen'),
 });
 
+/** `/s/$branchId/admin/estaciones`: las estaciones de la sucursal (basta con ser administrador de ella). */
+const stationsRoute = createRoute({
+  getParentRoute: () => adminRoute,
+  path: 'estaciones',
+  component: lazyRouteComponent(() => import('./areas/admin/StationsScreen'), 'StationsScreen'),
+});
+
 /** El árbol completo de rutas. */
 const routeTree = rootRoute.addChildren([
   indexRoute,
@@ -364,7 +371,13 @@ const routeTree = rootRoute.addChildren([
   branchChoiceRoute,
   branchRoute.addChildren([
     branchIndexRoute,
-    adminRoute.addChildren([adminIndexRoute, menuRoute, newProductRoute, productRoute]),
+    adminRoute.addChildren([
+      adminIndexRoute,
+      menuRoute,
+      newProductRoute,
+      productRoute,
+      stationsRoute,
+    ]),
     // Concepto — filtro que estrecha el tipo: `(a): a is …` le dice a TypeScript que lo que queda ya no es 'admin'.
     ...areaIds.filter((a): a is Exclude<AreaId, 'admin'> => a !== 'admin').map(areaRoute),
   ]),

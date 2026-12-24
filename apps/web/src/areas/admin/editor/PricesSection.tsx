@@ -6,22 +6,32 @@
  * (`priceTableOf`, `setCell`); cada precio que se escribe se vuelve una regla del documento al momento. Una celda
  * con un problema de la validación (por ejemplo, dos precios para la misma combinación) se marca con su mensaje.
  *
+ * Debajo de la tabla:
+ * - «Crear filas faltantes» (`addMissingRows`): si unas filas solo se distinguen por la opción de un grupo, agrega
+ *   vacías las de las opciones que faltan, para que ninguna se quede sin poder elegirse por olvido.
+ * - «Agregar fila»: una combinación nueva, eligiendo una opción (o «Cualquiera») en cada grupo.
+ *
  * @packageDocumentation
  */
 
 import { newId } from '@umami/api-client';
 import {
+  addMissingRows,
+  addRow,
   ANY_VARIANT,
   conditionLabels,
+  MAX_PRICE_ROWS,
   removeRow,
   ruleIdForCell,
   setCell,
+  type EditorCondition,
   type EditorRule,
   type EditorProduct,
   type PriceColumn,
   type PriceTable,
 } from '@umami/domain';
-import { Card, IconButton, MoneyField, SectionTitle } from '@umami/ui';
+import { Button, Card, IconButton, MoneyField, SectionTitle, Select } from '@umami/ui';
+import { useState } from 'react';
 
 import type { MenuProblem } from '../../../menu/api';
 import { problemsAt } from '../../../menu/problems';
@@ -133,6 +143,120 @@ export function PricesSection({ doc, table, onTable, savedRules, problems }: Pri
         Una celda vacía es una combinación que no se vende. Si una opción no tiene fila, el cliente
         no la puede elegir.
       </p>
+      {doc.option_groups.length > 0 && <RowTools doc={doc} table={table} onTable={onTable} />}
     </Card>
+  );
+}
+
+/** Lo que se elige en «Agregar fila»: por grupo, el id de la opción o {@link ANY_OPTION}. */
+type RowChoice = Readonly<Record<string, string>>;
+
+/** «Cualquiera» en un grupo: la fila no pregunta por ese grupo. */
+const ANY_OPTION = 'any';
+
+/** Las condiciones como texto ordenado: dos filas con el mismo texto piden lo mismo. */
+function conditionsKey(conditions: readonly EditorCondition[]): string {
+  return conditions
+    .map((c) =>
+      c.kind === 'includes'
+        ? `${c.group_id}|i|${c.option_id}`
+        : `${c.group_id}|${c.kind}|${String(c.n)}`,
+    )
+    .sort()
+    .join('&');
+}
+
+/** «Crear filas faltantes» y «Agregar fila». */
+function RowTools({
+  doc,
+  table,
+  onTable,
+}: {
+  doc: EditorProduct;
+  table: PriceTable;
+  onTable: (table: PriceTable) => void;
+}) {
+  const [choice, setChoice] = useState<RowChoice>({});
+  const [message, setMessage] = useState<string | null>(null);
+
+  const conditions: EditorCondition[] = doc.option_groups.flatMap((g) => {
+    const optionId = choice[g.id] ?? ANY_OPTION;
+    // Una opción que se borró después de elegirla cuenta como «Cualquiera».
+    if (optionId === ANY_OPTION || !g.options.some((o) => o.id === optionId)) return [];
+    return [{ group_id: g.id, kind: 'includes', option_id: optionId }];
+  });
+  const key = conditionsKey(conditions);
+  const exists = table.rows.some((r) => conditionsKey(r.conditions) === key);
+  const full = table.rows.length >= MAX_PRICE_ROWS;
+
+  return (
+    <div className="grid gap-3 border-t border-border-subtle pt-3">
+      <div className="flex flex-wrap items-center gap-3">
+        <Button
+          variant="secondary"
+          icon="add"
+          isDisabled={full}
+          onPress={() => {
+            const result = addMissingRows(table, doc, newId);
+            onTable(result.table);
+            setMessage(
+              result.added === 0
+                ? 'No falta ninguna fila: cada opción ya tiene la suya.'
+                : `Se ${result.added === 1 ? 'agregó 1 fila' : `agregaron ${String(result.added)} filas`}: ponles precio o quítalas.${result.truncated ? ` Se llegó al máximo de ${String(MAX_PRICE_ROWS)} filas.` : ''}`,
+            );
+          }}
+        >
+          Crear filas faltantes
+        </Button>
+        {message !== null && (
+          <p role="status" className="text-sm text-ink-secondary">
+            {message}
+          </p>
+        )}
+      </div>
+
+      <fieldset className="grid gap-3">
+        <legend className="mb-2 font-semibold">Agregar una fila</legend>
+        <div className="flex flex-wrap items-end gap-3">
+          {doc.option_groups.map((g, i) => {
+            const name = g.name.trim() === '' ? `Grupo ${String(i + 1)}` : g.name;
+            return (
+              <Select
+                key={g.id}
+                label={name}
+                className="min-w-48"
+                value={choice[g.id] ?? ANY_OPTION}
+                onChange={(id) => {
+                  setChoice({ ...choice, [g.id]: id });
+                }}
+                options={[
+                  { id: ANY_OPTION, label: 'Cualquiera' },
+                  ...g.options.map((o, j) => ({
+                    id: o.id,
+                    label: o.name.trim() === '' ? `Opción ${String(j + 1)}` : o.name,
+                  })),
+                ]}
+              />
+            );
+          })}
+          <Button
+            variant="secondary"
+            icon="add"
+            isDisabled={exists || full}
+            onPress={() => {
+              onTable(addRow(table, doc, conditions, newId()));
+              setMessage(null);
+            }}
+          >
+            Agregar fila
+          </Button>
+        </div>
+        {exists && (
+          <p className="text-sm text-ink-secondary">
+            Esa combinación ya tiene su fila en la tabla.
+          </p>
+        )}
+      </fieldset>
+    </div>
   );
 }

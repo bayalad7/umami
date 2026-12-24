@@ -2,7 +2,7 @@
 // administrador, qué le manda a la API y cómo responde a sus errores (problemas del menú, datos inválidos, conflicto
 // de edición). Todo se busca por su papel y su nombre accesible, como lo haría una persona.
 
-import type { Schemas } from '@umami/api-client';
+import { newId, type Schemas } from '@umami/api-client';
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
@@ -62,6 +62,47 @@ const ceviche: Schemas['MenuProduct'] = {
   ],
 };
 
+const tostadaIds = {
+  product: '019350a4-8000-7000-8000-0000000000d3',
+  variant: '019350a4-8000-7000-8000-0000000000e3',
+  group: '019350a4-8000-7000-8000-0000000000b1',
+  pescado: '019350a4-8000-7000-8000-0000000000b2',
+  pulpo: '019350a4-8000-7000-8000-0000000000b3',
+  rule: '019350a4-8000-7000-8000-0000000000a3',
+} as const;
+
+/** Una tostada con una pregunta (Proteína: Pescado o Pulpo) y precio solo para el pescado: falta la fila del pulpo. */
+const tostada: Schemas['MenuProduct'] = {
+  ...ceviche,
+  id: tostadaIds.product,
+  name: 'Tostada',
+  sort: 1,
+  variants: [{ id: tostadaIds.variant, name: 'Pieza', unit: 'unit' }],
+  option_groups: [
+    {
+      id: tostadaIds.group,
+      name: 'Proteína',
+      min: 1,
+      max: 1,
+      default_option_id: null,
+      allow_repeats: false,
+      variant_ids: null,
+      options: [
+        { id: tostadaIds.pescado, name: 'Pescado', price_delta_cents: 0 },
+        { id: tostadaIds.pulpo, name: 'Pulpo', price_delta_cents: 0 },
+      ],
+    },
+  ],
+  price_rules: [
+    {
+      id: tostadaIds.rule,
+      variant_id: null,
+      price_cents: 6000,
+      conditions: [{ group_id: tostadaIds.group, kind: 'includes', option_id: tostadaIds.pescado }],
+    },
+  ],
+};
+
 const taxProfile: Schemas['TaxProfile'] = {
   id: menuIds.tax,
   name: 'IVA 16 % incluido',
@@ -94,8 +135,13 @@ function menuApi(
   override: (route: string, body: unknown) => FakeResponse | undefined = () => undefined,
 ) {
   const categories = [ceviches, bebidas];
-  const products = [ceviche];
+  const products = [ceviche, tostada];
   let etag = 1;
+  // Lo de la sucursal Centro: sus ajustes y lo agotado (cambian con las escrituras, como en el servidor).
+  const branchProducts: Schemas['BranchProduct'][] = [];
+  const overrides: Schemas['PriceOverride'][] = [];
+  const blocks: Schemas['AvailabilityBlock'][] = [];
+  const branchPath = `/v1/branches/${ids.centro}`;
   return (route: string, body: unknown): FakeResponse | undefined => {
     const forced = override(route, body);
     if (forced !== undefined) return forced;
@@ -146,7 +192,76 @@ function menuApi(
       const saved: Schemas['ProductSaved'] = { menu_version: 8, product: created, problems: [] };
       return { status: 201, body: saved, headers: { ETag: '"1"' } };
     }
+    if (route === `GET ${branchPath}/menu/settings`) {
+      const settings: Schemas['BranchMenuSettings'] = {
+        branch_id: ids.centro,
+        menu_version: 7,
+        products: branchProducts,
+        price_overrides: overrides,
+      };
+      return { status: 200, body: settings };
+    }
+    if (route === `GET ${branchPath}/stations`) {
+      return {
+        status: 200,
+        body: { data: [frontStation], page: { next_cursor: null, has_more: false } },
+      };
+    }
+    if (route === `GET ${branchPath}/availability-blocks`) {
+      return { status: 200, body: { data: blocks, page: { next_cursor: null, has_more: false } } };
+    }
+    if (route.startsWith(`PUT ${branchPath}/menu/products/`)) {
+      const productId = route.split('/').pop() ?? '';
+      const saved = { product_id: productId, ...(body as Schemas['BranchProductInput']) };
+      branchProducts.splice(0, branchProducts.length, saved);
+      return { status: 200, body: { menu_version: 8, product: saved } };
+    }
+    if (route.startsWith(`PUT ${branchPath}/menu/price-overrides/`)) {
+      const override = {
+        rule_id: route.split('/').pop() ?? '',
+        price_cents: (body as Schemas['PriceOverrideInput']).price_cents,
+      };
+      overrides.splice(0, overrides.length, override);
+      return { status: 200, body: { menu_version: 8, price_override: override } };
+    }
+    if (route === `POST ${branchPath}/availability-blocks`) {
+      const request = body as { product_ids: string[]; option_ids: string[] };
+      const created = [
+        ...request.product_ids.map((id) => block(id, null)),
+        ...request.option_ids.map((id) => block(null, id)),
+      ];
+      blocks.push(...created);
+      return { status: 201, body: { data: created } };
+    }
     return undefined;
+  };
+}
+
+/** Una estación de ejemplo de la sucursal Centro. */
+const frontStation: Schemas['Station'] = {
+  id: '019350a4-8000-7000-8000-0000000000f5',
+  branch_id: ids.centro,
+  name: 'Barra fría',
+  kind: 'cold',
+  late_enabled: true,
+  late_after_minutes: 15,
+  sort: 0,
+  archived_at: null,
+};
+
+/** Un bloqueo de agotado de hoy, de un producto o de una opción. */
+function block(productId: string | null, optionId: string | null): Schemas['AvailabilityBlock'] {
+  return {
+    id: newId(),
+    branch_id: ids.centro,
+    product_id: productId,
+    option_id: optionId,
+    from_date: '2026-12-24',
+    to_date: '2026-12-24',
+    reason: null,
+    created_by: null,
+    created_at: '2026-12-24T18:00:00Z',
+    archived_at: null,
   };
 }
 
@@ -393,5 +508,120 @@ describe('el editor de un producto', () => {
     });
     expect(sent.price_rules).toHaveLength(1);
     expect(sent.price_rules[0]?.price_cents).toBe(3500);
+  });
+});
+
+// ---------------------------------------------------------------------------------------------------------------
+// La tabla completa, la vista previa y la sucursal (tramo C)
+// ---------------------------------------------------------------------------------------------------------------
+
+describe('la tabla de precios, la vista previa y la sucursal', () => {
+  const tostadaPath = `${menuPath}/${tostadaIds.product}`;
+
+  it('«Crear filas faltantes» agrega la fila del pulpo, vacía, y con precio ya se puede elegir', async () => {
+    renderApp(tostadaPath, menuApi(admin));
+    await screen.findByRole('textbox', { name: 'Precio de Pescado, Cualquier presentación' });
+    expect(
+      screen.queryByRole('textbox', { name: 'Precio de Pulpo, Cualquier presentación' }),
+    ).not.toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Crear filas faltantes' }));
+    expect(screen.getByText(/Se agregó 1 fila/)).toBeInTheDocument();
+    const pulpo = screen.getByRole('textbox', { name: 'Precio de Pulpo, Cualquier presentación' });
+    expect(pulpo).toHaveValue('');
+    // Otra vez: ya no falta nada.
+    await userEvent.click(screen.getByRole('button', { name: 'Crear filas faltantes' }));
+    expect(
+      screen.getByText('No falta ninguna fila: cada opción ya tiene la suya.'),
+    ).toBeInTheDocument();
+
+    // En la vista previa, sin precio el pulpo no se puede elegir; con precio, sí.
+    expect(screen.getByRole('radio', { name: /Pulpo/ })).toBeDisabled();
+    await userEvent.type(pulpo, '75');
+    expect(screen.getByRole('radio', { name: /Pulpo/ })).toBeEnabled();
+    await userEvent.click(screen.getByRole('radio', { name: /Pulpo/ }));
+    expect(screen.getByText('Precio para el cliente').parentElement).toHaveTextContent('$75.00');
+  });
+
+  it('«Agregar fila» no deja repetir una combinación que ya tiene su fila', async () => {
+    renderApp(tostadaPath, menuApi(admin));
+    await screen.findByRole('textbox', { name: 'Precio de Pescado, Cualquier presentación' });
+    // «Cualquiera» en Proteína: la fila sin condiciones todavía no existe.
+    await userEvent.click(screen.getByRole('button', { name: 'Agregar fila' }));
+    expect(
+      screen.getByRole('textbox', {
+        name: 'Precio de Cualquier combinación, Cualquier presentación',
+      }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Agregar fila' })).toBeDisabled();
+    expect(screen.getByText('Esa combinación ya tiene su fila en la tabla.')).toBeInTheDocument();
+  });
+
+  it('la vista previa calcula el precio en vivo con lo que se está editando', async () => {
+    renderApp(cevichePath, menuApi(admin));
+    await screen.findByText('Así lo ve el cliente');
+    const total = () => screen.getByText('Precio para el cliente').parentElement;
+    // Empieza con la primera presentación (Medio).
+    expect(total()).toHaveTextContent('$150.00');
+    await userEvent.click(screen.getByRole('radio', { name: 'Litro' }));
+    expect(total()).toHaveTextContent('$230.00');
+    const litro = screen.getByRole('textbox', { name: 'Precio de Cualquier combinación, Litro' });
+    await userEvent.clear(litro);
+    await userEvent.type(litro, '245');
+    expect(total()).toHaveTextContent('$245.00');
+  });
+
+  it('un precio propio de la sucursal se guarda al momento y la vista previa «como en Centro» lo usa', async () => {
+    const { calls } = renderApp(cevichePath, menuApi(admin));
+    const field = await screen.findByRole('textbox', { name: 'Precio de Litro en la sucursal' });
+    expect(field).toHaveAccessibleDescription(/Empresa: \$230\.00/);
+    await userEvent.type(field, '250');
+    await userEvent.click(screen.getByRole('button', { name: 'Guardar el precio de Litro' }));
+    await waitFor(() => {
+      expect(
+        callsTo(
+          calls,
+          'PUT',
+          `/v1/branches/${ids.centro}/menu/price-overrides/${menuIds.ruleLitro}`,
+        )[0]?.body,
+      ).toEqual({ price_cents: 25000 });
+    });
+    expect(
+      await screen.findByRole('button', { name: 'Usar el precio de la empresa en Litro' }),
+    ).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('radio', { name: 'Litro' }));
+    const total = () => screen.getByText('Precio para el cliente').parentElement;
+    expect(total()).toHaveTextContent('$230.00');
+    await userEvent.click(screen.getByRole('switch', { name: 'Como en Centro' }));
+    expect(total()).toHaveTextContent('$250.00');
+    // Guardar un precio de la sucursal no toca el producto: no hay cambios pendientes.
+    expect(screen.getByText('Sin cambios.')).toBeInTheDocument();
+  });
+
+  it('dejar de venderlo en la sucursal y agotarlo por hoy son escrituras de la sucursal', async () => {
+    const { calls } = renderApp(cevichePath, menuApi(admin));
+    const enabled = await screen.findByRole('switch', { name: 'Se vende en Centro' });
+    await userEvent.click(enabled);
+    await waitFor(() => {
+      expect(
+        callsTo(calls, 'PUT', `/v1/branches/${ids.centro}/menu/products/${menuIds.ceviche}`)[0]
+          ?.body,
+      ).toEqual({ enabled: false, station_id: null, sort: null });
+    });
+
+    await userEvent.click(
+      await screen.findByRole('button', { name: 'Agotar «Ceviche de pescado» por hoy' }),
+    );
+    expect(
+      await screen.findByRole('button', { name: 'Volver a ofrecer «Ceviche de pescado»' }),
+    ).toBeInTheDocument();
+    expect(
+      callsTo(calls, 'POST', `/v1/branches/${ids.centro}/availability-blocks`)[0]?.body,
+    ).toEqual({
+      until: 'end_of_day',
+      product_ids: [menuIds.ceviche],
+      option_ids: [],
+    });
   });
 });
