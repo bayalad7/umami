@@ -9,6 +9,9 @@ cambia el código; la skill `/cambiar-contrato` guía el cambio.
 | [`openapi.yaml`](openapi.yaml) | La API REST (OpenAPI 3.1): convenciones comunes, errores y los endpoints |
 | [`asyncapi.yaml`](asyncapi.yaml) | Los eventos en tiempo real por WebSocket (AsyncAPI 3.1) |
 | [`examples/pricing/`](examples/pricing/README.md) | Casos de precio que Go y TypeScript tienen que pasar, en dos negocios de ejemplo |
+| [`examples/brand-color/`](examples/brand-color/README.md) | Casos del color del restaurante en su página de pedidos (llenar el encabezado o solo adornar), que pasan Go y `@umami/ui` |
+| `fixtures/responses/` | Respuestas reales del backend que guardan las pruebas de Go y que `check-responses.mjs` revisa contra `openapi.yaml` |
+| `fixtures/pages/` | La primera vista de la página de pedidos que escribe Go (`<nombre>.html`) para tres páginas, y la página inventada `storefront-completa.json`; `apps/pedidos` comprueba que React pinta lo mismo (ADR-0029 §4) |
 | `redocly.yaml` | Reglas de estilo de `openapi.yaml` |
 | `.redocly.lint-ignore.yaml` | Los componentes que Redocly ve sin usar pero que usa `asyncapi.yaml` (o una ruta futura), cada uno con su motivo |
 | `scripts/` | Validación de AsyncAPI, de la coherencia con la documentación y de los ejemplos |
@@ -52,7 +55,9 @@ Los dos corren en el job «Contratos» del CI, que también corre cuando cambian
   de `GET /v1/storefronts/{slug}` dentro) y `GET /assets/…` (sus archivos). No son operaciones que llame una app, sino
   lo que abre el navegador o lo que descarga WhatsApp para la vista previa (ADR-0029 §4). Sus datos son los de
   `GET /v1/storefronts/{slug}`, que sí está en el contrato; las pruebas de Go comprueban que son los mismos. Por eso
-  ninguna dirección pública puede ser una palabra reservada como `v1`, `health` o `assets`. Colecciones en plural y en inglés (ADR-0016): `/v1/branches/{branch_id}/orders`.
+  ninguna dirección pública puede ser una palabra reservada como `v1`, `health` o `assets`. Desde el ajuste de la 1.4.1
+  (P-095), `GET /{slug}` trae además la primera vista escrita en HTML (`fixtures/pages/`).
+- Colecciones en plural y en inglés (ADR-0016): `/v1/branches/{branch_id}/orders`.
 - La **empresa** sale del token; la **sucursal** va en la ruta (`/v1/branches/{branch_id}/…`) para todo lo que es de una
   sucursal. El **menú** es de la empresa y va en `/v1/menu/…`; los ajustes de una sucursal, en
   `/v1/branches/{branch_id}/menu/…`.

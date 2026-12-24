@@ -23,6 +23,9 @@ import (
 //
 // Cómo funciona: al arrancar, NewPedidosApp lee index.html una vez y lo parte donde se agrega lo de cada página. Por
 // cada dirección (/la-ola-centro), la API arma ese HTML con:
+//   - la primera vista dentro de <div id="root">: el encabezado, las secciones y los productos con su precio, en el
+//     mismo HTML que pinta React (storefront_prerender.go), para que el menú se vea antes de que llegue el
+//     JavaScript (el presupuesto de 2 s en 4G lenta, P-095);
 //   - el título y las etiquetas og: (nombre, descripción y logo), que es lo que lee WhatsApp para la vista previa del
 //     enlace (WhatsApp no ejecuta JavaScript);
 //   - el color del restaurante en <meta name="theme-color"> (la barra del navegador del celular);
@@ -30,8 +33,8 @@ import (
 //     para que la página no espere otra petición (apps/pedidos, src/storefront/embedded.ts).
 //
 // Por qué así: Go sirve la misma página que Vite compila, sin un servidor de Node ni otro lenguaje en el backend
-// (ADR-0002). El color no se pone como variable de CSS: decidir si se lee (restaurantTheme de @umami/ui) vive en un
-// solo lugar, la página; Go no repite esa regla.
+// (ADR-0002). La regla del color del restaurante (storefront.ThemeFor) es la de restaurantTheme() de @umami/ui y las
+// dos pasan los mismos casos (contracts/examples/brand-color/): la primera vista y lo que pinta React deciden igual.
 type PedidosApp struct {
 	// files es la carpeta compilada: index.html y assets/.
 	files fs.FS
@@ -39,12 +42,18 @@ type PedidosApp struct {
 	shell pageShell
 }
 
-// pageShell es index.html partido en tres: lo de antes de </head> (sin <title>, sin la descripción y sin
-// comentarios), lo que va de </head> a </body>, y lo de </body> en adelante. Entre los dos primeros van las etiquetas
-// de la página y entre los dos últimos, sus datos.
+// pageShell es index.html partido en cuatro, donde se agrega lo de cada página:
+//
+//	head  lo de antes de </head> (sin <title>, sin la descripción y sin comentarios) → después, las etiquetas;
+//	open  de </head> hasta <div id="root"> inclusive                               → después, la primera vista;
+//	close de </div> del root hasta antes de </body>                                → después, los datos;
+//	tail  de </body> en adelante.
 type pageShell struct {
-	head, body, tail string
+	head, open, close, tail string
 }
+
+// rootDiv es donde React pinta la página (src/main.tsx): ahí va la primera vista que escribe Go.
+const rootDiv = `<div id="root"></div>`
 
 var (
 	// shellComment son los comentarios de HTML (<!-- … -->): en la página compilada solo pesan, y uno podría mencionar
@@ -57,7 +66,7 @@ var (
 )
 
 // NewPedidosApp lee index.html de la carpeta compilada y la prepara. Devuelve un error si no está o si no tiene la
-// forma que espera la API (un <title>, un </head> y un </body>): cmd/api se niega a arrancar, para no descubrirlo
+// forma que espera la API (un <title>, un </head>, un <div id="root"></div> y un </body>): cmd/api se niega a arrancar, para no descubrirlo
 // cuando un cliente abra un enlace.
 func NewPedidosApp(files fs.FS) (*PedidosApp, error) {
 	index, err := fs.ReadFile(files, "index.html")
@@ -79,15 +88,17 @@ func parseShell(doc string) (pageShell, error) {
 	}
 	doc = shellTitle.ReplaceAllString(doc, "")
 	doc = shellDescription.ReplaceAllString(doc, "")
-	if strings.Count(doc, "</head>") != 1 || strings.Count(doc, "</body>") != 1 {
-		return pageShell{}, errors.New("index.html de la web de pedidos tiene que tener un </head> y un </body>")
+	if strings.Count(doc, "</head>") != 1 || strings.Count(doc, "</body>") != 1 || strings.Count(doc, rootDiv) != 1 {
+		return pageShell{}, errors.New(`index.html de la web de pedidos tiene que tener un </head>, un <div id="root"></div> y un </body>`)
 	}
 	headEnd := strings.Index(doc, "</head>")
+	rootStart := strings.Index(doc, rootDiv)
+	rootInside := rootStart + len(`<div id="root">`) // Justo antes de su </div>.
 	bodyEnd := strings.Index(doc, "</body>")
-	if bodyEnd < headEnd {
-		return pageShell{}, errors.New("index.html de la web de pedidos tiene </body> antes de </head>")
+	if !(headEnd < rootStart && rootStart < bodyEnd) {
+		return pageShell{}, errors.New(`index.html de la web de pedidos tiene que tener </head>, <div id="root"></div> y </body> en ese orden`)
 	}
-	return pageShell{head: doc[:headEnd], body: doc[headEnd:bodyEnd], tail: doc[bodyEnd:]}, nil
+	return pageShell{head: doc[:headEnd], open: doc[headEnd:rootInside], close: doc[rootInside:bodyEnd], tail: doc[bodyEnd:]}, nil
 }
 
 // pageMeta es lo que cambia en el <head> de cada página.
@@ -113,12 +124,13 @@ var (
 		Description: "Revisa el enlace que te compartió el restaurante: puede que haya cambiado.", NoIndex: true}
 )
 
-// render arma el HTML de una página: las etiquetas de m en el <head> y, si data no es nil, los datos antes de </body>.
+// render arma el HTML de una página: las etiquetas de m en el <head>, la primera vista (view, ya escapada por su
+// plantilla) dentro de <div id="root"> y, si data no es nil, los datos antes de </body>.
 //
 // Todo lo que viene del restaurante pasa por html.EscapeString (convierte < > & ' " en entidades), así que un nombre
 // como «Tacos "El Güero" <script>» se muestra como texto. data es JSON de json.Marshal, que escapa < > & como
 // \u003c…: dentro de <script> no puede aparecer un «</script>» que cierre la etiqueta antes de tiempo.
-func (s pageShell) render(m pageMeta, data []byte) []byte {
+func (s pageShell) render(m pageMeta, view, data []byte) []byte {
 	var b bytes.Buffer // Un bytes.Buffer crece solo; escribir en él no falla.
 	b.WriteString(s.head)
 	b.WriteString("<title>" + html.EscapeString(m.Title) + "</title>\n")
@@ -142,7 +154,9 @@ func (s pageShell) render(m pageMeta, data []byte) []byte {
 		meta("name", "twitter:card", "summary")
 	}
 	meta("name", "theme-color", m.ThemeColor)
-	b.WriteString(s.body)
+	b.WriteString(s.open)
+	b.Write(view)
+	b.WriteString(s.close)
 	if data != nil {
 		b.WriteString(`<script id="umami-storefront" type="application/json">`)
 		b.Write(data)
@@ -181,7 +195,7 @@ func storefrontMeta(p storefrontJSON) pageMeta {
 
 // pedidosHome atiende GET /: la portada sin restaurante («Abre el enlace que te compartió el restaurante»).
 func (h *handlers) pedidosHome(w http.ResponseWriter, r *http.Request) {
-	h.writePage(w, r, http.StatusOK, h.pedidos.shell.render(pedidosHomeMeta, nil))
+	h.writePage(w, r, http.StatusOK, h.pedidos.shell.render(pedidosHomeMeta, nil, nil))
 }
 
 // pedidosPage atiende GET /{slug}: la página de pedidos de una sucursal, con sus etiquetas y sus datos.
@@ -198,7 +212,7 @@ func (h *handlers) pedidosPage(w http.ResponseWriter, r *http.Request) {
 	}
 	page, branch, err := h.openStorefront(r.Context(), raw)
 	if errors.Is(err, storefront.ErrNotFound) {
-		h.writePage(w, r, http.StatusNotFound, h.pedidos.shell.render(pedidosNotFoundMeta, nil))
+		h.writePage(w, r, http.StatusNotFound, h.pedidos.shell.render(pedidosNotFoundMeta, nil, nil))
 		return
 	}
 	if err == nil {
@@ -208,14 +222,20 @@ func (h *handlers) pedidosPage(w http.ResponseWriter, r *http.Request) {
 			if out, err = h.storefrontBody(r.Context(), page, branch, clock.Date(h.now())); err == nil {
 				var data []byte
 				if data, err = json.Marshal(out); err == nil {
-					h.writePage(w, r, http.StatusOK, h.pedidos.shell.render(storefrontMeta(out), data))
+					// La primera vista (el menú ya escrito en HTML) es para que se vea antes de que llegue el
+					// JavaScript. Si no se puede escribir, la página sigue sirviendo: React la pinta con los datos.
+					view, viewErr := renderStorefrontPage(out)
+					if viewErr != nil {
+						h.logger.Error("no se pudo escribir la primera vista de la página de pedidos", "error", viewErr, "slug", raw)
+					}
+					h.writePage(w, r, http.StatusOK, h.pedidos.shell.render(storefrontMeta(out), view, data))
 					return
 				}
 			}
 		}
 	}
 	h.logger.Error("no se pudo armar la página de pedidos; se manda sin datos", "error", err, "slug", raw)
-	h.writePage(w, r, http.StatusOK, h.pedidos.shell.render(pedidosHomeMeta, nil))
+	h.writePage(w, r, http.StatusOK, h.pedidos.shell.render(pedidosHomeMeta, nil, nil))
 }
 
 // writePage responde una página HTML con su ETag (la huella del HTML) y no-cache: el navegador la guarda, pero pregunta

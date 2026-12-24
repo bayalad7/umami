@@ -58,11 +58,23 @@ declarada en cada consulta (ADR-0011), y ninguna dependencia nueva sin ADR.
    cumple el presupuesto de 2 s, el siguiente paso es que Go escriba también el encabezado (nombre y logo) en el HTML.
    Dónde corre en producción (la misma API detrás de Caddy) se confirma en la 1.6.1 (P-093).
 
-   **Ajuste del tramo C de la 1.4.1 (2026-12-24):** el color **no** va como variable de CSS, como decía el borrador.
-   Decidir si un color se puede usar de fondo o solo como franja es la regla de contraste de `restaurantTheme()`
-   (`@umami/ui`), y esa regla vive en un solo lugar: la página la aplica al cargar. Go solo pone `theme-color`, que no
-   lleva texto encima. Las páginas HTML (`/`, `/{slug}` y `/assets/…`) no son operaciones de la API: quedan fuera de
-   `contracts/openapi.yaml` y de `routeTable` (`contracts/README.md`), y solo se registran si hay `UMAMI_PEDIDOS_DIR`.
+   **Ajustes del tramo C de la 1.4.1 (2026-12-24):**
+   - Las páginas HTML (`/`, `/{slug}` y `/assets/…`) no son operaciones de la API: quedan fuera de
+     `contracts/openapi.yaml` y de `routeTable` (`contracts/README.md`), y solo se registran si hay `UMAMI_PEDIDOS_DIR`.
+   - El color no va como variable de CSS en el `<head>`, como decía el borrador; va en `theme-color` y en la primera
+     vista (abajo).
+   - **Go escribe también la primera vista**, el paso previsto arriba. Con solo los datos dentro del HTML, la página
+     tardaba **2.02 s** en 4G lenta (Lighthouse con la red y la CPU frenadas de verdad, con gzip): el menú esperaba a
+     que bajara el JavaScript (129 kB comprimido). Ahora la API escribe dentro de `<div id="root">` el encabezado, la
+     barra de secciones y cada producto con su precio, en el mismo HTML que pinta React
+     (`backend/internal/httpapi/storefront_page.tmpl`, `html/template`). React no la hidrata: espera a que el router
+     tenga la página (`router.load()`) y la vuelve a pintar igual. Resultado: **1.30 s** con gzip y 1.52 s sin
+     comprimir (P-095).
+   - Para que las dos vistas no se separen: Go guarda la primera vista de tres páginas en `contracts/fixtures/pages/` y
+     una prueba de `apps/pedidos` (`src/prerender.test.tsx`) las pinta con React y compara el DOM. Para que el
+     encabezado no cambie de color al llegar el JavaScript, Go repite la regla de contraste de `restaurantTheme()`
+     (`storefront.ThemeFor`) y el precio escrito (`money.Format`), y cada par pasa los mismos casos
+     (`contracts/examples/brand-color/` y la tabla de `formatMoney`), como el cálculo de precio.
 5. **El «precio desde» lo calcula el servidor.** `from_price_cents` en cada producto del menú público: el precio de
    uno más bajo entre las combinaciones que se pueden pedir ese día en la sucursal (con su precio propio, los recargos
    de las opciones y sin lo agotado). Es nulo si el producto está agotado o tiene demasiadas combinaciones para
@@ -96,6 +108,10 @@ declarada en cada consulta (ADR-0011), y ninguna dependencia nueva sin ADR.
   - Hasta la 1.6.1 el logo vive en otro servidor.
   - Recorrer las combinaciones para el «precio desde» cuesta tiempo en cada menú público; se mide con el benchmark del
     menú (meta: menos de 100 ms).
+  - La primera vista se escribe dos veces, en la plantilla de Go y en `StorefrontPage`: cambiar una obliga a cambiar la
+    otra (lo avisa `src/prerender.test.tsx`). La regla del color también vive en Go y en TypeScript, con casos
+    compartidos.
 - **Qué tendríamos que hacer para revertirla:**
   - Para pasar a direcciones por empresa, una columna `companies.slug` y otra ruta pública, sin tocar la marca.
-  - Para dibujar el menú en el servidor, cambiar solo cómo se sirve el `index.html`; el contrato y la app no cambian.
+  - Para dejar de escribir la primera vista en Go, quitar `renderStorefrontPage` y la plantilla: la página sigue
+    funcionando con los datos dentro del HTML (más lenta en 4G). El contrato y la app no cambian.

@@ -36,8 +36,8 @@ func pedidosFiles(t *testing.T) fstest.MapFS {
 	}
 }
 
-// TestPedidosShellNeedsOneTitleHeadAndBody comprueba qué index.html acepta la API: uno con un <title>, un </head> y un
-// </body>, en ese orden. Lo demás es un error al arrancar, no una página rota cuando un cliente abre un enlace.
+// TestPedidosShellNeedsOneTitleHeadAndBody comprueba qué index.html acepta la API: uno con un <title>, un </head>, un
+// <div id="root"></div> (donde va la primera vista) y un </body>, en ese orden. Lo demás es un error al arrancar, no una página rota cuando un cliente abre un enlace.
 func TestPedidosShellNeedsOneTitleHeadAndBody(t *testing.T) {
 	tests := []struct {
 		name string
@@ -45,13 +45,15 @@ func TestPedidosShellNeedsOneTitleHeadAndBody(t *testing.T) {
 		ok   bool
 	}{
 		{"completo", `<html><head><title>X</title></head><body><div id="root"></div></body></html>`, true},
-		{"sin título", `<html><head></head><body></body></html>`, false},
-		{"dos títulos", `<html><head><title>A</title><title>B</title></head><body></body></html>`, false},
-		{"dos </head>", `<html><head><title>A</title></head></head><body></body></html>`, false},
-		{"sin </body>", `<html><head><title>A</title></head><body></html>`, false},
-		{"</body> antes de </head>", `<html><title>A</title></body></head></html>`, false},
+		{"sin título", `<html><head></head><body><div id="root"></div></body></html>`, false},
+		{"dos títulos", `<html><head><title>A</title><title>B</title></head><body><div id="root"></div></body></html>`, false},
+		{"dos </head>", `<html><head><title>A</title></head></head><body><div id="root"></div></body></html>`, false},
+		{"sin </body>", `<html><head><title>A</title></head><body><div id="root"></div></html>`, false},
+		{"sin root", `<html><head><title>A</title></head><body><div id="app"></div></body></html>`, false},
+		{"root en el <head>", `<html><head><title>A</title><div id="root"></div></head><body></body></html>`, false},
+		{"</body> antes de </head>", `<html><title>A</title><div id="root"></div></body></head></html>`, false},
 		// Un comentario que menciona </head> o <title> no cuenta: los comentarios se quitan antes de buscar.
-		{"comentario con etiquetas", `<!-- <title>no</title> </head> --><html><head><title>A</title></head><body></body></html>`, true},
+		{"comentario con etiquetas", `<!-- <title>no</title> </head> --><html><head><title>A</title></head><body><div id="root"></div></body></html>`, true},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -70,19 +72,20 @@ func TestPedidosShellAcceptsTheRealIndexHTML(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	all := shell.head + shell.body + shell.tail
+	all := shell.head + shell.open + shell.close + shell.tail
 	for _, gone := range []string{"<!--", "<title>", `name="description"`} {
 		if strings.Contains(all, gone) {
 			t.Errorf("después de partir index.html queda %q", gone)
 		}
 	}
-	for _, kept := range []string{`data-theme="light"`, `name="viewport"`, `<div id="root">`} {
+	for _, kept := range []string{`data-theme="light"`, `name="viewport"`, `<div id="root">`, `src="/src/main.tsx"`} {
 		if !strings.Contains(all, kept) {
 			t.Errorf("después de partir index.html falta %q", kept)
 		}
 	}
-	if !strings.HasPrefix(shell.body, "</head>") || !strings.HasPrefix(shell.tail, "</body>") {
-		t.Errorf("index.html partido en otro lugar: body=%.20q tail=%.20q", shell.body, shell.tail)
+	if !strings.HasPrefix(shell.open, "</head>") || !strings.HasSuffix(shell.open, `<div id="root">`) ||
+		!strings.HasPrefix(shell.close, "</div>") || !strings.HasPrefix(shell.tail, "</body>") {
+		t.Errorf("index.html partido en otro lugar: open=%q close=%.20q tail=%.20q", shell.open, shell.close, shell.tail)
 	}
 }
 
@@ -108,7 +111,7 @@ func TestPedidosPageEscapesRestaurantText(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	page := string(shell.render(pageMeta{Title: name, Description: name, SiteName: name, ThemeColor: `#000" onload="x`}, data))
+	page := string(shell.render(pageMeta{Title: name, Description: name, SiteName: name, ThemeColor: `#000" onload="x`}, nil, data))
 	if strings.Contains(page, "<b>") || strings.Contains(page, `"El Güero"`) || strings.Contains(page, `onload="x`) {
 		t.Errorf("texto del restaurante sin escapar:\n%s", page)
 	}
@@ -173,6 +176,18 @@ func TestPedidosPagesWithTheElMachinMenu(t *testing.T) {
 			if !strings.Contains(body, want) {
 				t.Errorf("la página no trae %s", want)
 			}
+		}
+		// La primera vista viene escrita dentro de <div id="root">, antes del JavaScript: el nombre, las 9 secciones, los
+		// 16 productos y la tostiaguachile agotada. El amarillo no se lee, así que el encabezado conserva la superficie.
+		root := body[strings.Index(body, `<div id="root">`):strings.Index(body, `<script id="umami-storefront"`)]
+		for _, want := range []string{`<h1 class="text-2xl font-bold">Mariscos (ficticia)</h1>`, "Agotado por hoy",
+			`style="--color-brand-stripe:` + m.color + `"`, `class="border-b border-border-subtle bg-surface-raised text-ink"`} {
+			if !strings.Contains(root, want) {
+				t.Errorf("la primera vista no trae %s", want)
+			}
+		}
+		if n, p := strings.Count(root, "<h2 "), strings.Count(root, "<article "); n != 9 || p != 16 {
+			t.Errorf("la primera vista trae %d secciones y %d productos; se esperaban 9 y 16", n, p)
 		}
 		// Sin logo no hay og:image (una etiqueta vacía haría que WhatsApp muestre un cuadro roto); y no es noindex.
 		if strings.Contains(body, "og:image") || strings.Contains(body, "noindex") {

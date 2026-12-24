@@ -1,0 +1,78 @@
+{
+  "description": "Qué hace la página de pedidos con el color de un restaurante: llenar el encabezado (solid) o usarlo solo de adorno (decorative). Lo pasan restaurantTheme() de @umami/ui y storefront.ThemeFor de Go (ADR-0029 §4).",
+  "rules": {
+    "min_text_contrast": 4.5,
+    "min_ui_contrast": 3,
+    "text_candidates": ["color-on-accent", "color-ink"],
+    "canvas": "color-surface-canvas",
+    "theme": "light"
+  },
+  "cases": [
+    {
+      "color": "#0e7490",
+      "mode": "solid",
+      "on_brand": "color-on-accent",
+      "why": "azul petróleo: blanco encima a 5.4:1"
+    },
+    {
+      "color": "#be123c",
+      "mode": "solid",
+      "on_brand": "color-on-accent",
+      "why": "rojo: blanco encima a 6.3:1"
+    },
+    {
+      "color": "#000000",
+      "mode": "solid",
+      "on_brand": "color-on-accent",
+      "why": "negro: blanco encima a 21:1"
+    },
+    {
+      "color": "#2f9e44",
+      "mode": "solid",
+      "on_brand": "color-ink",
+      "why": "verde bosque: la tinta encima a 4.6:1 (el blanco solo a 3.4:1)"
+    },
+    {
+      "color": "#facc15",
+      "mode": "decorative",
+      "on_brand": null,
+      "why": "amarillo: la tinta se lee, pero no se distingue del lienzo (1.4:1)"
+    },
+    {
+      "color": "#f97316",
+      "mode": "decorative",
+      "on_brand": null,
+      "why": "naranja: 2.5:1 contra el lienzo"
+    },
+    {
+      "color": "#16a34a",
+      "mode": "decorative",
+      "on_brand": null,
+      "why": "verde: 3.3:1 con blanco y 2.98:1 contra el lienzo"
+    },
+    {
+      "color": "#ffffff",
+      "mode": "decorative",
+      "on_brand": null,
+      "why": "blanco: se pierde en el lienzo"
+    },
+    {
+      "color": "#0E7490",
+      "mode": "solid",
+      "on_brand": "color-on-accent",
+      "why": "en mayúsculas es el mismo color (se guarda en minúsculas)"
+    },
+    {
+      "color": null,
+      "mode": "none",
+      "on_brand": null,
+      "why": "sin color: la página de Umami tal cual"
+    },
+    {
+      "color": "#0e749",
+      "mode": "none",
+      "on_brand": null,
+      "why": "un color mal escrito se ignora"
+    }
+  ]
+}

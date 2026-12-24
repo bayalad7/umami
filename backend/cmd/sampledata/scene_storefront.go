@@ -176,8 +176,8 @@ func (f *flows) sceneStorefront() error {
 var ogTitle = regexp.MustCompile(`<meta property="og:title" content="([^"]*)">`)
 
 // minimalPedidosHTML es la web de pedidos más chica que la API sabe servir (un <title>, un </head> y un </body>): la
-// usan los datos ficticios cuando .env no tiene UMAMI_PEDIDOS_DIR. Sin el JavaScript de apps/pedidos no muestra el
-// menú, pero sí trae lo que lee WhatsApp.
+// usan los datos ficticios cuando .env no tiene UMAMI_PEDIDOS_DIR. Sin el JavaScript ni el CSS de apps/pedidos, trae
+// lo que lee WhatsApp y el menú escrito en HTML (sin estilos).
 const minimalPedidosHTML = `<!doctype html>
 <html lang="es-MX" data-theme="light">
 <head><meta charset="utf-8"><title>Pedidos en línea</title></head>

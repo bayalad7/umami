@@ -138,6 +138,12 @@ decide con las dos reglas de WCAG 2.2 que usa `contrast.mjs` (situación 8 de `u
    la tinta. Ejemplos: amarillo `#facc15`, naranja `#f97316`, verde claro `#16a34a`, blanco.
 3. **Sin color** (o uno que no es `#rrggbb`): todo con los valores de fábrica.
 
+La misma regla vive también en Go (`storefront.ThemeFor`): la API escribe la primera vista de la página en HTML antes
+de que llegue el JavaScript (ADR-0029 §4) y el encabezado no puede cambiar de color cuando React la reemplaza. Las dos
+pasan los mismos casos, en [`contracts/examples/brand-color/`](../../../contracts/examples/brand-color/README.md),
+con los colores de los tokens del tema claro; si cambia la tinta o el lienzo, las dos pruebas lo notan. Un ejemplo de
+sólido con **tinta** encima: el verde bosque `#2f9e44`.
+
 La página usa siempre el **tema claro** (`data-theme="light"`): los logos casi siempre vienen sobre fondo blanco, y
 las reglas se revisan contra ese lienzo. El logo va en una caja clara de tamaño fijo, después del nombre, con
 `object-contain` (sirve horizontal o cuadrado), y sin logo solo queda el nombre (situación 9).

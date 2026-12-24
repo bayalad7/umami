@@ -48,8 +48,8 @@ quita. Las migraciones, la semilla y `cmd/admin` no la necesitan.
 
 Desde la 1.4.1, **`UMAMI_PEDIDOS_DIR`** (opcional) es la carpeta con la web de pedidos ya compilada
 (`apps/pedidos/dist`, ADR-0029 §4). Con ella, la API sirve también la página de cada sucursal en `/<dirección>`: el
-`index.html` con el título, las etiquetas para la vista previa de WhatsApp y los datos de la página dentro, y sus
-archivos en `/assets/`. Sin ella (lo normal en desarrollo), la API solo responde la API y Vite sirve la página en
+`index.html` con el título, las etiquetas para la vista previa de WhatsApp, el menú ya escrito en HTML (se ve antes
+de que llegue el JavaScript) y los datos de la página dentro, y sus archivos en `/assets/`. Sin ella (lo normal en desarrollo), la API solo responde la API y Vite sirve la página en
 `https://localhost:5181`. Si la carpeta no tiene `index.html`, la API se niega a arrancar. Para probarlo:
 
 ```bash

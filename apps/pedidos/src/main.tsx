@@ -2,7 +2,8 @@
 //
 // 1. Crea el cliente de la API con `baseUrl: ''`: las peticiones van al mismo origen (`/v1/…`), que en desarrollo Vite
 //    pasa a la API (vite.config.ts) y en producción atiende la misma API que sirve la página (ADR-0029 §4).
-// 2. Crea la caché de TanStack Query y el router, y los pinta en `#root`.
+// 2. Crea la caché de TanStack Query y el router.
+// 3. Espera a que el router tenga lista la página y solo entonces la pinta en `#root`.
 //
 // Sin service worker: la página todavía no se instala como app (ADR-0029 §6, P-092).
 
@@ -40,8 +41,24 @@ if (root === null) {
   throw new Error('Falta <div id="root"> en index.html');
 }
 
-createRoot(root).render(
-  <StrictMode>
-    <App router={router} queryClient={queryClient} />
-  </StrictMode>,
-);
+/**
+ * Pinta la app. `createRoot(root).render` borra lo que haya en `#root` en cuanto React pinta por primera vez.
+ *
+ * En producción, `#root` ya trae la primera vista que escribió la API (el menú en HTML, ADR-0029 §4). Por eso se pinta
+ * hasta que `router.load()` termina: con los datos dentro del HTML eso toma milisegundos, y el primer dibujo de React
+ * ya es la página completa, igual a la de Go. Si se pintara antes, el router todavía estaría cargando, React pintaría
+ * una pantalla vacía y el cliente vería parpadear el menú.
+ */
+function paint(container: HTMLElement) {
+  createRoot(container).render(
+    <StrictMode>
+      <App router={router} queryClient={queryClient} />
+    </StrictMode>,
+  );
+}
+
+// `finally`: se pinta también si la carga falla (sin red y sin datos en el HTML); el router ya guardó el error y la
+// pantalla «No pudimos cargar el menú» lo muestra con «Reintentar».
+void router.load().finally(() => {
+  paint(root);
+});

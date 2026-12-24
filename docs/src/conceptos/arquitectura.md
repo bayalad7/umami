@@ -170,7 +170,13 @@ Reglas que el diagrama muestra:
 El restaurante comparte `https://…/la-ola-centro`. Quien lo abre puede ser WhatsApp (que no ejecuta JavaScript y solo
 lee el `<head>` para la vista previa) o el celular de un cliente con señal mala. Por eso la API no manda una página
 vacía que después pide el menú: con `UMAMI_PEDIDOS_DIR`, toma el `index.html` que compiló Vite y le agrega lo de cada
-sucursal (ADR-0029 §4). Implementado en la 1.4.1, tramo C; en producción, con la imagen de Docker de la 1.6.1 (P-093).
+sucursal (ADR-0029 §4): las etiquetas para WhatsApp, los datos y **la primera vista**, el encabezado y los productos
+ya escritos en HTML con las mismas clases que `StorefrontPage` (`storefront_page.tmpl`). Así el menú se ve antes de que
+llegue el JavaScript (P-095: de 2.02 s a 1.30 s en 4G lenta). React no la hidrata: espera a que el router tenga la
+página y la vuelve a pintar igual. Que las dos vistas no se separen lo cuidan las páginas de `contracts/fixtures/pages/`
+(Go las escribe y `apps/pedidos` las compara con lo que pinta React) y los casos compartidos del color
+(`contracts/examples/brand-color/`). Implementado en la 1.4.1, tramo C; en producción, con la imagen de Docker de la
+1.6.1 (P-093).
 
 ```mermaid
 sequenceDiagram
@@ -185,13 +191,13 @@ sequenceDiagram
     alt la dirección no existe
         M-->>W: 404 · página «No encontramos esta página» (noindex)
     else existe
-        M->>P: título, og:, theme-color y la respuesta de GET /v1/storefronts/{slug}
+        M->>P: título, og:, theme-color, la primera vista (el menú en HTML)<br/>y la respuesta de GET /v1/storefronts/{slug}
         P-->>M: HTML (todo escapado) con ETag
         M-->>W: 200 text/html, no-cache (304 si el ETag coincide)
     end
     W->>M: GET /assets/index-….js (y el CSS y la fuente)
     M-->>W: 200, immutable por un año (el nombre lleva la huella)
-    Note over W: apps/pedidos lee los datos del script umami-storefront<br/>y pinta sin pedir nada; restaurantTheme decide el color
+    Note over W: el menú ya se ve (≈1.3 s en 4G lenta) · al llegar el JavaScript,<br/>React lee los datos del script umami-storefront y vuelve a pintar lo mismo
 ```
 
 Si la base falla al armar la página, la API la manda sin datos (200) y la página los pide a la API; si tampoco puede,

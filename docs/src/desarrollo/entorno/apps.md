@@ -164,6 +164,12 @@ dentro del HTML, así que no espera otra petición (ADR-0029 §4; cómo probarlo
 una sola vez al arrancar. En desarrollo, con Vite, la página pide los datos a la API. En la imagen de Docker todavía no
 está (P-093). Sin service worker: todavía no se instala como app (P-092).
 
+**Si cambias `StorefrontPage`** (lo que se ve de la página), cambia también la primera vista que escribe Go
+(`backend/internal/httpapi/storefront_page.tmpl`): la API manda el menú ya escrito en HTML para que se vea antes del
+JavaScript, y React lo reemplaza con lo suyo. `src/prerender.test.tsx` falla si las dos no son la misma página. Después
+de cambiar la plantilla: `go test ./backend/internal/httpapi -update` (rehace `contracts/fixtures/pages/*.html`) y
+`pnpm --filter @umami/pedidos test`.
+
 Las pruebas (`pnpm --filter @umami/pedidos test`) usan respuestas **reales** del servidor guardadas en
 `contracts/fixtures/responses/`: la taquería (`get-storefront-page-200`) y El Machín
 (`get-storefront-page-el-machin-200`, con un amarillo de poco contraste y un producto agotado). Si cambia la

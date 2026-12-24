@@ -36,6 +36,29 @@ export const taqueria: Storefront = fixture('get-storefront-page-200');
 export const elMachin: Storefront = fixture('get-storefront-page-el-machin-200');
 
 /**
+ * La página inventada que trae todo lo que las respuestas guardadas no: logo, domicilio, teléfono, fotos, descripciones,
+ * los cuatro tipos de precio, una sección vacía, tinta sobre el color (`#2f9e44`) y texto con comillas y etiquetas.
+ * Vive en `contracts/fixtures/pages/storefront-completa.json`; la usa la comparación con la primera vista de Go.
+ */
+export const completa: Storefront = JSON.parse(
+  readFileSync(
+    resolve(import.meta.dirname, '../../../../contracts/fixtures/pages/storefront-completa.json'),
+    'utf8',
+  ),
+) as Storefront;
+
+/**
+ * La primera vista que escribe Go para una página (`contracts/fixtures/pages/<name>.html`, la guarda
+ * `TestFirstViewMatchesTheSavedPages` con `-update`).
+ */
+export function firstView(name: 'taqueria' | 'el-machin' | 'completa'): string {
+  return readFileSync(
+    resolve(import.meta.dirname, `../../../../contracts/fixtures/pages/${name}.html`),
+    'utf8',
+  );
+}
+
+/**
  * Una copia de una página con cambios, para probar lo que las respuestas guardadas no traen (logo, foto, teléfono).
  * `structuredClone` copia todo el objeto, así una prueba no cambia la página de las demás.
  */

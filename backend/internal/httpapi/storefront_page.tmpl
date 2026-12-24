@@ -1,0 +1,81 @@
+{{/*
+  La primera vista de la página de pedidos (ADR-0029 §4): lo mismo que pinta StorefrontPage en
+  apps/pedidos/src/storefront/StorefrontPage.tsx, con las mismas etiquetas y las mismas clases, para que el cliente vea
+  el menú en cuanto llega el HTML y no cambie nada cuando React lo reemplaza.
+
+  Si cambias esta plantilla o StorefrontPage, cambia la otra: la prueba de apps/pedidos (src/prerender.test.tsx)
+  compara las dos con las páginas de contracts/fixtures/pages/ (go test ./backend/internal/httpapi -update las rehace).
+
+  Los espacios entre etiquetas de este archivo no llegan al HTML (storefrontPageTemplate los quita al leerlo): solo
+  cuentan los que están junto a un texto, como el de «Desde ».
+*/}}
+<div class="flex min-h-dvh flex-col bg-surface-canvas text-ink"{{if .Style}} style="{{.Style}}"{{end}}>
+  <header class="{{.HeaderClass}}">
+    {{if .Decorative}}<div aria-hidden="true" class="h-1.5 bg-brand-stripe"></div>{{end}}
+    <div class="mx-auto flex w-full max-w-3xl items-center gap-4 px-4 py-5">
+      <div class="grid min-w-0 flex-1 gap-1">
+        <h1 class="text-2xl font-bold">{{.Restaurant.Name}}</h1>
+        <p class="text-base">{{.Branch.Name}}{{with .Branch.Address}}<span> · {{.}}</span>{{end}}</p>
+        {{if .Phone}}
+        <a href="{{.Phone}}" class="flex w-fit items-center gap-1 text-base underline {{.FocusClass}}">{{.PhoneIcon}}{{.Branch.Phone}}</a>
+        {{end}}
+      </div>
+      {{with .Restaurant.LogoURL}}
+      <img src="{{.}}" alt="" width="112" height="64" decoding="async" class="h-16 w-28 shrink-0 rounded-md bg-surface-raised object-contain p-1">
+      {{end}}
+    </div>
+    {{if .OtherBranches}}
+    <nav aria-label="Otras sucursales" class="mx-auto w-full max-w-3xl px-4 pb-4">
+      <p class="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
+        <span>También en:</span>
+        {{range .OtherBranches}}
+        <a href="/{{.Slug}}" class="font-semibold underline {{$.FocusClass}}">{{.Name}}</a>
+        {{end}}
+      </p>
+    </nav>
+    {{end}}
+  </header>
+  {{if .Categories}}
+  <nav aria-label="Secciones del menú" class="sticky top-0 z-10 border-b border-border-subtle bg-surface-canvas">
+    <ul class="mx-auto flex w-full max-w-3xl gap-2 overflow-x-auto px-4 py-2">
+      {{range .Categories}}
+      <li class="shrink-0">
+        <a href="#{{.Anchor}}" class="flex min-h-touch-customer items-center rounded-full border border-border-strong bg-surface-raised px-4 text-base font-semibold text-ink {{$.FocusRing}}">{{.Name}}</a>
+      </li>
+      {{end}}
+    </ul>
+  </nav>
+  {{end}}
+  <main class="mx-auto grid w-full max-w-3xl flex-1 content-start gap-8 px-4 py-6">
+    {{range .Categories}}
+    <section id="{{.Anchor}}" aria-labelledby="{{.Anchor}}-titulo" class="grid scroll-mt-20 gap-3">
+      <h2 id="{{.Anchor}}-titulo" class="text-xl font-bold">{{.Name}}</h2>
+      <ul class="grid gap-3">
+        {{range .Products}}
+        <li>
+          <article aria-labelledby="{{.TitleID}}" class="flex gap-4 rounded-lg border border-border-subtle p-4 {{if eq .Price.Kind "sold-out"}}bg-surface-sunken text-ink-secondary{{else}}bg-surface-raised text-ink{{end}}">
+            <div class="grid min-w-0 flex-1 content-start gap-1">
+              <h3 id="{{.TitleID}}" class="text-lg font-bold">{{.Name}}</h3>
+              {{with .Description}}<p class="line-clamp-2 text-sm text-ink-secondary">{{.}}</p>{{end}}
+              <p class="mt-1 text-base">
+                {{- if eq .Price.Kind "sold-out"}}<span class="flex items-center gap-1 font-semibold">{{$.WarningIcon}}Agotado por hoy</span>
+                {{- else if eq .Price.Kind "exact"}}<span class="tabular-nums font-semibold">{{.Price.Text}}</span>
+                {{- else if eq .Price.Kind "from"}}<span>Desde <span class="tabular-nums font-semibold">{{.Price.Text}}</span></span>
+                {{- else}}<span class="text-ink-secondary">El precio depende de lo que elijas</span>
+                {{- end -}}
+              </p>
+            </div>
+            {{with .ImageURL}}
+            <img src="{{.}}" alt="" width="96" height="96" loading="lazy" decoding="async" class="size-24 shrink-0 rounded-md bg-surface-sunken object-cover">
+            {{end}}
+          </article>
+        </li>
+        {{end}}
+      </ul>
+    </section>
+    {{else}}
+    <p class="text-lg text-ink-secondary">Este restaurante todavía no publica su menú.</p>
+    {{end}}
+  </main>
+  <footer class="px-4 py-6 text-center text-xs text-ink-muted">Pedidos con Umami</footer>
+</div>

@@ -1,0 +1,210 @@
+{
+  "slug": "cocina-ficticia-centro",
+  "restaurant": {
+    "name": "Cocina \"La Esquina\" & Café (ficticia)",
+    "logo_url": "https://imagenes.example/cocina.png",
+    "brand_color": "#2f9e44"
+  },
+  "branch": {
+    "id": "019350a4-0000-7000-8000-000000000001",
+    "name": "Centro",
+    "address": "Av. Inventada 123, Col. Centro",
+    "phone": "312 555 0101"
+  },
+  "other_branches": [
+    {
+      "slug": "cocina-ficticia-norte",
+      "name": "Norte"
+    },
+    {
+      "slug": "cocina-ficticia-playa",
+      "name": "Playa"
+    }
+  ],
+  "menu": {
+    "branch_id": "019350a4-0000-7000-8000-000000000001",
+    "currency": "MXN",
+    "business_date": "2026-12-24",
+    "menu_version": 7,
+    "categories": [
+      {
+        "id": "019350a4-0000-7000-8000-000000000010",
+        "name": "Desayunos",
+        "products": [
+          {
+            "description": "Rojos o verdes, con crema, queso y cebolla.",
+            "from_price_cents": 9500,
+            "id": "019350a4-0000-7000-8000-000000000011",
+            "image_url": "https://imagenes.example/chilaquiles.jpg",
+            "name": "Chilaquiles",
+            "option_groups": [],
+            "price_rules": [],
+            "sold_out": false,
+            "variants": [
+              {
+                "id": "019350a4-0000-7000-8000-000000000012",
+                "name": "Orden",
+                "unit": "unit"
+              }
+            ]
+          },
+          {
+            "description": "",
+            "from_price_cents": 7000,
+            "id": "019350a4-0000-7000-8000-000000000013",
+            "image_url": null,
+            "name": "Molletes",
+            "option_groups": [],
+            "price_rules": [],
+            "sold_out": false,
+            "variants": [
+              {
+                "id": "019350a4-0000-7000-8000-000000000014",
+                "name": "Orden",
+                "unit": "unit"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "019350a4-0000-7000-8000-000000000020",
+        "name": "Sopas",
+        "products": [
+          {
+            "description": "La que diga la pizarra <hoy>: pregunta por ella.",
+            "from_price_cents": 6500,
+            "id": "019350a4-0000-7000-8000-000000000021",
+            "image_url": null,
+            "name": "Sopa del día",
+            "option_groups": [
+              {
+                "allow_repeats": false,
+                "default_option_id": null,
+                "id": "019350a4-0000-7000-8000-000000000901",
+                "max": 1,
+                "min": 1,
+                "name": "Tamaño",
+                "options": [
+                  {
+                    "id": "019350a4-0000-7000-8000-000000000902",
+                    "name": "Chico",
+                    "price_delta_cents": 0,
+                    "sold_out": false
+                  },
+                  {
+                    "id": "019350a4-0000-7000-8000-000000000903",
+                    "name": "Grande",
+                    "price_delta_cents": 3000,
+                    "sold_out": false
+                  }
+                ],
+                "variant_ids": null
+              }
+            ],
+            "price_rules": [],
+            "sold_out": false,
+            "variants": [
+              {
+                "id": "019350a4-0000-7000-8000-000000000022",
+                "name": "Orden",
+                "unit": "unit"
+              }
+            ]
+          },
+          {
+            "description": null,
+            "from_price_cents": null,
+            "id": "019350a4-0000-7000-8000-000000000023",
+            "image_url": "https://imagenes.example/caldo.jpg",
+            "name": "Caldo de res",
+            "option_groups": [],
+            "price_rules": [],
+            "sold_out": true,
+            "variants": [
+              {
+                "id": "019350a4-0000-7000-8000-000000000024",
+                "name": "Chico",
+                "unit": "unit"
+              },
+              {
+                "id": "019350a4-0000-7000-8000-000000000025",
+                "name": "Grande",
+                "unit": "unit"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "019350a4-0000-7000-8000-000000000030",
+        "name": "Sección sin productos",
+        "products": []
+      },
+      {
+        "id": "019350a4-0000-7000-8000-000000000040",
+        "name": "Paquetes",
+        "products": [
+          {
+            "description": "Arma el tuyo: muchas combinaciones.",
+            "from_price_cents": null,
+            "id": "019350a4-0000-7000-8000-000000000041",
+            "image_url": null,
+            "name": "Paquete familiar",
+            "option_groups": [
+              {
+                "allow_repeats": false,
+                "default_option_id": null,
+                "id": "019350a4-0000-7000-8000-000000000901",
+                "max": 1,
+                "min": 1,
+                "name": "Tamaño",
+                "options": [
+                  {
+                    "id": "019350a4-0000-7000-8000-000000000902",
+                    "name": "Chico",
+                    "price_delta_cents": 0,
+                    "sold_out": false
+                  },
+                  {
+                    "id": "019350a4-0000-7000-8000-000000000903",
+                    "name": "Grande",
+                    "price_delta_cents": 3000,
+                    "sold_out": false
+                  }
+                ],
+                "variant_ids": null
+              }
+            ],
+            "price_rules": [],
+            "sold_out": false,
+            "variants": [
+              {
+                "id": "019350a4-0000-7000-8000-000000000042",
+                "name": "Orden",
+                "unit": "unit"
+              }
+            ]
+          },
+          {
+            "description": "Para fiestas: pídelo con un día de anticipación.",
+            "from_price_cents": 125000,
+            "id": "019350a4-0000-7000-8000-000000000043",
+            "image_url": null,
+            "name": "Banquete para 20",
+            "option_groups": [],
+            "price_rules": [],
+            "sold_out": false,
+            "variants": [
+              {
+                "id": "019350a4-0000-7000-8000-000000000044",
+                "name": "Litro",
+                "unit": "unit"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}
