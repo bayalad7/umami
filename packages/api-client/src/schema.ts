@@ -204,9 +204,14 @@ export interface paths {
         put?: never;
         /**
          * Invitar a una persona con correo
-         * @description Rol: `ADM` de la sucursal. Esta respuesta es **igual** exista o no una cuenta con ese correo. La asignación se
-         *     crea solo cuando la persona acepta. El enlace (`invite_url`) es de un solo uso y dura 7 días; mientras no haya
-         *     envío de correo (P-063), el administrador lo comparte a mano (por WhatsApp) y solo aparece en esta respuesta.
+         * @description Permiso `Invite` (rol `ADM` de la sucursal; CU-040). Esta respuesta es **igual** exista o no una cuenta con ese
+         *     correo. La asignación se crea solo cuando la persona acepta. El enlace (`invite_url`) es de un solo uso y dura 7
+         *     días; mientras no haya envío de correo (P-063), el administrador lo comparte a mano (por WhatsApp) y solo aparece
+         *     en esta respuesta. Invitar otra vez al mismo correo en la misma sucursal deja sin efecto los enlaces anteriores
+         *     que no se usaron: solo sirve el último.
+         *
+         *     Sin `Idempotency-Key`: la respuesta lleva un secreto (el enlace). Un doble toque crea dos invitaciones y la
+         *     segunda reemplaza a la primera, así que la pantalla desactiva el botón mientras espera.
          *
          *     **Límite conocido (ADR-0026 §4):** mientras el administrador tenga el enlace, podría abrirlo él mismo e intentar
          *     crear la cuenta; la respuesta le diría si el correo ya existe. Cuando haya envío de correo, el enlace irá solo
@@ -236,7 +241,8 @@ export interface paths {
          * Ver una invitación
          * @description Lo que ve quien abre el enlace: qué empresa y sucursal lo invitan y quién. **No** dice si el correo ya tiene
          *     cuenta; la pantalla ofrece las dos opciones («Ya tengo cuenta» y «Crear mi contraseña»). Un enlace que no existe,
-         *     ya se usó o venció es `404 NOT_FOUND`.
+         *     ya se usó, venció o fue reemplazado por otro es `404 NOT_FOUND` (también si la empresa o la sucursal se dieron de
+         *     baja).
          */
         get: operations["getInvitation"];
         put?: never;
@@ -263,13 +269,20 @@ export interface paths {
          * Aceptar una invitación
          * @description Dos formas:
          *
-         *     - **Ya tiene cuenta:** con su sesión (inició sesión antes con el correo de la invitación). El cuerpo va vacío
-         *       (`{}`). Si el correo de la sesión no es el de la invitación, `403 FORBIDDEN`.
+         *     Dos formas:
+         *
+         *     - **Ya tiene cuenta:** con su sesión con contraseña (inició sesión antes con el correo de la invitación). El
+         *       cuerpo no lleva `name` ni `password` (`{}` o solo `delivery`). Si el correo de la sesión no es el de la
+         *       invitación, o la sesión es de PIN, `403 FORBIDDEN`. Mandar `name` y `password` junto con una sesión es
+         *       `400 VALIDATION_FAILED`.
          *     - **No tiene cuenta:** sin sesión, con `name` y `password` (15 a 128 caracteres). Si resulta que el correo ya
          *       tiene cuenta, responde `401 INVALID_CREDENTIALS`, igual que un inicio de sesión fallido: hay que entrar con
-         *       la contraseña de siempre.
+         *       la contraseña de siempre. Sin sesión y sin `name` ni `password`, `401 UNAUTHENTICATED`.
          *
-         *     Al aceptar se crea la asignación con los roles de la invitación y responde una sesión ya en esa empresa.
+         *     Al aceptar se crea la asignación con los roles de la invitación (si la persona ya había estado en esa sucursal,
+         *     se reactiva su asignación y sus roles quedan exactamente los de la invitación) y responde una sesión nueva, ya en
+         *     esa empresa; si venía con sesión, la anterior se cierra. Un enlace que no existe, ya se usó, venció o fue
+         *     reemplazado es `404 NOT_FOUND`; de dos aceptaciones al mismo tiempo, solo una entra.
          */
         post: operations["acceptInvitation"];
         delete?: never;
@@ -1658,7 +1671,9 @@ export interface components {
             invitation_id: components["schemas"]["Uuid"];
             /**
              * Format: uri
-             * @description El enlace de un solo uso para compartir. Solo aparece aquí.
+             * @description El enlace de un solo uso para compartir: la pantalla de `apps/web` para aceptar, con el token después de `#`
+             *     (`https://…/invitacion#umi_…`). El fragmento no viaja al servidor web ni en `Referer`, así que el token no
+             *     queda en sus registros. Solo aparece aquí.
              */
             invite_url: string;
             expires_at: components["schemas"]["Timestamp"];

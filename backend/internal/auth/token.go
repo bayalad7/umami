@@ -12,6 +12,8 @@ import (
 // scanning de GitHub o un revisor reconozcan uno filtrado.
 const (
 	PrefixSession = "ums_"
+	// PrefixInvitation es el del enlace de una invitación por correo (CU-040, sesión 1.3.4).
+	PrefixInvitation = "umi_"
 )
 
 // tokenBytes son los bytes al azar de un token: 256 bits, el doble de lo que pide OWASP para un token propio.

@@ -90,10 +90,13 @@ func checkContract(t *testing.T, name, method, path string, rec *httptest.Respon
 // Lo que cambia en cada corrida cuando la respuesta sale de PostgreSQL real: ids, fechas, códigos de emparejamiento y
 // tokens.
 var (
-	uuidInRE    = regexp.MustCompile(`[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}`)
-	timeRE      = regexp.MustCompile(`^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z$`)
-	pairingRE   = regexp.MustCompile(`^[0-9A-HJKMNP-TV-Z]{4}-[0-9A-HJKMNP-TV-Z]{4}$`)
-	tokenRE     = regexp.MustCompile(`^(um[sdatir]_)[A-Za-z0-9_-]{43}$`)
+	uuidInRE  = regexp.MustCompile(`[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}`)
+	timeRE    = regexp.MustCompile(`^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z$`)
+	pairingRE = regexp.MustCompile(`^[0-9A-HJKMNP-TV-Z]{4}-[0-9A-HJKMNP-TV-Z]{4}$`)
+	tokenRE   = regexp.MustCompile(`^(um[sdatir]_)[A-Za-z0-9_-]{43}$`)
+	// tokenInRE es un token dentro de un texto: el enlace de una invitación (https://…/invitacion#umi_…) o la ruta de
+	// un error («instance»: /v1/invitations/umi_…/accept). El grupo 2 es lo que sigue al token (o nada, al final).
+	tokenInRE   = regexp.MustCompile(`(um[sdatir]_)[A-Za-z0-9_-]{43}([^A-Za-z0-9_-]|$)`)
 	fixedTime   = "2026-12-02T19:40:00Z"
 	fixedCode   = "K7QX-3M9P"
 	fixedSecret = "q3J9x0bVQe1m4kZpW8rT2yN6aH5cL7dF0gS1uE3iO9w"
@@ -141,6 +144,8 @@ func checkContractNormalized(t *testing.T, name, method, path string, rec *httpt
 				return fixedCode
 			case tokenRE.MatchString(x):
 				return tokenRE.FindStringSubmatch(x)[1] + fixedSecret
+			case tokenInRE.MatchString(x):
+				return tokenInRE.ReplaceAllString(x, "${1}"+fixedSecret+"${2}")
 			}
 		}
 		return v

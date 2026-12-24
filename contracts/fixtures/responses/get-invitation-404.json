@@ -1,0 +1,15 @@
+{
+  "method": "GET",
+  "path": "/v1/invitations/{invitation_token}",
+  "status": 404,
+  "content_type": "application/problem+json",
+  "body": {
+    "code": "NOT_FOUND",
+    "detail": "Esta invitación ya no sirve: se usó, venció o te mandaron una más nueva. Pide otra a quien te invitó.",
+    "instance": "/v1/invitations/umi_q3J9x0bVQe1m4kZpW8rT2yN6aH5cL7dF0gS1uE3iO9w",
+    "request_id": "req_test",
+    "status": 404,
+    "title": "Invitación no válida",
+    "type": "/problems/not-found"
+  }
+}

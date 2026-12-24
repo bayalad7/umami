@@ -32,19 +32,23 @@ const (
 
 // handlers son las rutas de autenticación con lo que necesitan.
 type handlers struct {
-	logger     *slog.Logger
-	version    string
-	db         Pinger
-	auth       *auth.Service
-	devices    *auth.DeviceService
-	approvals  *auth.ApprovalService
-	access     AccessLoader
-	limiter    *auth.IPLimiter
-	idem       idempotency.Store
-	menu       MenuStore
-	editor     MenuEditor
-	branchMenu BranchMenuStore
-	now        func() time.Time
+	logger    *slog.Logger
+	version   string
+	db        Pinger
+	auth      *auth.Service
+	devices   *auth.DeviceService
+	approvals *auth.ApprovalService
+	// invitations y webURL son las invitaciones por correo (1.3.4): el servicio y la dirección de apps/web con la que
+	// se arma el enlace.
+	invitations *auth.InvitationService
+	webURL      string
+	access      AccessLoader
+	limiter     *auth.IPLimiter
+	idem        idempotency.Store
+	menu        MenuStore
+	editor      MenuEditor
+	branchMenu  BranchMenuStore
+	now         func() time.Time
 }
 
 // principalKey es la llave del contexto para la persona de la sesión (ver requestIDKey en middleware.go).
@@ -189,8 +193,13 @@ func (h *handlers) authError(w http.ResponseWriter, r *http.Request, err error) 
 }
 
 // internalError registra el error y responde 500 sin dar detalles internos al cliente.
+//
+// Registra el patrón de la ruta (r.Pattern, que pone http.ServeMux desde Go 1.23: «POST /v1/invitations/
+// {invitation_token}/accept») y no la ruta con sus valores: el enlace de una invitación lleva su token en la ruta, y
+// un secreto nunca va a un log (CLAUDE.md, «Datos reales»; revisión de la 1.3.4). Con el request_id se encuentra la
+// petición exacta.
 func (h *handlers) internalError(w http.ResponseWriter, r *http.Request, err error) {
-	h.logger.Error("error en una ruta", "error", err, "request_id", requestIDFrom(r.Context()), "path", r.URL.Path)
+	h.logger.Error("error en una ruta", "error", err, "request_id", requestIDFrom(r.Context()), "route", r.Pattern)
 	writeProblem(w, r, h.logger, Problem{Status: http.StatusInternalServerError, Code: CodeInternalError,
 		Title: "Error interno del servidor", Detail: "Algo falló de nuestro lado. Si se repite, comparte el request_id con soporte."})
 }

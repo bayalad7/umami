@@ -105,10 +105,10 @@ func routeTable() []routeSpec {
 		{Method: "PUT", Path: "/v1/auth/session/company", Access: accessSession, handler: withAuth(func(h *handlers) http.HandlerFunc { return h.selectCompany })},
 		{Method: "PUT", Path: "/v1/auth/password", Access: accessSession, LimitByIP: true, handler: withAuth(func(h *handlers) http.HandlerFunc { return h.changePassword })},
 
-		// Invitaciones (pasaron a la 1.3.4, con la pantalla para aceptarlas; decisión de Benjamín en la 1.2.3).
-		{Method: "POST", Path: "/v1/branches/{branch_id}/invitations", Access: accessPermission, Permission: identity.PermInvite, Since: "1.3.4"},
-		{Method: "GET", Path: "/v1/invitations/{invitation_token}", Access: accessPublic, LimitByIP: true, Since: "1.3.4"},
-		{Method: "POST", Path: "/v1/invitations/{invitation_token}/accept", Access: accessPublic, LimitByIP: true, Since: "1.3.4"},
+		// Invitaciones por correo (CU-040, 1.3.4). Ver y aceptar son públicas: quien abre el enlace puede no tener cuenta.
+		{Method: "POST", Path: "/v1/branches/{branch_id}/invitations", Access: accessPermission, Permission: identity.PermInvite, handler: withInvitations(func(h *handlers) http.HandlerFunc { return h.createInvitation })},
+		{Method: "GET", Path: "/v1/invitations/{invitation_token}", Access: accessPublic, LimitByIP: true, handler: withInvitations(func(h *handlers) http.HandlerFunc { return h.getInvitation })},
+		{Method: "POST", Path: "/v1/invitations/{invitation_token}/accept", Access: accessPublic, LimitByIP: true, handler: withInvitations(func(h *handlers) http.HandlerFunc { return h.acceptInvitation })},
 
 		// Personal con PIN y dispositivos (1.2.3).
 		{Method: "POST", Path: "/v1/branches/{branch_id}/staff", Access: accessPermission, Permission: identity.PermManageStaff, handler: withDevices(func(h *handlers) http.HandlerFunc { return h.createStaff })},

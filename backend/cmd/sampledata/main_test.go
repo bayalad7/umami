@@ -30,8 +30,10 @@ func TestSampleDataRunsEveryFlowAndReportsWhatWasStored(t *testing.T) {
 		t.Errorf("algún flujo no respondió lo esperado:\n%s", report)
 	}
 	for _, want := range []string{
-		"user_credentials: 3 personas",
-		"sessions:         3 abiertas", // Gerardo en El Faro, y Ana en las escenas devices y catalogo.
+		"user_credentials: 4 personas", // Ana, Carla, Gerardo y Nora (la creó al aceptar su invitación).
+		// Gerardo en El Faro, Ana en las escenas devices y catalogo, y en la escena invitaciones: Nora, Ana (ya en El
+		// Faro) y Gerardo.
+		"sessions:         6 abiertas",
 		"login_succeeded",
 		"login_failed",
 		"login_locked",
@@ -51,6 +53,11 @@ func TestSampleDataRunsEveryFlowAndReportsWhatWasStored(t *testing.T) {
 		// agotado no crean versión.
 		"menu_snapshots:   28 versiones del menú (la última: \"Precio propio de una sucursal\")",
 		"availability_blocks: 5 agotados hoy en Centro",
+		// Escena invitaciones (1.3.4): Nora creó su cuenta y Ana aceptó la de El Faro; la primera de Nora se reemplazó.
+		"invitations:      2 aceptadas, 1 reemplazadas y 0 pendientes",
+		"aceptó: Nora Ficticia (MES)",
+		"invitation_created         3",
+		"invitation_accepted        2",
 	} {
 		if !strings.Contains(report, want) {
 			t.Errorf("el reporte no dice %q:\n%s", want, report)

@@ -1,0 +1,15 @@
+{
+  "method": "POST",
+  "path": "/v1/invitations/{invitation_token}/accept",
+  "status": 401,
+  "content_type": "application/problem+json",
+  "body": {
+    "code": "UNAUTHENTICATED",
+    "detail": "Entra con tu cuenta para aceptar la invitación, o crea tu contraseña.",
+    "instance": "/v1/invitations/umi_q3J9x0bVQe1m4kZpW8rT2yN6aH5cL7dF0gS1uE3iO9w/accept",
+    "request_id": "req_test",
+    "status": 401,
+    "title": "Sin sesión",
+    "type": "/problems/unauthenticated"
+  }
+}

@@ -31,12 +31,12 @@ func TestLoadAppliesDefaultsAndOverrides(t *testing.T) {
 		{
 			name: "sin variables usa los valores por omisión",
 			env:  map[string]string{},
-			want: Config{Environment: Development, Host: DefaultHost, Port: DefaultPort},
+			want: Config{Environment: Development, Host: DefaultHost, Port: DefaultPort, WebURL: DefaultWebURL},
 		},
 		{
 			name: "variables vacías también usan los valores por omisión",
 			env:  map[string]string{"UMAMI_ENV": "", "HOST": "", "PORT": ""},
-			want: Config{Environment: Development, Host: DefaultHost, Port: DefaultPort},
+			want: Config{Environment: Development, Host: DefaultHost, Port: DefaultPort, WebURL: DefaultWebURL},
 		},
 		{
 			name: "cada variable reemplaza su valor por omisión",
@@ -47,6 +47,7 @@ func TestLoadAppliesDefaultsAndOverrides(t *testing.T) {
 				"DATABASE_URL":            "postgres://umami_app@db:5432/umami",
 				"MIGRATIONS_DATABASE_URL": "postgres://umami_owner@db:5432/umami",
 				"ADMIN_DATABASE_URL":      "postgres://umami@db:5432/umami",
+				"UMAMI_WEB_URL":           "https://umami.example",
 			},
 			want: Config{
 				Environment:           Production,
@@ -55,17 +56,31 @@ func TestLoadAppliesDefaultsAndOverrides(t *testing.T) {
 				DatabaseURL:           "postgres://umami_app@db:5432/umami",
 				MigrationsDatabaseURL: "postgres://umami_owner@db:5432/umami",
 				AdminDatabaseURL:      "postgres://umami@db:5432/umami",
+				WebURL:                "https://umami.example",
 			},
+		},
+		{
+			// En producción no hay dirección de apps/web por omisión: un enlace a localhost no le serviría a nadie.
+			// Queda vacía y cmd/api se niega a arrancar (migrate, seed y admin no la necesitan).
+			name: "en producción UMAMI_WEB_URL no tiene valor por omisión",
+			env:  map[string]string{"UMAMI_ENV": "production"},
+			want: Config{Environment: Production, Host: DefaultHost, Port: DefaultPort},
+		},
+		{
+			// La API le pega la ruta («/invitacion#…»): la «/» final se quita para que no quede «//invitacion».
+			name: "UMAMI_WEB_URL pierde la diagonal del final y puede llevar una ruta",
+			env:  map[string]string{"UMAMI_WEB_URL": "https://umami.example/personal/"},
+			want: Config{Environment: Development, Host: DefaultHost, Port: DefaultPort, WebURL: "https://umami.example/personal"},
 		},
 		{
 			name: "los puertos en el límite del rango son válidos",
 			env:  map[string]string{"PORT": "65535"},
-			want: Config{Environment: Development, Host: DefaultHost, Port: 65535},
+			want: Config{Environment: Development, Host: DefaultHost, Port: 65535, WebURL: DefaultWebURL},
 		},
 		{
 			name: "una dirección IPv6 es un HOST válido aunque tenga dos puntos",
 			env:  map[string]string{"HOST": "::1"},
-			want: Config{Environment: Development, Host: "::1", Port: DefaultPort},
+			want: Config{Environment: Development, Host: "::1", Port: DefaultPort, WebURL: DefaultWebURL},
 		},
 	}
 
@@ -97,6 +112,10 @@ func TestLoadRejectsInvalidValues(t *testing.T) {
 		{name: "puerto cero", env: map[string]string{"PORT": "0"}, mentioned: []string{"PORT"}},
 		{name: "puerto demasiado grande", env: map[string]string{"PORT": "65536"}, mentioned: []string{"PORT"}},
 		{name: "HOST con el puerto incluido", env: map[string]string{"HOST": "127.0.0.1:8090"}, mentioned: []string{"HOST"}},
+		// La cookie __Host- de la sesión solo viaja por HTTPS (ADR-0026 §7).
+		{name: "UMAMI_WEB_URL con http", env: map[string]string{"UMAMI_WEB_URL": "http://umami.example"}, mentioned: []string{"UMAMI_WEB_URL", "https"}},
+		{name: "UMAMI_WEB_URL sin servidor", env: map[string]string{"UMAMI_WEB_URL": "https://"}, mentioned: []string{"UMAMI_WEB_URL"}},
+		{name: "UMAMI_WEB_URL con fragmento", env: map[string]string{"UMAMI_WEB_URL": "https://umami.example/#inicio"}, mentioned: []string{"UMAMI_WEB_URL"}},
 		{
 			name:      "varios errores se reportan juntos",
 			env:       map[string]string{"UMAMI_ENV": "qa", "PORT": "-1"},

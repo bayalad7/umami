@@ -5,7 +5,7 @@ decisión y sus alternativas están en el [ADR-0026](../adr/0026-autenticacion-s
 exactas, en `contracts/openapi.yaml` (etiquetas Autenticación, Invitaciones, Dispositivos, Autorizaciones y Tiempo
 real).
 
-## Qué está implementado (sprint 1.2)
+## Qué está implementado (sprints 1.2 y 1.3)
 
 | Parte | Estado | Dónde |
 |---|---|---|
@@ -14,7 +14,7 @@ real).
 | Dispositivos: registrar, emparejar, listar y dar de baja; personal con PIN; entrar con PIN; cambiar y resetear el PIN | Implementado (1.2.3) | `internal/auth/device_service.go`, migraciones `00008` y `00010` |
 | Autorización del administrador en modo **local** | Implementado (1.2.3) | `internal/auth/approvals.go`, migración `00009` |
 | Autorización en modo **remoto** (`grant`, `deny`, `claim`, avisos en tiempo real) | Diseñado; hoy responde `400` en `/mode` | Sesión 2.2.3 (P-066) |
-| Invitaciones por correo | Diseñado; las rutas ya tienen su permiso en `routeTable` | Sesión 1.3.4 (P-073) |
+| Invitaciones por correo: invitar, ver la invitación y aceptarla con la cuenta que ya existe o creando la contraseña | Implementado en la API (1.3.4, CU-040); la pantalla para aceptar llega en el tramo C2 de la misma sesión | `internal/auth/invitations.go`, `/v1/invitations/*`, migración `00012` |
 | Boletos del WebSocket | Diseñado | Sesión 1.5.1 |
 | Código del cliente por WhatsApp o SMS, segundo factor | Diseñado o pendiente | «Lo que todavía no existe», abajo |
 
@@ -247,21 +247,93 @@ de su enlace y solo puede abrir el canal de su pedido.
   (`http.CrossOriginProtection` de Go revisa `Sec-Fetch-Site` y, si falta, `Origin`) y ser JSON. La cookie además es
   `SameSite=Strict`. Una petición con la cookie **y** `Authorization` a la vez se rechaza.
 - **Límites de intentos:** por correo (en la base, exista o no la cuenta), por persona y dispositivo (PIN) y por IP (en
-  memoria, solo en las rutas que revisan una contraseña o un código: iniciar sesión, cambiar la contraseña, emparejar y,
-  cuando lleguen, invitaciones y seguimiento). Responden `429` con `Retry-After`.
-- **Registro de accesos** (`auth_events`): cada inicio, cierre, fallo, bloqueo, emparejamiento y autorización, con
-  persona, empresa, dispositivo, IP y fecha. Nunca contraseñas, PIN ni tokens. Se guarda 12 meses.
+  memoria, solo en las rutas que revisan una contraseña o un código: iniciar sesión, cambiar la contraseña, emparejar,
+  ver y aceptar una invitación y, cuando llegue, el seguimiento). Responden `429` con `Retry-After`.
+- **Registro de accesos** (`auth_events`): cada inicio, cierre, fallo, bloqueo, emparejamiento, autorización e
+  invitación (creada y aceptada), con persona, empresa, dispositivo, IP y fecha. Nunca contraseñas, PIN ni tokens. Se
+  guarda 12 meses. El registro del servidor tampoco guarda tokens: un error anota el patrón de la ruta
+  (`/v1/invitations/{invitation_token}/accept`), no la ruta con el token (1.3.4).
 - **Permisos frescos:** los roles se leen de `memberships` en cada petición. Quitar un rol o dar de baja a alguien
   surte efecto en la siguiente petición; dar de baja una asignación cierra además sus sesiones.
 
 ## Personas con cuenta en varias empresas
 
 - El **personal de PIN** (sin correo) es «de la empresa»: el administrador lo da de alta y cambia su nombre y su PIN.
-- Una **persona con correo** se agrega por **invitación**. La respuesta es igual exista o no su cuenta. Ella acepta con
-  su cuenta o crea su contraseña. Mientras el enlace lo comparta el administrador a mano, él podría averiguar si el
-  correo ya existe abriéndolo; eso se cierra cuando haya envío de correo (P-063).
+- Una **persona con correo** se agrega por **invitación** (CU-040, sección siguiente). La respuesta es igual exista o no
+  su cuenta. Ella acepta con su cuenta o crea su contraseña. Mientras el enlace lo comparta el administrador a mano, él
+  podría averiguar si el correo ya existe abriéndolo; eso se cierra cuando haya envío de correo (P-063).
 - Si la persona trabaja en varias empresas, su sesión trae la lista (`companies`) para elegir o cambiar.
 - Su nombre y su correo los cambia **ella**, no una empresa. Archivarla en todo Umami lo hace solo el superadministrador.
+
+## Invitar a una persona con correo (CU-040)
+
+Implementado en la API en la sesión 1.3.4; la pantalla de `apps/web` que abre el enlace llega en el tramo C2 de la misma
+sesión.
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor A as Administrador
+    actor P as Persona invitada
+    participant W as apps/web
+    participant API as API (Go)
+    participant DB as PostgreSQL
+
+    A->>API: POST /v1/branches/{id}/invitations (correo, nombre, roles)
+    Note over API: Permiso Invite en esa sucursal.<br/>No busca si el correo ya tiene cuenta.
+    API->>DB: reemplazar las pendientes a ese correo y guardar la nueva (solo la huella del token)
+    API-->>A: 201 invite_url = …/invitacion#umi_… (7 días)
+    A-->>P: el enlace, por WhatsApp (mientras no haya correo, P-063)
+    P->>W: abre el enlace (el token va después de #: no llega al servidor web)
+    W->>API: GET /v1/invitations/{token}
+    API->>DB: auth.invitation_company(huella) → solo la empresa
+    API->>DB: con la empresa declarada: la invitación, la sucursal y quién invitó
+    API-->>W: 200 empresa, sucursal, quién invitó y roles (o 404 si ya no sirve)
+    alt «Crear mi contraseña» (sin sesión)
+        P->>W: nombre y contraseña
+        W->>API: POST /v1/invitations/{token}/accept {name, password}
+        API->>API: argon2id de la contraseña (siempre, para tardar lo mismo)
+        API->>DB: en UNA transacción: crear la persona, su contraseña, aceptar, asignación y roles
+        alt el correo ya tenía cuenta
+            DB-->>API: users_email_key
+            API-->>W: 401 INVALID_CREDENTIALS (como un inicio de sesión fallido)
+        else cuenta nueva
+            API-->>W: 200 Session ya en la empresa + Set-Cookie
+        end
+    else «Ya tengo cuenta» (con su sesión)
+        P->>W: entra con su correo y su contraseña, y toca «Aceptar invitación»
+        W->>API: POST /v1/invitations/{token}/accept {} con su cookie
+        Note over API: La sesión tiene que ser con contraseña<br/>y del correo de la invitación; si no, 403.
+        API->>DB: en UNA transacción: aceptar, crear o reactivar la asignación, roles exactos
+        API->>DB: sesión nueva en la empresa que invitó; cerrar la anterior
+        API-->>W: 200 Session + Set-Cookie
+    end
+```
+
+- **Por qué una sola transacción:** aceptar marca la invitación con un `UPDATE` que solo la toma si sigue pendiente.
+  Si dos personas aceptan a la vez, la segunda espera el candado de la fila y ya no la encuentra: `404`. Si algo falla
+  (el correo ya existía), no queda nada: ni la persona, ni la contraseña, ni la invitación aceptada.
+- **Por qué el token va después de `#`:** el fragmento de una dirección no se manda al servidor web ni en el encabezado
+  `Referer`, así que el enlace no queda en los registros de Caddy. La pantalla lo lee y lo manda a la API.
+- **Por qué la función devuelve solo la empresa:** igual que al iniciar sesión, antes de saber la empresa la única puerta
+  es una función `SECURITY DEFINER` que devuelve lo mínimo; lo demás se lee con RLS normal, ya con la empresa declarada.
+
+### El ciclo de vida de una invitación
+
+```mermaid
+stateDiagram-v2
+    [*] --> Pendiente: el administrador invita (7 días)
+    Pendiente --> Aceptada: la persona acepta (crea su cuenta o con su sesión)
+    Pendiente --> Reemplazada: el administrador invita otra vez al mismo correo en la misma sucursal
+    Pendiente --> Vencida: pasan 7 días
+    Aceptada --> [*]
+    Reemplazada --> [*]
+    Vencida --> [*]
+```
+
+«Vencida» no se guarda: es una pendiente con `expires_at` en el pasado. Aceptada, reemplazada y vencida se ven igual
+desde el enlace (`404`, «Esta invitación ya no sirve»). Si la empresa o la sucursal se dan de baja, la invitación
+pendiente tampoco sirve.
 
 ## Lo que todavía no existe
 

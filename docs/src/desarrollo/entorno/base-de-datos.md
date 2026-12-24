@@ -316,14 +316,14 @@ go test ./backend/internal/store -run TestSchemaSnapshot -update
 El SQL completo, con el código de cada función, está en `backend/internal/store/schema/schema.sql`. El **diseño**
 (lo que se quiere, también lo que falta) vive en [Modelo de datos](../../conceptos/modelo-de-datos.md).
 
-**Última migración aplicada:** `00011_menu_api.sql`. **Extensiones:** `plpgsql` 1.0.
+**Última migración aplicada:** `00012_invitations.sql`. **Extensiones:** `plpgsql` 1.0.
 
 ### Resumen por esquema
 
 | Esquema | Dueño | Tablas | Funciones | Procedimientos | Para qué |
 |---|---|---|---|---|---|
-| `auth` | `umami_owner` | 0 | 30 | 0 | Funciones SECURITY DEFINER de la autenticación: la única puerta para leer credenciales y sesiones antes de saber la empresa (ADR-0026, ADR-0011). Cada función hace una sola cosa; la lógica está en Go. |
-| `public` | `pg_database_owner` | 35 | 2 | 0 | Las tablas de negocio de Umami (empresas, sucursales, personal, catálogo…) con Row Level Security por empresa, y los catálogos del SAT. Las funciones de la autenticación viven en el esquema auth. |
+| `auth` | `umami_owner` | 0 | 31 | 0 | Funciones SECURITY DEFINER de la autenticación: la única puerta para leer credenciales y sesiones antes de saber la empresa (ADR-0026, ADR-0011). Cada función hace una sola cosa; la lógica está en Go. |
+| `public` | `pg_database_owner` | 36 | 2 | 0 | Las tablas de negocio de Umami (empresas, sucursales, personal, catálogo…) con Row Level Security por empresa, y los catálogos del SAT. Las funciones de la autenticación viven en el esquema auth. |
 
 Vistas: ninguna. Triggers: ninguno. Tipos propios (enumerados o dominios): 0. Secuencias: 1 (los ids son UUIDv7).
 
@@ -340,6 +340,7 @@ Sin tablas.
 | `device_by_token` | `p_token_hash text` | `TABLE(id uuid, company_id uuid, branch_id uuid, name text, kind text, last_seen_at timestamp with time zone, archived_at timestamp with time zone, paused_until timestamp with time zone)` | definer, `search_path=pg_catalog, public, pg_temp` | `umami_app` | El dispositivo con esa huella de token (activo o no), con su empresa, sucursal, tipo y pausa; Go decide si sirve. ADR-0026 §5. |
 | `disable_pin` | `p_company_id uuid, p_user_id uuid, p_now timestamp with time zone` | `void` | definer, `search_path=pg_catalog, public, pg_temp` | `umami_app` | Deshabilita el PIN de una persona (10 fallidos seguidos); solo un PIN temporal nuevo lo habilita. ADR-0026 §5. |
 | `find_login` | `p_email text` | `TABLE(user_id uuid, password_hash text)` | definer, `search_path=pg_catalog, public, pg_temp` | `umami_app` | Persona activa con ese correo y el hash de su contraseña (solo eso). Vacío si no existe, está archivada o no tiene contraseña. ADR-0026 §3. |
+| `invitation_company` | `p_token_hash text` | `uuid` | definer, `search_path=pg_catalog, public, pg_temp` | `umami_app` | Empresa de la invitación con esa huella de token (nula si no hay); lo demás se lee con la empresa declarada. ADR-0026 §4. |
 | `lock_login` | `p_email_hash text, p_until timestamp with time zone, p_now timestamp with time zone` | `void` | definer, `search_path=pg_catalog, public, pg_temp` | `umami_app` | Bloquea los intentos de un correo (por su huella) hasta la hora indicada. ADR-0026 §9. |
 | `lock_pin` | `p_company_id uuid, p_user_id uuid, p_until timestamp with time zone, p_now timestamp with time zone` | `void` | definer, `search_path=pg_catalog, public, pg_temp` | `umami_app` | Bloquea el PIN de una persona hasta la hora indicada. ADR-0026 §5. |
 | `login_state` | `p_email_hash text` | `TABLE(failed_count integer, locked_until timestamp with time zone)` | definer, `search_path=pg_catalog, public, pg_temp` | `umami_app` | Fallidos seguidos y bloqueo de un correo (por su huella). Siempre devuelve una fila: 0 y nulo si no hay intentos. ADR-0026 §9. |
@@ -383,6 +384,7 @@ Sin tablas.
 | `device_stations` | forzado | Qué estaciones muestra una pantalla de cocina o de barra; una pantalla puede mostrar varias (CU-009). RLS por empresa. |
 | `devices` | forzado | Dispositivo registrado en una sucursal (tablet, pantalla de cocina, caja, celular). El personal entra en él con su PIN (CU-023). RLS por empresa. |
 | `idempotency_keys` | forzado | Llaves de idempotencia de las escrituras (ADR-0013): la huella del cuerpo y la respuesta que se dio, para repetirla sin repetir el efecto. Por empresa y persona; caducan a las 24 horas. RLS por empresa. |
+| `invitations` | forzado | Invitación por correo a una sucursal (CU-040, ADR-0026 §4): enlace de un solo uso que dura 7 días. La asignación se crea solo al aceptarla. RLS por empresa; antes de saber la empresa solo se llega por auth.invitation_company. |
 | `login_attempts` | forzado | Intentos fallidos seguidos de inicio de sesión por correo (ADR-0026 §9). Un acierto los pone en cero. RLS forzado solo para umami_owner; la API la toca por las funciones de auth. |
 | `membership_roles` | forzado | Los roles de una asignación. Una persona puede tener varios en la misma sucursal (CU-023) y roles distintos en sucursales distintas. RLS por empresa. |
 | `memberships` | forzado | Asignación: una persona en una sucursal, con sus roles (membership_roles) y el permiso «Atender pedidos». Sin una asignación activa, la persona no ve nada de esa empresa. RLS por empresa. |
@@ -468,7 +470,7 @@ Registro de accesos (ADR-0026 §10): inicios, fallos, bloqueos, cierres y cambio
 | Columna | Tipo | Nula | Por omisión | Qué guarda |
 |---|---|---|---|---|
 | `id` | `uuid` | no | `uuidv7()` | Identificador del evento (UUIDv7: ordena por tiempo). |
-| `kind` | `text` | no | — | Qué pasó: inicio de sesión (login_*), cierres (logged_out*), company_selected, contraseña (password_*), PIN (pin_*), dispositivos (device_paired, device_revoked) o staff_created. |
+| `kind` | `text` | no | — | Qué pasó: inicio de sesión (login_*), cierres (logged_out*), company_selected, contraseña (password_*), PIN (pin_*), dispositivos (device_paired, device_revoked), staff_created, approval_granted o invitaciones (invitation_created, con quien invitó; invitation_accepted, con quien aceptó). |
 | `user_id` | `uuid` | sí | — | La persona (users.id), si se sabe; nula en un inicio fallido con un correo desconocido. |
 | `company_id` | `uuid` | sí | — | La empresa (companies.id), si ya se sabía; nula antes de elegirla. |
 | `email_hash` | `text` | sí | — | Huella del correo normalizado en los intentos de inicio de sesión; nunca el correo en claro. |
@@ -482,7 +484,7 @@ Registro de accesos (ADR-0026 §10): inicios, fallos, bloqueos, cierres y cambio
 - `auth_events_company_id_fkey`: `FOREIGN KEY (company_id) REFERENCES companies(id)`
 - `auth_events_device_fkey`: `FOREIGN KEY (company_id, device_id) REFERENCES devices(company_id, id)`
 - `auth_events_email_hash_check`: `CHECK ((email_hash ~ '^[0-9a-f]{64}$'::text))`
-- `auth_events_kind_check`: `CHECK ((kind = ANY (ARRAY['login_succeeded'::text, 'login_failed'::text, 'login_locked'::text, 'logged_out'::text, 'logged_out_everywhere'::text, 'company_selected'::text, 'password_changed'::text, 'password_reset_by_admin'::text, 'pin_succeeded'::text, 'pin_failed'::text, 'pin_locked'::text, 'pin_disabled'::text, 'pin_changed'::text, 'pin_reset_by_admin'::text, 'device_paired'::text, 'device_revoked'::text, 'staff_created'::text, 'approval_granted'::text])))`
+- `auth_events_kind_check`: `CHECK ((kind = ANY (ARRAY['login_succeeded'::text, 'login_failed'::text, 'login_locked'::text, 'logged_out'::text, 'logged_out_everywhere'::text, 'company_selected'::text, 'password_changed'::text, 'password_reset_by_admin'::text, 'pin_succeeded'::text, 'pin_failed'::text, 'pin_locked'::text, 'pin_disabled'::text, 'pin_changed'::text, 'pin_reset_by_admin'::text, 'device_paired'::text, 'device_revoked'::text, 'staff_created'::text, 'approval_granted'::text, 'invitation_created'::text, 'invitation_accepted'::text])))`
 - `auth_events_pkey`: `PRIMARY KEY (id)`
 - `auth_events_user_agent_check`: `CHECK ((length(user_agent) <= 512))`
 - `auth_events_user_id_fkey`: `FOREIGN KEY (user_id) REFERENCES users(id)`
@@ -865,6 +867,53 @@ Llaves de idempotencia de las escrituras (ADR-0013): la huella del cuerpo y la r
 
 **Políticas de RLS:**
 
+- `company_isolation` (permissive, ALL, para public): usa `(company_id = current_company_id())`; al escribir, `(company_id = current_company_id())`
+
+**Dueño:** `umami_owner`. **Permisos:** `umami_app`: INSERT, SELECT, UPDATE.
+
+#### `public.invitations`
+
+Invitación por correo a una sucursal (CU-040, ADR-0026 §4): enlace de un solo uso que dura 7 días. La asignación se crea solo al aceptarla. RLS por empresa; antes de saber la empresa solo se llega por auth.invitation_company.
+
+| Columna | Tipo | Nula | Por omisión | Qué guarda |
+|---|---|---|---|---|
+| `id` | `uuid` | no | `uuidv7()` | Identificador de la invitación (UUIDv7). |
+| `company_id` | `uuid` | no | — | Empresa que invita (companies.id). |
+| `branch_id` | `uuid` | no | — | Sucursal a la que se invita (branches.id, de la misma empresa). |
+| `email` | `text` | no | — | Correo de la persona invitada, como lo escribió el administrador (hasta 254 caracteres). Se compara sin importar mayúsculas. No dice si ya tiene cuenta. |
+| `name` | `text` | no | — | Cómo la nombró el administrador (hasta 120 caracteres), para reconocer la invitación. Si la persona crea su cuenta, usa el nombre que ella escriba; si ya tenía, se queda el suyo. |
+| `roles` | `text[]` | no | — | Claves de los roles que tendrá en la sucursal al aceptar (ADM, CAJ, MES, COC, BAR, REP; al menos uno, sin repetir). |
+| `can_take_orders` | `boolean` | no | `false` | Permiso «Atender pedidos» que tendrá al aceptar (CU-023, P-036). |
+| `token_hash` | `text` | no | — | Huella SHA-256 (hexadecimal) del token umi_… del enlace; nunca el token. |
+| `invited_by` | `uuid` | no | — | El administrador que invitó (users.id). |
+| `expires_at` | `timestamp with time zone` | no | — | Hasta cuándo sirve el enlace (UTC): 7 días después de crearlo. |
+| `accepted_at` | `timestamp with time zone` | sí | — | Cuándo se aceptó (UTC); nula si no. Un enlace sirve una sola vez. |
+| `accepted_by` | `uuid` | sí | — | La persona que aceptó (users.id): la cuenta del correo de la invitación, nueva o existente. Nula si no se ha aceptado. |
+| `superseded_at` | `timestamp with time zone` | sí | — | Cuándo otra invitación al mismo correo y sucursal la reemplazó (UTC); nula si no. Reemplazada ya no sirve. |
+| `created_at` | `timestamp with time zone` | no | — | Cuándo se creó (UTC). |
+
+**Restricciones:**
+
+- `invitations_accepted_by_fkey`: `FOREIGN KEY (accepted_by) REFERENCES users(id)`
+- `invitations_check`: `CHECK ((expires_at > created_at))`
+- `invitations_check1`: `CHECK (((accepted_at IS NULL) = (accepted_by IS NULL)))`
+- `invitations_check2`: `CHECK (((accepted_at IS NULL) OR (superseded_at IS NULL)))`
+- `invitations_company_id_branch_id_fkey`: `FOREIGN KEY (company_id, branch_id) REFERENCES branches(company_id, id)`
+- `invitations_email_check`: `CHECK (((email ~ '^[^@\s]+@[^@\s]+$'::text) AND (char_length(email) <= 254)))`
+- `invitations_invited_by_fkey`: `FOREIGN KEY (invited_by) REFERENCES users(id)`
+- `invitations_name_check`: `CHECK (((name <> ''::text) AND (char_length(name) <= 120)))`
+- `invitations_pkey`: `PRIMARY KEY (id)`
+- `invitations_roles_check`: `CHECK (((cardinality(roles) >= 1) AND (roles <@ ARRAY['ADM'::text, 'CAJ'::text, 'MES'::text, 'COC'::text, 'BAR'::text, 'REP'::text])))`
+- `invitations_token_hash_check`: `CHECK ((token_hash ~ '^[0-9a-f]{64}$'::text))`
+- `invitations_token_hash_key`: `UNIQUE (token_hash)`
+
+**Índices:**
+
+- `CREATE INDEX invitations_pending_email_idx ON public.invitations USING btree (company_id, branch_id, lower(email)) WHERE ((accepted_at IS NULL) AND (superseded_at IS NULL))`
+
+**Políticas de RLS:**
+
+- `auth_functions_read` (permissive, SELECT, para umami_owner): usa `true`
 - `company_isolation` (permissive, ALL, para public): usa `(company_id = current_company_id())`; al escribir, `(company_id = current_company_id())`
 
 **Dueño:** `umami_owner`. **Permisos:** `umami_app`: INSERT, SELECT, UPDATE.

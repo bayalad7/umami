@@ -57,7 +57,7 @@ type Approval struct {
 type AuthEvent struct {
 	// Identificador del evento (UUIDv7: ordena por tiempo).
 	ID uuid.UUID
-	// Qué pasó: inicio de sesión (login_*), cierres (logged_out*), company_selected, contraseña (password_*), PIN (pin_*), dispositivos (device_paired, device_revoked) o staff_created.
+	// Qué pasó: inicio de sesión (login_*), cierres (logged_out*), company_selected, contraseña (password_*), PIN (pin_*), dispositivos (device_paired, device_revoked), staff_created, approval_granted o invitaciones (invitation_created, con quien invitó; invitation_accepted, con quien aceptó).
 	Kind string
 	// La persona (users.id), si se sabe; nula en un inicio fallido con un correo desconocido.
 	UserID *uuid.UUID
@@ -335,6 +335,38 @@ type IdempotencyKey struct {
 	CreatedAt pgtype.Timestamptz
 	// Cuándo se guardó la respuesta (UTC); nulo en curso o fallida.
 	CompletedAt pgtype.Timestamptz
+}
+
+// Invitación por correo a una sucursal (CU-040, ADR-0026 §4): enlace de un solo uso que dura 7 días. La asignación se crea solo al aceptarla. RLS por empresa; antes de saber la empresa solo se llega por auth.invitation_company.
+type Invitation struct {
+	// Identificador de la invitación (UUIDv7).
+	ID uuid.UUID
+	// Empresa que invita (companies.id).
+	CompanyID uuid.UUID
+	// Sucursal a la que se invita (branches.id, de la misma empresa).
+	BranchID uuid.UUID
+	// Correo de la persona invitada, como lo escribió el administrador (hasta 254 caracteres). Se compara sin importar mayúsculas. No dice si ya tiene cuenta.
+	Email string
+	// Cómo la nombró el administrador (hasta 120 caracteres), para reconocer la invitación. Si la persona crea su cuenta, usa el nombre que ella escriba; si ya tenía, se queda el suyo.
+	Name string
+	// Claves de los roles que tendrá en la sucursal al aceptar (ADM, CAJ, MES, COC, BAR, REP; al menos uno, sin repetir).
+	Roles []string
+	// Permiso «Atender pedidos» que tendrá al aceptar (CU-023, P-036).
+	CanTakeOrders bool
+	// Huella SHA-256 (hexadecimal) del token umi_… del enlace; nunca el token.
+	TokenHash string
+	// El administrador que invitó (users.id).
+	InvitedBy uuid.UUID
+	// Hasta cuándo sirve el enlace (UTC): 7 días después de crearlo.
+	ExpiresAt pgtype.Timestamptz
+	// Cuándo se aceptó (UTC); nula si no. Un enlace sirve una sola vez.
+	AcceptedAt pgtype.Timestamptz
+	// La persona que aceptó (users.id): la cuenta del correo de la invitación, nueva o existente. Nula si no se ha aceptado.
+	AcceptedBy *uuid.UUID
+	// Cuándo otra invitación al mismo correo y sucursal la reemplazó (UTC); nula si no. Reemplazada ya no sirve.
+	SupersededAt pgtype.Timestamptz
+	// Cuándo se creó (UTC).
+	CreatedAt pgtype.Timestamptz
 }
 
 // Intentos fallidos seguidos de inicio de sesión por correo (ADR-0026 §9). Un acierto los pone en cero. RLS forzado solo para umami_owner; la API la toca por las funciones de auth.

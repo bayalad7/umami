@@ -1,0 +1,22 @@
+{
+  "method": "GET",
+  "path": "/v1/invitations/{invitation_token}",
+  "status": 200,
+  "content_type": "application/json; charset=utf-8",
+  "body": {
+    "branch_name": "Centro",
+    "company": {
+      "id": "019350a4-0000-7000-8000-000000000001",
+      "name": "Mariscos de ejemplo"
+    },
+    "email": "nora@ejemplo.mx",
+    "expires_at": "2026-12-02T19:40:00Z",
+    "invited_by": {
+      "id": "019350a4-0000-7000-8000-000000000002",
+      "name": "admin@ejemplo.mx"
+    },
+    "roles": [
+      "MES"
+    ]
+  }
+}

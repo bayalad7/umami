@@ -444,6 +444,7 @@ func TestAuthConstantsMatchDatabaseChecks(t *testing.T) {
 			string(auth.EventPINSucceeded), string(auth.EventPINFailed), string(auth.EventPINLocked), string(auth.EventPINDisabled),
 			string(auth.EventPINChanged), string(auth.EventPINResetByAdmin), string(auth.EventDevicePaired),
 			string(auth.EventDeviceRevoked), string(auth.EventStaffCreated), string(auth.EventApprovalGranted),
+			string(auth.EventInvitationCreated), string(auth.EventInvitationAccepted),
 		}},
 	}
 	for _, tc := range cases {

@@ -2,7 +2,7 @@
 -- GENERADO por TestSchemaSnapshot (backend/internal/store/schema_snapshot_test.go). No se edita a mano:
 --   go test ./backend/internal/store -run TestSchemaSnapshot -update
 -- Es para leer y comparar; la base se crea con las migraciones (cmd/migrate), no con este archivo.
--- Última migración: 00011_menu_api.sql
+-- Última migración: 00012_invitations.sql
 
 -- ==================================================================================================
 -- Esquemas
@@ -99,7 +99,7 @@ ALTER TABLE public.auth_events OWNER TO umami_owner;
 ALTER TABLE public.auth_events ADD CONSTRAINT auth_events_company_id_fkey FOREIGN KEY (company_id) REFERENCES companies(id);
 ALTER TABLE public.auth_events ADD CONSTRAINT auth_events_device_fkey FOREIGN KEY (company_id, device_id) REFERENCES devices(company_id, id);
 ALTER TABLE public.auth_events ADD CONSTRAINT auth_events_email_hash_check CHECK ((email_hash ~ '^[0-9a-f]{64}$'::text));
-ALTER TABLE public.auth_events ADD CONSTRAINT auth_events_kind_check CHECK ((kind = ANY (ARRAY['login_succeeded'::text, 'login_failed'::text, 'login_locked'::text, 'logged_out'::text, 'logged_out_everywhere'::text, 'company_selected'::text, 'password_changed'::text, 'password_reset_by_admin'::text, 'pin_succeeded'::text, 'pin_failed'::text, 'pin_locked'::text, 'pin_disabled'::text, 'pin_changed'::text, 'pin_reset_by_admin'::text, 'device_paired'::text, 'device_revoked'::text, 'staff_created'::text, 'approval_granted'::text])));
+ALTER TABLE public.auth_events ADD CONSTRAINT auth_events_kind_check CHECK ((kind = ANY (ARRAY['login_succeeded'::text, 'login_failed'::text, 'login_locked'::text, 'logged_out'::text, 'logged_out_everywhere'::text, 'company_selected'::text, 'password_changed'::text, 'password_reset_by_admin'::text, 'pin_succeeded'::text, 'pin_failed'::text, 'pin_locked'::text, 'pin_disabled'::text, 'pin_changed'::text, 'pin_reset_by_admin'::text, 'device_paired'::text, 'device_revoked'::text, 'staff_created'::text, 'approval_granted'::text, 'invitation_created'::text, 'invitation_accepted'::text])));
 ALTER TABLE public.auth_events ADD CONSTRAINT auth_events_pkey PRIMARY KEY (id);
 ALTER TABLE public.auth_events ADD CONSTRAINT auth_events_user_agent_check CHECK ((length(user_agent) <= 512));
 ALTER TABLE public.auth_events ADD CONSTRAINT auth_events_user_id_fkey FOREIGN KEY (user_id) REFERENCES users(id);
@@ -109,7 +109,7 @@ ALTER TABLE public.auth_events FORCE ROW LEVEL SECURITY;
 CREATE POLICY auth_functions_only ON public.auth_events AS PERMISSIVE FOR ALL TO umami_owner USING (true) WITH CHECK (true);
 COMMENT ON TABLE public.auth_events IS 'Registro de accesos (ADR-0026 §10): inicios, fallos, bloqueos, cierres y cambios de contraseña. Nunca contraseñas ni tokens. Se guarda 12 meses. RLS forzado solo para umami_owner; leerlo desde la API llega con la pantalla de accesos.';
 COMMENT ON COLUMN public.auth_events.id IS 'Identificador del evento (UUIDv7: ordena por tiempo).';
-COMMENT ON COLUMN public.auth_events.kind IS 'Qué pasó: inicio de sesión (login_*), cierres (logged_out*), company_selected, contraseña (password_*), PIN (pin_*), dispositivos (device_paired, device_revoked) o staff_created.';
+COMMENT ON COLUMN public.auth_events.kind IS 'Qué pasó: inicio de sesión (login_*), cierres (logged_out*), company_selected, contraseña (password_*), PIN (pin_*), dispositivos (device_paired, device_revoked), staff_created, approval_granted o invitaciones (invitation_created, con quien invitó; invitation_accepted, con quien aceptó).';
 COMMENT ON COLUMN public.auth_events.user_id IS 'La persona (users.id), si se sabe; nula en un inicio fallido con un correo desconocido.';
 COMMENT ON COLUMN public.auth_events.company_id IS 'La empresa (companies.id), si ya se sabía; nula antes de elegirla.';
 COMMENT ON COLUMN public.auth_events.email_hash IS 'Huella del correo normalizado en los intentos de inicio de sesión; nunca el correo en claro.';
@@ -523,6 +523,58 @@ COMMENT ON COLUMN public.idempotency_keys.response_headers IS 'Encabezados que s
 COMMENT ON COLUMN public.idempotency_keys.response_body IS 'Cuerpo de la respuesta guardada, tal cual se mandó (bytes). Nulo en curso o si no tenía cuerpo.';
 COMMENT ON COLUMN public.idempotency_keys.created_at IS 'Cuándo llegó la primera petición (UTC). La llave caduca 24 horas después.';
 COMMENT ON COLUMN public.idempotency_keys.completed_at IS 'Cuándo se guardó la respuesta (UTC); nulo en curso o fallida.';
+
+-- public.invitations
+CREATE TABLE public.invitations (
+    id uuid DEFAULT uuidv7() NOT NULL,
+    company_id uuid NOT NULL,
+    branch_id uuid NOT NULL,
+    email text NOT NULL,
+    name text NOT NULL,
+    roles text[] NOT NULL,
+    can_take_orders boolean DEFAULT false NOT NULL,
+    token_hash text NOT NULL,
+    invited_by uuid NOT NULL,
+    expires_at timestamp with time zone NOT NULL,
+    accepted_at timestamp with time zone,
+    accepted_by uuid,
+    superseded_at timestamp with time zone,
+    created_at timestamp with time zone NOT NULL
+);
+ALTER TABLE public.invitations OWNER TO umami_owner;
+ALTER TABLE public.invitations ADD CONSTRAINT invitations_accepted_by_fkey FOREIGN KEY (accepted_by) REFERENCES users(id);
+ALTER TABLE public.invitations ADD CONSTRAINT invitations_check CHECK ((expires_at > created_at));
+ALTER TABLE public.invitations ADD CONSTRAINT invitations_check1 CHECK (((accepted_at IS NULL) = (accepted_by IS NULL)));
+ALTER TABLE public.invitations ADD CONSTRAINT invitations_check2 CHECK (((accepted_at IS NULL) OR (superseded_at IS NULL)));
+ALTER TABLE public.invitations ADD CONSTRAINT invitations_company_id_branch_id_fkey FOREIGN KEY (company_id, branch_id) REFERENCES branches(company_id, id);
+ALTER TABLE public.invitations ADD CONSTRAINT invitations_email_check CHECK (((email ~ '^[^@\s]+@[^@\s]+$'::text) AND (char_length(email) <= 254)));
+ALTER TABLE public.invitations ADD CONSTRAINT invitations_invited_by_fkey FOREIGN KEY (invited_by) REFERENCES users(id);
+ALTER TABLE public.invitations ADD CONSTRAINT invitations_name_check CHECK (((name <> ''::text) AND (char_length(name) <= 120)));
+ALTER TABLE public.invitations ADD CONSTRAINT invitations_pkey PRIMARY KEY (id);
+ALTER TABLE public.invitations ADD CONSTRAINT invitations_roles_check CHECK (((cardinality(roles) >= 1) AND (roles <@ ARRAY['ADM'::text, 'CAJ'::text, 'MES'::text, 'COC'::text, 'BAR'::text, 'REP'::text])));
+ALTER TABLE public.invitations ADD CONSTRAINT invitations_token_hash_check CHECK ((token_hash ~ '^[0-9a-f]{64}$'::text));
+ALTER TABLE public.invitations ADD CONSTRAINT invitations_token_hash_key UNIQUE (token_hash);
+CREATE INDEX invitations_pending_email_idx ON public.invitations USING btree (company_id, branch_id, lower(email)) WHERE ((accepted_at IS NULL) AND (superseded_at IS NULL));
+ALTER TABLE public.invitations ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.invitations FORCE ROW LEVEL SECURITY;
+CREATE POLICY auth_functions_read ON public.invitations AS PERMISSIVE FOR SELECT TO umami_owner USING (true);
+CREATE POLICY company_isolation ON public.invitations AS PERMISSIVE FOR ALL TO public USING ((company_id = current_company_id())) WITH CHECK ((company_id = current_company_id()));
+GRANT INSERT, SELECT, UPDATE ON public.invitations TO umami_app;
+COMMENT ON TABLE public.invitations IS 'Invitación por correo a una sucursal (CU-040, ADR-0026 §4): enlace de un solo uso que dura 7 días. La asignación se crea solo al aceptarla. RLS por empresa; antes de saber la empresa solo se llega por auth.invitation_company.';
+COMMENT ON COLUMN public.invitations.id IS 'Identificador de la invitación (UUIDv7).';
+COMMENT ON COLUMN public.invitations.company_id IS 'Empresa que invita (companies.id).';
+COMMENT ON COLUMN public.invitations.branch_id IS 'Sucursal a la que se invita (branches.id, de la misma empresa).';
+COMMENT ON COLUMN public.invitations.email IS 'Correo de la persona invitada, como lo escribió el administrador (hasta 254 caracteres). Se compara sin importar mayúsculas. No dice si ya tiene cuenta.';
+COMMENT ON COLUMN public.invitations.name IS 'Cómo la nombró el administrador (hasta 120 caracteres), para reconocer la invitación. Si la persona crea su cuenta, usa el nombre que ella escriba; si ya tenía, se queda el suyo.';
+COMMENT ON COLUMN public.invitations.roles IS 'Claves de los roles que tendrá en la sucursal al aceptar (ADM, CAJ, MES, COC, BAR, REP; al menos uno, sin repetir).';
+COMMENT ON COLUMN public.invitations.can_take_orders IS 'Permiso «Atender pedidos» que tendrá al aceptar (CU-023, P-036).';
+COMMENT ON COLUMN public.invitations.token_hash IS 'Huella SHA-256 (hexadecimal) del token umi_… del enlace; nunca el token.';
+COMMENT ON COLUMN public.invitations.invited_by IS 'El administrador que invitó (users.id).';
+COMMENT ON COLUMN public.invitations.expires_at IS 'Hasta cuándo sirve el enlace (UTC): 7 días después de crearlo.';
+COMMENT ON COLUMN public.invitations.accepted_at IS 'Cuándo se aceptó (UTC); nula si no. Un enlace sirve una sola vez.';
+COMMENT ON COLUMN public.invitations.accepted_by IS 'La persona que aceptó (users.id): la cuenta del correo de la invitación, nueva o existente. Nula si no se ha aceptado.';
+COMMENT ON COLUMN public.invitations.superseded_at IS 'Cuándo otra invitación al mismo correo y sucursal la reemplazó (UTC); nula si no. Reemplazada ya no sirve.';
+COMMENT ON COLUMN public.invitations.created_at IS 'Cuándo se creó (UTC).';
 
 -- public.login_attempts
 CREATE TABLE public.login_attempts (
@@ -1376,6 +1428,16 @@ AS $function$
   $function$;
 -- La pueden ejecutar (además de su dueño): umami_app.
 COMMENT ON FUNCTION auth.find_login(p_email text) IS 'Persona activa con ese correo y el hash de su contraseña (solo eso). Vacío si no existe, está archivada o no tiene contraseña. ADR-0026 §3.';
+
+-- auth.invitation_company(p_token_hash text)
+CREATE OR REPLACE FUNCTION auth.invitation_company(p_token_hash text)
+ RETURNS uuid
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'pg_catalog', 'public', 'pg_temp'
+AS $function$ SELECT i.company_id FROM public.invitations i WHERE i.token_hash = p_token_hash $function$;
+-- La pueden ejecutar (además de su dueño): umami_app.
+COMMENT ON FUNCTION auth.invitation_company(p_token_hash text) IS 'Empresa de la invitación con esa huella de token (nula si no hay); lo demás se lee con la empresa declarada. ADR-0026 §4.';
 
 -- auth.lock_login(p_email_hash text, p_until timestamp with time zone, p_now timestamp with time zone)
 CREATE OR REPLACE FUNCTION auth.lock_login(p_email_hash text, p_until timestamp with time zone, p_now timestamp with time zone)

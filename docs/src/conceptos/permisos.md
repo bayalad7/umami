@@ -23,7 +23,7 @@ bartender, `REP` repartidor.
 | `ManageDevices` | ✔ | — | — | — | — | — | Registrar, emparejar, listar y dar de baja los dispositivos de la sucursal |
 | `RequestApproval` | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | Pedir la autorización del administrador para una acción delicada (CU-024) |
 | `DecideApprovals` | ✔ | — | — | — | — | — | Ver, aprobar o negar las solicitudes de autorización (CU-024) |
-| `Invite` | ✔ | — | — | — | — | — | Invitar por correo a una persona a la sucursal (ADR-0026 §4; llega en la 1.3.4) |
+| `Invite` | ✔ | — | — | — | — | — | Invitar por correo a una persona a la sucursal (ADR-0026 §4, CU-040; desde la 1.3.4) |
 | `ManageMenu` | ✔ | — | — | — | — | — | Editar el menú de la empresa y sus ajustes en la sucursal: qué vende, sus precios propios y sus estaciones (CU-022; desde la 1.3.2) |
 | `MarkUnavailable` | ✔ | ✔ | — | ✔ | ✔ | — | Marcar productos u opciones agotados y volver a ofrecerlos (CU-011; desde la 1.3.2) |
 

@@ -181,8 +181,7 @@
     "permission": "Invite",
     "roles": [
       "ADM"
-    ],
-    "since": "1.3.4"
+    ]
   },
   {
     "method": "GET",
@@ -320,15 +319,13 @@
     "method": "GET",
     "path": "/v1/invitations/{invitation_token}",
     "access": "public",
-    "limit_by_ip": true,
-    "since": "1.3.4"
+    "limit_by_ip": true
   },
   {
     "method": "POST",
     "path": "/v1/invitations/{invitation_token}/accept",
     "access": "public",
-    "limit_by_ip": true,
-    "since": "1.3.4"
+    "limit_by_ip": true
   },
   {
     "method": "GET",

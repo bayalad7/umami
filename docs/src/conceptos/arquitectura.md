@@ -60,7 +60,7 @@ llega en el sprint indicado.
 ```mermaid
 flowchart TB
     subgraph contracts["contracts/"]
-        OA["openapi.yaml 0.6.0<br/>58 operaciones, 50 implementadas"]
+        OA["openapi.yaml 0.6.1<br/>58 operaciones, 53 implementadas"]
         AA["asyncapi.yaml"]
         FX["fixtures/<br/>responses/ y routes.json"]
         EX["examples/pricing<br/>92 casos de precio"]

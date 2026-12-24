@@ -17,7 +17,7 @@ import (
 	"net"      // net.JoinHostPort arma "host:puerto" (también con IPv6).
 	"net/url"  // url.Parse y Redacted: ocultar la contraseña de DATABASE_URL.
 	"strconv"  // strconv.Atoi convierte texto a número entero.
-	"strings"  // strings.Contains revisa que HOST no traiga un puerto.
+	"strings"  // strings.Contains revisa que HOST no traiga un puerto; TrimRight, la «/» final de UMAMI_WEB_URL.
 )
 
 // Environment es el ambiente en el que corre el servidor.
@@ -47,6 +47,10 @@ const (
 	DefaultPort = 8090
 	// DefaultEnvironment es el ambiente cuando UMAMI_ENV no viene.
 	DefaultEnvironment = Development
+	// DefaultWebURL es la dirección de apps/web en desarrollo (sesión 1.3.4): Vite con HTTPS en un puerto fijo, el
+	// 5180, para no chocar con la vista previa de @umami/ui ni con los bocetos (5173 y 5174). En producción no hay
+	// valor por omisión (ver Config.WebURL).
+	DefaultWebURL = "https://localhost:5180"
 )
 
 // Config es toda la configuración que el servidor necesita para arrancar.
@@ -70,6 +74,11 @@ type Config struct {
 	// que puede crear roles (en desarrollo, el usuario de Docker). Por omisión: vacía. Solo se usa
 	// para crear umami_owner y umami_app la primera vez.
 	AdminDatabaseURL string
+	// WebURL viene de UMAMI_WEB_URL: la dirección pública de apps/web (https://…, sin «/» al final), con la que la
+	// API arma los enlaces que comparte, como el de una invitación (CU-040). Por omisión: DefaultWebURL, salvo en
+	// producción, donde queda vacía (un enlace a localhost no le serviría a nadie) y cmd/api se niega a arrancar sin
+	// ella. Los demás comandos (migrate, seed, admin) no la necesitan.
+	WebURL string
 }
 
 // LookupFunc busca una variable de entorno: devuelve su valor y si existe.
@@ -142,6 +151,18 @@ func Load(lookup LookupFunc) (Config, error) {
 		cfg.AdminDatabaseURL = v
 	}
 
+	// UMAMI_WEB_URL se revisa aquí (y no al conectarse, como las de la base) porque un error solo se notaría cuando
+	// alguien abriera un enlace roto.
+	if v, ok := lookup("UMAMI_WEB_URL"); ok && v != "" {
+		if web, err := parseWebURL(v); err != nil {
+			problems = append(problems, err)
+		} else {
+			cfg.WebURL = web
+		}
+	} else if cfg.Environment != Production {
+		cfg.WebURL = DefaultWebURL
+	}
+
 	// errors.Join devuelve nil si la lista está vacía, así que solo hay error si hubo problemas.
 	if err := errors.Join(problems...); err != nil {
 		// Devolvemos Config{} (el «valor cero» del struct: todos sus campos vacíos) para que
@@ -177,6 +198,7 @@ func (c Config) LogValue() slog.Value {
 		slog.String("database_url", redactURL(c.DatabaseURL)),
 		slog.String("migrations_database_url", redactURL(c.MigrationsDatabaseURL)),
 		slog.String("admin_database_url", redactURL(c.AdminDatabaseURL)),
+		slog.String("web_url", c.WebURL), // No lleva secretos: es la dirección pública de apps/web.
 	)
 }
 
@@ -192,4 +214,23 @@ func redactURL(raw string) string {
 	}
 	// Redacted cambia la contraseña por "xxxxx" y deja igual el resto (usuario, host, base).
 	return u.Redacted()
+}
+
+// parseWebURL revisa UMAMI_WEB_URL: una dirección absoluta con https, con servidor, sin usuario, consulta ni fragmento.
+// Devuelve la dirección sin «/» al final, lista para pegarle una ruta («/invitacion#…»).
+//
+// Por qué solo https: la sesión viaja en una cookie __Host-, que el navegador solo acepta por HTTPS (ADR-0026 §7);
+// apps/web tampoco funcionaría por http.
+func parseWebURL(v string) (string, error) {
+	u, err := url.Parse(v)
+	switch {
+	case err != nil:
+		return "", fmt.Errorf("UMAMI_WEB_URL=%q no es una dirección válida", v)
+	case u.Scheme != "https" || u.Host == "":
+		return "", fmt.Errorf("UMAMI_WEB_URL=%q tiene que empezar con https:// y llevar el servidor (https://umami.example)", v)
+	case u.User != nil || u.RawQuery != "" || u.Fragment != "":
+		return "", fmt.Errorf("UMAMI_WEB_URL=%q no debe llevar usuario, «?» ni «#»", v)
+	}
+	// TrimRight quita todas las «/» del final: «https://umami.example/» queda «https://umami.example».
+	return strings.TrimRight(v, "/"), nil
 }

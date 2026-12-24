@@ -64,6 +64,9 @@ const (
 	EventDeviceRevoked   EventKind = "device_revoked"
 	EventStaffCreated    EventKind = "staff_created"
 	EventApprovalGranted EventKind = "approval_granted"
+	// Desde la 1.3.4 (invitaciones por correo, CU-040).
+	EventInvitationCreated  EventKind = "invitation_created"  // UserID es quien invitó.
+	EventInvitationAccepted EventKind = "invitation_accepted" // UserID es quien aceptó.
 )
 
 // LoginRecord es lo que devuelve buscar a una persona por su correo: su id y el hash de su contraseña.

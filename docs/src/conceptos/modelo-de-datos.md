@@ -2,7 +2,7 @@
 
 El modelo **lógico** de Umami: qué se guarda, con qué campos, cómo se relaciona y qué pertenece a cada empresa y
 sucursal. **No es SQL**: las migraciones se escriben a partir de este documento, desde la sesión 1.1.1, en
-`backend/internal/store/migrations/` (hoy, de la `00001` a la `00011`: ver «Qué existe hoy en la base»). Si una
+`backend/internal/store/migrations/` (hoy, de la `00001` a la `00012`: ver «Qué existe hoy en la base»). Si una
 migración y este documento no coinciden, se corrige el que esté mal en el mismo cambio. Sale de los casos de
 uso ([Casos de uso](../casos/README.md)), de los estados ([Estados y transiciones](estados.md)), de los ADR 0011, 0012
 y 0013 y del menú real de El Machín.
@@ -93,8 +93,8 @@ y reglas de precio) y [ADR-0023](../adr/0023-convenciones-del-modelo-de-datos.md
 
 ## Qué existe hoy en la base
 
-Desde la sesión 1.3.2 hay 35 tablas en el esquema `public` (30 con RLS forzado; las 5 sin RLS son catálogos del SAT),
-30 funciones en el esquema `auth` y una en `public` (`open_branch_company`). Lo demás de este documento es diseño y se
+Desde la sesión 1.3.4 hay 36 tablas en el esquema `public` (31 con RLS forzado; las 5 sin RLS son catálogos del SAT),
+31 funciones en el esquema `auth` y una en `public` (`open_branch_company`). Lo demás de este documento es diseño y se
 crea en su sprint.
 
 Este documento es el **diseño**. **Cómo está la base hoy**, tabla por tabla y columna por columna (aunque varias
@@ -116,6 +116,7 @@ coinciden con este documento, manda la base y se corrige aquí.
 | `00009_approvals` | 1.2.3 | `approvals` |
 | `00010_pin_hardening` | 1.2.3 | Ninguna: `auth.set_pin` revisa la asignación y `auth.revoke_user_pin_sessions` |
 | `00011_menu_api` | 1.3.2 | `idempotency_keys`; `menu_snapshots.format`; la función `open_branch_company` (con su política de lectura en `branches`); nombres únicos solo entre lo no archivado en categorías, productos, presentaciones, grupos, opciones y estaciones |
+| `00012_invitations` | 1.3.4 | `invitations`; la función `auth.invitation_company` y los tipos `invitation_created` e `invitation_accepted` en `auth_events` |
 
 El comentario en español del esquema `public` (P-075) no está en una migración sino en `bootstrap/roles.sql`: el
 esquema es del dueño de la base y solo el bootstrap, que corre como superusuario, lo puede comentar.
@@ -141,6 +142,8 @@ erDiagram
     branches ||--o{ approvals : "en"
     users ||--o{ auth_events : "registro"
     devices ||--o{ auth_events : "en"
+    branches ||--o{ invitations : "invita a"
+    users ||--o{ invitations : "invita o acepta"
 ```
 
 `login_attempts` no se relaciona con nadie a propósito: guarda la huella del correo, exista o no la cuenta.
@@ -236,7 +239,7 @@ sucursales distintas. Las claves son las mismas que `identity.AllRoles` (una pru
 `paused_until`. `UNIQUE (company_id, branch_id, id)`.
 Qué estaciones muestra cada pantalla está en `device_stations` (ver §Catálogo).
 
-### Autenticación (diseño de la 1.2.1; existen desde las migraciones `00007` a `00010`, salvo `invitations` y `realtime_tickets`, que llegan en la 1.3.4 y la 1.5.1)
+### Autenticación (diseño de la 1.2.1; existen desde las migraciones `00007` a `00010` e `invitations` desde la `00012`, de la 1.3.4; falta `realtime_tickets`, que llega en la 1.5.1)
 
 Decisión completa en el [ADR-0026](../adr/0026-autenticacion-sesiones-y-autorizaciones.md) y explicación en
 [Autenticación](autenticacion.md). Lo común a todas estas tablas:
@@ -268,8 +271,13 @@ la `00008` agregó `device_id` (obligatorio en las `pin`, llave compuesta `(comp
 (`pin_failures_window_start`, `pin_failures_count`) y `paused_until` (20 fallidos en 15 min pausan el dispositivo).
 **`login_attempts`** `[G]`: `email_hash text` PK (huella del correo normalizado), `failed_count int`, `locked_until`,
 `last_failed_at`, `updated_at`. **Creada en la `00007`.**
-**`invitations`** `[S]`: `email text`, `name text`, `roles text[]`, `can_take_orders bool`, `token_hash`, `invited_by
-→ users`, `expires_at`, `accepted_at null`, `accepted_by null → users`.
+**`invitations`** `[S]`: `email text` (≤ 254), `name text` (≤ 120), `roles text[]` (al menos uno, solo roles conocidos),
+`can_take_orders bool`, `token_hash` UNIQUE, `invited_by → users`, `expires_at` (7 días), `accepted_at null`,
+`accepted_by null → users`, `superseded_at null`, `created_at`. **Creada en la `00012`** con RLS por empresa. Está
+pendiente mientras no tenga `accepted_at` ni `superseded_at` y no haya vencido; invitar otra vez al mismo correo en la
+misma sucursal llena `superseded_at` de las pendientes anteriores (índice parcial por `lower(email)`). Por su token solo
+se averigua la empresa, con `auth.invitation_company`; lo demás se lee y se escribe como `umami_app`, dentro de esa
+empresa. Ciclo de vida en [Autenticación](autenticacion.md#el-ciclo-de-vida-de-una-invitación).
 **`approvals`** `[S]`: `action text`, `subject_type text null`, `subject_id uuid null`, `amount_cents bigint null`,
 `mode text CHECK (local|remote)`, `status text CHECK (pending|granted|denied|expired|used)`, `requested_by → users`,
 `requested_session_id → sessions` (llave compuesta con la empresa), `decided_by null → users`, `reason text null` (≤ 200),
@@ -279,14 +287,14 @@ el modo `local` (nace `granted`); el remoto llega en la 2.2.3 (P-066), y con él
 Transiciones en [Estados](estados.md#autorización).
 **`realtime_tickets`** `[G]`: `token_hash`, `session_id null → sessions` o `tracking_order_id null` (el del cliente),
 `expires_at`, `used_at null`.
-**`auth_events`** `[E]` (con `company_id` nulo cuando todavía no se sabe la empresa): `kind text CHECK (…)` (18 tipos desde la `00009`),
+**`auth_events`** `[E]` (con `company_id` nulo cuando todavía no se sabe la empresa): `kind text CHECK (…)` (20 tipos desde la `00012`),
 `user_id null`, `company_id null`, `email_hash null`, `ip inet`, `user_agent text`, `created_at`. **Creada en la
 `00007`** con RLS solo para `umami_owner` (leerla desde la API llega con su pantalla); la `00008` agregó `device_id`
-y los tipos `pin_*`, `device_paired`, `device_revoked` y `staff_created`, y la `00009`, `approval_granted` (18 tipos).
+y los tipos `pin_*`, `device_paired`, `device_revoked` y `staff_created`, la `00009`, `approval_granted`, y la `00012`, `invitation_created` e `invitation_accepted` (20 tipos).
 Se borra a los 12 meses (P-068).
 
 Los nombres de columnas son el diseño; la migración de cada sesión puede ajustarlos y lo anota aquí. Las funciones del
-esquema `auth` (16 en la `00007` y 30 desde la `00010`: `find_login`, `session_by_token`, `create_session`,
+esquema `auth` (16 en la `00007`, 30 desde la `00010` y 31 desde la `00012`, con `invitation_company`: `find_login`, `session_by_token`, `create_session`,
 `device_by_token`, `set_pin`, `record_pin_failure`, `revoke_user_pin_sessions`…) están comentadas en sus migraciones y
 se llaman desde `store/auth.go` y `store/devices.go`.
 

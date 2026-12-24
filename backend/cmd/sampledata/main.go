@@ -76,6 +76,8 @@ type world struct {
 	admin, cajera, gerente  person
 	mesero                  person
 	unknownEmail, lockEmail string
+	// invitee es el correo de Nora, que no tiene cuenta: la escena invitaciones la invita y ella crea su contraseña.
+	invitee string
 }
 
 // scenes son las escenas, en el orden en que corren (CLAUDE.md, «Datos ficticios»): cada sesión que agrega un flujo
@@ -87,13 +89,14 @@ var scenes = []struct {
 	{"auth", "inicio de sesión con contraseña (1.2.2)", (*flows).sceneAuth},
 	{"devices", "dispositivos, PIN, personal y autorizaciones (1.2.3)", (*flows).sceneDevices},
 	{"catalogo", "el menú de El Machín cargado y editado por la API, agotados y menú público (1.3.2)", (*flows).sceneCatalog},
+	{"invitaciones", "invitaciones por correo a una persona nueva y a una cuenta que ya existe (1.3.4)", (*flows).sceneInvitations},
 }
 
 // run hace todo. Recibe los argumentos, las variables de entorno y la salida como parámetros para que la prueba los
 // dé a mano.
 func run(args []string, lookup config.LookupFunc, out io.Writer) error {
 	fs := flag.NewFlagSet("sampledata", flag.ContinueOnError)
-	only := fs.String("only", "", "escenas a correr, separadas por comas (auth,devices,catalogo); vacío = todas")
+	only := fs.String("only", "", "escenas a correr, separadas por comas (auth,devices,catalogo,invitaciones); vacío = todas")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
@@ -109,7 +112,7 @@ func run(args []string, lookup config.LookupFunc, out io.Writer) error {
 			known = known || sc.name == name
 		}
 		if !known {
-			return fmt.Errorf("--only: no existe la escena %q (hay: auth, devices, catalogo)", name)
+			return fmt.Errorf("--only: no existe la escena %q (hay: auth, devices, catalogo, invitaciones)", name)
 		}
 	}
 	cfg, err := config.Load(lookup)
@@ -153,7 +156,10 @@ func run(args []string, lookup config.LookupFunc, out io.Writer) error {
 		Version: "datos-ficticios", Logger: slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelWarn})),
 		DB: pool, Auth: svc, Devices: devices, Approvals: auth.NewApprovalService(devices, st), Access: st,
 		Menu: st, MenuEditor: st, BranchMenu: st, Idempotency: st,
-		Limiter: auth.NewIPLimiter(30, time.Minute, time.Now),
+		Invitations: auth.NewInvitationService(svc, st), WebURL: cfg.WebURL,
+		// 120 y no 30 como cmd/api: aquí todas las personas ficticias salen de la misma IP (127.0.0.1) y las escenas
+		// juntas pasan de 30 peticiones con límite por IP. El 429 de la escena auth viene del bloqueo por correo.
+		Limiter: auth.NewIPLimiter(120, time.Minute, time.Now),
 	}))
 	defer srv.Close()
 
@@ -163,7 +169,9 @@ func run(args []string, lookup config.LookupFunc, out io.Writer) error {
 	for _, p := range []person{w.admin, w.cajera, w.gerente} {
 		fmt.Fprintf(out, "  - %-28s %s\n", p.name, p.email)
 	}
-	fmt.Fprintf(out, "  - %-28s (sin correo: entra con PIN; la escena devices se lo pone)\n\n", w.mesero.name)
+	fmt.Fprintf(out, "  - %-28s (sin correo: entra con PIN; la escena devices se lo pone)\n", w.mesero.name)
+	fmt.Fprintf(out, "  - %-28s %s (sin cuenta: la escena invitaciones la invita y ella pone «%s»)\n\n", "Nora Ficticia (MES)",
+		w.invitee, inviteePassword)
 
 	f := &flows{srv: srv, out: out, w: w, browsers: map[string]*http.Client{}, store: st}
 	for _, sc := range scenes {
@@ -200,6 +208,7 @@ func createWorld(ctx context.Context, st *store.Store, now time.Time) (world, er
 		mesero:       person{uuid.NewV7(), "Mario Ficticio (MES)", ""},
 		unknownEmail: email("nadie", "la-ola"),
 		lockEmail:    email("intruso", "la-ola"),
+		invitee:      email("nora", "la-ola"),
 	}
 	type assign struct {
 		who   person
@@ -290,6 +299,8 @@ type flows struct {
 	// Lo que creó la escena catalogo (para el resumen).
 	catalogRan bool
 	olaCentro  uuid.UUID
+	// invitationsRan dice si corrió la escena invitaciones (para el resumen).
+	invitationsRan bool
 }
 
 // browser es un «navegador»: un cliente que confía en el certificado del servidor local y guarda cookies.
@@ -330,12 +341,15 @@ func (f *flows) do(c *http.Client, label, method, path, body string, headers ...
 	return res.StatusCode, data, nil
 }
 
-// shortPath acorta los ids de una ruta para el reporte («/v1/branches/…/devices»).
+// shortPath acorta los ids y los tokens de una ruta para el reporte («/v1/branches/…/devices», «/v1/invitations/umi_…»).
 func shortPath(path string) string {
 	parts := strings.Split(path, "/")
 	for i, p := range parts {
-		if len(p) == 36 && strings.Count(p, "-") == 4 {
+		switch {
+		case len(p) == 36 && strings.Count(p, "-") == 4:
 			parts[i] = "…"
+		case auth.WellFormed(auth.PrefixInvitation, p):
+			parts[i] = auth.PrefixInvitation + "…" // El token del enlace no se imprime completo.
 		}
 	}
 	return strings.Join(parts, "/")
@@ -469,6 +483,11 @@ func summary(ctx context.Context, owner *pgxpool.Pool, f *flows, out io.Writer) 
 	}
 	if f.catalogRan {
 		if err := catalogSummary(ctx, f, out); err != nil {
+			return err
+		}
+	}
+	if f.invitationsRan {
+		if err := invitationsSummary(ctx, owner, f, out); err != nil {
 			return err
 		}
 	}

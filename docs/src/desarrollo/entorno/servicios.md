@@ -40,6 +40,12 @@ curl localhost:8090/ready
 `ping` a PostgreSQL (lo usarán el balanceador y los monitores). Desde la 1.2.2 la API **necesita** PostgreSQL para
 arrancar: si `DATABASE_URL` falta o la base no responde, se detiene con el error en español.
 
+Desde la 1.3.4 la API también usa **`UMAMI_WEB_URL`**: la dirección de `apps/web`, con la que arma los enlaces de las
+invitaciones (`<UMAMI_WEB_URL>/invitacion#<token>`). En desarrollo y en pruebas, si falta, vale `https://localhost:5180`
+(el puerto de `apps/web`); en producción **no tiene valor por omisión** y la API se niega a arrancar sin ella, para no
+mandar enlaces a `localhost`. Tiene que ser `https://` con servidor, sin usuario, sin `?` y sin `#`; la «/» final se
+quita. Las migraciones, la semilla y `cmd/admin` no la necesitan.
+
 ### Datos ficticios: ver qué guarda Umami
 
 `scripts/servicios/datos-ficticios.sh` carga datos inventados en tu base `umami` recorriendo los flujos reales de la

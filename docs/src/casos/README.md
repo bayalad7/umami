@@ -28,6 +28,8 @@ Los casos CU-001 a CU-035 se escribieron en la sesión 0.3.1 con la entrevista a
 de cada rol y del CU-026 al CU-035, los diez casos de error más importantes (el primero, el que más duele hoy: el
 platillo mal capturado). Los **CU-036 a CU-039** son de la sesión 0.3.2: completan P-023 y los huecos que encontró
 [Estados y transiciones](../conceptos/estados.md), y Benjamín los validó el 28 nov 2026.
+El **CU-040** (invitar a una persona con correo) se escribió en la sesión 1.3.4 a partir de ADR-0026 §4, junto con su
+implementación.
 Categorías sin casos todavía: `plataformas/` (fase 3, con el local nuevo).
 
 Los estados y condiciones que mencionan los casos («Recibida», «Abierta», «Sin atender», «Retrasado», «Por cobrar»…) se
@@ -111,3 +113,4 @@ definen en [Estados y transiciones](../conceptos/estados.md); si un caso usa otr
 | [CU-023 · Dar de alta al personal con su rol](administracion/cu-023-dar-de-alta-al-personal.md) | Administrador | 1.2 | Flujo feliz | Validado con El Machín |
 | [CU-024 · Autorizar una acción delicada](administracion/cu-024-autorizar-una-accion-delicada.md) | Administrador | 2.2 | Flujo feliz | Validado con El Machín |
 | [CU-025 · Configurar horarios y pausar los pedidos en línea](administracion/cu-025-configurar-horarios-y-pausar-pedidos.md) | Administrador | 1.4 | Flujo feliz | Validado con El Machín |
+| [CU-040 · Invitar a una persona con correo](administracion/cu-040-invitar-a-una-persona-con-correo.md) | Administrador y la persona invitada | 1.3 | Flujo feliz | Implementado en la 1.3.4 |

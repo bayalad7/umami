@@ -57,6 +57,7 @@
   - [CU-037 · Retener el plato fuerte](casos/sala/cu-037-retener-el-plato-fuerte.md)
   - [CU-038 · Cancelar un pago de una cuenta dividida](casos/caja/cu-038-cancelar-un-pago-de-una-cuenta-dividida.md)
   - [CU-039 · Entrega que no se pudo hacer](casos/reparto/cu-039-entrega-que-no-se-pudo-hacer.md)
+  - [CU-040 · Invitar a una persona con correo](casos/administracion/cu-040-invitar-a-una-persona-con-correo.md)
   - [CU-004 · Recibir y confirmar un pedido en línea](casos/mostrador/cu-004-recibir-y-confirmar-un-pedido-en-linea.md)
   - [CU-005 · Capturar un pedido de WhatsApp o teléfono](casos/mostrador/cu-005-capturar-un-pedido-de-whatsapp-o-telefono.md)
   - [CU-006 · Venta de mostrador](casos/mostrador/cu-006-venta-de-mostrador.md)

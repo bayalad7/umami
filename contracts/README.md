@@ -17,6 +17,8 @@ Trae las convenciones, `GET /health` y `GET /ready` (sesión 1.2.2), el personal
 autorizaciones del administrador y los boletos del WebSocket (ADR-0026). La versión `0.6.0` (sesión 1.3.1) agrega el
 menú: el menú público de una sucursal y la cotización de un carrito, la administración del menú de la empresa
 (categorías, productos completos, historial y restaurar), los ajustes de cada sucursal, las estaciones y los agotados.
+La `0.6.1` (sesión 1.3.4) solo precisa cómo se comportan las invitaciones (CU-040): el enlace con el token en el
+fragmento, el reemplazo de una invitación anterior y las respuestas de aceptar con y sin sesión.
 Los demás endpoints se agregan en sus sesiones (pedidos en la 1.4 y 1.5…). La versión del contrato es `0.x`; mientras sea `0.x`, un cambio que
 rompe compatibilidad sube la versión menor, y uno que solo agrega, también.
 
@@ -211,5 +213,5 @@ reales se comprueban contra este contrato: las pruebas de Go las guardan en `fix
 
 Desde la 1.3.2 también las 29 rutas del menú (el menú público, la cotización, los perfiles de impuestos, el editor del
 menú de la empresa con su historial y restaurar, los ajustes de cada sucursal, las estaciones y los agotados) y el
-middleware de `Idempotency-Key` para las escrituras que lo declaran. Todavía no: las invitaciones (1.3.4), los boletos del WebSocket (1.5.1)
-y las autorizaciones remotas (2.2.3). `fixtures/routes.json` dice en `since` en qué sesión llega cada una.
+middleware de `Idempotency-Key` para las escrituras que lo declaran. Desde la 1.3.4, las 3 rutas de las invitaciones
+(53 de 58). Todavía no: los boletos del WebSocket (1.5.1) y las autorizaciones remotas (2.2.3). `fixtures/routes.json` dice en `since` en qué sesión llega cada una.

@@ -39,6 +39,8 @@ type Policy struct {
 	PairingCodeTTL time.Duration
 	// DeviceIdleExpiry es cuánto puede pasar un dispositivo sin conectarse antes de que su token deje de servir.
 	DeviceIdleExpiry time.Duration
+	// InvitationTTL es cuánto dura el enlace de una invitación por correo (ADR-0026 §4: 7 días).
+	InvitationTTL time.Duration
 }
 
 // DefaultPolicy son los valores del ADR-0026: contraseña 1 h sin uso y 12 h en total; bloqueo a los 5 fallidos
@@ -61,6 +63,7 @@ var DefaultPolicy = Policy{
 	DevicePause:         5 * time.Minute,
 	PairingCodeTTL:      10 * time.Minute,
 	DeviceIdleExpiry:    30 * 24 * time.Hour,
+	InvitationTTL:       7 * 24 * time.Hour,
 }
 
 // pinLockFor dice cuánto bloquear el PIN después de failed fallidos seguidos; 0 si todavía no toca. Con los valores

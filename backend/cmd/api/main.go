@@ -12,7 +12,7 @@ package main // El paquete main con su función main es lo que Go convierte en u
 
 import (
 	"context"   // Contexto: lleva cancelaciones y tiempos límite entre funciones.
-	"errors"    // errors.Is compara un error con otro conocido.
+	"errors"    // errors.Is compara un error con otro conocido; errors.New, el aviso de UMAMI_WEB_URL.
 	"log/slog"  // Registro estructurado (en JSON) de la librería estándar.
 	"net/http"  // Servidor HTTP.
 	"os"        // Variables de entorno, salida estándar y código de salida.
@@ -50,6 +50,12 @@ func run(logger *slog.Logger) error {
 	cfg, err := config.Load(os.LookupEnv)
 	if err != nil {
 		return err
+	}
+	// Sin la dirección de apps/web, la API armaría enlaces que no llevan a ningún lado (el de una invitación, CU-040).
+	// config.Load la deja vacía solo en producción, porque ahí no hay valor por omisión; se avisa al arrancar y no
+	// cuando alguien abra un enlace roto.
+	if cfg.WebURL == "" {
+		return errors.New("falta UMAMI_WEB_URL: la dirección pública de apps/web (https://…), con la que se arman los enlaces de las invitaciones")
 	}
 
 	// ctx se cancela solo cuando llega Ctrl+C (os.Interrupt) o SIGTERM (lo que manda Docker al
@@ -91,6 +97,8 @@ func run(logger *slog.Logger) error {
 		Handler: httpapi.NewRouter(httpapi.Deps{
 			Version: version, Logger: logger, DB: pool, Auth: authService, Devices: devices,
 			Approvals: auth.NewApprovalService(devices, st), Access: st, Limiter: limiter, Menu: st, MenuEditor: st, BranchMenu: st, Idempotency: st,
+			// Las invitaciones por correo (1.3.4) arman su enlace con la dirección de apps/web (UMAMI_WEB_URL).
+			Invitations: auth.NewInvitationService(authService, st), WebURL: cfg.WebURL,
 		}),
 		ReadHeaderTimeout: 5 * time.Second,  // Tiempo para recibir los encabezados.
 		ReadTimeout:       15 * time.Second, // Tiempo para recibir toda la petición.

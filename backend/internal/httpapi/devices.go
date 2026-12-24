@@ -227,20 +227,8 @@ func (h *handlers) pathUUID(w http.ResponseWriter, r *http.Request, name string)
 // createStaff es POST /v1/branches/{branch_id}/staff.
 func (h *handlers) createStaff(w http.ResponseWriter, r *http.Request) {
 	var req staffRequest
-	if !h.decodeJSON(w, r, &req) {
-		return
-	}
-	// Los roles se revisan aquí con identity (auth no conoce los roles): al menos uno, válidos, sin repetir y sin SUP.
-	seen := map[string]bool{}
-	for _, role := range req.Roles {
-		if _, err := identity.ParseRole(role); err != nil || seen[role] {
-			h.badRequest(w, r, FieldError{Pointer: "/roles", Code: CodeValidationFailed, Message: "Elige roles válidos y sin repetir (ADM, CAJ, MES, COC, BAR o REP)."})
-			return
-		}
-		seen[role] = true
-	}
-	if len(req.Roles) == 0 {
-		h.badRequest(w, r, FieldError{Pointer: "/roles", Code: CodeValidationFailed, Message: "Elige al menos un rol."})
+	// Los roles se revisan aquí con identity (auth no conoce los roles): validRoles, en invitations.go.
+	if !h.decodeJSON(w, r, &req) || !h.validRoles(w, r, req.Roles) {
 		return
 	}
 	p, _ := principalFrom(r.Context())

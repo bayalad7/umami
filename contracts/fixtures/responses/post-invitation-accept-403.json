@@ -1,0 +1,15 @@
+{
+  "method": "POST",
+  "path": "/v1/invitations/{invitation_token}/accept",
+  "status": 403,
+  "content_type": "application/problem+json",
+  "body": {
+    "code": "FORBIDDEN",
+    "detail": "Esta invitación es para otro correo. Sal de tu cuenta y entra con la del correo de la invitación.",
+    "instance": "/v1/invitations/umi_q3J9x0bVQe1m4kZpW8rT2yN6aH5cL7dF0gS1uE3iO9w/accept",
+    "request_id": "req_test",
+    "status": 403,
+    "title": "Invitación para otro correo",
+    "type": "/problems/forbidden"
+  }
+}

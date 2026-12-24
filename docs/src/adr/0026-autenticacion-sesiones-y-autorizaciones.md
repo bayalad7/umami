@@ -362,6 +362,28 @@ pantalla a llevarlo sin agregar protección real a una API JSON con `SameSite=St
   - pendiente: el token se marca usado en su propia transacción; AU6 pide la de la acción (P-074, primera acción
     delicada).
 
+### Cómo quedó en la sesión 1.3.4 (invitaciones, CU-040)
+
+- **El enlace lleva el token en el fragmento**: `<UMAMI_WEB_URL>/invitacion#umi_…`. El navegador no manda lo que va
+  después de `#` al servidor web ni en `Referer`, así que el token solo viaja a la API cuando la pantalla lo usa.
+  `UMAMI_WEB_URL` es obligatoria en producción (la API no arranca sin ella) y en desarrollo vale `https://localhost:5180`.
+- **Invitar otra vez reemplaza**: una invitación nueva al mismo correo (sin importar mayúsculas) en la misma sucursal
+  marca las pendientes anteriores con `superseded_at`, para que el enlace equivocado deje de servir. Es una columna
+  propia y no un `expires_at` adelantado: así el registro dice qué pasó.
+- **Por el token solo se averigua la empresa** (`auth.invitation_company`, `SECURITY DEFINER`); lo demás se lee y se
+  escribe como `umami_app` con la empresa declarada y RLS, como cualquier tabla de negocio (migración `00012`).
+- **Aceptar es una sola transacción**: crear la cuenta (si es nueva) y su contraseña, tomar la invitación con un
+  `UPDATE` que solo la toma si sigue pendiente y vigente, crear o reactivar la asignación y dejar **exactamente** los
+  roles de la invitación. Dos aceptaciones al mismo tiempo: una gana y la otra recibe `404`.
+- **Las respuestas al aceptar** siguen §3 y §4: «Crear mi contraseña» con un correo que ya existe responde
+  `401 INVALID_CREDENTIALS` y calcula el hash igual (mismo tiempo); con sesión de otra persona o de PIN, `403`; con
+  sesión y además nombre o contraseña, `400`. Aceptar con sesión emite una sesión nueva en la empresa que invita (con
+  el mismo vencimiento) y cierra la anterior (`company_changed`), como elegir empresa.
+- **El log de errores guarda el patrón de la ruta** (`/v1/invitations/{token}`), no la ruta real: la real llevaba el
+  token. Las rutas no llevan `Idempotency-Key` porque la respuesta trae un secreto.
+- **Registro de accesos**: `invitation_created` (quien invita) e `invitation_accepted` (quien acepta).
+- **Falta**: la pantalla de `apps/web` que abre el enlace (tramo C2 de la 1.3.4) y el envío por correo (P-063).
+
 ## Alternativas consideradas
 
 **Sesiones**
@@ -460,8 +482,9 @@ pantalla a llevarlo sin agregar protección real a una API JSON con `SameSite=St
   - migraciones (`user_credentials`, `sessions`, `login_attempts`, `auth_events` y el esquema `auth`);
   - el *middleware*, el inicio de sesión, `x/crypto` en `go.mod` y `cmd/admin`;
   - la medición de argon2id en desarrollo (en el VPS, en la 1.6.1).
-- **1.2.3:** emparejamiento, PIN, bloqueo, permisos por ruta, invitaciones y `approvals` en modo `local` (el `remote`,
+- **1.2.3:** emparejamiento, PIN, bloqueo, permisos por ruta y `approvals` en modo `local` (el `remote`,
   en el sprint 2.2).
+- **1.3.4:** las invitaciones (P-073).
 - **1.5.1:** los boletos del WebSocket y `session_ended`.
 - **ADR-0011:** nota sobre el esquema `auth` como la única puerta antes de declarar la empresa.
 - **ADR-0017 y `stack.md`:** `golang.org/x/crypto` v0.59.0 (2026-11-11).

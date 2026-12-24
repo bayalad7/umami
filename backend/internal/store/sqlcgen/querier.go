@@ -12,6 +12,10 @@ import (
 )
 
 type Querier interface {
+	// Marca la invitación como aceptada por esa persona, solo si sigue pendiente y sin vencer. Devuelve 0 si ya se usó,
+	// se reemplazó o venció: de dos aceptaciones a la vez, la segunda espera el candado de la fila y ya no la encuentra
+	// pendiente.
+	AcceptInvitation(ctx context.Context, arg AcceptInvitationParams) (int64, error)
 	// Agrega una condición a una regla: includes con option_id, o count / count_at_least con n.
 	AddRuleCondition(ctx context.Context, arg AddRuleConditionParams) error
 	// Agrega un impuesto trasladado a un perfil: impuesto (c_Impuesto), tipo de factor (c_TipoFactor) y, si no es Exento,
@@ -37,6 +41,9 @@ type Querier interface {
 	// Quita todas las presentaciones a las que aplican los grupos de un producto (el guardado las vuelve a poner con
 	// ApplyGroupToVariant, que reactiva las que siguen).
 	ArchiveProductGroupVariants(ctx context.Context, arg ArchiveProductGroupVariantsParams) error
+	// Quita (archiva) los roles activos de una asignación que no están en la lista: al aceptar una invitación, los roles
+	// quedan exactamente los de la invitación. Devuelve cuántos quitó.
+	ArchiveRolesExcept(ctx context.Context, arg ArchiveRolesExceptParams) (int64, error)
 	// Quita los precios propios de una regla (desactivada o reemplazada).
 	ArchiveRuleOverrides(ctx context.Context, arg ArchiveRuleOverridesParams) error
 	// Archiva una estación vigente; sin fila si no existe o ya estaba archivada.
@@ -77,6 +84,8 @@ type Querier interface {
 	CreateDevice(ctx context.Context, arg CreateDeviceParams) (CreateDeviceRow, error)
 	// Una autorización en modo local: nace aprobada, con la huella de su token.
 	CreateGrantedApproval(ctx context.Context, arg CreateGrantedApprovalParams) (uuid.UUID, error)
+	// Guarda una invitación con la huella de su token y devuelve su id.
+	CreateInvitation(ctx context.Context, arg CreateInvitationParams) (uuid.UUID, error)
 	// Asigna a una persona a una sucursal de la empresa, con o sin el permiso «Atender pedidos».
 	CreateMembership(ctx context.Context, arg CreateMembershipParams) (Membership, error)
 	// Guarda una versión del menú completo. version es la siguiente de la empresa: quien llama tiene que haber tomado antes
@@ -127,6 +136,10 @@ type Querier interface {
 	GetDeviceDetails(ctx context.Context, arg GetDeviceDetailsParams) (GetDeviceDetailsRow, error)
 	// La llave tal como está, para decidir: repetir la respuesta, 409 en curso o 422 con otro cuerpo.
 	GetIdempotencyKey(ctx context.Context, arg GetIdempotencyKeyParams) (GetIdempotencyKeyRow, error)
+	// La invitación con esa huella, con lo que ve quien abre el enlace (empresa, sucursal, quién invitó) y lo que Go
+	// necesita para decidir si todavía sirve: si se aceptó, se reemplazó o venció, y si la empresa o la sucursal se dieron
+	// de baja. Sin fila si no existe en la empresa declarada.
+	GetInvitationByToken(ctx context.Context, arg GetInvitationByTokenParams) (GetInvitationByTokenRow, error)
 	// Consultas de lo que es de una sucursal en el menú (sesión 1.3.2, contrato 0.6.0): sus ajustes (dentro del candado
 	// del menú: crean versión), sus estaciones y lo agotado por día (CU-011; no crean versión).
 	// ---------------------------------------------------------------------------------------------------------------
@@ -316,12 +329,18 @@ type Querier interface {
 	// Cuánto se usa una estación: productos que la tienen elegida en la sucursal y pantallas que la muestran; cuántas
 	// estaciones vigentes de su tipo hay y cuántos productos de ese tipo están a la venta en la sucursal.
 	StationUsage(ctx context.Context, arg StationUsageParams) (StationUsageRow, error)
+	// Reemplaza las invitaciones pendientes al mismo correo (sin importar mayúsculas) en la misma sucursal: invitar otra
+	// vez deja sin efecto los enlaces anteriores que no se usaron. Devuelve cuántas reemplazó.
+	SupersedeInvitations(ctx context.Context, arg SupersedeInvitationsParams) (int64, error)
 	// Cambia los datos de un producto y marca el guardado (updated_at, que es su ETag). Solo lo regresa si estaba
 	// archivado cuando unarchive es true (restaurar una versión): un guardado normal no saca a un producto del archivo,
 	// para eso está …/unarchive.
 	UpdateProduct(ctx context.Context, arg UpdateProductParams) (pgtype.Timestamptz, error)
 	// Cambia los datos de una estación (los que no cambian llegan con su valor actual).
 	UpdateStation(ctx context.Context, arg UpdateStationParams) (UpdateStationRow, error)
+	// La asignación de quien acepta una invitación: la crea o, si ya existía en esa sucursal (UNIQUE (user_id,
+	// branch_id)), la reactiva con el permiso «Atender pedidos» de la invitación. Devuelve su id.
+	UpsertInvitedMembership(ctx context.Context, arg UpsertInvitedMembershipParams) (uuid.UUID, error)
 	// Crea o actualiza una opción de este grupo. Sin fila si el id es de otro grupo (una opción no cambia de grupo:
 	// ID_IN_USE).
 	UpsertOption(ctx context.Context, arg UpsertOptionParams) (uuid.UUID, error)
