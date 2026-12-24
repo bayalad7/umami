@@ -49,9 +49,9 @@ func TestSampleDataRunsEveryFlowAndReportsWhatWasStored(t *testing.T) {
 		// Escena catalogo (1.3.2): 9 secciones y 16 productos de El Machín, una versión por cambio, el pulpo agotado.
 		"categories:       9 secciones",
 		"products:         16 productos con 77 reglas",
-		// 9 secciones + 16 productos + el precio del ceviche + restaurar + el precio de Playa; las estaciones y lo
-		// agotado no crean versión.
-		"menu_snapshots:   28 versiones del menú (la última: \"Precio propio de una sucursal\")",
+		// 9 secciones + 16 productos + el precio del ceviche + los nombres cruzados + restaurar + el precio de Playa;
+		// las estaciones y lo agotado no crean versión.
+		"menu_snapshots:   29 versiones del menú (la última: \"Precio propio de una sucursal\")",
 		"availability_blocks: 5 agotados hoy en Centro",
 		// Escena invitaciones (1.3.4): Nora creó su cuenta y Ana aceptó la de El Faro; la primera de Nora se reemplazó.
 		"invitations:      2 aceptadas, 1 reemplazadas y 0 pendientes",

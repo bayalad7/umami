@@ -963,6 +963,56 @@ func (q *Queries) SetProductArchived(ctx context.Context, arg SetProductArchived
 	return updated_at, err
 }
 
+const tempRenameOptionGroups = `-- name: TempRenameOptionGroups :exec
+UPDATE option_groups SET name = '~' || id::text
+WHERE company_id = $1 AND id = ANY($2::uuid[]) AND archived_at IS NULL
+`
+
+type TempRenameOptionGroupsParams struct {
+	CompanyID uuid.UUID
+	Ids       []uuid.UUID
+}
+
+// Lo mismo que TempRenameVariants, para grupos.
+func (q *Queries) TempRenameOptionGroups(ctx context.Context, arg TempRenameOptionGroupsParams) error {
+	_, err := q.db.Exec(ctx, tempRenameOptionGroups, arg.CompanyID, arg.Ids)
+	return err
+}
+
+const tempRenameOptions = `-- name: TempRenameOptions :exec
+UPDATE options SET name = '~' || id::text
+WHERE company_id = $1 AND id = ANY($2::uuid[]) AND archived_at IS NULL
+`
+
+type TempRenameOptionsParams struct {
+	CompanyID uuid.UUID
+	Ids       []uuid.UUID
+}
+
+// Lo mismo que TempRenameVariants, para opciones.
+func (q *Queries) TempRenameOptions(ctx context.Context, arg TempRenameOptionsParams) error {
+	_, err := q.db.Exec(ctx, tempRenameOptions, arg.CompanyID, arg.Ids)
+	return err
+}
+
+const tempRenameVariants = `-- name: TempRenameVariants :exec
+UPDATE variants SET name = '~' || id::text
+WHERE company_id = $1 AND id = ANY($2::uuid[]) AND archived_at IS NULL
+`
+
+type TempRenameVariantsParams struct {
+	CompanyID uuid.UUID
+	Ids       []uuid.UUID
+}
+
+// Pone un nombre provisional («~» y su id, que no choca con ninguno) a presentaciones que cambian de nombre en este
+// guardado, para que dos puedan intercambiar sus nombres sin chocar con el índice de nombres únicos (P-080). El mismo
+// guardado les pone después su nombre definitivo, dentro de la misma transacción.
+func (q *Queries) TempRenameVariants(ctx context.Context, arg TempRenameVariantsParams) error {
+	_, err := q.db.Exec(ctx, tempRenameVariants, arg.CompanyID, arg.Ids)
+	return err
+}
+
 const updateProduct = `-- name: UpdateProduct :one
 UPDATE products
 SET category_id = $1, name = $2, description = $3,

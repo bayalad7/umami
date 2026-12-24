@@ -10,7 +10,7 @@ openapi: 3.1.0
 
 info:
   title: API de Umami
-  version: 0.6.1
+  version: 0.6.2
   summary: Sistema de operación para restaurantes (punto de venta, pedidos en línea, cocina, caja y reparto).
   description: |
     API REST de Umami. Todo viaja en JSON (`application/json`) y los errores en *Problem Details*
@@ -3927,6 +3927,9 @@ components:
           type: string
           minLength: 1
           maxLength: 80
+          description: |
+            Único entre las presentaciones vigentes del producto (si no, `NAME_IN_USE`); dos presentaciones pueden
+            intercambiar sus nombres en un mismo guardado. No puede ser solo espacios ni llevar caracteres de control; los espacios de las orillas se quitan al guardar.
         unit:
           $ref: '#/components/schemas/VariantUnit'
     PriceCondition:
@@ -4243,6 +4246,8 @@ components:
           type: string
           minLength: 1
           maxLength: 80
+          description: |
+            Único entre las secciones vigentes de la empresa (si no, `NAME_IN_USE`). No puede ser solo espacios ni llevar caracteres de control; los espacios de las orillas se quitan al guardar.
     CategoryOrder:
       type: object
       required: [category_ids]
@@ -4425,8 +4430,13 @@ components:
           type: string
           minLength: 1
           maxLength: 120
-          description: Único entre los productos de la empresa; si no, `400 VALIDATION_FAILED` con `NAME_IN_USE`.
+          description: |
+            Único entre los productos de la empresa; si no, `400 VALIDATION_FAILED` con `NAME_IN_USE`. No puede ser solo espacios ni llevar caracteres de control; los espacios de las orillas se quitan al guardar.
         description:
+          description: |
+            Lo que ve el cliente debajo del nombre. Puede tener varias líneas: admite saltos de línea y tabuladores,
+            pero no otros caracteres de control. Los espacios de las orillas se quitan al guardar, y una descripción
+            vacía (o de solo espacios) se guarda como `null`.
           oneOf:
             - type: string
               maxLength: 500
@@ -4436,7 +4446,9 @@ components:
         tax_profile_id:
           $ref: '#/components/schemas/Uuid'
         image_url:
-          description: Dirección `https` de la foto; subir fotos llega en la 1.3.5.
+          description: |
+            Dirección `https` de la foto, que el editor muestra en su vista previa. Subir fotos a Umami llega en la
+            1.6.1, con su ADR.
           oneOf:
             - type: string
               format: uri
@@ -4476,6 +4488,9 @@ components:
           type: string
           minLength: 1
           maxLength: 80
+          description: |
+            Único entre los grupos vigentes del producto (si no, `NAME_IN_USE`); dos grupos pueden intercambiar sus
+            nombres en un mismo guardado. No puede ser solo espacios ni llevar caracteres de control; los espacios de las orillas se quitan al guardar.
         min:
           type: integer
           minimum: 0
@@ -4513,6 +4528,9 @@ components:
                 type: string
                 minLength: 1
                 maxLength: 80
+                description: |
+                  Único entre las opciones vigentes del grupo (si no, `NAME_IN_USE`); dos opciones pueden
+                  intercambiar sus nombres en un mismo guardado. No puede ser solo espacios ni llevar caracteres de control; los espacios de las orillas se quitan al guardar.
               price_delta_cents:
                 $ref: '#/components/schemas/Cents'
     ProductSaved:
@@ -4928,6 +4946,7 @@ components:
           type: string
           minLength: 1
           maxLength: 80
+          description: No puede ser solo espacios ni llevar caracteres de control; los espacios de las orillas se quitan al guardar.
         kind:
           $ref: '#/components/schemas/StationKind'
         late_enabled:
@@ -4952,6 +4971,7 @@ components:
           type: string
           minLength: 1
           maxLength: 80
+          description: No puede ser solo espacios ni llevar caracteres de control; los espacios de las orillas se quitan al guardar.
         late_enabled:
           type: boolean
         late_after_minutes:

@@ -12,6 +12,7 @@ import (
 	"uuid" // Ids.
 
 	"github.com/bayalad7/umami/backend/internal/catalog"
+	"github.com/bayalad7/umami/backend/internal/text" // Limpiar y revisar los nombres y la descripción (P-083).
 )
 
 // Rutas del editor del menú de la empresa (contrato 0.6.0, sesión 1.3.2, CU-022). Todas piden ManageMenu en todas las
@@ -160,18 +161,47 @@ var (
 	conditionKinds = map[string]bool{"includes": true, "count": true, "count_at_least": true}
 )
 
+// Los mensajes de los nombres: los mismos en el producto, sus piezas, las categorías y las estaciones.
+const (
+	nameMessage80  = "El nombre lleva de 1 a 80 caracteres, sin caracteres de control."
+	nameMessage120 = "El nombre lleva de 1 a 120 caracteres, sin caracteres de control."
+)
+
 // checkProductInput revisa la forma del documento (lo mismo que ProductInput en el contrato) y lo convierte en un
 // producto. Devuelve los datos inválidos; ninguno si sirve.
+//
+// Los nombres y la descripción se guardan limpios (text.CleanName y CleanText): sin espacios en las orillas, y una
+// descripción que queda vacía se guarda como «sin descripción» (null). Por eso cada nombre limpio se escribe de vuelta
+// en in antes de armar el producto.
+//
+// Concepto de Go — modificar un elemento de un slice: `for i, v := range s` da una copia de cada elemento en v; para
+// cambiar el elemento de verdad se escribe s[i].Campo. Los slices de in comparten memoria con los del documento
+// leído, que nadie más usa después.
 func checkProductInput(in productInput) (catalog.Product, []FieldError) {
 	var errs []FieldError
 	bad := func(pointer, message string) {
 		errs = append(errs, FieldError{Pointer: pointer, Code: CodeValidationFailed, Message: message})
 	}
-	if n := len([]rune(in.Name)); n < 1 || n > 120 {
-		bad("/name", "El nombre lleva de 1 a 120 caracteres.")
+	// cleanName limpia un nombre y anota el error en pointer si no sirve. Concepto de Go — closure: la función se
+	// define aquí adentro y usa bad, que es de checkProductInput.
+	cleanName := func(name string, maxChars int, pointer, message string) string {
+		cleaned, ok := text.CleanName(name, maxChars)
+		if !ok {
+			bad(pointer, message)
+		}
+		return cleaned
 	}
-	if in.Description != nil && len([]rune(*in.Description)) > 500 {
-		bad("/description", "La descripción lleva hasta 500 caracteres.")
+	in.Name = cleanName(in.Name, 120, "/name", nameMessage120)
+	if in.Description != nil {
+		d, ok := text.CleanText(*in.Description, 500)
+		switch {
+		case !ok:
+			bad("/description", "La descripción lleva hasta 500 caracteres, sin caracteres de control (salvo saltos de línea).")
+		case d == "":
+			in.Description = nil // Vacía o solo espacios: sin descripción.
+		default:
+			in.Description = &d
+		}
 	}
 	if !stationKinds[in.StationKind] {
 		bad("/station_kind", "La estación es cold, hot o bar.")
@@ -193,9 +223,7 @@ func checkProductInput(in productInput) (catalog.Product, []FieldError) {
 		if v.ID == uuid.Nil() {
 			bad(at+"/id", "Falta el id (un UUIDv7 que genera el editor).")
 		}
-		if n := len([]rune(v.Name)); n < 1 || n > 80 {
-			bad(at+"/name", "El nombre lleva de 1 a 80 caracteres.")
-		}
+		in.Variants[i].Name = cleanName(v.Name, 80, at+"/name", nameMessage80)
 		if !variantUnits[v.Unit] {
 			bad(at+"/unit", "La unidad es size, piece o unit.")
 		}
@@ -208,9 +236,7 @@ func checkProductInput(in productInput) (catalog.Product, []FieldError) {
 		if g.ID == uuid.Nil() {
 			bad(at+"/id", "Falta el id.")
 		}
-		if n := len([]rune(g.Name)); n < 1 || n > 80 {
-			bad(at+"/name", "El nombre lleva de 1 a 80 caracteres.")
-		}
+		in.OptionGroups[i].Name = cleanName(g.Name, 80, at+"/name", nameMessage80)
 		if g.Min < 0 || g.Min > 50 || g.Max < 0 || g.Max > 50 {
 			bad(at, "El mínimo y el máximo van de 0 a 50.")
 		}
@@ -222,9 +248,7 @@ func checkProductInput(in productInput) (catalog.Product, []FieldError) {
 			if o.ID == uuid.Nil() {
 				bad(oat+"/id", "Falta el id.")
 			}
-			if n := len([]rune(o.Name)); n < 1 || n > 80 {
-				bad(oat+"/name", "El nombre lleva de 1 a 80 caracteres.")
-			}
+			in.OptionGroups[i].Options[j].Name = cleanName(o.Name, 80, oat+"/name", nameMessage80)
 			if o.PriceDeltaCents < 0 {
 				bad(oat+"/price_delta_cents", "El recargo no puede ser negativo.")
 			}
@@ -352,17 +376,18 @@ func (h *handlers) getMenu(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, h.logger, http.StatusOK, out)
 }
 
-// readCategoryName lee {name} y revisa su largo.
+// readCategoryName lee {name}, lo limpia y revisa que sirva (text.CleanName).
 func (h *handlers) readCategoryName(w http.ResponseWriter, r *http.Request) (string, bool) {
 	var in categoryInput
 	if !h.decodeJSON(w, r, &in) {
 		return "", false
 	}
-	if n := len([]rune(in.Name)); n < 1 || n > 80 {
-		h.badRequest(w, r, FieldError{Pointer: "/name", Code: CodeValidationFailed, Message: "El nombre lleva de 1 a 80 caracteres."})
+	name, ok := text.CleanName(in.Name, 80)
+	if !ok {
+		h.badRequest(w, r, FieldError{Pointer: "/name", Code: CodeValidationFailed, Message: nameMessage80})
 		return "", false
 	}
-	return in.Name, true
+	return name, true
 }
 
 // pathID lee un id de la ruta; responde 404 si no es un id.

@@ -84,3 +84,31 @@ func TestPlanProductSaveForANewProduct(t *testing.T) {
 		t.Errorf("plan = %+v", plan)
 	}
 }
+
+// TestPlanProductSaveMarksRenamedPieces comprueba que el plan anota las piezas que siguen con otro nombre (P-080): las
+// dos presentaciones que intercambian sus nombres y la opción renombrada, y no las que conservan el suyo ni las que se
+// archivan.
+func TestPlanProductSaveMarksRenamedPieces(t *testing.T) {
+	small, large, gone := uuid.NewV7(), uuid.NewV7(), uuid.NewV7()
+	flavor, jamaica, horchata := uuid.NewV7(), uuid.NewV7(), uuid.NewV7()
+	current := Product{ID: uuid.NewV7(), Name: "Agua fresca",
+		Variants: []Variant{{ID: small, Name: "Chica"}, {ID: large, Name: "Grande"}, {ID: gone, Name: "Jarra"}},
+		Groups:   []OptionGroup{{ID: flavor, Name: "Sabor", Options: []Option{{ID: jamaica, Name: "Jamaica"}, {ID: horchata, Name: "Horchata"}}}}}
+	input := Product{ID: current.ID, Name: "Agua fresca",
+		Variants: []Variant{{ID: small, Name: "Grande"}, {ID: large, Name: "Chica"}},
+		Groups:   []OptionGroup{{ID: flavor, Name: "Sabor", Options: []Option{{ID: jamaica, Name: "Jamaica"}, {ID: horchata, Name: "Horchata de arroz"}}}}}
+
+	plan := PlanProductSave(ProductHistory{Current: current}, input)
+	if len(plan.RenameVariants) != 2 || plan.RenameVariants[0] != small || plan.RenameVariants[1] != large {
+		t.Errorf("presentaciones renombradas = %v; se esperaban la chica y la grande", plan.RenameVariants)
+	}
+	if len(plan.RenameGroups) != 0 {
+		t.Errorf("grupos renombrados = %v; el sabor conserva su nombre", plan.RenameGroups)
+	}
+	if len(plan.RenameOptions) != 1 || plan.RenameOptions[0] != horchata {
+		t.Errorf("opciones renombradas = %v; se esperaba la horchata", plan.RenameOptions)
+	}
+	if len(plan.ArchiveVariants) != 1 || plan.ArchiveVariants[0] != gone {
+		t.Errorf("presentaciones archivadas = %v; se esperaba la jarra", plan.ArchiveVariants)
+	}
+}

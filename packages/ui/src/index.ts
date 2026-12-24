@@ -5,7 +5,9 @@
  * - Componentes de presentación: {@link Button}, {@link IconButton}, {@link StatusBadge}, {@link LateBadge},
  *   {@link Money}, {@link Logo} e {@link Icon}; los controles {@link TextField}, {@link ChoiceGroup} con
  *   {@link Choice} y {@link Stepper}; y las piezas de pantalla {@link Card}, {@link SectionTitle}, {@link SumRow},
- *   {@link BottomBar} y {@link DishTile} (sesión 1.3.4, P-028); y el teclado del PIN, {@link PinPad} (1.3.4). No hablan con la API ni guardan estado global
+ *   {@link BottomBar} y {@link DishTile} (sesión 1.3.4, P-028); el teclado del PIN, {@link PinPad} (1.3.4); y lo que pide
+ *   el editor del menú (1.3.5): {@link ConfirmDialog}, {@link Select}, {@link Switch}, {@link TextArea} y
+ *   {@link MoneyField}. No hablan con la API ni guardan estado global
  *   (CLAUDE.md, reglas de diseño).
  * - {@link formatMoney}: el formato de dinero de Umami.
  * - Los tokens como datos de TypeScript (`colors`, `text`, `space`…) para React Native.
@@ -44,6 +46,17 @@ export { SumRow } from './SumRow';
 export type { SumRowProps } from './SumRow';
 export { TextField } from './TextField';
 export type { ControlSize, TextFieldProps } from './TextField';
+// Lo que pide el editor del menú (sesión 1.3.5).
+export { ConfirmDialog } from './ConfirmDialog';
+export type { ConfirmDialogProps } from './ConfirmDialog';
+export { MoneyField } from './MoneyField';
+export type { MoneyFieldProps } from './MoneyField';
+export { Select } from './Select';
+export type { SelectOption, SelectProps } from './Select';
+export { Switch } from './Switch';
+export type { SwitchProps } from './Switch';
+export { TextArea } from './TextArea';
+export type { TextAreaProps } from './TextArea';
 // Los anillos de foco, para que las apps marquen el foco igual que los componentes (por ejemplo, en los enlaces).
 export { FOCUS_RING as focusRing, FOCUS_RING_NATIVE as focusRingNative } from './focus';
 export { cx } from './cx';

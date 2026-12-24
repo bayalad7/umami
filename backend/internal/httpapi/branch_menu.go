@@ -9,6 +9,7 @@ import (
 	"uuid" // Ids.
 
 	"github.com/bayalad7/umami/backend/internal/catalog"
+	"github.com/bayalad7/umami/backend/internal/text" // Limpiar y revisar el nombre de la estación (P-083).
 )
 
 // Rutas del menú de una sucursal (contrato 0.6.0, sesión 1.3.2): sus ajustes y estaciones (ManageMenu en la sucursal)
@@ -194,13 +195,15 @@ func (h *handlers) removeBranchPriceOverride(w http.ResponseWriter, r *http.Requ
 // Estaciones
 // ---------------------------------------------------------------------------------------------------------------
 
-// checkStation revisa los campos de una estación que vienen; devuelve los datos inválidos.
+// checkStation revisa los campos de una estación que vienen y deja el nombre limpio; devuelve los datos inválidos.
 func checkStation(name *string, late *int, sort *int) []FieldError {
 	var errs []FieldError
 	if name != nil {
-		if n := len([]rune(*name)); n < 1 || n > 80 {
-			errs = append(errs, FieldError{Pointer: "/name", Code: CodeValidationFailed, Message: "El nombre lleva de 1 a 80 caracteres."})
+		cleaned, ok := text.CleanName(*name, 80)
+		if !ok {
+			errs = append(errs, FieldError{Pointer: "/name", Code: CodeValidationFailed, Message: nameMessage80})
 		}
+		*name = cleaned // Se guarda sin espacios en las orillas: quien llama pasó la dirección del nombre que va a guardar.
 	}
 	if late != nil && (*late < 1 || *late > 240) {
 		errs = append(errs, FieldError{Pointer: "/late_after_minutes", Code: CodeValidationFailed, Message: "Van de 1 a 240 minutos."})

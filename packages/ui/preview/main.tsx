@@ -12,16 +12,21 @@ import {
   Card,
   Choice,
   ChoiceGroup,
+  ConfirmDialog,
   DishTile,
   IconButton,
   LateBadge,
   Logo,
   Money,
+  MoneyField,
   PinPad,
   SectionTitle,
+  Select,
   StatusBadge,
   Stepper,
   SumRow,
+  Switch,
+  TextArea,
   TextField,
 } from '../src';
 import type { OperationStatus, ThemeName } from '../src';
@@ -140,6 +145,11 @@ function Panel({ theme, title, use }: { theme: ThemeName; title: string; use: st
         <PinDemo />
       </Card>
 
+      <Card className="grid gap-3">
+        <SectionTitle aside="Sesión 1.3.5">Editor del menú</SectionTitle>
+        <EditorDemo />
+      </Card>
+
       <div className="grid grid-cols-2 gap-2">
         <DishTile name="Aguachile verde" cents={30000} />
         <DishTile name="Tostada de pulpo" cents={9500} soldOut />
@@ -182,6 +192,67 @@ function PinDemo() {
         setPin('');
       }}
     />
+  );
+}
+
+/**
+ * Los controles del editor del menú con su estado. Ojo: la lista de `Select` y la ventana de `ConfirmDialog` se pintan
+ * en un portal dentro de `<body>`, fuera del panel, así que salen con el tema del sistema y no con el del panel (P-086).
+ */
+function EditorDemo() {
+  const [category, setCategory] = useState<string | null>('ceviches');
+  const [onSale, setOnSale] = useState(true);
+  const [description, setDescription] = useState('Pescado, limón y chile');
+  const [price, setPrice] = useState<number | null>(23000);
+  const [asking, setAsking] = useState(false);
+  return (
+    <>
+      <Select
+        label="Sección"
+        value={category}
+        onChange={setCategory}
+        options={[
+          { id: 'ceviches', label: 'Ceviches' },
+          { id: 'aguachiles', label: 'Aguachiles' },
+          { id: 'bebidas', label: 'Bebidas', description: 'Archivada', isDisabled: true },
+        ]}
+      />
+      <Switch
+        label="A la venta"
+        description="Los clientes lo ven en el menú"
+        isSelected={onSale}
+        onChange={setOnSale}
+      />
+      <TextArea label="Descripción" value={description} onChange={setDescription} maxLength={500} />
+      <MoneyField
+        label="Precio del litro con pescado"
+        valueCents={price}
+        onChange={setPrice}
+        minCents={1}
+      />
+      <Button
+        variant="secondary"
+        onPress={() => {
+          setAsking(true);
+        }}
+      >
+        Guardar cambios
+      </Button>
+      <ConfirmDialog
+        isOpen={asking}
+        title="¿Guardar los cambios del ceviche?"
+        confirmLabel="Guardar y publicar"
+        onConfirm={() => {
+          setAsking(false);
+        }}
+        onCancel={() => {
+          setAsking(false);
+        }}
+      >
+        <p>3 precios cambian · 1 opción nueva</p>
+        <p>Aplica en cuanto guardes; lo ya pedido conserva su precio.</p>
+      </ConfirmDialog>
+    </>
   );
 }
 

@@ -305,3 +305,72 @@ func TestCategoriesCreateRenameReorderAndArchive(t *testing.T) {
 		t.Errorf("sección que no existe: err = %v", err)
 	}
 }
+
+// TestSaveProductSwapsNamesInOneSave comprueba que dos presentaciones (litro y kilo) y dos opciones (pescado y pulpo)
+// pueden intercambiar sus nombres en un solo guardado (P-080). Antes, el primer Upsert chocaba con el nombre viejo de
+// la otra pieza en el índice de nombres únicos y el editor respondía NAME_IN_USE.
+func TestSaveProductSwapsNamesInOneSave(t *testing.T) {
+	db := storetest.New(t)
+	ctx := t.Context()
+	a := newTenant(t, db.Store, "Mariscos A", "AAA")
+	m := saveSmallMenu(t, db, a)
+	ana := addStaff(t, db.Store, a, "Ana", "ana@a.example", false)
+
+	before, err := db.Store.LoadAdminProduct(ctx, a.company.ID, m.ceviche)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// names arma «id → nombre» de las presentaciones y las opciones de un producto.
+	names := func(p catalog.Product) map[uuid.UUID]string {
+		out := map[uuid.UUID]string{}
+		for _, v := range p.Variants {
+			out[v.ID] = v.Name
+		}
+		for _, g := range p.Groups {
+			for _, o := range g.Options {
+				out[o.ID] = o.Name
+			}
+		}
+		return out
+	}
+	old := names(before)
+
+	// El documento: el mismo producto con los nombres cruzados. Se copian los slices para no tocar before.
+	doc := before
+	doc.Variants = append([]catalog.Variant(nil), before.Variants...)
+	doc.Groups = append([]catalog.OptionGroup(nil), before.Groups...)
+	swap := map[uuid.UUID]uuid.UUID{m.liter: m.kilo, m.kilo: m.liter, m.pescado: m.pulpo, m.pulpo: m.pescado}
+	for i, v := range doc.Variants {
+		if other, ok := swap[v.ID]; ok {
+			doc.Variants[i].Name = old[other]
+		}
+	}
+	for gi, g := range doc.Groups {
+		doc.Groups[gi].Options = append([]catalog.Option(nil), g.Options...)
+		for oi, o := range g.Options {
+			if other, ok := swap[o.ID]; ok {
+				doc.Groups[gi].Options[oi].Name = old[other]
+			}
+		}
+	}
+
+	updated := before.UpdatedAt
+	saved, err := db.Store.SaveProduct(ctx, catalog.SaveProductParams{CompanyID: a.company.ID, ActorID: ana.userID,
+		ProductID: m.ceviche, Product: doc, IfMatch: &updated})
+	if err != nil {
+		t.Fatalf("intercambiar los nombres: %v", err)
+	}
+	after, err := db.Store.LoadAdminProduct(ctx, a.company.ID, m.ceviche)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := names(after)
+	for id, other := range swap {
+		if got[id] != old[other] {
+			t.Errorf("%v se llama %q; se esperaba %q", id, got[id], old[other])
+		}
+	}
+	if saved.Version != 1 {
+		t.Errorf("versión = %d, se esperaba 1", saved.Version)
+	}
+}

@@ -155,6 +155,23 @@ WHERE company_id = $1 AND id = ANY(sqlc.arg(ids)::uuid[]) AND archived_at IS NUL
 UPDATE options SET archived_at = now(), updated_at = now()
 WHERE company_id = $1 AND id = ANY(sqlc.arg(ids)::uuid[]) AND archived_at IS NULL;
 
+-- name: TempRenameVariants :exec
+-- Pone un nombre provisional («~» y su id, que no choca con ninguno) a presentaciones que cambian de nombre en este
+-- guardado, para que dos puedan intercambiar sus nombres sin chocar con el índice de nombres únicos (P-080). El mismo
+-- guardado les pone después su nombre definitivo, dentro de la misma transacción.
+UPDATE variants SET name = '~' || id::text
+WHERE company_id = $1 AND id = ANY(sqlc.arg(ids)::uuid[]) AND archived_at IS NULL;
+
+-- name: TempRenameOptionGroups :exec
+-- Lo mismo que TempRenameVariants, para grupos.
+UPDATE option_groups SET name = '~' || id::text
+WHERE company_id = $1 AND id = ANY(sqlc.arg(ids)::uuid[]) AND archived_at IS NULL;
+
+-- name: TempRenameOptions :exec
+-- Lo mismo que TempRenameVariants, para opciones.
+UPDATE options SET name = '~' || id::text
+WHERE company_id = $1 AND id = ANY(sqlc.arg(ids)::uuid[]) AND archived_at IS NULL;
+
 -- name: ArchiveProductGroupVariants :exec
 -- Quita todas las presentaciones a las que aplican los grupos de un producto (el guardado las vuelve a poner con
 -- ApplyGroupToVariant, que reactiva las que siguen).

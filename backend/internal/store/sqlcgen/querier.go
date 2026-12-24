@@ -336,6 +336,14 @@ type Querier interface {
 	// Reemplaza las invitaciones pendientes al mismo correo (sin importar mayúsculas) en la misma sucursal: invitar otra
 	// vez deja sin efecto los enlaces anteriores que no se usaron. Devuelve cuántas reemplazó.
 	SupersedeInvitations(ctx context.Context, arg SupersedeInvitationsParams) (int64, error)
+	// Lo mismo que TempRenameVariants, para grupos.
+	TempRenameOptionGroups(ctx context.Context, arg TempRenameOptionGroupsParams) error
+	// Lo mismo que TempRenameVariants, para opciones.
+	TempRenameOptions(ctx context.Context, arg TempRenameOptionsParams) error
+	// Pone un nombre provisional («~» y su id, que no choca con ninguno) a presentaciones que cambian de nombre en este
+	// guardado, para que dos puedan intercambiar sus nombres sin chocar con el índice de nombres únicos (P-080). El mismo
+	// guardado les pone después su nombre definitivo, dentro de la misma transacción.
+	TempRenameVariants(ctx context.Context, arg TempRenameVariantsParams) error
 	// Cambia los datos de un producto y marca el guardado (updated_at, que es su ETag). Solo lo regresa si estaba
 	// archivado cuando unarchive es true (restaurar una versión): un guardado normal no saca a un producto del archivo,
 	// para eso está …/unarchive.

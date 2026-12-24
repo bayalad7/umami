@@ -1908,6 +1908,10 @@ export interface components {
         /** @description Una presentación del producto (½ litro, litro, pieza…). Todo producto tiene al menos una. */
         MenuVariant: {
             id: components["schemas"]["Uuid"];
+            /**
+             * @description Único entre las presentaciones vigentes del producto (si no, `NAME_IN_USE`); dos presentaciones pueden
+             *     intercambiar sus nombres en un mismo guardado. No puede ser solo espacios ni llevar caracteres de control; los espacios de las orillas se quitan al guardar.
+             */
             name: string;
             unit: components["schemas"]["VariantUnit"];
         };
@@ -2057,6 +2061,7 @@ export interface components {
             archived_at: components["schemas"]["Timestamp"] | null;
         };
         CategoryInput: {
+            /** @description Único entre las secciones vigentes de la empresa (si no, `NAME_IN_USE`). No puede ser solo espacios ni llevar caracteres de control; los espacios de las orillas se quitan al guardar. */
             name: string;
         };
         CategoryOrder: {
@@ -2122,12 +2127,20 @@ export interface components {
          */
         ProductInput: {
             category_id: components["schemas"]["Uuid"];
-            /** @description Único entre los productos de la empresa; si no, `400 VALIDATION_FAILED` con `NAME_IN_USE`. */
+            /** @description Único entre los productos de la empresa; si no, `400 VALIDATION_FAILED` con `NAME_IN_USE`. No puede ser solo espacios ni llevar caracteres de control; los espacios de las orillas se quitan al guardar. */
             name: string;
+            /**
+             * @description Lo que ve el cliente debajo del nombre. Puede tener varias líneas: admite saltos de línea y tabuladores,
+             *     pero no otros caracteres de control. Los espacios de las orillas se quitan al guardar, y una descripción
+             *     vacía (o de solo espacios) se guarda como `null`.
+             */
             description: string | null;
             station_kind: components["schemas"]["StationKind"];
             tax_profile_id: components["schemas"]["Uuid"];
-            /** @description Dirección `https` de la foto; subir fotos llega en la 1.3.5. */
+            /**
+             * @description Dirección `https` de la foto, que el editor muestra en su vista previa. Subir fotos a Umami llega en la
+             *     1.6.1, con su ADR.
+             */
             image_url: string | null;
             active: boolean;
             sort: number;
@@ -2138,6 +2151,10 @@ export interface components {
         /** @description Un grupo de opciones dentro de `ProductInput`. `min` y `max` se revisan en la validación. */
         OptionGroupInput: {
             id: components["schemas"]["Uuid"];
+            /**
+             * @description Único entre los grupos vigentes del producto (si no, `NAME_IN_USE`); dos grupos pueden intercambiar sus
+             *     nombres en un mismo guardado. No puede ser solo espacios ni llevar caracteres de control; los espacios de las orillas se quitan al guardar.
+             */
             name: string;
             min: number;
             max: number;
@@ -2146,6 +2163,10 @@ export interface components {
             variant_ids: components["schemas"]["Uuid"][] | null;
             options: {
                 id: components["schemas"]["Uuid"];
+                /**
+                 * @description Único entre las opciones vigentes del grupo (si no, `NAME_IN_USE`); dos opciones pueden
+                 *     intercambiar sus nombres en un mismo guardado. No puede ser solo espacios ni llevar caracteres de control; los espacios de las orillas se quitan al guardar.
+                 */
                 name: string;
                 price_delta_cents: components["schemas"]["Cents"];
             }[];
@@ -2329,6 +2350,7 @@ export interface components {
             archived_at: components["schemas"]["Timestamp"] | null;
         };
         StationInput: {
+            /** @description No puede ser solo espacios ni llevar caracteres de control; los espacios de las orillas se quitan al guardar. */
             name: string;
             kind: components["schemas"]["StationKind"];
             /** @default true */
@@ -2340,6 +2362,7 @@ export interface components {
         };
         /** @description Solo los campos que cambian; al menos uno. */
         StationUpdate: {
+            /** @description No puede ser solo espacios ni llevar caracteres de control; los espacios de las orillas se quitan al guardar. */
             name?: string;
             late_enabled?: boolean;
             late_after_minutes?: number;

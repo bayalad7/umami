@@ -5,6 +5,8 @@ import (
 	"time"    // Instantes.
 
 	"uuid" // Ids.
+
+	"github.com/bayalad7/umami/backend/internal/text" // Limpiar y revisar los nombres que escribe una persona.
 )
 
 // DeviceService son los dispositivos emparejados, el PIN y el alta del personal con PIN (ADR-0026 §5, CU-023).
@@ -77,7 +79,7 @@ var validDeviceKinds = map[DeviceKind]bool{DeviceTablet: true, DeviceKitchenScre
 // CreateDevice registra un dispositivo y devuelve su código de emparejamiento (se muestra una sola vez).
 func (d *DeviceService) CreateDevice(ctx context.Context, actor Principal, branchID uuid.UUID, name string, kind DeviceKind) (Device, string, time.Time, error) {
 	var fields []FieldError
-	name, ok := cleanName(name, 60) // Sin espacios en las orillas ni caracteres de control (names.go).
+	name, ok := text.CleanName(name, 60) // Sin espacios en las orillas ni caracteres de control (internal/text).
 	if !ok {
 		fields = append(fields, FieldError{"/name", "VALIDATION_FAILED", "Escribe un nombre de 1 a 60 caracteres («Tablet de sala»)."})
 	}
@@ -400,7 +402,7 @@ func (d *DeviceService) sessionDevice(ctx context.Context, p Principal) (DeviceP
 // CreateStaff da de alta a una persona que solo entra con PIN, con su asignación, sus roles y su PIN temporal.
 func (d *DeviceService) CreateStaff(ctx context.Context, actor Principal, branchID uuid.UUID, name string, roles []string, canTakeOrders bool, pin string, req RequestInfo) (StaffMember, error) {
 	var fields []FieldError
-	name, ok := cleanName(name, 120) // Sin espacios en las orillas ni caracteres de control (names.go).
+	name, ok := text.CleanName(name, 120) // Sin espacios en las orillas ni caracteres de control (internal/text).
 	if !ok {
 		fields = append(fields, FieldError{"/name", "VALIDATION_FAILED", "Escribe el nombre (1 a 120 caracteres)."})
 	}

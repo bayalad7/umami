@@ -7,6 +7,8 @@ import (
 	"time"    // Instantes.
 
 	"uuid" // Ids.
+
+	"github.com/bayalad7/umami/backend/internal/text" // Limpiar y revisar los nombres que escribe una persona.
 )
 
 // Los errores de las invitaciones. httpapi los traduce a los códigos del contrato.
@@ -139,7 +141,7 @@ func (s *InvitationService) Create(ctx context.Context, actor Principal, branchI
 	if !validEmail(email) {
 		fields = append(fields, FieldError{"/email", "VALIDATION_FAILED", "Escribe un correo válido («nombre@dominio.mx»)."})
 	}
-	name, ok := cleanName(name, 120)
+	name, ok := text.CleanName(name, 120) // Sin espacios en las orillas ni caracteres de control (internal/text).
 	if !ok {
 		fields = append(fields, FieldError{"/name", "VALIDATION_FAILED", "Escribe el nombre (1 a 120 caracteres)."})
 	}
@@ -225,7 +227,7 @@ func (s *InvitationService) AcceptWithSession(ctx context.Context, p Principal, 
 // lo mismo.
 func (s *InvitationService) AcceptNewAccount(ctx context.Context, token, name, password string, req RequestInfo) (Issued, error) {
 	var fields []FieldError
-	name, ok := cleanName(name, 120)
+	name, ok := text.CleanName(name, 120) // Sin espacios en las orillas ni caracteres de control (internal/text).
 	if !ok {
 		fields = append(fields, FieldError{"/name", "VALIDATION_FAILED", "Escribe tu nombre (1 a 120 caracteres)."})
 	}

@@ -90,3 +90,58 @@ export function taxBreakdown(totalCents: number, rateBps: number): TaxBreakdown 
   const baseCents = Math.floor((2 * numerator + denominator) / (2 * denominator));
   return { baseCents, taxCents: totalCents - baseCents };
 }
+
+/**
+ * Lee un importe que escribió una persona y lo convierte en centavos: `'230.50'` → `23050`. Es lo contrario de
+ * `formatMoney`, y acepta también lo que esta escribe (`'$1 250.00'` → `125000`).
+ *
+ * Qué acepta:
+ * - pesos sin decimales (`'230'`), con uno (`'230.5'` = 230 pesos 50 centavos) o con dos (`'230.05'`); el punto puede ir
+ *   sin decimales (`'230.'`) o sin pesos (`'.50'`);
+ * - el signo de pesos al principio y espacios en cualquier lugar (también el que no se parte, U+00A0);
+ * - comas de miles solo bien puestas, de tres en tres (`'1,250.00'`). `'1,5'` no se adivina: en México la coma no
+ *   separa decimales, y tomarla como miles daría mil cinco pesos.
+ *
+ * Qué rechaza (devuelve `null`): un texto vacío, letras, más de dos decimales, negativos y cantidades que no caben en
+ * un entero seguro. Quien llama decide el mensaje («Escribe el precio en pesos, por ejemplo 230.50»).
+ *
+ * Cómo funciona: nunca convierte el texto a un número con decimales. Separa los pesos y los centavos como texto y los
+ * junta con aritmética de enteros: `230.5` en punto flotante es exacto, pero `0.1 + 0.2` no lo es, y con dinero un
+ * centavo de diferencia ya es un error (ADR-0012).
+ *
+ * @param text Lo que escribió la persona.
+ * @returns Los centavos (un entero cero o mayor), o `null` si el texto no es un importe.
+ *
+ * Concepto — expresión regular con grupos: `/^(\d*)(?:\.(\d{0,2}))?$/` pide «cifras, y quizá un punto con hasta dos
+ * cifras». Los paréntesis guardan lo que coincidió (`match[1]`, los pesos; `match[2]`, los centavos); `(?:…)` agrupa
+ * sin guardar.
+ */
+export function parseMoney(text: string): number | null {
+  // Quita el signo de pesos del principio y todos los espacios (\s incluye el que no se parte).
+  const compact = text.trim().replace(/^\$/, '').replace(/\s/g, '');
+  // Con comas: tienen que ir de tres en tres (1,250 o 12,500,000); después se quitan.
+  if (compact.includes(',') && !/^\d{1,3}(?:,\d{3})+(?:\.\d*)?$/.test(compact)) return null;
+  const match = /^(\d*)(?:\.(\d{0,2}))?$/.exec(compact.replaceAll(',', ''));
+  if (match === null) return null;
+  const pesosText = match[1] ?? '';
+  const centsText = match[2] ?? '';
+  if (pesosText === '' && centsText === '') return null; // «», «.» o «$»: no dice cuánto.
+  // padEnd: un solo decimal son decenas de centavos («.5» = 50 centavos).
+  const cents = Number(pesosText || '0') * 100 + Number(centsText.padEnd(2, '0'));
+  return Number.isSafeInteger(cents) ? cents : null;
+}
+
+/**
+ * El texto con el que un campo de precio muestra un importe para editarlo: `125000` → `'1250.00'`. Sin signo de pesos
+ * ni separador de miles, para que se pueda corregir cifra por cifra; `parseMoney` lo lee de vuelta igual.
+ *
+ * @throws {RangeError} Si `cents` no es un entero seguro de cero o más (un precio nunca es negativo).
+ */
+export function formatMoneyInput(cents: number): string {
+  if (!Number.isSafeInteger(cents) || cents < 0) {
+    throw new RangeError(
+      `formatMoneyInput espera centavos enteros de cero o más; recibió ${String(cents)}`,
+    );
+  }
+  return `${String(Math.trunc(cents / 100))}.${String(cents % 100).padStart(2, '0')}`;
+}

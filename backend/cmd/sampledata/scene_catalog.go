@@ -47,7 +47,8 @@ func key() []string { return []string{"Idempotency-Key", uuid.NewV7().String()} 
 
 // sceneCatalog es la escena del menú (sesión 1.3.2, CU-022, CU-011, CU-001), toda por la API: Ana (administradora en
 // las dos sucursales de La Ola) carga el menú de El Machín sección por sección y producto por producto, sube el precio
-// del ceviche de litro, ve el historial y restaura la versión anterior; pone en Playa un precio propio; la cocina de
+// del ceviche de litro, cruza por error los nombres del litro y el kilo (1.3.5), ve el historial y restaura la versión
+// de antes de los dos cambios; pone en Playa un precio propio; la cocina de
 // Centro agota el pulpo por hoy; y un cliente sin sesión ve el menú público de Centro y cotiza un carrito (con pulpo,
 // no se puede).
 func (f *flows) sceneCatalog() error {
@@ -165,10 +166,36 @@ func (f *flows) sceneCatalog() error {
 		append(key(), "If-Match", etag)...); err != nil {
 		return err
 	}
+	// Cruza por error los nombres del litro y el kilo en un solo guardado: los dos nombres ya existen y se intercambian
+	// sin chocar (P-080). Lee otra vez el producto: el ETag cambió con el guardado anterior.
+	etag, doc, err = f.readProduct(ceviche)
+	if err != nil {
+		return err
+	}
+	liter, kilo := keys.ID(catalogfile.VariantKey("ceviche", "liter")), keys.ID(catalogfile.VariantKey("ceviche", "kilo"))
+	names := map[uuid.UUID]string{}
+	for _, v := range doc.Variants {
+		names[v.ID] = v.Name
+	}
+	for i, v := range doc.Variants {
+		switch v.ID {
+		case liter:
+			doc.Variants[i].Name = names[kilo]
+		case kilo:
+			doc.Variants[i].Name = names[liter]
+		}
+	}
+	if body, err = productBody(doc.Product()); err != nil {
+		return err
+	}
+	if _, err := f.step("ana-cat", "Ana cruza por error los nombres del litro y el kilo", "PUT", ceviche, body, 200,
+		append(key(), "If-Match", etag)...); err != nil {
+		return err
+	}
 	if _, err := f.step("ana-cat", "Ana ve el historial del menú", "GET", "/v1/menu/versions?limit=5", "", 200); err != nil {
 		return err
 	}
-	if _, err := f.step("ana-cat", fmt.Sprintf("Ana restaura la versión %d (el precio vuelve a $230.00)", before), "POST",
+	if _, err := f.step("ana-cat", fmt.Sprintf("Ana restaura la versión %d (el precio y los nombres regresan)", before), "POST",
 		fmt.Sprintf("/v1/menu/versions/%d/restore", before), "", 200, key()...); err != nil {
 		return err
 	}

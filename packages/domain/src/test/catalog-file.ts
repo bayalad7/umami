@@ -9,6 +9,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
+import type { EditorProduct } from '../price-table';
 import type {
   BranchAdjustments,
   Condition,
@@ -33,15 +34,18 @@ interface JsonCondition {
 }
 interface JsonProduct {
   key: string;
-  variants: { key: string }[];
+  name: string;
+  station: 'cold' | 'hot' | 'bar';
+  variants: { key: string; name: string; unit: 'size' | 'piece' | 'unit' }[];
   option_groups: {
     key: string;
+    name: string;
     min: number;
     max: number;
     default: string | null;
     applies_to_variants: string[] | null;
     allow_repeats: boolean;
-    options: { key: string; price_delta_cents: number }[];
+    options: { key: string; name: string; price_delta_cents: number }[];
   }[];
   price_rules: {
     key: string;
@@ -158,6 +162,67 @@ export function loadCatalog(business: string): PricingMenu {
     });
   }
   return { products, branches };
+}
+
+/**
+ * Los productos de un catálogo de ejemplo como los edita el editor (`ProductInput`), con los mismos ids con prefijo
+ * que `loadCatalog`: la llave del producto → su documento.
+ */
+export function loadEditorProducts(business: string): Map<string, EditorProduct> {
+  const cat = readJson(`${pricingDir}${business}/catalog.json`) as JsonCatalog;
+  const out = new Map<string, EditorProduct>();
+  cat.products.forEach((p, sort) => {
+    const doc: EditorProduct = {
+      category_id: 'c:ejemplo',
+      name: p.name,
+      description: null,
+      station_kind: p.station,
+      tax_profile_id: 't:iva16',
+      image_url: null,
+      active: true,
+      sort,
+      variants: p.variants.map((v) => ({
+        id: variantId(p.key, v.key),
+        name: v.name,
+        unit: v.unit,
+      })),
+      option_groups: p.option_groups.map((g) => ({
+        id: groupId(p.key, g.key),
+        name: g.name,
+        min: g.min,
+        max: g.max,
+        default_option_id: g.default === null ? null : optionId(p.key, g.key, g.default),
+        allow_repeats: g.allow_repeats,
+        variant_ids:
+          g.applies_to_variants === null
+            ? null
+            : g.applies_to_variants.map((v) => variantId(p.key, v)),
+        options: g.options.map((o) => ({
+          id: optionId(p.key, g.key, o.key),
+          name: o.name,
+          price_delta_cents: o.price_delta_cents,
+        })),
+      })),
+      price_rules: p.price_rules.map((r) => ({
+        id: ruleId(r.key),
+        variant_id: r.variant === null ? null : variantId(p.key, r.variant),
+        price_cents: r.price_cents,
+        conditions: r.when.map((c) => {
+          const g = groupId(p.key, c.group);
+          if (c.includes !== undefined)
+            return {
+              group_id: g,
+              kind: 'includes' as const,
+              option_id: optionId(p.key, c.group, c.includes),
+            };
+          if (c.count !== undefined) return { group_id: g, kind: 'count' as const, n: c.count };
+          return { group_id: g, kind: 'count_at_least' as const, n: c.count_at_least ?? 0 };
+        }),
+      })),
+    };
+    out.set(p.key, doc);
+  });
+  return out;
 }
 
 /** Los negocios de ejemplo (cada carpeta con un catalog.json). */

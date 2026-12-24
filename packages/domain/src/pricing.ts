@@ -472,6 +472,51 @@ export function offeredOptions(menu: PricingMenu, req: ItemRequest): OfferedOpti
 // ---------------------------------------------------------------------------------------------------------------
 
 /**
+ * Lo que se necesita de un grupo del contrato para calcular: lo comparten el menú público (`PublicOptionGroup`) y el
+ * documento del editor (`OptionGroupInput`).
+ *
+ * Concepto — tipos estructurales: TypeScript acepta cualquier objeto que tenga estos campos, se llame como se llame su
+ * tipo. Por eso una sola función sirve para los dos.
+ */
+interface ContractGroup {
+  readonly id: Id;
+  readonly min: number;
+  readonly max: number;
+  readonly default_option_id: Id | null;
+  readonly allow_repeats: boolean;
+  readonly variant_ids: readonly Id[] | null;
+  readonly options: readonly { readonly id: Id; readonly price_delta_cents: number }[];
+}
+
+/** Un grupo del contrato (con nombres en snake_case) como lo usa el cálculo. */
+export function groupFromContract(g: ContractGroup): OptionGroup {
+  return {
+    id: g.id,
+    min: g.min,
+    max: g.max,
+    defaultOptionId: g.default_option_id,
+    allowRepeats: g.allow_repeats,
+    variantIds: g.variant_ids,
+    options: g.options.map((o) => ({ id: o.id, priceDeltaCents: o.price_delta_cents })),
+  };
+}
+
+/** Una regla del contrato (`PriceRule`) como la usa el cálculo. */
+export function ruleFromContract(r: Schemas['PriceRule']): PriceRule {
+  return {
+    id: r.id,
+    variantId: r.variant_id,
+    priceCents: r.price_cents,
+    // `'option_id' in c`: la condición «incluye» trae option_id; las de conteo traen n.
+    conditions: r.conditions.map((c): Condition =>
+      'option_id' in c
+        ? { kind: 'includes', groupId: c.group_id, optionId: c.option_id }
+        : { kind: c.kind, groupId: c.group_id, n: c.n },
+    ),
+  };
+}
+
+/**
  * Convierte el menú público de una sucursal (`GET /v1/branches/{branch_id}/menu`) en el menú con el que se calcula,
  * para la vista previa en la web de pedidos y en las pantallas del personal.
  *
@@ -498,27 +543,9 @@ export function fromPublicMenu(menu: Schemas['PublicMenu']): PricingMenu {
         variantIds: p.variants.map((v) => v.id),
         groups: p.option_groups.map((g) => {
           for (const o of g.options) if (o.sold_out) soldOutOptions.add(o.id);
-          return {
-            id: g.id,
-            min: g.min,
-            max: g.max,
-            defaultOptionId: g.default_option_id,
-            allowRepeats: g.allow_repeats,
-            variantIds: g.variant_ids,
-            options: g.options.map((o) => ({ id: o.id, priceDeltaCents: o.price_delta_cents })),
-          };
+          return groupFromContract(g);
         }),
-        rules: p.price_rules.map((r) => ({
-          id: r.id,
-          variantId: r.variant_id,
-          priceCents: r.price_cents,
-          // `'option_id' in c`: la condición «incluye» trae option_id; las de conteo traen n.
-          conditions: r.conditions.map((c): Condition =>
-            'option_id' in c
-              ? { kind: 'includes', groupId: c.group_id, optionId: c.option_id }
-              : { kind: c.kind, groupId: c.group_id, n: c.n },
-          ),
-        })),
+        rules: p.price_rules.map(ruleFromContract),
       });
     }
   }

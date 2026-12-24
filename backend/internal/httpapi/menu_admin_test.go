@@ -154,8 +154,13 @@ func TestMenuEditorOverHTTP(t *testing.T) {
 	}
 	checkContractNormalized(t, "post-menu-categories-201", http.MethodPost, "/v1/menu/categories", created)
 	postres := decode[categorySavedJSON](t, created.Body.Bytes()).Category.ID
-	rec = e.write(http.MethodPatch, "/v1/menu/categories/"+postres.String(), `{"name":"Postres de la casa"}`)
-	if rec.Code != http.StatusOK {
+	// Un nombre de solo espacios no sirve; los espacios de las orillas se quitan al guardar (P-083).
+	rec = e.write(http.MethodPatch, "/v1/menu/categories/"+postres.String(), `{"name":"  \t "}`)
+	if rec.Code != http.StatusBadRequest || problemOf(t, rec).Errors[0].Pointer != "/name" {
+		t.Fatalf("renombrar con solo espacios: %d %s", rec.Code, rec.Body)
+	}
+	rec = e.write(http.MethodPatch, "/v1/menu/categories/"+postres.String(), `{"name":"  Postres de la casa "}`)
+	if rec.Code != http.StatusOK || decode[categorySavedJSON](t, rec.Body.Bytes()).Category.Name != "Postres de la casa" {
 		t.Fatalf("renombrar: %d %s", rec.Code, rec.Body)
 	}
 	checkContractNormalized(t, "patch-menu-category-200", http.MethodPatch, "/v1/menu/categories/{category_id}", rec)
@@ -368,9 +373,9 @@ func TestBranchMenuOverHTTP(t *testing.T) {
 		t.Fatalf("estaciones: %d %s", rec.Code, rec.Body)
 	}
 	checkContractNormalized(t, "get-branch-stations-200", http.MethodGet, "/v1/branches/{branch_id}/stations", rec)
-	rec = e.write(http.MethodPost, base+"/stations", `{"name":"Comal","kind":"hot"}`)
+	rec = e.write(http.MethodPost, base+"/stations", `{"name":" Comal ","kind":"hot"}`)
 	comal := decode[catalog.Station](t, rec.Body.Bytes())
-	if rec.Code != http.StatusCreated || comal.LateAfterMinutes != 20 {
+	if rec.Code != http.StatusCreated || comal.LateAfterMinutes != 20 || comal.Name != "Comal" {
 		t.Fatalf("crear el comal: %d %s", rec.Code, rec.Body)
 	}
 	checkContractNormalized(t, "post-branch-stations-201", http.MethodPost, "/v1/branches/{branch_id}/stations", rec)

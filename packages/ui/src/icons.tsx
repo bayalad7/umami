@@ -1,19 +1,27 @@
 // icons.tsx — el vocabulario de íconos de Umami (`appIcons`) y el componente `Icon`.
 
 import {
+  Archive,
+  ArchiveRestore,
+  ArrowDown,
   ArrowLeft,
   ArrowRight,
+  ArrowUp,
   Banknote,
   Bike,
   Check,
   CheckCheck,
   ChefHat,
+  ChevronDown,
   CircleCheck,
   CircleX,
   Clock,
+  Copy,
   CreditCard,
   Delete,
   Flame,
+  History,
+  ImageIcon,
   Info,
   LoaderCircle,
   MapPin,
@@ -73,6 +81,14 @@ export const appIcons = {
   subtract: Minus,
   delete: Trash2,
   edit: Pencil,
+  copy: Copy,
+  // Ordenar una lista con botones (el editor del menú, 1.3.5): sube o baja un lugar.
+  moveUp: ArrowUp,
+  moveDown: ArrowDown,
+  // Archivar y regresar (secciones y productos del menú) y el historial de versiones con «Restaurar».
+  archive: Archive,
+  unarchive: ArchiveRestore,
+  history: History,
   // El último carácter escrito (teclado del PIN): la tecla de retroceso, no el bote de basura de `delete`.
   backspace: Delete,
   close: X,
@@ -95,8 +111,12 @@ export const appIcons = {
   phone: Phone,
   location: MapPin,
   message: MessageCircle,
+  // ImageIcon: el mismo dibujo que `Image` de Lucide, con un nombre que no tapa al `Image` del navegador.
+  image: ImageIcon,
   // Navegación.
   menu: Menu,
+  // Abre una lista para elegir (Select).
+  expand: ChevronDown,
   user: User,
   settings: Settings,
 } as const satisfies Record<string, LucideIcon>;

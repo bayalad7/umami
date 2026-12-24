@@ -411,6 +411,23 @@ func applyProductPlan(ctx context.Context, q *sqlcgen.Queries, companyID, actor 
 	if err := q.ArchiveProductGroupVariants(ctx, sqlcgen.ArchiveProductGroupVariantsParams{CompanyID: companyID, ProductID: p.ID}); err != nil {
 		return err
 	}
+	// Las piezas que cambian de nombre llevan primero uno provisional: si dos intercambian sus nombres, la primera ya no
+	// choca con el nombre viejo de la segunda (P-080). Cada una toma su nombre definitivo en los Upsert de abajo.
+	if len(plan.RenameVariants) > 0 {
+		if err := q.TempRenameVariants(ctx, sqlcgen.TempRenameVariantsParams{CompanyID: companyID, Ids: plan.RenameVariants}); err != nil {
+			return err
+		}
+	}
+	if len(plan.RenameGroups) > 0 {
+		if err := q.TempRenameOptionGroups(ctx, sqlcgen.TempRenameOptionGroupsParams{CompanyID: companyID, Ids: plan.RenameGroups}); err != nil {
+			return err
+		}
+	}
+	if len(plan.RenameOptions) > 0 {
+		if err := q.TempRenameOptions(ctx, sqlcgen.TempRenameOptionsParams{CompanyID: companyID, Ids: plan.RenameOptions}); err != nil {
+			return err
+		}
+	}
 
 	for i, v := range p.Variants {
 		at := "/variants/" + strconv.Itoa(i)

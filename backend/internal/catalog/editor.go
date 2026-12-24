@@ -85,6 +85,10 @@ type SavePlan struct {
 	Product Product
 	// ArchiveVariants, ArchiveGroups y ArchiveOptions son las piezas vigentes que ya no vienen en el documento.
 	ArchiveVariants, ArchiveGroups, ArchiveOptions []uuid.UUID
+	// RenameVariants, RenameGroups y RenameOptions son las piezas vigentes que siguen pero cambian de nombre. El store
+	// les pone primero un nombre provisional y después el definitivo: así dos piezas pueden intercambiar sus nombres
+	// («Chico» ↔ «Grande») en un solo guardado sin chocar con los nombres únicos (P-080).
+	RenameVariants, RenameGroups, RenameOptions []uuid.UUID
 	// NewRules son las reglas que hay que insertar (con sus condiciones): las nuevas y las que reemplazan a otra.
 	NewRules []PriceRule
 	// KeptRules son las reglas guardadas que siguen igual de forma: se les pone el precio del documento y quedan activas.
@@ -106,6 +110,7 @@ type SavePlan struct {
 //     documento. Con otra forma, se crea una regla nueva con otro id: las condiciones no se editan, para que un
 //     artículo ya pedido conserve la regla con la que se cobró. Una regla con un id que el producto no tiene es nueva.
 //   - Las reglas activas que no vienen se desactivan.
+//   - Las piezas que siguen con otro nombre se anotan en Rename… (ver SavePlan).
 //
 // history.Current vacío (sin id) es un producto nuevo. No revisa si el producto quedó bien armado: eso es Validate.
 func PlanProductSave(history ProductHistory, input Product) SavePlan {
@@ -113,29 +118,42 @@ func PlanProductSave(history ProductHistory, input Product) SavePlan {
 	plan.Product.Rules = make([]PriceRule, len(input.Rules))
 	copy(plan.Product.Rules, input.Rules)
 
-	// Lo vigente que ya no viene se archiva.
-	keepVariants, keepGroups, keepOptions := map[uuid.UUID]bool{}, map[uuid.UUID]bool{}, map[uuid.UUID]bool{}
+	// Lo vigente que ya no viene se archiva; lo que sigue con otro nombre se renombra en dos pasos. Cada mapa guarda el
+	// nombre que trae el documento para cada id.
+	//
+	// Concepto de Go — leer un mapa con dos valores: `name, ok := m[id]` da ok = false si el id no está, en lugar de
+	// confundir «no está» con «está con el nombre vacío».
+	variantNames, groupNames, optionNames := map[uuid.UUID]string{}, map[uuid.UUID]string{}, map[uuid.UUID]string{}
 	for _, v := range input.Variants {
-		keepVariants[v.ID] = true
+		variantNames[v.ID] = v.Name
 	}
 	for _, g := range input.Groups {
-		keepGroups[g.ID] = true
+		groupNames[g.ID] = g.Name
 		for _, o := range g.Options {
-			keepOptions[o.ID] = true
+			optionNames[o.ID] = o.Name
 		}
 	}
 	for _, v := range history.Current.Variants {
-		if !keepVariants[v.ID] {
+		switch name, ok := variantNames[v.ID]; {
+		case !ok:
 			plan.ArchiveVariants = append(plan.ArchiveVariants, v.ID)
+		case name != v.Name:
+			plan.RenameVariants = append(plan.RenameVariants, v.ID)
 		}
 	}
 	for _, g := range history.Current.Groups {
-		if !keepGroups[g.ID] {
+		switch name, ok := groupNames[g.ID]; {
+		case !ok:
 			plan.ArchiveGroups = append(plan.ArchiveGroups, g.ID)
+		case name != g.Name:
+			plan.RenameGroups = append(plan.RenameGroups, g.ID)
 		}
 		for _, o := range g.Options {
-			if !keepOptions[o.ID] {
+			switch name, ok := optionNames[o.ID]; {
+			case !ok:
 				plan.ArchiveOptions = append(plan.ArchiveOptions, o.ID)
+			case name != o.Name:
+				plan.RenameOptions = append(plan.RenameOptions, o.ID)
 			}
 		}
 	}
