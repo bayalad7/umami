@@ -42,7 +42,7 @@ cobra con su tarifario: una tabla normal y una de lluvia, que aplica cuando el p
   5.5 km → 6 km. Sin distancia máxima.
 - La **tarifa de lluvia** la encienden el cajero o el administrador cuando el proveedor la pide; aplica a los pedidos
   nuevos desde ese momento. Se apaga a mano o sola, al pasar el tiempo configurado en la sucursal (el valor de fábrica
-  se propone en la 1.4.4).
+  se propone en la 1.4.5).
 - El repartidor del proveedor no usa Umami: solo recibe el mensaje (después se puede mandar un enlace).
 
 ## Qué puede salir mal

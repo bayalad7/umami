@@ -46,7 +46,8 @@ Vive en [Flujo con Claude Code](desarrollo/flujo/claude-code.md). Resumen:
 | 1.2 Autenticación | `opus` / `high` | Seguridad |
 | 1.3 API del catálogo | `opusplan` / `medium` | Contrato con Opus; handlers con Sonnet |
 | 1.3–1.4 Pantallas | `sonnet` / `medium` | React |
-| 1.4.4 Zonas y tarifas | `opus` / `medium` | Reglas de redondeo y mapas |
+| 1.4.3 Orden en línea (servidor) | `opus` / `medium` | Horarios, orden e idempotencia |
+| 1.4.5 Zonas y tarifas | `opus` / `medium` | Reglas de redondeo y mapas |
 | 1.5 Tiempo real y estados | `opusplan` / `high` | Concurrencia y reconexión |
 | 1.6 Despliegue y respaldos | `sonnet` / `high` | Sin margen de error |
 | 2.1 Turnos y cortes | `opus` / `high` | Dinero |

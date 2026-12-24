@@ -115,6 +115,10 @@ Todos los cambios importantes del proyecto se anotan aquí. Formato basado en
 
 ### Cambiado
 
+- Cierre del sprint 1.3 (API del catálogo y administración del menú): la 1.4.1 empieza por la dirección pública, el
+  logo y el color del restaurante (P-089); la 1.4.2 trae el selector con contador (P-088); la antigua 1.4.3 se parte en
+  el servidor de la orden en línea (1.4.3, P-090) y el carrito y checkout (1.4.4), y las sesiones siguientes se recorren
+  (zonas y tarifas en la 1.4.5, cierre en la 1.4.7).
 - Sesión 1.3.4: «retrasado» ya no es un estado de `StatusBadge` sino la insignia `LateBadge`. La API quita los espacios
   de las orillas de los nombres de personas y dispositivos, y rechaza los vacíos o con caracteres de control.
 - La regla `no-unused-components` de Redocly está encendida (P-049); las excepciones, con su motivo, están en

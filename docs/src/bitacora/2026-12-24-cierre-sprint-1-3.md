@@ -54,11 +54,20 @@ así que el criterio de terminado de la fase se revisa al cerrar la 1.6.
 - **La 1.4 necesita más base de la que dicen sus prompts** (P-089 y P-090): la sucursal no tiene dirección pública
   (*slug*), logo ni color, y las tablas de horarios, configuración de la sucursal y órdenes están diseñadas pero no
   existen.
-- **Ajustes a los prompts del sprint 1.4:** propuestos a Benjamín; se escriben en `prompts.md` cuando los apruebe.
+- **Ajustes a los prompts del sprint 1.4** (aprobados por Benjamín):
+  - 1.4.1: primero la dirección pública, el logo y el color en el contrato y la base (P-089); los casos de uso de marca
+    blanca (P-024); la prueba con otro catálogo además de El Machín; necesita la respuesta de Benjamín sobre el corte de
+    las 21 h (P-031);
+  - 1.4.2: el selector con contador para las opciones que se repiten, también en la vista previa del editor (P-088), y
+    la prueba con el combo taquero;
+  - la antigua 1.4.3 se parte en dos: **1.4.3, el servidor de la orden en línea** (horarios, configuración de la
+    sucursal, tablas de la orden, contrato y escena de datos ficticios; `opus`, P-090) y **1.4.4, carrito y checkout**,
+    que repite la llave de idempotencia como `useWrite`. Zonas y tarifas pasa a la 1.4.5, la confirmación a la 1.4.6 y
+    el cierre a la 1.4.7 (también en `plan.md`, en la sesión de mapas de `CLAUDE.md` y en CU-017).
 
 ## Cómo se siente Benjamín
 
-Por anotar con su respuesta.
+- **Go, TypeScript y ritmo:** cómodo con todo; se sigue al mismo ritmo y con los comentarios al máximo.
 
 ## Verificación
 
@@ -68,4 +77,4 @@ Por anotar con su respuesta.
 
 ## Pendientes
 
-P-089 y P-090 (nuevos).
+P-089 y P-090 (nuevos); P-024, P-088, P-089 y P-090 pasan a «Agendados», ya escritos en sus prompts.

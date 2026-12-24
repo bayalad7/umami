@@ -943,18 +943,27 @@ producto» entra en la fase 1. Fotos: P-076 (el contrato solo guarda image_url).
 ### 1.4.1 — Estructura y menú
 
 - **Modelo:** `sonnet` / `medium`
-- **Necesitas:** sprint 1.3 cerrado.
+- **Necesitas:** sprint 1.3 cerrado y la respuesta de Benjamín sobre el corte de las 21 h (P-031).
 
 **Prompt:**
 
 ```
-Sprint 1.4, sesión 1: apps/pedidos (ADR-0007). PWA ligera con @umami/ui,
-@umami/api-client y @umami/domain. Página de menú de una sucursal por su
-dirección (slug), prerenderizada, con categorías, fotos y precios desde;
-etiquetas para compartir por WhatsApp (título, imagen). Presupuesto: que
-cargue usable en menos de 2 s en 4G lenta; mídelo con Lighthouse y
-anótalo en la bitácora. Tema con el color y logo del restaurante sobre la
-base de Umami UI.
+Sprint 1.4, sesión 1: apps/pedidos (ADR-0007). Primero lo que le falta
+al servidor (P-089): la dirección pública (slug), el logo y el color del
+restaurante, que hoy no existen. Decide si van en la empresa o en la
+sucursal y quién los cambia; /cambiar-contrato, migración, semilla y
+escena de datos ficticios. El menú público se pide por esa dirección y
+trae el nombre, el logo y el color.
+
+Después, PWA ligera con @umami/ui, @umami/api-client y @umami/domain.
+Página de menú de una sucursal por su dirección, prerenderizada, con
+categorías, fotos y precios desde; etiquetas para compartir por WhatsApp
+(título, imagen). Presupuesto: que cargue usable en menos de 2 s en 4G
+lenta; mídelo con Lighthouse y anótalo en la bitácora. Tema con el color
+y logo del restaurante sobre la base de Umami UI. Escribe los casos de
+uso de la web de pedidos citando las situaciones 8 a 10 de
+ux/referentes.md §Casos borde (marca blanca, P-024). Pruébalo con El
+Machín y con otro catálogo de contracts/examples/pricing/.
 ```
 
 - **Terminada cuando:** el menú de El Machín se ve en el celular y pasa el presupuesto de carga.
@@ -970,42 +979,70 @@ base de Umami UI.
 Sprint 1.4, sesión 2: hoja de platillo en apps/pedidos: variante, grupos
 de opciones con mínimo y máximo, solo opciones disponibles para la
 selección actual, precio en vivo con packages/domain, notas, cantidad.
-Accesible con lector de pantalla y usable con una mano. Pruebas de los
-flujos de El Machín (aguachile con sabor y picor obligatorios, ceviche
-mixto, michelada, producto simple).
+Accesible con lector de pantalla y usable con una mano. Los grupos que
+permiten repetir una opción (allow_repeats) usan un selector con
+contador en @umami/ui, que también usa la vista previa del cliente del
+editor (CustomerPreview en apps/web; P-088). Pruebas de los flujos de El
+Machín (aguachile con sabor y picor obligatorios, ceviche mixto,
+michelada, producto simple) y del combo taquero del catálogo taqueria.
 ```
 
 - **Terminada cuando:** cada tipo de producto de El Machín se arma correctamente.
 
-### 1.4.3 — Carrito y checkout
+### 1.4.3 — Orden en línea: servidor
 
-- **Modelo:** `sonnet` / `medium`
+- **Modelo:** `opus` / `medium`
 - **Necesitas:** 1.4.2 terminada.
 
 **Prompt:**
 
 ```
-Sprint 1.4, sesión 3: carrito (editar, quitar, extras sugeridos por
-sección como en el-machin), checkout: recoger o domicilio, lo antes
-posible u hora programada según horarios de la sucursal, nombre y
-teléfono, forma de pago (efectivo o transferencia por ahora), notas.
-Cotiza en el servidor antes de confirmar y avisa si el precio cambió.
-Primero el cambio de contrato para crear la orden en línea
-(/cambiar-contrato), con Idempotency-Key. Carrito guardado en el
-dispositivo.
+Sprint 1.4, sesión 3: el servidor de la orden en línea, antes de la
+pantalla (P-090). Lo que modelo-de-datos.md tiene diseñado y la base
+todavía no: días y horas de pedidos en línea (service_hours), cierres
+(closed_days), configuración de la sucursal (branch_settings: hora de
+corte y minutos de preparación de los programados) y las tablas de la
+orden con sus líneas y opciones. /cambiar-contrato primero: los horarios
+de la sucursal (lectura pública y edición del administrador) y crear la
+orden en línea con Idempotency-Key, cotizada en el servidor (si el precio
+cambió, responde con el nuevo y no la crea). Casos de uso CU-002, CU-025
+y CU-035; estados según estados.md. Prueba de separación por empresa en
+cada consulta nueva y escena de datos ficticios del flujo.
 ```
 
-- **Terminada cuando:** se crea una orden en línea y repetir el envío no la duplica.
+- **Terminada cuando:** una orden en línea se crea por la API dentro del horario de la sucursal, fuera de él se
+  rechaza, y repetir la petición con la misma llave no la duplica.
 
-### 1.4.4 — Zonas y tarifas de envío
+### 1.4.4 — Carrito y checkout
 
-- **Modelo:** `opus` / `medium`
+- **Modelo:** `sonnet` / `medium`
 - **Necesitas:** 1.4.3 terminada.
 
 **Prompt:**
 
 ```
-Sprint 1.4, sesión 4: envío a domicilio.
+Sprint 1.4, sesión 4: carrito (editar, quitar, extras sugeridos por
+sección como en el-machin) y checkout en apps/pedidos con el contrato de
+la 1.4.3: recoger o domicilio, lo antes posible u hora programada según
+los horarios de la sucursal, nombre y teléfono, forma de pago (efectivo
+o transferencia por ahora), notas. Cotiza en el servidor antes de
+confirmar y avisa si el precio cambió. La llave de idempotencia se
+repite en cada reintento hasta tener una respuesta definitiva, con el
+patrón de apps/web/src/menu/useWrite.ts (ADR-0028). Carrito guardado en
+el dispositivo.
+```
+
+- **Terminada cuando:** se crea una orden en línea desde el celular y repetir el envío no la duplica.
+
+### 1.4.5 — Zonas y tarifas de envío
+
+- **Modelo:** `opus` / `medium`
+- **Necesitas:** 1.4.4 terminada.
+
+**Prompt:**
+
+```
+Sprint 1.4, sesión 5: envío a domicilio.
 
 1. /buscador: opciones de mapa y cálculo de distancia por calle en México
    (OpenStreetMap con MapLibre/Leaflet y OSRM o Valhalla propios, Google
@@ -1025,15 +1062,15 @@ Sprint 1.4, sesión 4: envío a domicilio.
 
 - **Terminada cuando:** los casos del tarifario pasan y el cliente ve el costo correcto.
 
-### 1.4.5 — Confirmación y seguimiento
+### 1.4.6 — Confirmación y seguimiento
 
 - **Modelo:** `sonnet` / `medium`
-- **Necesitas:** 1.4.4 terminada.
+- **Necesitas:** 1.4.5 terminada.
 
 **Prompt:**
 
 ```
-Sprint 1.4, sesión 5: pantalla de confirmación con folio, resumen y botón
+Sprint 1.4, sesión 6: pantalla de confirmación con folio, resumen y botón
 para mandar el pedido por WhatsApp al restaurante (como hoy, con el folio
 en el mensaje). Página de seguimiento por enlace privado con el estado en
 vivo (polling por ahora; tiempo real en 1.5). Si no hay conexión al
@@ -1042,10 +1079,10 @@ confirmar, se guarda y se reintenta con la misma llave de idempotencia.
 
 - **Terminada cuando:** un pedido completo de prueba llega con folio y se puede seguir.
 
-### 1.4.6 — Cierre del sprint 1.4
+### 1.4.7 — Cierre del sprint 1.4
 
 - **Modelo:** `sonnet` / `low`
-- **Necesitas:** 1.4.1 a 1.4.5 terminadas.
+- **Necesitas:** 1.4.1 a 1.4.6 terminadas.
 
 **Prompt:**
 

@@ -69,7 +69,7 @@ Las versiones exactas de todo lo instalado (lenguajes, librerías, imágenes, he
 `docs/src/desarrollo/entorno/stack.md`.
 
 Decisiones que se toman más adelante, con su propio ADR y con investigación (`/buscador`): PAC para CFDI (3.1),
-pasarela y terminales de pago (3.2), integración con plataformas de reparto (3.3), mapas y distancias (1.4.4),
+pasarela y terminales de pago (3.2), integración con plataformas de reparto (3.3), mapas y distancias (1.4.5),
 autenticación de clientes (1.2.1), impresión (2.5.1), modo sin conexión (3.6), observabilidad (3.7).
 
 ### Cómo escala a web, escritorio y móvil
