@@ -125,31 +125,33 @@ v1.11.0, `golang.org/x/sync` v0.25.0 y `golang.org/x/sys` v0.50.0.
 
 ## Pantallas (TypeScript)
 
-Monorepo con **pnpm 12.23.0** (`packageManager` de la raíz) y **Turborepo 2.11.13**. Hoy hay cinco paquetes con código:
+Monorepo con **pnpm 12.23.0** (`packageManager` de la raíz) y **Turborepo 2.11.13**. Hoy hay seis paquetes con código:
 `packages/config` (`@umami/config`, la configuración compartida de TypeScript y ESLint), `packages/ui` (`@umami/ui`),
-`packages/api-client` (`@umami/api-client`) y `packages/domain` (`@umami/domain`), de la sesión 1.3.3, y
-`apps/bocetos` (`@umami/bocetos`). `apps/web`, `apps/pedidos`, `apps/desktop` y `apps/mobile` existen como carpetas
-vacías.
+`packages/api-client` (`@umami/api-client`) y `packages/domain` (`@umami/domain`), de la sesión 1.3.3,
+`apps/bocetos` (`@umami/bocetos`) y `apps/web` (`@umami/web`), desde la 1.3.4. `apps/pedidos`, `apps/desktop` y
+`apps/mobile` existen como carpetas vacías.
 
 | Paquete | Versión | Dónde | Para qué | ADR |
 |---|---|---|---|---|
-| React / React DOM | **19.3.1** | `@umami/ui` (dev y `peer ^19.3.0`), bocetos | Interfaz | 0007 |
-| Vite | **8.4.0** | `@umami/ui`, bocetos | Servidor de desarrollo y compilación | 0007 |
-| `@vitejs/plugin-react` | **6.3.0** | `@umami/ui`, bocetos | React en Vite | 0007 |
-| Tailwind CSS / `@tailwindcss/vite` | **4.3.5** / **4.3.5** | `@umami/ui` (`peer ^4.3.0`), bocetos | Estilos a partir de los tokens | 0010, 0019 |
+| React / React DOM | **19.3.1** | `@umami/ui` (dev y `peer ^19.3.0`), bocetos, `apps/web` | Interfaz | 0007 |
+| TanStack Router | **1.171.0** | `apps/web` | Rutas tipadas, guardas por rol y carga bajo demanda. La 1.172.1 salió el mismo día de la 1.3.4 y pnpm la rechazó por su antigüedad mínima: se usa la anterior, sin excepciones (ADR-0020) | 0007 |
+| TanStack Query | **5.108.9** | `apps/web` | Estado del servidor (la sesión y, después, todo lo que viene de la API) | 0007 |
+| Vite | **8.4.0** | `@umami/ui`, bocetos, `apps/web` | Servidor de desarrollo y compilación | 0007 |
+| `@vitejs/plugin-react` | **6.3.0** | `@umami/ui`, bocetos, `apps/web` | React en Vite | 0007 |
+| Tailwind CSS / `@tailwindcss/vite` | **4.3.5** / **4.3.5** | `@umami/ui` (`peer ^4.3.0`), bocetos, `apps/web` | Estilos a partir de los tokens | 0010, 0019 |
 | React Aria Components | **1.22.1** | `@umami/ui` | Componentes accesibles | 0010 |
 | `lucide-react` | **1.77.0** | `@umami/ui` | Íconos | 0010, 0020 |
-| Vitest | **5.1.2** | `@umami/ui`, `@umami/api-client`, `@umami/domain` | Pruebas | 0020 |
+| Vitest | **5.1.2** | `@umami/ui`, `@umami/api-client`, `@umami/domain`, `apps/web` | Pruebas | 0020 |
 | `openapi-typescript` | **7.13.0** | `@umami/api-client` (dev; peer `typescript ^5.x` aceptado para la 6) | Genera los tipos de la API desde el contrato | 0024 |
 | `openapi-fetch` | **0.17.0** | `@umami/api-client` | Cliente HTTP tipado | 0024 |
 | `uuid` | **14.0.3** | `@umami/api-client` | UUIDv7 en el navegador y en Node (P-011) | 0013 |
-| Testing Library | React **16.3.3**, DOM **10.4.2**, jest-dom **8.0.0**, user-event **14.6.13** | `@umami/ui` | Pruebas de componentes | 0020 |
-| jsdom | **31.0.1** | `@umami/ui` | DOM para las pruebas | 0020 |
+| Testing Library | React **16.3.3**, DOM **10.4.2**, jest-dom **8.0.0**, user-event **14.6.13** | `@umami/ui`, `apps/web` | Pruebas de componentes y de pantallas | 0020 |
+| jsdom | **31.0.1** | `@umami/ui`, `apps/web` | DOM para las pruebas | 0020 |
 | ESLint / `@eslint/js` | **10.15.0** / **10.0.1** | cada paquete (ESLint); `@umami/config` (`@eslint/js`) | Revisión de código | 0018 |
 | typescript-eslint | **8.74.0** | `@umami/config` | Reglas de TypeScript en ESLint | 0018, 0020 |
 | `eslint-plugin-react-hooks` | **7.1.1** | `@umami/config` | Reglas de los hooks de React | 0018 |
-| `globals` | **17.14.0** | `@umami/config` | Variables globales para ESLint | 0018 |
-| `@types/node`, `@types/react`, `@types/react-dom` | **26.6.11**, **19.3.3**, **19.3.0** | `@umami/ui`, bocetos | Tipos | — |
+| `globals` | **17.14.0** | `@umami/config`, `apps/web` (los globales del service worker) | Variables globales para ESLint | 0018 |
+| `@types/node`, `@types/react`, `@types/react-dom` | **26.6.11**, **19.3.3**, **19.3.0** | `@umami/ui`, bocetos, `apps/web` | Tipos | — |
 | Prettier / `prettier-plugin-tailwindcss` | **3.10.1** / **0.8.1** | `package.json` de la raíz | Formato de TS, JSON, YAML, CSS y Markdown | 0018 |
 
 ## Contratos
@@ -201,7 +203,6 @@ Cada una entra, con su versión exacta, en la sesión indicada. Hasta entonces n
 
 | Pieza | Versión prevista | Sesión | ADR |
 |---|---|---|---|
-| TanStack Router / TanStack Query | v1 / v5 | 1.3.4 | 0007 |
 | `coder/websocket` | por fijar | 1.5.1 | 0006 |
 | Caddy (HTTPS en el VPS) | por fijar | 1.6.1 | 0015 |
 | Wails | v3.1.0 | 2.5 | 0008 |

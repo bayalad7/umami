@@ -14,3 +14,12 @@
 export const FOCUS_RING =
   'outline-none data-focus-visible:outline-3 data-focus-visible:outline-offset-2 ' +
   'data-focus-visible:outline-solid data-focus-visible:outline-border-focus';
+
+/**
+ * El mismo anillo de foco para un elemento HTML común (un enlace `<a>` del router, por ejemplo), que no pasa por React
+ * Aria y por eso no recibe `data-focus-visible`: usa la variante `focus-visible:` del navegador, que se activa igual,
+ * solo cuando el foco llega con el teclado.
+ */
+export const FOCUS_RING_NATIVE =
+  'outline-none focus-visible:outline-3 focus-visible:outline-offset-2 ' +
+  'focus-visible:outline-solid focus-visible:outline-border-focus';

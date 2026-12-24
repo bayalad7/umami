@@ -34,6 +34,12 @@ texto se hereda ya calculado desde `<body>` y, sin eso, un panel claro dentro de
 Para React Native (Expo) no hay CSS: se usan los datos de `src/tokens.ts` (`colors`, `text`, `space`, `radius`,
 `touch`), con colores en hexadecimal por tema.
 
+**Solo los tokens, sin componentes:** `import { colors } from '@umami/ui/tokens'` trae esos mismos datos sin React ni
+CSS. Lo usa la configuración de Vite de `apps/web` para los colores del manifiesto de la PWA, que corre en Node.
+
+**El anillo de foco:** `focusRing` (para elementos de React Aria) y `focusRingNative` (para un elemento HTML común,
+como un enlace del router) dan las clases del foco de Umami; así un enlace se marca igual que un botón.
+
 ## Qué hay aquí
 
 | Ruta | Qué es | ¿Se edita a mano? |

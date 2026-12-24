@@ -16,6 +16,7 @@ se actualizan a propósito una vez por fase.
 | mdBook | 0.5.4 | Documentación | — |
 | mdbook-mermaid | **0.17.1** | Diagramas en la documentación (ADR-0021) | `docs/book.toml`; sumas SHA-256 abajo |
 | sqlc | **1.31.1** | Genera el código Go de las consultas SQL (ADR-0003) | El CI la fija (`SQLC_VERSION` en `ci.yml`); sumas SHA-256 abajo |
+| mkcert | **1.4.4** | Certificado HTTPS de confianza para `apps/web` en desarrollo (`https://localhost:5180`, sesión 1.3.4) | — (lo usa `scripts/servicios/certificado-web.sh`) |
 | GitHub CLI (`gh`) | 2.105.x | Repositorio, CI | — |
 | VS Code | La más reciente | Editor | `.vscode/extensions.json` |
 
@@ -72,7 +73,15 @@ falta `--allow-scripts`.
 5. **Docker Desktop:** desde [docker.com](https://www.docker.com/products/docker-desktop/) o
    `brew install --cask docker`. Ábrelo una vez para que arranque el servicio.
 6. **GitHub:** `gh auth login`.
-7. **VS Code:** abre la paleta de comandos y ejecuta «Shell Command: Install 'code' command in PATH». Al abrir el
+7. **mkcert** (para `apps/web`, desde la 1.3.4): crea una autoridad local en la que confía tu navegador; `mkcert -install`
+   pide tu contraseña una vez para agregarla. Después, el certificado de la app:
+   ```bash
+   brew install mkcert && mkcert -install
+   scripts/servicios/certificado-web.sh
+   ```
+   Firefox usa su propio almacén de certificados: si lo usas para la app, instala también `brew install nss` antes de
+   `mkcert -install`.
+8. **VS Code:** abre la paleta de comandos y ejecuta «Shell Command: Install 'code' command in PATH». Al abrir el
    proyecto, acepta instalar las extensiones recomendadas.
 
 ## Windows 11
@@ -99,6 +108,8 @@ gh auth login
 - **mdbook-mermaid:** descarga `mdbook-mermaid-v0.17.1-x86_64-pc-windows-msvc.zip` de sus
   [releases](https://github.com/badboy/mdbook-mermaid/releases) y descomprime `mdbook-mermaid.exe` junto a `mdbook.exe`.
 - Docker Desktop usa WSL 2; acepta activarlo en la instalación.
+- **mkcert** (para `apps/web`): `winget install FiloSottile.mkcert`, `mkcert -install` y
+  `powershell -ExecutionPolicy Bypass -File scripts\servicios\certificado-web.ps1`.
 
 ## Linux (Ubuntu / Debian)
 
@@ -116,6 +127,8 @@ sudo apt update && sudo apt install -y git curl
 - **mdBook:** binario de sus [releases](https://github.com/rust-lang/mdBook/releases) en una carpeta del `PATH`.
 - **mdbook-mermaid:** `mdbook-mermaid-v0.17.1-x86_64-unknown-linux-gnu.tar.gz` de sus
   [releases](https://github.com/badboy/mdbook-mermaid/releases), en la misma carpeta que `mdbook`.
+- **mkcert** (para `apps/web`): `sudo apt install -y mkcert libnss3-tools`, `mkcert -install` y
+  `scripts/servicios/certificado-web.sh`.
 
 ### sqlc 1.31.1
 

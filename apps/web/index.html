@@ -1,0 +1,26 @@
+<!doctype html>
+<!--
+  La página de apps/web. Vite la sirve en desarrollo y la copia a dist/ al compilar, con el código de src/main.tsx.
+  Sin data-theme: sigue el tema del sistema (claro u oscuro); la cocina pondrá data-theme="kitchen" en su área.
+-->
+<html lang="es-MX">
+  <head>
+    <meta charset="utf-8" />
+    <!-- viewport-fit=cover: en celulares con muesca, la app usa toda la pantalla (el diseño respeta las zonas seguras). -->
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Umami</title>
+    <meta
+      name="description"
+      content="Operación del restaurante: sala, cocina, caja y administración."
+    />
+    <!-- PWA: el manifiesto lo arma vite.config.ts con los colores de los tokens. -->
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="icon" href="/icons/isotipo.svg" type="image/svg+xml" />
+    <!-- iPhone y iPad usan este ícono al «Agregar a pantalla de inicio» (no leen el manifiesto). -->
+    <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

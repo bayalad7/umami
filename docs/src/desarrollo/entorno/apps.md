@@ -3,7 +3,7 @@
 Cómo ver en el navegador, compilar y revisar las partes de TypeScript del monorepo. El backend y la base de datos van
 aparte, en [Levantar y detener servicios](servicios.md).
 
-Hoy hay cinco paquetes:
+Hoy hay seis paquetes:
 
 | Paquete | Carpeta | Qué es |
 |---|---|---|
@@ -12,8 +12,9 @@ Hoy hay cinco paquetes:
 | `@umami/api-client` | `packages/api-client` | El cliente de la API y los tipos generados desde `contracts/openapi.yaml` (sesión 1.3.3) |
 | `@umami/domain` | `packages/domain` | La lógica sin pantalla: dinero (`formatMoney`, `taxBreakdown`) y la vista previa de precio, probada con los mismos casos que Go (sesión 1.3.3) |
 | `@umami/bocetos` | `apps/bocetos` | Los bocetos de las pantallas por rol ([Pantallas por rol](../../ux/pantallas.md)) |
+| `@umami/web` | `apps/web` | La app del personal: entrada, empresa y sucursal, y las áreas de cada rol (sesión 1.3.4) |
 
-Las apps de verdad (`apps/web`, `apps/pedidos`) llegan en las fases 1 y 2 y se agregarán aquí.
+`apps/pedidos` (clientes) llega en el sprint 1.4 y se agregará aquí.
 
 ## Antes de la primera vez
 
@@ -43,6 +44,39 @@ orden (primero `@umami/ui`, porque los bocetos dependen de él).
   `pnpm --filter @umami/ui build` para ver el cambio.
 - Los ids de las pantallas están en `apps/bocetos/src/screens.ts` (`cliente-menu`, `mesero-mesas`, `caja-cobro`…).
 
+## La app del personal (`apps/web`)
+
+Corre en **`https://localhost:5180`** (HTTPS y ese puerto siempre: la cookie de la sesión lleva el prefijo `__Host-`
+y la API arma los enlaces de las invitaciones con esa dirección, `UMAMI_WEB_URL`). Las peticiones a `/v1` las pasa
+Vite a la API en `http://127.0.0.1:8090`, así que para el navegador la app y la API son el mismo sitio.
+
+**La primera vez**, el certificado (detalle en [Instalación](instalacion.md)):
+
+```bash
+brew install mkcert && mkcert -install     # pide tu contraseña una vez
+scripts/servicios/certificado-web.sh       # deja apps/web/.certs/ (no se sube a git)
+```
+
+**Cada vez**, en dos terminales:
+
+```bash
+scripts/servicios/levantar.sh              # PostgreSQL y la API (aplica las migraciones pendientes)
+pnpm --filter @umami/web dev               # https://localhost:5180
+```
+
+Para entrar necesitas una persona con contraseña: los datos ficticios (`scripts/servicios/datos-ficticios.sh`) imprimen
+los correos de su corrida; la contraseña es «mariscos de la costa 2026» ([Datos ficticios](datos-ficticios.md)).
+
+| Qué | Dirección |
+|---|---|
+| Entrar | `/entrar` |
+| Elegir empresa o sucursal | `/empresa`, `/sucursal` (solo si trabajas en varias) |
+| La portada de una sucursal y sus áreas | `/s/<id>`, `/s/<id>/admin`, `/caja`, `/mesas`, `/cocina`, `/reparto` |
+
+Las áreas todavía muestran en qué sesión llegan sus pantallas; las guardas ya deciden quién entra a cada una
+(`apps/web/src/access.ts`). `pnpm --filter @umami/web build` deja lo compilado en `apps/web/dist/` (cada área en su
+propio archivo) y `pnpm --filter @umami/web preview` lo sirve en la misma dirección, con el service worker de la PWA.
+
 ## Compilar y ver lo compilado
 
 ```bash
@@ -71,6 +105,7 @@ lint` incluye que los tipos generados estén al día con el contrato (`scripts/g
 |---|---|---|
 | Cambiaste `packages/ui/src/styles/tokens.css` | `pnpm --filter @umami/ui tokens` | Regenera `theme.css`, `tailwind-theme.css`, `tokens.ts` y el `tokens.json` del Design System |
 | Cambiaste un componente y lo publicarás en el Design System | `pnpm --filter @umami/ui design-system` | Arma el bundle en `packages/ui/dist/design-system/` |
+| Cambiaste el isotipo o los colores de fondo | `pnpm --filter @umami/web iconos` | Rehace los íconos de la PWA en `apps/web/public/icons/` (necesita Firefox y `@umami/ui` compilado) |
 | Cambiaste un boceto | `pnpm --filter @umami/bocetos capturas` | Rehace las capturas de `docs/src/ux/bocetos/` (necesita Firefox) |
 | Vas a publicar los bocetos como artifact | `pnpm --filter @umami/bocetos build` y luego `pnpm --filter @umami/bocetos single-file` | Junta todo en `apps/bocetos/dist/bocetos.html` |
 
@@ -84,4 +119,8 @@ lint` incluye que los tipos generados estén al día con el contrato (`scripts/g
 | El paquete compila pero los colores salen mal o un panel claro se ve oscuro | Falta `build.cssTarget` en el `vite.config.ts` de la app | Ver ADR-0020 y `packages/ui/README.md` |
 | `pnpm install` rechaza un paquete «within the minimumReleaseAge cutoff» | La versión salió hace menos de un día | Usa la versión anterior; no agregues excepciones (ADR-0020) |
 | `capturas` dice «No encontré Firefox» | Firefox no está en `/Applications` | `FIREFOX=/ruta/a/firefox pnpm --filter @umami/bocetos capturas` |
+| `pnpm --filter @umami/web dev` dice «Falta el certificado HTTPS de desarrollo» | No has generado el certificado | `mkcert -install` y `scripts/servicios/certificado-web.sh` |
+| «Port 5180 is already in use» | Quedó otro Vite de `apps/web` abierto | `lsof -nP -iTCP:5180 -sTCP:LISTEN` para ver cuál es; ciérralo con Ctrl+C en su terminal |
+| La app dice «Algo salió mal» al abrir | La API no está corriendo (el proxy responde 502) | `scripts/servicios/levantar.sh` en otra terminal |
+| Entras y vuelves a la pantalla de entrada | El navegador descartó la cookie: abriste `http://` en vez de `https://`, o el certificado no es de confianza | Usa `https://localhost:5180`; si el navegador advierte del certificado, corre `mkcert -install` |
 | El puerto 5173 está ocupado por algo viejo | Quedó un servidor de Vite abierto | Ciérralo con Ctrl+C en su terminal, o `lsof -nP -iTCP:5173 -sTCP:LISTEN` para ver cuál es |

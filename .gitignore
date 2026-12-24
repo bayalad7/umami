@@ -37,6 +37,8 @@ docs/SAT/**/*.xlsx
 *.cer
 *.key
 *.pfx
+# Certificado HTTPS de desarrollo de apps/web (mkcert, scripts/servicios/certificado-web.sh): la llave es solo tuya.
+apps/web/.certs/
 
 # Claude Code: configuración personal
 .claude/settings.local.json

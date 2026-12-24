@@ -12,6 +12,10 @@
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
     },
+    "./tokens": {
+      "types": "./dist/tokens.d.ts",
+      "default": "./dist/tokens.js"
+    },
     "./styles.css": "./src/styles/theme.css",
     "./tokens.css": "./src/styles/tokens.css",
     "./brand/*": "./src/brand/*"

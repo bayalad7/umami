@@ -42,6 +42,8 @@ export { SumRow } from './SumRow';
 export type { SumRowProps } from './SumRow';
 export { TextField } from './TextField';
 export type { ControlSize, TextFieldProps } from './TextField';
+// Los anillos de foco, para que las apps marquen el foco igual que los componentes (por ejemplo, en los enlaces).
+export { FOCUS_RING as focusRing, FOCUS_RING_NATIVE as focusRingNative } from './focus';
 export { cx } from './cx';
 export type { ClassValue } from './cx';
 export * from './tokens';
