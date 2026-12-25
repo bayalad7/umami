@@ -140,6 +140,7 @@
 
 - [Bitácora](bitacora/README.md)
   - [Diciembre 2026]()
+    - [24 · La página de pedidos: dirección, marca y menú](bitacora/2026-12-24-pagina-de-pedidos.md)
     - [24 · Cierre del sprint 1.3](bitacora/2026-12-24-cierre-sprint-1-3.md)
     - [24 · El editor de menú](bitacora/2026-12-24-editor-de-menu.md)
     - [23 · La primera app: entrada, tablet con PIN e invitaciones](bitacora/2026-12-23-apps-web-base-y-entrada.md)

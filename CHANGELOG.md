@@ -7,6 +7,11 @@ Todos los cambios importantes del proyecto se anotan aquí. Formato basado en
 
 ### Agregado
 
+- Sesión 1.4.1: la página de pedidos de cada sucursal (`apps/pedidos`, CU-041, ADR-0029), en su dirección pública, con
+  el color y el logo del restaurante, las secciones del menú, el «precio desde» y lo agotado. La API la sirve con la
+  vista previa para WhatsApp y el menú ya escrito en HTML (1.30 s al primer dibujo en 4G lenta). Marca y dirección en la
+  API (`ManageStorefront`, migración `00013`, contrato 0.7.0), en la semilla y en la escena `pedidos` de los datos
+  ficticios. Tokens `brand`, `on-brand` y `brand-stripe` en `@umami/ui`. Pendientes P-091 a P-094, P-096 y P-097.
 - Sesión 1.3.5: el editor de menú en `apps/web` (CU-022, ADR-0028): secciones, productos, presentaciones, grupos de
   opciones, tabla de precios, vista previa del cliente, historial con «Restaurar», lo de cada sucursal y estaciones.
   `Select`, `Switch`, `TextArea`, `MoneyField` y `ConfirmDialog` en `@umami/ui`; la tabla de precios y el resumen de
