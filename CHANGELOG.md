@@ -7,6 +7,10 @@ Todos los cambios importantes del proyecto se anotan aquí. Formato basado en
 
 ### Agregado
 
+- Sesión 1.4.2: armar un platillo en la página de pedidos (CU-042, ADR-0029 §7): presentación, opciones con su regla,
+  lo agotado, nota, cantidad y precio en vivo, y el pedido en memoria con su barra. `RepeatChoiceGroup`, `Sheet`,
+  `Choice` con `soldOut` e `isClearable` en `@umami/ui`, y el Design System al día. Los casos del «precio desde» dicen
+  si el producto se puede pedir. Pendientes P-098, P-099 y P-101.
 - Sesión 1.4.1: la página de pedidos de cada sucursal (`apps/pedidos`, CU-041, ADR-0029), en su dirección pública, con
   el color y el logo del restaurante, las secciones del menú, el «precio desde» y lo agotado. La API la sirve con la
   vista previa para WhatsApp y el menú ya escrito en HTML (1.30 s al primer dibujo en 4G lenta). Marca y dirección en la
@@ -105,6 +109,8 @@ Todos los cambios importantes del proyecto se anotan aquí. Formato basado en
 
 ### Corregido
 
+- Sesión 1.4.2: en la vista previa del cliente del editor, una pregunta opcional de una sola respuesta ya se puede
+  desmarcar.
 - Sesión 1.3.5: los nombres y la descripción del menú se guardan sin espacios sobrantes ni caracteres de control, y dos
   piezas pueden intercambiar nombres en un guardado. Si un producto cambia de tipo de estación, la estación que una
   sucursal le eligió de otro tipo vuelve a la de siempre. El CI ya no falla según la hora del día.
