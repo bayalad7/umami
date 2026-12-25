@@ -26,19 +26,22 @@ export const MAX_SHEET_QUANTITY = 99;
  * |---|---|
  * | 1 y 1 | «Elige 1» |
  * | 3 y 3 | «Elige 3» |
- * | 1 y 4 | «Elige hasta 4» |
+ * | 1 y 4 | «Obligatorio · hasta 4» |
  * | 2 y 4 | «Elige de 2 a 4» |
  * | 0 y 1 | «Opcional» |
  * | 0 y 2 | «Opcional · hasta 2» |
  *
  * Si la pregunta deja repetir una respuesta, se agrega «puedes repetir».
+ *
+ * Por qué «Obligatorio · hasta 4» y no «Elige hasta 4»: «hasta» se lee como «de cero a cuatro», y el cliente se
+ * enteraría de que tenía que elegir uno hasta tocar «Agregar al pedido». Así se lee a la par de «Opcional · hasta 2».
  */
 export function groupRule(group: Pick<PublicGroup, 'min' | 'max' | 'allow_repeats'>): string {
   const { min, max } = group;
   let rule: string;
   if (min === 0) rule = max === 1 ? 'Opcional' : `Opcional · hasta ${String(max)}`;
   else if (min === max) rule = `Elige ${String(max)}`;
-  else if (min === 1) rule = `Elige hasta ${String(max)}`;
+  else if (min === 1) rule = `Obligatorio · hasta ${String(max)}`;
   else rule = `Elige de ${String(min)} a ${String(max)}`;
   return group.allow_repeats ? `${rule} · puedes repetir` : rule;
 }
@@ -61,7 +64,11 @@ export function groupsFor(product: PublicProduct, variantId: string): PublicGrou
 /**
  * Lo elegido en cada pregunta de la presentación: lo que tocó el cliente o, si no ha tocado esa pregunta, su respuesta
  * por omisión (como el picor «Sin picante» del ceviche). Las preguntas de otras presentaciones no cuentan: al cambiar
- * de tamaño, lo que se eligió en una pregunta que ya no aplica se olvida.
+ * de tamaño, lo que se eligió en una pregunta que ya no aplica no viaja con el platillo.
+ *
+ * Lo agotado nunca cuenta como elegido: si una respuesta se agota con la hoja abierta (la página se actualiza sola cada
+ * minuto) o la respuesta por omisión está agotada, se quita. Si se quedara, el cliente no podría quitarla, porque una
+ * opción agotada no se puede tocar, y la hoja diría que la combinación no se puede pedir sin decir por qué.
  */
 export function selectionsFor(
   groups: readonly PublicGroup[],
@@ -69,9 +76,9 @@ export function selectionsFor(
 ): Record<string, string[]> {
   const selections: Record<string, string[]> = {};
   for (const g of groups) {
-    selections[g.id] = [
-      ...(picked[g.id] ?? (g.default_option_id === null ? [] : [g.default_option_id])),
-    ];
+    const soldOut = new Set(g.options.filter((o) => o.sold_out).map((o) => o.id));
+    const chosen = picked[g.id] ?? (g.default_option_id === null ? [] : [g.default_option_id]);
+    selections[g.id] = chosen.filter((id) => !soldOut.has(id));
   }
   return selections;
 }

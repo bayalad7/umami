@@ -159,6 +159,31 @@ describe('Choice agotada o sin recargo', () => {
   });
 });
 
+describe('ChoiceGroup de una que se puede quitar (isClearable)', () => {
+  it('elegir otra reemplaza a la anterior y tocar la elegida la quita', async () => {
+    const onChange = vi.fn();
+    render(
+      <ChoiceGroup label="Queso" description="Opcional" isClearable onChange={onChange}>
+        <Choice value="oaxaca" label="Oaxaca" extraCents={1000} />
+        <Choice value="manchego" label="Manchego" extraCents={1200} />
+      </ChoiceGroup>,
+    );
+    const oaxaca = screen.getByRole('checkbox', { name: /^Oaxaca/ });
+    const manchego = screen.getByRole('checkbox', { name: /^Manchego/ });
+    await userEvent.click(oaxaca);
+    expect(onChange).toHaveBeenLastCalledWith(['oaxaca']);
+    // Otra opción: nunca quedan dos elegidas.
+    await userEvent.click(manchego);
+    expect(onChange).toHaveBeenLastCalledWith(['manchego']);
+    expect(oaxaca).not.toBeChecked();
+    expect(manchego).toBeChecked();
+    // La misma otra vez: queda sin elegir.
+    await userEvent.click(manchego);
+    expect(onChange).toHaveBeenLastCalledWith([]);
+    expect(manchego).not.toBeChecked();
+  });
+});
+
 describe('Stepper', () => {
   it('suma y resta de uno en uno y avisa la cantidad nueva', async () => {
     const onChange = vi.fn();

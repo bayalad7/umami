@@ -7,9 +7,10 @@
  *   «atrás» del celular la cierra y el enlace se puede compartir (ADR-0029 §7).
  * - El precio y lo que se puede elegir los calcula `@umami/domain` con el menú de la página (`fromPublicMenu`):
  *   `priceItem` da el precio de lo elegido y `offeredOptions` qué respuestas todavía tienen precio. Son las mismas reglas
- *   que el servidor (pasan los casos de `contracts/examples/pricing/`), y el servidor vuelve a cotizar al enviar el
- *   pedido (1.4.4).
- * - Lo agotado se ve con «Agotado» y no se puede elegir; lo que no tiene precio con lo elegido se apaga.
+ *   que el servidor (pasan los casos de `contracts/examples/pricing/`), y el servidor vuelve a calcular al recibir la
+ *   orden (1.4.3 y 1.4.4).
+ * - Lo agotado se ve con «Agotado» y no se puede elegir (ni cuenta como elegido, `selectionsFor`); lo que no tiene precio
+ *   con lo elegido se apaga.
  * - Si falta algo, «Agregar al pedido» no se apaga: al tocarlo dice qué falta junto a la pregunta y lleva el foco ahí.
  *   Un botón apagado no dice por qué, y el lector de pantalla ni siquiera llega a él.
  *
@@ -212,6 +213,8 @@ export function ProductSheet({ page, product, onClose, onAdd }: ProductSheetProp
                 label={g.name}
                 description={groupRule(g)}
                 selectionMode={g.max === 1 ? 'single' : 'multiple'}
+                // Una pregunta opcional de una respuesta («¿Con queso?»): lo elegido se puede quitar.
+                isClearable={g.min === 0}
                 size="customer"
                 value={chosen}
                 onChange={setChosen}

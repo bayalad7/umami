@@ -17,7 +17,7 @@
  */
 
 import { Link } from '@tanstack/react-router';
-import { fromPublicMenu, priceItem } from '@umami/domain';
+import { formatMoney, fromPublicMenu, priceItem } from '@umami/domain';
 import {
   BottomBar,
   Icon,
@@ -27,7 +27,7 @@ import {
   restaurantTheme,
   type BrandMode,
 } from '@umami/ui';
-import { useEffect, useId, useMemo, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 
 import { useOrder } from '../order/order';
 import type { PublicCategory, PublicProduct, Storefront } from './api';
@@ -59,8 +59,18 @@ export function pageTitle(page: Storefront): string {
     : page.restaurant.name;
 }
 
-/** La página completa de una sucursal. Recibe los datos ya cargados (el router los pide antes de pintarla). */
-export function StorefrontPage({ page }: { page: Storefront }) {
+/**
+ * La página completa de una sucursal. Recibe los datos ya cargados (el router los pide antes de pintarla) y si la hoja
+ * de un platillo está abierta encima (`sheetOpen`): mientras lo está, la barra del pedido espera para avisar lo agregado
+ * ({@link OrderBar}).
+ */
+export function StorefrontPage({
+  page,
+  sheetOpen = false,
+}: {
+  page: Storefront;
+  sheetOpen?: boolean;
+}) {
   const theme = restaurantTheme(page.restaurant.brand_color);
   // Concepto — `useEffect`: corre después de pintar, y otra vez si cambia lo que dice el arreglo del final. Aquí cambia
   // el título de la pestaña, que no es parte de lo que React pinta.
@@ -84,7 +94,7 @@ export function StorefrontPage({ page }: { page: Storefront }) {
         )}
       </main>
       <footer className="px-4 py-6 text-center text-xs text-ink-muted">{POWERED_BY}</footer>
-      <OrderBar page={page} />
+      <OrderBar page={page} sheetOpen={sheetOpen} />
     </div>
   );
 }
@@ -320,17 +330,22 @@ function PriceText({ price }: { price: ReturnType<typeof priceLabel> }) {
  * La barra de abajo con el pedido de la sucursal: el último platillo agregado y cuántos van con su total
  * («Tu pedido · 3 platillos · $660.00»). No aparece mientras el pedido está vacío.
  *
- * El total es la vista previa de `@umami/domain` con el menú de la página; el servidor vuelve a cotizar al enviar el
- * pedido (1.4.4). Un platillo que ya no se puede pedir (se agotó y la página se actualizó) no cuenta; el carrito de la
- * 1.4.4 lo dirá y dejará quitarlo.
+ * El total es la vista previa de `@umami/domain` con el menú de la página; el servidor vuelve a calcular al recibir la
+ * orden (1.4.3 y 1.4.4). Un platillo que ya no se puede pedir (se agotó y la página se actualizó) no cuenta; el carrito
+ * de la 1.4.4 lo dirá y dejará quitarlo.
  *
- * `aria-live="polite"`: al agregar un platillo, el lector de pantalla lee «Agregaste Ceviche…» sin mover el foco.
+ * El aviso para el lector de pantalla («Agregaste Ceviche. Tu pedido: 1 platillo, $230.00.») va aparte, en un
+ * `role="status"` que existe desde el principio, aunque el pedido esté vacío:
+ * - Una región que aparece ya con su texto casi nunca se lee: el lector solo anuncia los cambios de una región que ya
+ *   conocía.
+ * - Mientras la hoja está abierta, React Aria esconde del lector todo lo que está fuera de ella (`aria-hidden`), y un
+ *   cambio en una región escondida se pierde. Por eso el aviso se escribe cuando la hoja ya se cerró (`sheetOpen` en
+ *   `false`), en un efecto: después de que la hoja se quitó y el menú volvió a ser visible.
  */
-function OrderBar({ page }: { page: Storefront }) {
+function OrderBar({ page, sheetOpen }: { page: Storefront; sheetOpen: boolean }) {
   const lines = useOrder().linesOf(page.slug);
   const menu = useMemo(() => fromPublicMenu(page.menu), [page.menu]);
   const last = lines.at(-1);
-  if (last === undefined) return null;
   let count = 0;
   let total = 0;
   for (const line of lines) {
@@ -346,20 +361,42 @@ function OrderBar({ page }: { page: Storefront }) {
       total += price.lineTotalCents;
     }
   }
+  const added =
+    last === undefined
+      ? ''
+      : `${last.quantity > 1 ? `${String(last.quantity)} × ` : ''}${last.productName}`;
+  const platillos = count === 1 ? 'platillo' : 'platillos';
+  const message =
+    last === undefined
+      ? ''
+      : `Agregaste ${added}. Tu pedido: ${String(count)} ${platillos}, ${formatMoney(total)}.`;
+  // El aviso se escribe directo en el DOM, desde un efecto: es un anuncio para el lector de pantalla, algo de afuera
+  // de lo que React pinta (como el título de la pestaña). React no toca el texto de ese `<p>` porque no le da hijos.
+  const statusRef = useRef<HTMLParagraphElement>(null);
+  useEffect(() => {
+    // Con la hoja cerrada, el aviso dice lo último; mientras está abierta, se queda como estaba. Si no cambió (se
+    // cerró la hoja sin agregar), el texto es el mismo y no se lee nada.
+    const status = statusRef.current;
+    if (!sheetOpen && status !== null && status.textContent !== message)
+      status.textContent = message;
+  }, [sheetOpen, message]);
+
   return (
-    <BottomBar>
-      <div aria-live="polite" className="mx-auto grid w-full max-w-3xl gap-1">
-        <p className="text-sm text-ink-secondary">
-          Agregaste {last.quantity > 1 ? `${String(last.quantity)} × ` : ''}
-          {last.productName}
-        </p>
-        <p className="flex items-baseline justify-between gap-3 text-lg font-bold">
-          <span>
-            Tu pedido · {count} {count === 1 ? 'platillo' : 'platillos'}
-          </span>
-          <Money cents={total} />
-        </p>
-      </div>
-    </BottomBar>
+    <>
+      <p ref={statusRef} role="status" className="sr-only" />
+      {last !== undefined && (
+        <BottomBar>
+          <div className="mx-auto grid w-full max-w-3xl gap-1">
+            <p className="text-sm text-ink-secondary">Agregaste {added}</p>
+            <p className="flex items-baseline justify-between gap-3 text-lg font-bold">
+              <span>
+                Tu pedido · {count} {platillos}
+              </span>
+              <Money cents={total} />
+            </p>
+          </div>
+        </BottomBar>
+      )}
+    </>
   );
 }

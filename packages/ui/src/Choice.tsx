@@ -1,6 +1,6 @@
 // Choice.tsx — opciones elegibles en grupo (tamaño, marisco, picor, forma de pago): `ChoiceGroup` y `Choice`.
 
-import { createContext, useContext } from 'react';
+import { createContext, useContext, useState } from 'react';
 import type { ReactNode } from 'react';
 import {
   CheckboxButton,
@@ -51,6 +51,12 @@ export interface ChoiceGroupProps {
   /** `single` (por omisión) o `multiple`. */
   selectionMode?: ChoiceSelectionMode;
   /**
+   * Solo en `single`: la opción elegida se puede quitar tocándola otra vez, para las preguntas opcionales («¿Con
+   * queso? + $10.00»). Las opciones se pintan como casillas, porque un radio no se desmarca, y elegir otra reemplaza a
+   * la anterior: nunca quedan dos.
+   */
+  isClearable?: boolean;
+  /**
    * Las opciones elegidas (los `value` de cada {@link Choice}), cuando quien lo usa guarda la elección. Es una lista
    * también en `single` (de cero o un elemento), para que los dos modos se usen igual.
    */
@@ -80,6 +86,8 @@ export interface ChoiceGroupProps {
  *   cuántas opciones tiene y cuáles están elegidas.
  * - Hacia afuera los dos modos se usan igual: la elección siempre es una lista de textos (`value`, `onChange`). Por
  *   dentro, el de una opción guarda un texto o `null`; aquí se traduce de un lado al otro.
+ * - Con `isClearable`, el de una opción se pinta como casillas para que la elegida se pueda quitar; elegir otra
+ *   reemplaza a la anterior.
  *
  * Por qué así: así se arman los modificadores de un platillo, que vienen de la API como grupos de una o de varias
  * opciones (`@umami/domain` decide cuáles se ofrecen); la pantalla solo elige el modo.
@@ -95,6 +103,7 @@ export function ChoiceGroup({
   description,
   hideLabel = false,
   selectionMode = 'single',
+  isClearable = false,
   value,
   defaultValue,
   onChange,
@@ -104,6 +113,18 @@ export function ChoiceGroup({
   children,
   className,
 }: ChoiceGroupProps) {
+  // De una que se puede quitar: por dentro son casillas que guardan cuál está elegida (si quien lo usa no la guarda),
+  // para saber cuál es la nueva cuando se toca otra.
+  const clearable = selectionMode === 'single' && isClearable;
+  const [own, setOwn] = useState<readonly string[]>(defaultValue ?? []);
+  const current = value ?? own;
+  const pickOne = (ids: string[]) => {
+    // Al tocar otra opción, la casilla agrega la nueva a la elegida: se queda solo la nueva. Al tocar la elegida, la
+    // lista queda vacía.
+    const next = ids.length > 1 ? ids.filter((id) => !current.includes(id)) : ids;
+    if (value === undefined) setOwn(next);
+    onChange?.(next);
+  };
   // El encabezado y las opciones son iguales en los dos modos; solo cambia el componente de React Aria que los envuelve.
   const content = (
     <>
@@ -120,8 +141,8 @@ export function ChoiceGroup({
   );
   const groupClass = cx('grid gap-2', className);
   return (
-    <GroupContext.Provider value={{ mode: selectionMode, size }}>
-      {selectionMode === 'single' ? (
+    <GroupContext.Provider value={{ mode: clearable ? 'multiple' : selectionMode, size }}>
+      {selectionMode === 'single' && !clearable ? (
         <RadioGroup
           className={groupClass}
           // De la lista de afuera al texto (o null) de adentro, y de regreso.
@@ -138,9 +159,9 @@ export function ChoiceGroup({
         <CheckboxGroup
           className={groupClass}
           // CheckboxGroup pide listas que pueda cambiar; se pasa una copia para no tocar la de afuera.
-          value={value === undefined ? undefined : [...value]}
-          defaultValue={defaultValue === undefined ? undefined : [...defaultValue]}
-          onChange={onChange}
+          value={clearable ? [...current] : value === undefined ? undefined : [...value]}
+          defaultValue={clearable || defaultValue === undefined ? undefined : [...defaultValue]}
+          onChange={clearable ? pickOne : onChange}
           isRequired={isRequired}
           isDisabled={isDisabled}
         >

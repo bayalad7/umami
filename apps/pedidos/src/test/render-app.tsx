@@ -22,7 +22,8 @@ export interface FakeResponse {
 export type FakeHandler = (path: string) => FakeResponse;
 
 /**
- * Pinta la app en `path` y regresa las rutas que pidió a la API (para ver cuántas veces y cuáles).
+ * Pinta la app en `path` y regresa las rutas que pidió a la API (para ver cuántas veces y cuáles), el router y la caché
+ * de Query (para simular que la página se actualizó).
  *
  * El cliente de la API es el de verdad (`createUmamiClient`) con un `fetch` falso, sin red. `baseUrl` es un dominio
  * inventado (`.test`, reservado para pruebas): en Node, una petición necesita una dirección completa. `retry: false`:
@@ -49,7 +50,7 @@ export function renderApp(path: string, handler: FakeHandler) {
   const history = createMemoryHistory({ initialEntries: [path] });
   const router = createAppRouter({ api, queryClient, history });
   render(<App router={router} queryClient={queryClient} />);
-  return { router, calls };
+  return { router, calls, queryClient };
 }
 
 /** Un problema de la API (RFC 9457) para las respuestas de error de la API falsa. */

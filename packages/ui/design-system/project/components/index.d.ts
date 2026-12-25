@@ -117,6 +117,8 @@ export interface ChoiceGroupProps {
   description?: string;
   hideLabel?: boolean;
   selectionMode?: 'single' | 'multiple';
+  /** Solo en single: la elegida se puede quitar (casillas; elegir otra reemplaza a la anterior). */
+  isClearable?: boolean;
   value?: readonly string[];
   defaultValue?: readonly string[];
   onChange?: (value: string[]) => void;

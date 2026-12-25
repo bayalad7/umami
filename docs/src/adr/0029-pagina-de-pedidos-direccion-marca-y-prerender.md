@@ -92,7 +92,13 @@ declarada en cada consulta (ADR-0011), y ninguna dependencia nueva sin ADR.
      platillo, que se muestra en cuanto carga la app. Un producto agotado no es enlace.
    - **El precio de la hoja es la vista previa de `@umami/domain`** (`priceItem`, `offeredOptions`), probada con los
      casos compartidos; el servidor lo vuelve a calcular al recibir la orden (1.4.3). Solo se ofrecen las opciones que
-     tienen precio con lo ya elegido.
+     tienen precio con lo ya elegido, y lo agotado nunca cuenta como elegido (si se agota con la hoja abierta, se
+     quita). Si el platillo entero se agota con la hoja abierta, la hoja se queda y dice que ya no se puede pedir.
+   - **Cómo se dice cada pregunta:** «Elige 1», «Obligatorio · hasta 4», «Opcional · hasta 2», «… · puedes repetir».
+     Una pregunta opcional de una respuesta se puede desmarcar (`isClearable` de `ChoiceGroup`).
+   - **El aviso de lo agregado** para el lector de pantalla se escribe cuando la hoja ya se cerró, en una región
+     `role="status"` que existe desde el principio (también en la primera vista de Go): mientras la hoja está abierta,
+     React Aria esconde del lector lo que está fuera de ella.
    - **El pedido vive en memoria** (un contexto de React por sucursal) hasta la 1.4.4, que lo guarda en el
      dispositivo; recargar la página lo pierde. Cada línea guarda el producto, la presentación, lo elegido, la nota
      (hasta 200 caracteres) y la cantidad (de 1 a 99), no el precio: el total de la barra se recalcula con el menú.

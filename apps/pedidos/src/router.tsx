@@ -30,6 +30,7 @@ import {
   type RouterHistory,
 } from '@tanstack/react-router';
 import { Button } from '@umami/ui';
+import { useState } from 'react';
 
 import { OrderProvider, useOrder } from './order/order';
 import { StorefrontError, storefrontKey, storefrontQuery, type Storefront } from './storefront/api';
@@ -126,10 +127,20 @@ function StorefrontRouteComponent() {
   };
   // Un id que no está en el menú (un enlace viejo) o un platillo agotado no abren nada: se ve el menú.
   const product = producto === undefined ? undefined : findProduct(data, producto);
+  // Pero si el platillo se agota con la hoja ya abierta (la página se actualiza sola cada minuto), la hoja se queda:
+  // desaparecer sin decir nada confundiría al cliente. Al tocar «Agregar al pedido» dice «Se agotó por hoy».
+  // Concepto — ajustar el estado mientras se pinta: React permite llamar a `setOpenId` aquí si es con una condición que
+  // deja de cumplirse en la siguiente pintada (si no, se repetiría sin fin). Es la forma que recomienda React para
+  // «recordar algo de la pintada anterior» sin un efecto.
+  const [openId, setOpenId] = useState<string | undefined>(undefined);
+  const canOpen = product !== undefined && !product.sold_out;
+  const nextOpenId = canOpen ? product.id : producto === undefined ? undefined : openId;
+  if (nextOpenId !== openId) setOpenId(nextOpenId);
+  const showSheet = product !== undefined && (canOpen || openId === product.id);
   return (
     <>
-      <StorefrontPage page={data} />
-      {product !== undefined && !product.sold_out && (
+      <StorefrontPage page={data} sheetOpen={showSheet} />
+      {showSheet && (
         // `key`: otro platillo empieza con su hoja de cero (sin lo elegido en el anterior).
         <ProductSheet
           key={product.id}

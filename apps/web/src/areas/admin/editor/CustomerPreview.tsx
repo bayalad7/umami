@@ -183,6 +183,8 @@ export function CustomerPreview({ doc, productId, branch }: CustomerPreviewProps
             label={groupName}
             description={g.min > 0 ? 'Obligatorio' : 'Opcional'}
             selectionMode={g.max === 1 ? 'single' : 'multiple'}
+            // Opcional de una respuesta: lo elegido se puede quitar, como en la hoja del platillo de apps/pedidos.
+            isClearable={g.min === 0}
             value={chosen}
             onChange={(ids) => {
               setPicked({ ...picked, [g.id]: ids });

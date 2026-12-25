@@ -5,11 +5,11 @@
 // Los precios esperados salen de la calculadora de referencia de contracts/examples/pricing/ con los mismos catálogos;
 // la hoja los calcula con @umami/domain, que pasa esos mismos casos.
 
-import { screen, waitFor, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
-import type { Storefront } from './api';
+import { storefrontKey, type Storefront } from './api';
 import { elMachin, productNamed, taqueria, withChanges } from '../test/fixtures';
 import { problem, renderApp } from '../test/render-app';
 
@@ -68,10 +68,10 @@ describe('aguachile: sabor y picor obligatorios', () => {
     expect(addButton()).toHaveTextContent('Agregar al pedido · $160.00');
   });
 
-  it('cada pregunta dice su regla: «Elige hasta 4», «Elige 1»', async () => {
+  it('cada pregunta dice su regla: «Obligatorio · hasta 4», «Elige 1»', async () => {
     await openFromMenu(elMachin, 'Aguachile Mariposa');
     expect(screen.getByRole('group', { name: 'Marisco' })).toHaveAccessibleDescription(
-      'Elige hasta 4',
+      'Obligatorio · hasta 4',
     );
     expect(screen.getByRole('radiogroup', { name: 'Sabor' })).toHaveAccessibleDescription(
       'Elige 1',
@@ -155,6 +155,11 @@ describe('producto simple y el pedido', () => {
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     });
     expect(screen.getByText('Agregaste 2 × Paquete de tostadas')).toBeInTheDocument();
+    // El aviso para el lector de pantalla se escribe ya con la hoja cerrada (mientras está abierta, lo de afuera está
+    // escondido y no se leería).
+    expect(screen.getByRole('status')).toHaveTextContent(
+      'Agregaste 2 × Paquete de tostadas. Tu pedido: 2 platillos, $30.00.',
+    );
     const summary = screen.getByText(/^Tu pedido/).parentElement;
     expect(summary).toHaveTextContent('Tu pedido · 2 platillos');
     expect(summary).toHaveTextContent('$30.00');
@@ -168,6 +173,19 @@ describe('producto simple y el pedido', () => {
         'Tu pedido · 3 platillos$75.00',
       );
     });
+  });
+
+  it('el aviso del pedido existe desde el principio, vacío, para que el lector lea su primer cambio', async () => {
+    renderApp(`/${elMachin.slug}`, serve(elMachin));
+    await cardLink('Coca Cola');
+    expect(screen.getByRole('status')).toBeEmptyDOMElement();
+    // Abrir y cerrar sin agregar no dice nada.
+    await userEvent.click(await cardLink('Coca Cola'));
+    await userEvent.click(await screen.findByRole('button', { name: 'Volver al menú' }));
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    });
+    expect(screen.getByRole('status')).toBeEmptyDOMElement();
   });
 
   it('una nota para la cocina se escribe con su contador', async () => {
@@ -198,6 +216,23 @@ describe('combo taquero: opciones que se repiten', () => {
 });
 
 describe('abrir y cerrar la hoja', () => {
+  it('si el platillo se agota con la hoja abierta, la hoja se queda y dice que ya no se puede pedir', async () => {
+    const { queryClient } = await openFromMenu(elMachin, 'Paquete de tostadas');
+    // La página se actualizó sola (pasó un minuto) y ahora el paquete de tostadas está agotado.
+    const soldOut = withChanges(elMachin, (copy) => {
+      productNamed(copy, 'Paquete de tostadas').sold_out = true;
+    });
+    act(() => {
+      queryClient.setQueryData(storefrontKey(elMachin.slug), soldOut);
+    });
+    const sheet = screen.getByRole('dialog', { name: 'Paquete de tostadas' });
+    await userEvent.click(addButton());
+    expect(within(sheet).getByRole('alert')).toHaveTextContent(
+      'Se agotó por hoy: ya no se puede pedir.',
+    );
+    expect(screen.getByRole('dialog', { name: 'Paquete de tostadas' })).toBeInTheDocument();
+  });
+
   it('un platillo agotado no abre nada: su nombre no es enlace', async () => {
     renderApp(`/${elMachin.slug}`, serve(elMachin));
     await screen.findByRole('heading', { name: 'Tostiaguachile' });

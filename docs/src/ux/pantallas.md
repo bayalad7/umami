@@ -58,7 +58,7 @@ mano) y su **única acción principal** (el único botón `primary`).
 ![Platillo con opciones](bocetos/cliente-platillo.png)
 
 - **Tamaño:** celular, 390 × 844.
-- **A un metro:** cada grupo con su regla («Elige 1», «Elige hasta 2 · con 2 se cobra precio Mixto») y lo elegido con
+- **A un metro:** cada grupo con su regla («Elige 1», «Obligatorio · hasta 2 · con 2 se cobra precio Mixto») y lo elegido con
   palomita; el precio actualizado en el botón.
 - **Acción principal:** «Agregar al pedido · $300.00».
 

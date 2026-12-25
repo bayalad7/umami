@@ -20,7 +20,7 @@ Se escribió en la sesión 1.4.2 junto con su implementación (ADR-0029 §7).
 2. Si el platillo tiene varias presentaciones, la primera pregunta es «Tamaño» (½ litro, litro, kilo) o
    «Presentación» (sencilla, con camarón); viene elegida la primera. Al cambiarla pueden cambiar las preguntas: la
    michelada «Con Camarón» pregunta el camarón y la sencilla no.
-3. Cada pregunta dice su regla al lado del nombre: «Elige 1», «Elige hasta 4», «Opcional», «Elige 3 · puedes
+3. Cada pregunta dice su regla al lado del nombre: «Elige 1», «Obligatorio · hasta 4», «Opcional», «Elige 3 · puedes
    repetir». Si tiene respuesta por omisión (el picor «Sin picante»), ya viene elegida.
 4. Elige sus opciones. Solo puede tocar las que se pueden pedir con lo que ya eligió; una opción agotada se ve con
    «Agotado» y su ícono, y no se puede elegir. En una pregunta que permite repetir (los tacos del combo), cada opción
@@ -44,6 +44,10 @@ Se escribió en la sesión 1.4.2 junto con su implementación (ADR-0029 §7).
   1.4.2, P-096).
 - **Lo agotado nunca se comunica solo con color ni con transparencia:** texto, ícono y fondo hundido
   ([Sistema de diseño](../../ux/sistema-diseno.md)).
+- **Una pregunta opcional de una respuesta se puede desmarcar** («¿Con queso?»): se toca otra vez la elegida.
+- **Lo agotado nunca cuenta como elegido.** Si una respuesta se agota con la hoja abierta (la página se actualiza sola
+  cada minuto), se quita de lo elegido y el precio cambia; si se agota el platillo, la hoja se queda abierta y al tocar
+  el botón dice que ya no se puede pedir.
 - **Las preguntas que no aplican se olvidan.** Lo elegido en una pregunta que deja de aplicar al cambiar la
   presentación no viaja con el platillo.
 - **El pedido vive en el navegador mientras la página está abierta.** Hasta la 1.4.4 no se guarda en el dispositivo:
@@ -66,7 +70,7 @@ Se escribió en la sesión 1.4.2 junto con su implementación (ADR-0029 §7).
 
 - `apps/pedidos/src/storefront/ProductSheet.test.tsx`, con el menú de El Machín y el de la taquería:
   - el aguachile no se agrega hasta elegir marisco, sabor y picor; cada vez dice qué falta y lleva el foco ahí; con
-    todo, «$160.00», y con cantidad 2, «$320.00»; las reglas «Elige hasta 4» y «Elige 1»;
+    todo, «$160.00», y con cantidad 2, «$320.00»; las reglas «Obligatorio · hasta 4» y «Elige 1»;
   - el ceviche con dos mariscos cobra el litro Mixto ($320.00) con el picor ya elegido; el pulpo agotado dice
     «Agotado» y no se puede elegir;
   - los tacos empanizados (una sola presentación) no preguntan la presentación: pescado $35.00, camarón o los dos

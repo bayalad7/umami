@@ -39,7 +39,7 @@ Cómo se ven y se usan las pantallas clave de cada rol. Son bocetos aprobados en
 ![Platillo con opciones](/_blob/210d2d96b75de448c4916b79a361a82d)
 
 - **Tamaño:** celular, 390 × 844.
-- **A un metro:** cada grupo con su regla («Elige 1», «Elige hasta 2 · con 2 se cobra precio Mixto») y lo elegido con
+- **A un metro:** cada grupo con su regla («Elige 1», «Obligatorio · hasta 2 · con 2 se cobra precio Mixto») y lo elegido con
   palomita; el precio actualizado en el botón.
 - **Acción principal:** «Agregar al pedido · $300.00».
 
