@@ -22,6 +22,10 @@ que responde `GET /v1/branches/{branch_id}/order-slots` y lo que revisa el servi
 7. En pausa no se ofrece nada.
 8. Una hora que no existe porque el reloj se adelanta no se ofrece; una que se repite porque se atrasa es la primera de
    las dos.
+9. **Por qué falta un día** (`unavailable_days`): se dice de cada día que tiene horario y no se ofrece. El motivo es el
+   primero que aplique: `closed` (cerrado), `past_cutoff` (pasó el corte; `available_from` es cuando empieza ese día de
+   operación) o `no_slots_left` (ya no queda una hora con tiempo para prepararla). Un día sin horario no aparece, y en
+   pausa no aparece ninguno.
 
 ## Formato
 
@@ -29,7 +33,7 @@ Cada archivo trae la zona horaria, `day_start`, la configuración (`settings`, c
 `case_settings`, si viene, reemplaza campos de `settings` en todos los casos (menos días, para que sean cortos).
 Un caso da `now` (UTC) y `service_mode`; puede traer `closed_days`, `paused` y `settings` (reemplaza esos campos).
 `expected.days` son las horas locales de cada día; `expected.starts_at`, el instante de algunas de ellas, cuando importa
-(cambios de horario). Un día sin horas no aparece.
+(cambios de horario). Un día sin horas no aparece en `days`; si tiene horario, su motivo va en `unavailable_days`.
 
 ## Quién los pasa
 

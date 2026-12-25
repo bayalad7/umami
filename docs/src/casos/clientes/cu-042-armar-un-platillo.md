@@ -50,8 +50,7 @@ Se escribió en la sesión 1.4.2 junto con su implementación (ADR-0029 §7).
   el botón dice que ya no se puede pedir.
 - **Las preguntas que no aplican se olvidan.** Lo elegido en una pregunta que deja de aplicar al cambiar la
   presentación no viaja con el platillo.
-- **El pedido vive en el navegador mientras la página está abierta.** Hasta la 1.4.4 no se guarda en el dispositivo:
-  al recargar se pierde (ADR-0029 §7).
+- **El pedido se guarda en el dispositivo** desde la 1.4.4 (CU-043, ADR-0031).
 - Nada específico de un restaurante: las preguntas, las reglas, las respuestas por omisión y los precios salen del
   menú de cada sucursal. Se prueba con El Machín y con la taquería de ejemplo.
 
@@ -64,7 +63,7 @@ Se escribió en la sesión 1.4.2 junto con su implementación (ADR-0029 §7).
 - **Una combinación que el menú no permite** (no debería pasar si la hoja solo ofrece lo que tiene precio): «Esta
   combinación no se puede pedir. Cambia alguna opción.»
 - **Un enlace viejo** con un producto que ya no está en el menú, o que está agotado: solo se ve el menú, sin error.
-- **Recarga la página:** pierde lo que llevaba (hasta la 1.4.4).
+- **Recarga la página:** lo agregado sigue ahí (desde la 1.4.4, CU-043); lo que estaba armando en la hoja, no.
 
 ## Resultado esperado (lo que la prueba comprueba)
 

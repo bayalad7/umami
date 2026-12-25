@@ -8,6 +8,8 @@ import (
 	"time"          // Mover el reloj a un miércoles al mediodía.
 
 	"uuid"
+
+	"github.com/bayalad7/umami/backend/internal/ordering"
 )
 
 // TestOnlineOrderingOverHTTP recorre los horarios de los pedidos en línea por HTTP contra PostgreSQL real (CU-025,
@@ -180,4 +182,14 @@ func TestOnlineOrderingOverHTTP(t *testing.T) {
 	// A las 21:00 del miércoles, el jueves ya no se ofrece.
 	e.clock.Advance(9 * time.Hour)
 	expectDays("get-order-slots-after-cutoff-200", friday)
+	// …y la respuesta dice por qué y desde cuándo se puede otra vez: cuando empieza el jueves, a las 05:00.
+	var body orderSlotsJSON
+	if err := json.Unmarshal(e.call(http.MethodGet, slots, "").Body.Bytes(), &body); err != nil {
+		t.Fatal(err)
+	}
+	missing := body.Modes[0].UnavailableDays
+	if len(missing) != 1 || missing[0].Date != thursday || missing[0].Reason != ordering.PastCutoff || missing[0].AvailableFrom == nil ||
+		!missing[0].AvailableFrom.Equal(e.clock.Now().Add(8*time.Hour)) || body.CutoffTime == nil || body.CutoffTime.String() != "21:00" {
+		t.Errorf("por qué falta el jueves: %+v (corte %v)", missing, body.CutoffTime)
+	}
 }

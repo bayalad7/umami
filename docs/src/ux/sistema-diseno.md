@@ -124,7 +124,7 @@ ligera** (`ux/marca.md`): la pitaya no aparece y Umami solo queda en el pie («P
 
 | Token | Uso | De fábrica |
 |---|---|---|
-| `--color-brand` | Fondo de lo que lleva la marca: el encabezado y, desde la 1.4.4, el botón principal | `ink` |
+| `--color-brand` | Fondo de lo que lleva la marca: el encabezado; el botón principal, pendiente (P-107) | `ink` |
 | `--color-on-brand` | Texto e íconos sobre `brand` | `ink-inverse` |
 | `--color-brand-stripe` | Adorno: la franja de arriba y marcas pequeñas; nunca texto | `brand` |
 
@@ -235,6 +235,7 @@ tacto y el lector de pantalla; desde la sesión 1.3.4 también son las piezas de
 | `PinPad` | Teclado del PIN en tablets y pantallas de la sucursal (1.3.4) | Puntos, nunca los números; de 4 a 6; teclas de 64 px; el error con ícono y texto |
 | `ConfirmDialog` | Pregunta antes de una acción que publica o no se deshace sola (1.3.5) | `alertdialog` con título en forma de pregunta; «Cancelar» va primero y recibe el foco; el botón que confirma dice verbo + objeto («Guardar y publicar»); `variant="danger"` para descartar o archivar; con `isPending` no se cierra |
 | `Sheet` | Hoja a pantalla completa para armar un platillo en el celular sin perder el lugar en el menú (1.4.2) | Flecha para volver y título arriba (el título nombra a la hoja); el contenido se desliza y la acción principal queda fija abajo; el foco no sale mientras está abierta; Esc y la flecha cierran y el foco regresa a lo que la abrió; no se cierra al tocar fuera |
+| `Notice` | Aviso dentro de una pantalla: algo que conviene saber o corregir (1.4.4) | `tone` dice qué tan importante es (`info`, `warning`, `error`, `success`) y trae su ícono; `isLive` lo lee el lector de pantalla al aparecer (`role="alert"`: un `status` que aparece ya con su texto casi nunca se lee); el error de un campo va en el campo, no aquí |
 | `Select` | Elegir uno de una lista corta (sección, estación, impuestos) (1.3.5) | Etiqueta obligatoria; cada opción con `label` y, si ayuda, `description`; para dos o tres opciones visibles, mejor `ChoiceGroup` |
 | `Switch` | Sí o no que aplica de inmediato en el formulario («A la venta», «Ver archivados») (1.3.5) | Dice «Sí» o «No» junto al interruptor (nunca solo el color); `description` explica qué pasa al apagarlo |
 | `TextArea` | Texto de varias líneas (la descripción de un producto) (1.3.5) | Contador de caracteres visible cuando hay `maxLength`; cuenta como la API (puntos de código) |

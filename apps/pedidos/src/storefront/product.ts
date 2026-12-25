@@ -16,9 +16,6 @@ export type PublicGroup = PublicProduct['option_groups'][number];
 /** Cuántas respuestas puede tener una nota para la cocina (en caracteres, como los cuenta `TextArea`). */
 export const MAX_NOTE_LENGTH = 200;
 
-/** La cantidad más grande que se puede pedir de un platillo desde la hoja (el máximo de `Stepper`). */
-export const MAX_SHEET_QUANTITY = 99;
-
 /**
  * La regla de una pregunta, como se dice junto a su nombre (boceto `cliente-platillo.png`):
  *
@@ -81,6 +78,25 @@ export function selectionsFor(
     selections[g.id] = chosen.filter((id) => !soldOut.has(id));
   }
   return selections;
+}
+
+/**
+ * Lo elegido en un platillo guardado, con el menú de ahora: para volver a abrir su hoja y cambiarlo. El menú pudo cambiar
+ * desde que se guardó, así que se quitan las preguntas y las respuestas que ya no existen; si se quedaran, la hoja diría
+ * que falta algo que el cliente no puede ver.
+ */
+export function pickedFromSaved(
+  product: PublicProduct,
+  saved: Readonly<Record<string, readonly string[]>>,
+): Record<string, string[]> {
+  const picked: Record<string, string[]> = {};
+  for (const g of product.option_groups) {
+    const chosen = saved[g.id];
+    if (chosen === undefined) continue;
+    const known = new Set(g.options.map((o) => o.id));
+    picked[g.id] = chosen.filter((id) => known.has(id));
+  }
+  return picked;
 }
 
 /**

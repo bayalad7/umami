@@ -157,8 +157,10 @@ Lo que hace la página (ADR-0029):
   «Agotado por hoy».
 - Usa siempre el tema claro (los logos suelen venir sobre fondo blanco).
 - Al tocar un producto se abre su hoja (`/<dirección>?producto=<id>`): presentación, preguntas con su regla, nota,
-  cantidad y «Agregar al pedido · $X» con el precio de `@umami/domain` (CU-042). Lo agregado vive en memoria hasta la
-  1.4.4: al recargar se pierde. Para revisarla, en las pruebas del menú de El Machín están el aguachile, el ceviche,
+  cantidad y «Agregar al pedido · $X» con el precio de `@umami/domain` (CU-042). Lo agregado se guarda en el
+  dispositivo desde la 1.4.4 (ADR-0031): para empezar de cero, borra `umami.pedido.…` y `umami.envio.…` en el
+  almacenamiento local del navegador. Para enviar un pedido, la sucursal necesita horarios: los ponen la escena `ordenes`
+  y la semilla con `--ordering`. Para revisarla, en las pruebas del menú de El Machín están el aguachile, el ceviche,
   la michelada y los productos simples; el combo taquero está en la taquería.
 
 Con `UMAMI_PEDIDOS_DIR=apps/pedidos/dist` en `.env`, la API sirve lo compilado en `http://localhost:8090/<dirección>`,

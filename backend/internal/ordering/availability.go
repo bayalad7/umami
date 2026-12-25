@@ -27,12 +27,36 @@ type Day struct {
 	Slots []Slot
 }
 
+// Reason es por qué un día con horario no se puede elegir.
+type Reason string
+
+// Los motivos. Si aplica más de uno, vale el primero de esta lista.
+const (
+	// DayClosed: la sucursal cerró ese día.
+	DayClosed Reason = "closed"
+	// PastCutoff: ya pasó la hora de corte para ese día.
+	PastCutoff Reason = "past_cutoff"
+	// NoSlotsLeft: ya no queda ninguna hora con tiempo para prepararla (casi siempre, hoy).
+	NoSlotsLeft Reason = "no_slots_left"
+)
+
+// UnavailableDay es un día que tiene horario pero ahora no se puede elegir. Sin él, el día solo desaparecería de la lista y
+// el cliente no sabría si el restaurante no abre o si llegó tarde.
+type UnavailableDay struct {
+	Date   time.Time
+	Reason Reason
+	// AvailableFrom es, con PastCutoff, desde cuándo se puede otra vez: cuando empieza ese día de operación. nil en los demás.
+	AvailableFrom *time.Time
+}
+
 // ModeAvailability es cuándo se puede pedir en una modalidad.
 type ModeAvailability struct {
 	Mode Mode
 	// ASAP dice si ahora se acepta «lo antes posible».
 	ASAP bool
 	Days []Day
+	// Unavailable son los días con horario que ahora no se pueden elegir, en orden; vacía en pausa.
+	Unavailable []UnavailableDay
 }
 
 // Availability es lo que el cliente puede elegir en este momento (OrderSlots del contrato).
@@ -51,7 +75,8 @@ type Availability struct {
 //   - hoy se ofrecen las horas a las que todavía les faltan PrepMinutes;
 //   - otro día, además, solo antes de la hora de corte del día de operación anterior;
 //   - «lo antes posible», solo mientras corre un rango de hoy;
-//   - un día cerrado no tiene nada, y en pausa no hay nada.
+//   - un día cerrado no tiene nada, y en pausa no hay nada;
+//   - de cada día que tiene horario y no se ofrece se dice por qué (Unavailable).
 //
 // Por qué lo calcula el servidor y no la pantalla: el reloj del celular puede estar mal, y al crear la orden se revisa
 // con esta misma función. Lo que se enseñó y lo que se acepta no pueden separarse.
@@ -62,12 +87,18 @@ func (c Config) Available(clock Clock, now time.Time) Availability {
 		if !slices.ContainsFunc(c.Hours, func(h Hours) bool { return h.Mode == mode }) {
 			continue
 		}
-		m := ModeAvailability{Mode: mode, Days: []Day{}}
+		m := ModeAvailability{Mode: mode, Days: []Day{}, Unavailable: []UnavailableDay{}}
 		if !c.Paused {
 			m.ASAP = c.asap(clock, mode, today, now)
 			for ahead := range c.MaxDaysAhead + 1 { // range sobre un número cuenta 0, 1, 2… hasta uno menos.
 				date := today.AddDate(0, 0, ahead)
-				if slots := c.slotsOn(clock, mode, date, today, now); len(slots) > 0 {
+				if len(c.hoursOf(clock, mode, date)) == 0 {
+					continue // Sin horario ese día: no falta, no lo hay.
+				}
+				slots, missing := c.slotsOn(clock, mode, date, today, now)
+				if missing != nil {
+					m.Unavailable = append(m.Unavailable, *missing)
+				} else {
 					m.Days = append(m.Days, Day{Date: date, Slots: slots})
 				}
 			}
@@ -77,11 +108,13 @@ func (c Config) Available(clock Clock, now time.Time) Availability {
 	return out
 }
 
-// hoursOn son los rangos de una modalidad en un día de operación, por hora de inicio; ninguno si el día está cerrado.
-func (c Config) hoursOn(clock Clock, mode Mode, date time.Time) []Hours {
-	if slices.ContainsFunc(c.ClosedDays, func(d ClosedDay) bool { return d.Day.Equal(date) }) {
-		return nil
-	}
+// closedOn dice si la sucursal cerró ese día de operación.
+func (c Config) closedOn(date time.Time) bool {
+	return slices.ContainsFunc(c.ClosedDays, func(d ClosedDay) bool { return d.Day.Equal(date) })
+}
+
+// hoursOf son los rangos de una modalidad en un día de operación, por hora de inicio, esté cerrado ese día o no.
+func (c Config) hoursOf(clock Clock, mode Mode, date time.Time) []Hours {
 	var out []Hours
 	for _, h := range c.Hours {
 		if h.Mode == mode && h.Weekday == date.Weekday() {
@@ -98,7 +131,7 @@ func (c Config) hoursOn(clock Clock, mode Mode, date time.Time) []Hours {
 
 // asap dice si ahora corre un rango de hoy (con sus dos orillas incluidas).
 func (c Config) asap(clock Clock, mode Mode, today, now time.Time) bool {
-	return slices.ContainsFunc(c.hoursOn(clock, mode, today), func(h Hours) bool {
+	return !c.closedOn(today) && slices.ContainsFunc(c.hoursOf(clock, mode, today), func(h Hours) bool {
 		from, to := h.span(clock)
 		start, _ := clock.At(today, from) // Si esa hora no existe esa noche, vale el instante que le corresponde.
 		end, _ := clock.At(today, to)
@@ -106,17 +139,22 @@ func (c Config) asap(clock Clock, mode Mode, today, now time.Time) bool {
 	})
 }
 
-// slotsOn son las horas que se pueden elegir ahora para un día de operación.
-func (c Config) slotsOn(clock Clock, mode Mode, date, today, now time.Time) []Slot {
+// slotsOn son las horas que se pueden elegir ahora para un día de operación con horario o, si no hay ninguna, por qué.
+func (c Config) slotsOn(clock Clock, mode Mode, date, today, now time.Time) ([]Slot, *UnavailableDay) {
+	if c.closedOn(date) {
+		return nil, &UnavailableDay{Date: date, Reason: DayClosed}
+	}
 	if c.Cutoff != nil && !date.Equal(today) {
 		cutoff, _ := clock.At(date.AddDate(0, 0, -1), clock.Offset(time.Duration(*c.Cutoff)))
 		if !now.Before(cutoff) {
-			return nil // A la hora de corte en punto ya no se puede.
+			// A la hora de corte en punto ya no se puede. El corte no aplica el mismo día: se puede otra vez cuando empieza.
+			from, _ := clock.At(date, 0)
+			return nil, &UnavailableDay{Date: date, Reason: PastCutoff, AvailableFrom: &from}
 		}
 	}
 	earliest := now.Add(time.Duration(c.PrepMinutes) * time.Minute)
 	var out []Slot
-	for _, h := range c.hoursOn(clock, mode, date) {
+	for _, h := range c.hoursOf(clock, mode, date) {
 		from, to := h.span(clock)
 		for offset := from; offset <= to; offset += time.Duration(h.SlotMinutes) * time.Minute {
 			at, exists := clock.At(date, offset)
@@ -126,7 +164,10 @@ func (c Config) slotsOn(clock Clock, mode Mode, date, today, now time.Time) []Sl
 			out = append(out, Slot{StartsAt: at, Local: LocalTime((clock.DayStart + offset) % (24 * time.Hour))})
 		}
 	}
-	return out
+	if len(out) == 0 {
+		return nil, &UnavailableDay{Date: date, Reason: NoSlotsLeft}
+	}
+	return out, nil
 }
 
 // DeliveryDate dice en qué día de operación se entrega un pedido hecho ahora para esa hora (nil = lo antes posible);

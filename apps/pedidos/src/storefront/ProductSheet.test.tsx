@@ -160,17 +160,17 @@ describe('producto simple y el pedido', () => {
     expect(screen.getByRole('status')).toHaveTextContent(
       'Agregaste 2 × Paquete de tostadas. Tu pedido: 2 platillos, $30.00.',
     );
-    const summary = screen.getByText(/^Tu pedido/).parentElement;
-    expect(summary).toHaveTextContent('Tu pedido · 2 platillos');
-    expect(summary).toHaveTextContent('$30.00');
+    expect(screen.getByRole('button', { name: /^Ver pedido/ })).toHaveTextContent(
+      'Ver pedido · 2 platillos · $30.00',
+    );
 
     // Otro platillo se suma al mismo pedido.
     await userEvent.click(await cardLink('Coca Cola'));
     await screen.findByRole('dialog', { name: 'Coca Cola' });
     await userEvent.click(addButton());
     await waitFor(() => {
-      expect(screen.getByText(/^Tu pedido/).parentElement).toHaveTextContent(
-        'Tu pedido · 3 platillos$75.00',
+      expect(screen.getByRole('button', { name: /^Ver pedido/ })).toHaveTextContent(
+        'Ver pedido · 3 platillos · $75.00',
       );
     });
   });

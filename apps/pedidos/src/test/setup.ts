@@ -13,4 +13,6 @@ window.scrollTo = () => undefined;
 // Después de cada prueba se desmonta lo que se pintó, para que una prueba no vea lo que dejó la anterior.
 afterEach(() => {
   cleanup();
+  // El pedido se guarda en el dispositivo (1.4.4): cada prueba empieza con uno vacío.
+  window.localStorage.clear();
 });

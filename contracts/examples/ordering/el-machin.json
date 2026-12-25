@@ -133,7 +133,8 @@
               "17:00"
             ]
           }
-        ]
+        ],
+        "unavailable_days": []
       }
     },
     {
@@ -187,7 +188,8 @@
               "17:00"
             ]
           }
-        ]
+        ],
+        "unavailable_days": []
       }
     },
     {
@@ -226,6 +228,13 @@
               "16:30",
               "17:00"
             ]
+          }
+        ],
+        "unavailable_days": [
+          {
+            "date": "2026-12-24",
+            "reason": "past_cutoff",
+            "available_from": "2026-12-24T11:00:00Z"
           }
         ]
       }
@@ -266,6 +275,13 @@
               "16:30",
               "17:00"
             ]
+          }
+        ],
+        "unavailable_days": [
+          {
+            "date": "2026-12-24",
+            "reason": "past_cutoff",
+            "available_from": "2026-12-24T11:00:00Z"
           }
         ]
       }
@@ -335,7 +351,8 @@
               "17:00"
             ]
           }
-        ]
+        ],
+        "unavailable_days": []
       }
     },
     {
@@ -403,7 +420,8 @@
               "17:00"
             ]
           }
-        ]
+        ],
+        "unavailable_days": []
       }
     },
     {
@@ -461,7 +479,8 @@
               "17:00"
             ]
           }
-        ]
+        ],
+        "unavailable_days": []
       }
     },
     {
@@ -519,7 +538,8 @@
               "17:00"
             ]
           }
-        ]
+        ],
+        "unavailable_days": []
       }
     },
     {
@@ -572,6 +592,13 @@
               "16:30",
               "17:00"
             ]
+          }
+        ],
+        "unavailable_days": [
+          {
+            "date": "2026-12-24",
+            "reason": "no_slots_left",
+            "available_from": null
           }
         ]
       }
@@ -627,6 +654,13 @@
               "17:00"
             ]
           }
+        ],
+        "unavailable_days": [
+          {
+            "date": "2026-12-24",
+            "reason": "no_slots_left",
+            "available_from": null
+          }
         ]
       }
     },
@@ -666,6 +700,71 @@
               "16:30",
               "17:00"
             ]
+          }
+        ],
+        "unavailable_days": [
+          {
+            "date": "2026-12-24",
+            "reason": "no_slots_left",
+            "available_from": null
+          },
+          {
+            "date": "2026-12-25",
+            "reason": "past_cutoff",
+            "available_from": "2026-12-25T11:00:00Z"
+          }
+        ]
+      }
+    },
+    {
+      "id": "closed-wins-over-cutoff",
+      "why": "Jueves 21:00 con el viernes cerrado: el motivo es el cierre, no el corte; a las 05:00 tampoco se va a poder",
+      "now": "2026-12-25T03:00:00Z",
+      "service_mode": "pickup",
+      "closed_days": ["2026-12-25"],
+      "expected": {
+        "business_date": "2026-12-24",
+        "asap_available": false,
+        "days": [
+          {
+            "date": "2026-12-26",
+            "slots": [
+              "13:00",
+              "13:30",
+              "14:00",
+              "14:30",
+              "15:00",
+              "15:30",
+              "16:00",
+              "16:30",
+              "17:00"
+            ]
+          },
+          {
+            "date": "2026-12-31",
+            "slots": [
+              "13:00",
+              "13:30",
+              "14:00",
+              "14:30",
+              "15:00",
+              "15:30",
+              "16:00",
+              "16:30",
+              "17:00"
+            ]
+          }
+        ],
+        "unavailable_days": [
+          {
+            "date": "2026-12-24",
+            "reason": "no_slots_left",
+            "available_from": null
+          },
+          {
+            "date": "2026-12-25",
+            "reason": "closed",
+            "available_from": null
           }
         ]
       }
@@ -707,6 +806,13 @@
               "16:30",
               "17:00"
             ]
+          }
+        ],
+        "unavailable_days": [
+          {
+            "date": "2026-12-25",
+            "reason": "closed",
+            "available_from": null
           }
         ]
       }
@@ -763,6 +869,13 @@
               "17:00"
             ]
           }
+        ],
+        "unavailable_days": [
+          {
+            "date": "2026-12-24",
+            "reason": "closed",
+            "available_from": null
+          }
         ]
       }
     },
@@ -775,7 +888,8 @@
       "expected": {
         "business_date": "2026-12-24",
         "asap_available": false,
-        "days": []
+        "days": [],
+        "unavailable_days": []
       }
     },
     {
@@ -789,7 +903,8 @@
       "expected": {
         "business_date": "2026-12-24",
         "asap_available": false,
-        "days": []
+        "days": [],
+        "unavailable_days": []
       }
     },
     {
@@ -843,7 +958,8 @@
               "17:00"
             ]
           }
-        ]
+        ],
+        "unavailable_days": []
       }
     },
     {
@@ -872,7 +988,8 @@
               "17:00"
             ]
           }
-        ]
+        ],
+        "unavailable_days": []
       }
     }
   ]

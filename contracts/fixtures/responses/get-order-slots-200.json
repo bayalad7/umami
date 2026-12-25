@@ -6,6 +6,7 @@
   "body": {
     "branch_id": "019350a4-0000-7000-8000-000000000001",
     "business_date": "2026-12-02",
+    "cutoff_time": "21:00",
     "modes": [
       {
         "asap_available": false,
@@ -45,7 +46,8 @@
             ]
           }
         ],
-        "service_mode": "pickup"
+        "service_mode": "pickup",
+        "unavailable_days": []
       }
     ],
     "now": "2026-12-02T19:40:00Z",

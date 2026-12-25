@@ -26,6 +26,7 @@ import {
   Select,
   StatusBadge,
   Stepper,
+  Notice,
   SumRow,
   Switch,
   TextArea,
@@ -163,6 +164,13 @@ function Panel({ theme, title, use }: { theme: ThemeName; title: string; use: st
         <SumRow label="Descuento 10 %" cents={-12500} />
         <SumRow label="Total" cents={112500} strong />
       </Card>
+
+      <div className="grid gap-2">
+        <Notice>Puedes programar para el viernes.</Notice>
+        <Notice tone="warning">El precio cambió: ahora son $680.00.</Notice>
+        <Notice tone="error">No se pudo enviar. Inténtalo otra vez.</Notice>
+        <Notice tone="success">Recibimos tu pedido.</Notice>
+      </div>
 
       <BottomBar className="rounded-lg">
         <Button size="customer" className="w-full" icon="forward">

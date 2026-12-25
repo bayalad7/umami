@@ -239,7 +239,7 @@ func (h *handlers) orderError(w http.ResponseWriter, r *http.Request, branch cat
 		if req.ScheduledFor != nil {
 			p.Detail = "Las " + req.ScheduledFor.In(clock.Location).Format("15:04") + " ya no están disponibles. Elige otra hora."
 		}
-		slots := toOrderSlotsJSON(branch, outside.Config.PaymentOptions, outside.Availability)
+		slots := toOrderSlotsJSON(branch, outside.Config, outside.Availability)
 		p.OrderSlots = &slots
 	case errors.As(err, &items):
 		for _, problem := range items.Problems {

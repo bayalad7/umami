@@ -93,6 +93,11 @@ código (ADR-0016). Si un término nuevo aparece en una sesión, se agrega aquí
 | Día cerrado | `closed_day` | Día en que la sucursal no recibe pedidos en línea |
 | Día de entrega | `delivery_date` | El día de operación en que se entrega una orden; con su menú y lo agotado de ese día se revisa. No es el del folio, que es el día en que se recibió |
 | Envío por confirmar | `delivery_fee_cents: null` | Pedido a domicilio cuyo costo de envío todavía no se calcula |
+| Tu pedido (el carrito) | `CartSheet`, `?paso=pedido` | Donde el cliente revisa lo que agregó antes de enviarlo; se guarda en su dispositivo (ADR-0031) |
+| Extra sugerido | `suggestedExtras` | Producto de un solo precio y sin preguntas que se agrega con un toque al revisar el pedido |
+| Confirmar pedido (checkout) | `CheckoutSheet`, `?paso=confirmar` | Donde el cliente dice cómo, para cuándo y a nombre de quién, y envía |
+| Envío pendiente | `PendingOrder` | Pedido que se mandó y del que no hubo respuesta: solo se puede repetir igual, con la misma llave, y caduca a las 3 horas o a la hora elegida |
+| Día no disponible | `unavailable_days` | Día con horario que ahora no se puede elegir, con su motivo: cerrado, pasó el corte o ya no quedan horas |
 | Pausar los pedidos en línea | `pause` / `paused` | Dejar de recibir pedidos de la web hasta reanudar, sin tocar los que ya llegaron |
 | Pedido (antes de enviarlo) | `order` (`OrderLine`) | Lo que el cliente va agregando en la página de pedidos; cada platillo armado es una línea. En la pantalla se dice «Tu pedido», no «carrito» |
 

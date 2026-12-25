@@ -58,10 +58,17 @@ type orderDayJSON struct {
 	Slots []orderSlotJSON `json:"slots"`
 }
 
+type unavailableDayJSON struct {
+	Date          string          `json:"date"`
+	Reason        ordering.Reason `json:"reason"`
+	AvailableFrom *time.Time      `json:"available_from"`
+}
+
 type orderModeJSON struct {
-	ServiceMode   ordering.Mode  `json:"service_mode"`
-	ASAPAvailable bool           `json:"asap_available"`
-	Days          []orderDayJSON `json:"days"`
+	ServiceMode     ordering.Mode        `json:"service_mode"`
+	ASAPAvailable   bool                 `json:"asap_available"`
+	Days            []orderDayJSON       `json:"days"`
+	UnavailableDays []unavailableDayJSON `json:"unavailable_days"`
 }
 
 type orderSlotsJSON struct {
@@ -70,6 +77,7 @@ type orderSlotsJSON struct {
 	Now            time.Time                `json:"now"`
 	BusinessDate   string                   `json:"business_date"`
 	Paused         bool                     `json:"paused"`
+	CutoffTime     *ordering.LocalTime      `json:"cutoff_time"`
 	PaymentOptions []ordering.PaymentOption `json:"payment_options"`
 	Modes          []orderModeJSON          `json:"modes"`
 }
@@ -109,11 +117,15 @@ type closedDayInput struct {
 }
 
 // toOrderSlotsJSON convierte lo que se puede elegir a la forma del contrato.
-func toOrderSlotsJSON(b catalog.Branch, options []ordering.PaymentOption, a ordering.Availability) orderSlotsJSON {
+func toOrderSlotsJSON(b catalog.Branch, c ordering.Config, a ordering.Availability) orderSlotsJSON {
 	out := orderSlotsJSON{BranchID: b.ID, Timezone: b.Timezone, Now: a.Now.UTC(), BusinessDate: a.BusinessDate.Format(businessday.Layout),
-		Paused: a.Paused, PaymentOptions: options, Modes: make([]orderModeJSON, 0, len(a.Modes))}
+		Paused: a.Paused, CutoffTime: c.Cutoff, PaymentOptions: c.PaymentOptions, Modes: make([]orderModeJSON, 0, len(a.Modes))}
 	for _, m := range a.Modes {
-		mj := orderModeJSON{ServiceMode: m.Mode, ASAPAvailable: m.ASAP, Days: make([]orderDayJSON, 0, len(m.Days))}
+		mj := orderModeJSON{ServiceMode: m.Mode, ASAPAvailable: m.ASAP, Days: make([]orderDayJSON, 0, len(m.Days)),
+			UnavailableDays: make([]unavailableDayJSON, 0, len(m.Unavailable))}
+		for _, u := range m.Unavailable {
+			mj.UnavailableDays = append(mj.UnavailableDays, unavailableDayJSON{Date: u.Date.Format(businessday.Layout), Reason: u.Reason, AvailableFrom: u.AvailableFrom})
+		}
 		for _, d := range m.Days {
 			dj := orderDayJSON{Date: d.Date.Format(businessday.Layout), Slots: make([]orderSlotJSON, 0, len(d.Slots))}
 			for _, s := range d.Slots {
@@ -168,7 +180,7 @@ func (h *handlers) getOrderSlots(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// writeJSON pone Cache-Control: no-store: la respuesta depende de la hora.
-	writeJSON(w, h.logger, http.StatusOK, toOrderSlotsJSON(branch, config.PaymentOptions, config.Available(clock, now)))
+	writeJSON(w, h.logger, http.StatusOK, toOrderSlotsJSON(branch, config, config.Available(clock, now)))
 }
 
 // orderingBranch busca la sucursal abierta de la ruta y arma su reloj. Responde y devuelve ok = false si no existe o

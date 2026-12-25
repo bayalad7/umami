@@ -50,6 +50,7 @@ definen en [Estados y transiciones](../conceptos/estados.md); si un caso usa otr
 | [CU-035 · Pedir fuera de horario](clientes/cu-035-pedir-fuera-de-horario.md) | Cliente | 1.4 | Error | Validado con El Machín |
 | [CU-041 · Ver el menú y compartirlo](clientes/cu-041-ver-el-menu-y-compartirlo.md) | Cliente | 1.4 | Flujo feliz | Implementado en la 1.4.1 |
 | [CU-042 · Armar un platillo](clientes/cu-042-armar-un-platillo.md) | Cliente | 1.4 | Flujo feliz | Implementado en la 1.4.2 |
+| [CU-043 · Revisar y enviar el pedido](clientes/cu-043-revisar-y-enviar-el-pedido.md) | Cliente | 1.4 | Flujo feliz | Implementado en la 1.4.4 |
 
 ### Pedidos y mostrador
 

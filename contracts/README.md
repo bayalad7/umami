@@ -33,6 +33,8 @@ de cada sucursal (`/v1/storefront` y `PUT /v1/branches/{branch_id}/storefront`, 
 La `0.8.0` (sesión 1.4.3) agrega los pedidos en línea (ADR-0030): los días y horas que puede elegir el cliente
 (`GET …/order-slots`), la orden que envía (`POST /v1/branches/{branch_id}/orders`) y la configuración de la sucursal con su
 pausa y sus días cerrados (`…/online-ordering`, permiso `ManageOnlineOrdering`).
+La `0.9.0` (sesión 1.4.4) agrega a los horarios la hora de corte (`cutoff_time`) y, de cada día que tiene horario y no se
+puede elegir, el motivo (`unavailable_days`).
 Los demás endpoints se agregan en sus sesiones (atender pedidos en la 1.5…). La versión del contrato es `0.x`; mientras sea `0.x`, un cambio que
 rompe compatibilidad sube la versión menor, y uno que solo agrega, también.
 

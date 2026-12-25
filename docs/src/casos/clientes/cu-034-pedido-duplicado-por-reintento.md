@@ -26,7 +26,9 @@ tocar. La app provisional encola el pedido en el celular y lo reintenta; si el p
 
 ## Qué puede salir mal
 
-- Sin conexión: «No hay conexión. Tu pedido se enviará en cuanto vuelva la señal.» y se reintenta solo.
+- Sin respuesta: «No sabemos si tu pedido llegó» y «Reintentar envío», también después de recargar (1.4.4, ADR-0031).
+  Mientras tanto no se puede cambiar el pedido.
+- Reintentar solo en cuanto vuelva la señal llega en la 1.4.6.
 
 ## Resultado esperado (lo que la prueba comprueba)
 

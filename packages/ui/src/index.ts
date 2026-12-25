@@ -8,7 +8,7 @@
  *   {@link BottomBar} y {@link DishTile} (sesión 1.3.4, P-028); el teclado del PIN, {@link PinPad} (1.3.4); y lo que pide
  *   el editor del menú (1.3.5): {@link ConfirmDialog}, {@link Select}, {@link Switch}, {@link TextArea} y
  *   {@link MoneyField}; y el color del restaurante en su página de pedidos, {@link restaurantTheme} (1.4.1); y {@link RepeatChoiceGroup} con {@link RepeatChoice}, las opciones
- *   que se pueden repetir, y {@link Sheet}, la hoja a pantalla completa (1.4.2). No hablan con la API ni guardan estado global
+ *   que se pueden repetir, y {@link Sheet}, la hoja a pantalla completa (1.4.2); y {@link Notice}, el aviso dentro de una pantalla (1.4.4). No hablan con la API ni guardan estado global
  *   (CLAUDE.md, reglas de diseño).
  * - {@link formatMoney}: el formato de dinero de Umami.
  * - Los tokens como datos de TypeScript (`colors`, `text`, `space`…) para React Native.
@@ -39,6 +39,8 @@ export { Choice, ChoiceGroup } from './Choice';
 export type { ChoiceGroupProps, ChoiceProps, ChoiceSelectionMode } from './Choice';
 export { DishTile } from './DishTile';
 export type { DishTileProps } from './DishTile';
+export { Notice } from './Notice';
+export type { NoticeProps, NoticeTone } from './Notice';
 export { PinPad } from './PinPad';
 export type { PinPadProps } from './PinPad';
 export { Stepper } from './Stepper';

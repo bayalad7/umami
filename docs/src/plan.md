@@ -164,7 +164,7 @@ tiempo real. La app el-machin se apaga.
 ### Sprint 1.4 — Web de pedidos para clientes
 
 - [ ] `apps/pedidos` PWA: menú por categorías, platillo con opciones y precio en vivo.
-- [ ] Carrito, horario (lo antes posible o programado), recoger o domicilio, datos del cliente.
+- [x] Carrito, horario (lo antes posible o programado), recoger o domicilio, datos del cliente.
 - [ ] Zonas y tarifas de envío por distancia (normal y lluvia), mapa (ADR de mapas).
 - [ ] Confirmación con folio, mensaje de WhatsApp y página de seguimiento.
 

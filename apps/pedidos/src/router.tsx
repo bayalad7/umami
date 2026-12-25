@@ -12,12 +12,22 @@
  * | `/` | Sin restaurante: explica que hay que abrir el enlace que compartió el restaurante |
  * | `/$slug` | La página de pedidos de una sucursal por su dirección pública (`/la-ola-centro`, ADR-0029) |
  * | `/$slug?producto=<id>` | La misma página con la hoja de un platillo abierta encima (CU-042, ADR-0029 §7) |
+ * | `/$slug?paso=pedido` | La misma página con el carrito abierto encima (CU-043, ADR-0031) |
+ * | `/$slug?paso=confirmar` | «Confirmar pedido»: cuándo, datos, pago y envío |
+ * | `/$slug?paso=listo` | El folio de la última orden recibida |
+ * | `/$slug?producto=<id>&linea=<id>` | La hoja del platillo para cambiar uno que ya está en el pedido |
  *
  * @packageDocumentation
  */
 
 import type { UmamiClient } from '@umami/api-client';
-import { QueryClientProvider, useSuspenseQuery, type QueryClient } from '@tanstack/react-query';
+import {
+  QueryClientProvider,
+  useQuery,
+  useQueryClient,
+  useSuspenseQuery,
+  type QueryClient,
+} from '@tanstack/react-query';
 import {
   createRootRouteWithContext,
   createRoute,
@@ -30,10 +40,19 @@ import {
   type RouterHistory,
 } from '@tanstack/react-router';
 import { Button } from '@umami/ui';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
-import { OrderProvider, useOrder } from './order/order';
-import { StorefrontError, storefrontKey, storefrontQuery, type Storefront } from './storefront/api';
+import { findProduct } from './order/cart';
+import { CartSheet } from './order/CartSheet';
+import { CheckoutSheet } from './order/CheckoutSheet';
+import { OrderProvider, useOrder, useSending } from './order/order';
+import { ExpiredSheet, PendingSheet } from './order/PendingSheet';
+import { quotesKey, type QuoteResult } from './order/quote';
+import { ReceivedSheet } from './order/ReceivedSheet';
+import type { SendResult } from './order/sending';
+import { orderingNotice, slotsKey, slotsQuery } from './order/slots';
+import { FULL_ORDER } from './order/store';
+import { StorefrontError, storefrontKey, storefrontQuery } from './storefront/api';
 import { readEmbeddedStorefront } from './storefront/embedded';
 import { ProductSheet } from './storefront/ProductSheet';
 import { POWERED_BY, StorefrontPage } from './storefront/StorefrontPage';
@@ -60,15 +79,31 @@ const homeRoute = createRoute({
   component: HomeScreen,
 });
 
+/** Lo que puede traer la dirección de una página después de `?`: qué hoja está abierta encima del menú. */
+interface StorefrontSearch {
+  /** El id del platillo abierto. */
+  readonly producto?: string;
+  /** Con `producto`: el platillo del pedido que se está cambiando. */
+  readonly linea?: string;
+  /** El paso del pedido: el carrito, el checkout o el folio de lo que ya se envió. */
+  readonly paso?: 'pedido' | 'confirmar' | 'listo';
+}
+
 /** `/$slug`: la página de una sucursal. `$slug` es la parte variable de la dirección. */
 const storefrontRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '$slug',
-  // Concepto — `validateSearch`: revisa lo que viene después de `?` en la dirección y dice qué forma tiene. Aquí solo
-  // importa `producto` (el id del platillo abierto); cualquier otra cosa se ignora. Con esto, `useSearch()` y los
-  // `Link` saben que existe `producto` y que es un texto.
-  validateSearch: (search: Record<string, unknown>): { producto?: string } =>
-    typeof search.producto === 'string' ? { producto: search.producto } : {},
+  // Concepto — `validateSearch`: revisa lo que viene después de `?` en la dirección y dice qué forma tiene. Con esto,
+  // `useSearch()` y los `Link` saben qué puede venir. Lo que no se conoce se ignora: una dirección mal copiada abre el
+  // menú, no un error.
+  validateSearch: (search: Record<string, unknown>): StorefrontSearch => ({
+    // `...(condición && { … })`: agrega el campo solo si vino bien; así la dirección no lleva campos vacíos.
+    ...(typeof search.producto === 'string' && { producto: search.producto }),
+    ...(typeof search.linea === 'string' && { linea: search.linea }),
+    ...((search.paso === 'pedido' || search.paso === 'confirmar' || search.paso === 'listo') && {
+      paso: search.paso,
+    }),
+  }),
   loader: async ({ context, params }) => {
     const { api, queryClient } = context;
     // Si la API escribió los datos de esta misma dirección en el HTML (producción, ADR-0029 §4), se guardan en la caché
@@ -98,32 +133,61 @@ const storefrontRoute = createRoute({
 });
 
 /**
- * Pinta la página con lo que dejó el `loader` en la caché y, si la dirección trae `?producto=<id>`, la hoja de ese
- * platillo encima.
+ * Pinta la página con lo que dejó el `loader` en la caché y la hoja que diga la dirección encima: la de un platillo
+ * (`?producto=<id>`) o la del carrito (`?paso=pedido`).
  *
- * Cómo se cierra la hoja: si se abrió desde una tarjeta del menú, se regresa en el historial (igual que el botón
- * «atrás» del celular, que también la cierra); si alguien llegó con el enlace del platillo, se quita `?producto` sin
- * salir de la página (regresar lo sacaría del restaurante). Ninguno de los dos mueve la página: el cliente sigue donde
- * iba en el menú.
+ * Cómo se cierra una hoja: si se abrió desde la app, se regresa en el historial (igual que el botón «atrás» del celular,
+ * que también la cierra); si alguien llegó con el enlace directo, se quita lo que sigue a `?` sin salir de la página
+ * (regresar lo sacaría del restaurante). Ninguno de los dos mueve la página: el cliente sigue donde iba en el menú.
  */
 function StorefrontRouteComponent() {
   const { slug } = storefrontRoute.useParams();
-  const { producto } = storefrontRoute.useSearch();
+  const { producto, linea, paso } = storefrontRoute.useSearch();
   const { api } = storefrontRoute.useRouteContext();
   const navigate = storefrontRoute.useNavigate();
   const router = useRouter();
-  const order = useOrder();
   // `useRouterState` lee el estado del router; `select` toma solo lo que importa, para no volver a pintar por lo demás.
-  const openedFromMenu = useRouterState({
-    select: (state) => state.location.state.openedFromMenu === true,
+  const openedInApp = useRouterState({
+    select: (state) => state.location.state.openedInApp === true,
   });
   // `useSuspenseQuery`: los datos ya están (el `loader` esperó), así que nunca se ve un «cargando». Si la página se
   // vuelve vieja (un minuto), Query la vuelve a pedir en segundo plano y la pinta al llegar.
   const { data } = useSuspenseQuery(storefrontQuery(api, slug));
+  const order = useOrder(data.slug);
+  const sending = useSending(data.slug);
+  const { pending, expired, received, sendingFrom, expireNow } = sending;
+  const queryClient = useQueryClient();
+  // Los horarios no detienen la página: si tardan o fallan, el menú se ve igual y el checkout los vuelve a pedir.
+  const { data: slots } = useQuery(slotsQuery(api, data.branch.id));
+
+  // Un envío sin respuesta caduca aunque la página siga abierta. `expireNow` cambia en cada pintada, así que se guarda en una
+  // caja: el efecto solo depende de cuándo caduca, y no vuelve a empezar la cuenta con cada pintada.
+  const expireRef = useRef(expireNow);
+  useEffect(() => {
+    expireRef.current = expireNow;
+  });
+  const expiresAt = pending?.expiresAt;
+  useEffect(() => {
+    if (expiresAt === undefined) return;
+    const timer = setTimeout(
+      () => {
+        expireRef.current();
+      },
+      Math.max(0, expiresAt - Date.now()),
+    );
+    // Lo que regresa un efecto se corre antes del siguiente o al quitar la pantalla: aquí, cancelar la cuenta.
+    return () => {
+      clearTimeout(timer);
+    };
+  }, [expiresAt]);
 
   const closeSheet = () => {
-    if (openedFromMenu) router.history.back();
+    if (openedInApp) router.history.back();
     else void navigate({ search: {}, replace: true, resetScroll: false });
+  };
+  /** Abre una hoja: agrega un paso al historial, para que «atrás» la cierre. */
+  const openSheet = (search: StorefrontSearch) => {
+    void navigate({ search, state: { openedInApp: true }, resetScroll: false });
   };
   // Un id que no está en el menú (un enlace viejo) o un platillo agotado no abren nada: se ve el menú.
   const product = producto === undefined ? undefined : findProduct(data, producto);
@@ -137,33 +201,119 @@ function StorefrontRouteComponent() {
   const nextOpenId = canOpen ? product.id : producto === undefined ? undefined : openId;
   if (nextOpenId !== openId) setOpenId(nextOpenId);
   const showSheet = product !== undefined && (canOpen || openId === product.id);
+  // El platillo del pedido que se cambia. Si ya no está (se quitó en otra pestaña), la hoja sirve para agregar uno nuevo.
+  const editing = order.lines.find((l) => l.id === linea && l.productId === product?.id);
+  // Con un envío sin respuesta, el carrito tampoco se abre: cambiar el pedido podría terminar en dos.
+  let step = showSheet ? undefined : paso;
+  if (step !== undefined && (pending !== null || expired !== null)) step = 'confirmar';
+  // «Atrás» después de enviar pasa por el carrito, que quedó vacío: se ve el menú, no «Tu pedido está vacío».
+  if (step === 'pedido' && order.lines.length === 0 && sending.justReceived) step = undefined;
+  const showReceived = step === 'listo' && received !== null;
+  /** Vuelve al menú sin dejar la hoja en el historial: «atrás» no regresa a un pedido que ya se envió. */
+  const backToMenu = () => {
+    void navigate({ search: {}, replace: true, resetScroll: false });
+  };
+  /** Lo que sigue cuando el servidor respondió: enseñar el folio, o volver a pedir lo que la página creía saber. */
+  const finish = (result: SendResult | null) => {
+    if (result?.kind === 'created') {
+      void navigate({ search: { paso: 'listo' }, replace: true, resetScroll: false });
+      return;
+    }
+    if (result?.kind !== 'rejected') return;
+    const { order_slots: newSlots, quote: newQuote } = result.problem;
+    // El rechazo por la hora ya trae los horarios de ahora; con los demás, se vuelven a pedir.
+    if (newSlots === undefined)
+      void queryClient.invalidateQueries({ queryKey: slotsKey(data.branch.id) });
+    else queryClient.setQueryData(slotsKey(data.branch.id), newSlots);
+    // Si el precio cambió, el rechazo ya trae la cotización nueva: es la de la que se está viendo (`active`).
+    const quotes = quotesKey(data.branch.id);
+    if (newQuote === undefined) void queryClient.invalidateQueries({ queryKey: quotes });
+    else {
+      queryClient.removeQueries({ queryKey: quotes, type: 'inactive' });
+      const fresh: QuoteResult = { ok: true, totalCents: newQuote.subtotal_cents };
+      queryClient.setQueriesData({ queryKey: quotes, type: 'active' }, () => fresh);
+    }
+    void queryClient.invalidateQueries({ queryKey: storefrontKey(data.slug) });
+  };
   return (
     <>
-      <StorefrontPage page={data} sheetOpen={showSheet} />
+      <StorefrontPage
+        page={data}
+        sheetOpen={showSheet || step === 'pedido' || step === 'confirmar' || showReceived}
+        notice={slots === undefined ? null : (orderingNotice(slots)?.message ?? null)}
+        onOpenPending={() => {
+          openSheet({ paso: 'confirmar' });
+        }}
+        onOpenOrder={() => {
+          sending.startOver();
+          openSheet({ paso: 'pedido' });
+        }}
+        onOpenReceived={() => {
+          openSheet({ paso: 'listo' });
+        }}
+      />
+      {step === 'confirmar' &&
+        (expired !== null ? (
+          <ExpiredSheet
+            expired={expired}
+            phone={data.branch.phone}
+            onDismiss={() => {
+              sending.dismissExpired();
+              backToMenu();
+            }}
+          />
+        ) : pending !== null && sendingFrom !== 'form' ? (
+          <PendingSheet
+            pending={pending}
+            phone={data.branch.phone}
+            isSending={sendingFrom === 'retry'}
+            failedRetries={sending.failedRetries}
+            onRetry={() => void sending.retry(api).then(finish)}
+            onGiveUp={sending.giveUp}
+            // El carrito está cerrado: regresar a él mostraría esta misma hoja otra vez.
+            onClose={backToMenu}
+          />
+        ) : (
+          <CheckoutSheet
+            api={api}
+            page={data}
+            onClose={pending === null ? closeSheet : backToMenu}
+            onSend={(envelope) => void sending.send(api, envelope).then(finish)}
+          />
+        ))}
+      {showReceived && (
+        <ReceivedSheet received={received} onClose={openedInApp ? closeSheet : backToMenu} />
+      )}
+      {step === 'pedido' && (
+        <CartSheet
+          page={data}
+          onClose={closeSheet}
+          onContinue={() => {
+            openSheet({ paso: 'confirmar' });
+          }}
+          onEdit={({ line }) => {
+            openSheet({ producto: line.productId, linea: line.id });
+          }}
+        />
+      )}
       {showSheet && (
         // `key`: otro platillo empieza con su hoja de cero (sin lo elegido en el anterior).
         <ProductSheet
-          key={product.id}
+          key={`${product.id}/${editing?.id ?? ''}`}
           page={data}
           product={product}
+          editing={editing}
           onClose={closeSheet}
-          onAdd={(line) => {
-            order.add(data.slug, line);
+          onSave={(line) => {
+            if (editing !== undefined) order.replace(editing.id, line);
+            else if (!order.add(line)) return FULL_ORDER;
             closeSheet();
+            return null;
           }}
         />
       )}
     </>
   );
-}
-
-/** Busca un platillo del menú de la página por su id. */
-function findProduct(page: Storefront, productId: string) {
-  for (const category of page.menu.categories) {
-    const product = category.products.find((p) => p.id === productId);
-    if (product !== undefined) return product;
-  }
-  return undefined;
 }
 
 /** El árbol de rutas. */
@@ -194,10 +344,10 @@ declare module '@tanstack/react-router' {
   interface Register {
     router: AppRouter;
   }
-  // Lo que la app guarda en cada paso del historial, además de la dirección: si la hoja del platillo se abrió desde una
-  // tarjeta del menú (para cerrarla regresando en el historial).
+  // Lo que la app guarda en cada paso del historial, además de la dirección: si la hoja se abrió desde la misma app
+  // (para cerrarla regresando en el historial).
   interface HistoryState {
-    openedFromMenu?: boolean;
+    openedInApp?: boolean;
   }
 }
 

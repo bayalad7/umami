@@ -1077,7 +1077,13 @@ Sprint 1.4, sesión 5: envío a domicilio.
 ```
 Sprint 1.4, sesión 6: pantalla de confirmación con folio, resumen y botón
 para mandar el pedido por WhatsApp al restaurante (como hoy, con el folio
-en el mensaje). El enlace de seguimiento (umr_…, ADR-0026) no se creó en
+en el mensaje). La 1.4.4 ya dejó una versión corta con el folio
+(ReceivedSheet) y el envío pendiente que se repite a mano (ADR-0031):
+aquí se completa y se reintenta solo al volver la señal. Datos para
+transferir (P-109): la sucursal configura su cuenta (banco, titular y
+CLABE; contrato, migración y permiso ManageOnlineOrdering) y la
+confirmación los enseña a quien paga por transferencia. El enlace de
+seguimiento (umr_…, ADR-0026) no se creó en
 la 1.4.3: agrégalo a la orden; como solo se guarda su huella, decide cómo
 lo recibe un reintento con la misma llave (ADR-0030). Página de
 seguimiento por enlace privado con el estado en

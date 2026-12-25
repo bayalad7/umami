@@ -18,12 +18,26 @@ export interface FakeResponse {
   readonly body?: unknown;
 }
 
-/** Cómo responde la API falsa: recibe la ruta (`/v1/storefronts/…`) y regresa la respuesta. */
-export type FakeHandler = (path: string) => FakeResponse;
+/** Lo que recibió la API falsa. */
+export interface FakeRequest {
+  readonly method: string;
+  readonly path: string;
+  readonly body: unknown;
+  readonly idempotencyKey: string | null;
+}
 
 /**
- * Pinta la app en `path` y regresa las rutas que pidió a la API (para ver cuántas veces y cuáles), el router y la caché
- * de Query (para simular que la página se actualizó).
+ * Cómo responde la API falsa: recibe la ruta (`/v1/storefronts/…`) y la petición completa. Regresar `'offline'` es como
+ * quedarse sin red: la petición falla sin respuesta.
+ */
+export type FakeAnswer = FakeResponse | 'offline';
+/** La respuesta, o una promesa de ella si el servidor falso tarda. */
+export type FakeHandler = (path: string, request: FakeRequest) => FakeAnswer | Promise<FakeAnswer>;
+
+/**
+ * Pinta la app en `path` y regresa las páginas que pidió a la API (`calls`, sin los horarios, que se piden aparte), todas
+ * las peticiones (`requests`), el router, la caché de Query (para simular que la página se actualizó) y cómo quitarla
+ * (`unmount`, para simular que se recarga).
  *
  * El cliente de la API es el de verdad (`createUmamiClient`) con un `fetch` falso, sin red. `baseUrl` es un dominio
  * inventado (`.test`, reservado para pruebas): en Node, una petición necesita una dirección completa. `retry: false`:
@@ -31,26 +45,34 @@ export type FakeHandler = (path: string) => FakeResponse;
  */
 export function renderApp(path: string, handler: FakeHandler) {
   const calls: string[] = [];
+  const requests: FakeRequest[] = [];
   const api = createUmamiClient({
     baseUrl: 'https://umami.test',
-    fetch: (request) => {
+    fetch: async (request) => {
       const requested = new URL(request.url).pathname;
-      calls.push(requested);
-      const answer = handler(requested);
-      return Promise.resolve(
-        new Response(answer.body === undefined ? null : JSON.stringify(answer.body), {
-          status: answer.status,
-          headers: { 'Content-Type': 'application/json' },
-        }),
-      );
+      if (requested.startsWith('/v1/storefronts/')) calls.push(requested);
+      const text = await request.text();
+      const received: FakeRequest = {
+        method: request.method,
+        path: requested,
+        body: text === '' ? undefined : (JSON.parse(text) as unknown),
+        idempotencyKey: request.headers.get('Idempotency-Key'),
+      };
+      requests.push(received);
+      const answer = await handler(requested, received);
+      if (answer === 'offline') throw new TypeError('Failed to fetch');
+      return new Response(answer.body === undefined ? null : JSON.stringify(answer.body), {
+        status: answer.status,
+        headers: { 'Content-Type': 'application/json' },
+      });
     },
   });
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   // `createMemoryHistory`: un historial que vive en memoria, sin barra de direcciones; empieza en `path`.
   const history = createMemoryHistory({ initialEntries: [path] });
   const router = createAppRouter({ api, queryClient, history });
-  render(<App router={router} queryClient={queryClient} />);
-  return { router, calls, queryClient };
+  const { unmount } = render(<App router={router} queryClient={queryClient} />);
+  return { router, calls, requests, queryClient, unmount };
 }
 
 /** Un problema de la API (RFC 9457) para las respuestas de error de la API falsa. */

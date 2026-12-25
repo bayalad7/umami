@@ -1,63 +1,282 @@
 /**
- * El pedido que el cliente va armando: los platillos que agregó desde la hoja, por sucursal (CU-001 paso 3).
- *
- * Por ahora vive en memoria: se pierde al recargar la página. La 1.4.4 lo guarda en el celular y agrega el carrito
- * (editar, quitar) y el checkout; aquí solo se agrega y se resume (ADR-0029 §7).
- *
- * Cómo funciona: {@link OrderProvider} guarda los platillos con `useState` y los reparte por contexto; cualquier
- * pantalla adentro los lee y agrega con {@link useOrder}. Cada sucursal tiene su propio pedido: pasar a otra sucursal con
- * «También en» no mezcla los platillos de las dos.
+ * El pedido en React: {@link OrderProvider} comparte lo que vive por encima de las pantallas (el pedido guardado, el envío
+ * y lo que se lleva escrito en el checkout) y los hooks dan lo de una sucursal. Cada sucursal tiene lo suyo: pasar a otra
+ * con «También en» no mezcla los platillos de las dos.
  *
  * @packageDocumentation
  */
 
-import { newId } from '@umami/api-client';
-import { createContext, useContext, useState, type ReactNode } from 'react';
+import { newId, type UmamiClient } from '@umami/api-client';
+import { createContext, useContext, useState, useSyncExternalStore, type ReactNode } from 'react';
 
-/** Un platillo del pedido, como se cotiza (`QuoteItem` del contrato) más su nota y su nombre para mostrarlo. */
-export interface OrderLine {
-  /** Un id propio de la línea (dos ceviches iguales pueden ser dos líneas con notas distintas). */
-  readonly id: string;
-  readonly productId: string;
-  /** El nombre del producto, para decir «Agregaste Ceviche» sin buscarlo en el menú. */
-  readonly productName: string;
-  readonly variantId: string;
-  /** Las respuestas por pregunta: id del grupo → ids de las opciones (repetidas si el grupo lo permite). */
-  readonly selections: Readonly<Record<string, readonly string[]>>;
-  /** La nota para la cocina, sin espacios en las orillas; vacía si no hay. */
-  readonly notes: string;
-  readonly quantity: number;
+import {
+  EMPTY_FORM,
+  formOfInput,
+  rejectionOf,
+  type CheckoutForm,
+  type Field,
+  type Rejection,
+} from './checkout';
+import { browserStorage, type PersistedStore } from './persisted';
+import {
+  RECEIVED_MS,
+  createSendingStore,
+  expire,
+  sendOrder,
+  sweepStorage,
+  type PendingOrder,
+  type SendResult,
+  type SendingState,
+} from './sending';
+import { createOrderStore, type NewOrderLine, type OrderState, type OrderStore } from './store';
+
+export type { NewOrderLine, OrderLine } from './store';
+
+/**
+ * Qué está pasando con el envío de una sucursal. Vive en memoria y por encima de las hojas: si el cliente cierra el checkout
+ * mientras se envía, el resultado no se pierde.
+ */
+interface Activity {
+  /** Desde dónde se está mandando: el formulario o el reintento; `null` si no se está mandando nada. */
+  readonly sendingFrom: 'form' | 'retry' | null;
+  /** Cuántas veces se repitió un envío sin tener respuesta. */
+  readonly failedRetries: number;
+  /** Por qué el servidor no aceptó el último envío; `null` si no lo rechazó. */
+  readonly rejection: Rejection | null;
+  /** Si se acaba de recibir una orden y el cliente no ha vuelto a abrir el carrito. */
+  readonly justReceived: boolean;
 }
 
-/** Lo que se puede hacer con el pedido. */
+const QUIET: Activity = {
+  sendingFrom: null,
+  failedRetries: 0,
+  rejection: null,
+  justReceived: false,
+};
+
+/** Lo que comparte {@link OrderProvider}. */
 interface OrderContextValue {
-  /** Los platillos del pedido de una sucursal, en el orden en que se agregaron. */
-  readonly linesOf: (slug: string) => readonly OrderLine[];
-  /** Agrega un platillo al pedido de una sucursal. */
-  readonly add: (slug: string, line: Omit<OrderLine, 'id'>) => void;
+  readonly orders: OrderStore;
+  readonly sending: PersistedStore<SendingState>;
+  /** Lo escrito en el checkout de cada sucursal. Solo en memoria: son datos personales. */
+  readonly forms: Readonly<Record<string, CheckoutForm>>;
+  readonly setForm: (slug: string, change: (form: CheckoutForm) => CheckoutForm) => void;
+  readonly activities: Readonly<Record<string, Activity>>;
+  readonly setActivity: (slug: string, change: Partial<Activity>) => void;
 }
 
 const OrderContext = createContext<OrderContextValue | null>(null);
 
-/** Guarda el pedido de cada sucursal mientras la página está abierta. Va una sola vez, alrededor del router. */
+/** Comparte el pedido con toda la app. Va una sola vez, alrededor del router. */
 export function OrderProvider({ children }: { children: ReactNode }) {
-  // Las líneas por dirección de la sucursal (en minúsculas, como la caché de la página: `storefrontKey`).
-  const [lines, setLines] = useState<Readonly<Record<string, readonly OrderLine[]>>>({});
-  const value: OrderContextValue = {
-    linesOf: (slug) => lines[slug.toLowerCase()] ?? [],
-    add: (slug, line) => {
-      const key = slug.toLowerCase();
-      // Concepto — actualizar con una función: `setLines(prev => …)` recibe el valor más reciente, así dos platillos
-      // agregados seguidos no se pisan.
-      setLines((prev) => ({ ...prev, [key]: [...(prev[key] ?? []), { ...line, id: newId() }] }));
-    },
-  };
-  return <OrderContext.Provider value={value}>{children}</OrderContext.Provider>;
+  // `useState` con una función: crea los almacenes una sola vez, en la primera pintada.
+  const [stores] = useState(() => {
+    const storage = browserStorage();
+    sweepStorage(storage, Date.now()); // Antes de leer nada: lo caducado ya no se debe ver.
+    return { orders: createOrderStore(storage), sending: createSendingStore(storage) };
+  });
+  const [forms, setForms] = useState<Readonly<Record<string, CheckoutForm>>>({});
+  const [activities, setActivities] = useState<Readonly<Record<string, Activity>>>({});
+  return (
+    <OrderContext.Provider
+      value={{
+        ...stores,
+        forms,
+        // Las dos reciben el valor anterior del momento (`previous`): un envío termina segundos después de empezar, y lo
+        // que había cuando empezó ya puede ser viejo.
+        setForm: (slug, change) => {
+          setForms((previous) => ({ ...previous, [slug]: change(previous[slug] ?? EMPTY_FORM) }));
+        },
+        activities,
+        setActivity: (slug, change) => {
+          setActivities((previous) => ({
+            ...previous,
+            [slug]: { ...(previous[slug] ?? QUIET), ...change },
+          }));
+        },
+      }}
+    >
+      {children}
+    </OrderContext.Provider>
+  );
 }
 
-/** El pedido. Solo funciona dentro de {@link OrderProvider}; afuera es un error de programación y lo dice. */
-export function useOrder(): OrderContextValue {
-  const order = useContext(OrderContext);
-  if (order === null) throw new Error('useOrder va dentro de OrderProvider');
-  return order;
+/** El contexto. Solo existe dentro de {@link OrderProvider}; afuera es un error de programación. */
+function useOrderContext(): OrderContextValue {
+  const value = useContext(OrderContext);
+  if (value === null) throw new Error('El pedido va dentro de OrderProvider');
+  return value;
+}
+
+/** El pedido de una sucursal y cómo cambiarlo. */
+export interface Order extends OrderState {
+  /** Regresa `false`, sin agregarlo, si el pedido ya está lleno. */
+  readonly add: (line: NewOrderLine) => boolean;
+  readonly replace: (id: string, line: NewOrderLine) => void;
+  readonly setQuantity: (id: string, quantity: number) => void;
+  readonly remove: (id: string) => void;
+}
+
+/**
+ * El pedido de la sucursal `slug`.
+ *
+ * Concepto — `useSyncExternalStore`: conecta React con datos que viven fuera de él. Recibe cómo enterarse de un cambio
+ * (`subscribe`) y cómo leer el valor de ahora; React vuelve a pintar cuando ese valor es otro objeto. Por eso `get`
+ * regresa siempre el mismo objeto mientras nada cambie: si creara uno nuevo en cada lectura, se pintaría sin fin.
+ */
+export function useOrder(slug: string): Order {
+  const { orders } = useOrderContext();
+  const state = useSyncExternalStore(orders.subscribe, () => orders.get(slug));
+  return {
+    ...state,
+    add: (line) => orders.add(slug, line),
+    replace: (id, line) => {
+      orders.replace(slug, id, line);
+    },
+    setQuantity: (id, quantity) => {
+      orders.setQuantity(slug, id, quantity);
+    },
+    remove: (id) => {
+      orders.remove(slug, id);
+    },
+  };
+}
+
+/** El envío de una sucursal: en qué va y lo que se puede hacer con él. */
+export interface Sending extends SendingState, Activity {
+  /** Guarda un envío nuevo y lo manda. */
+  readonly send: (api: UmamiClient, pending: PendingOrder) => Promise<SendResult>;
+  /** Repite el envío pendiente, con su misma llave. Si ya caducó, no lo manda. */
+  readonly retry: (api: UmamiClient) => Promise<SendResult | null>;
+  /** Deja de intentar: borra el envío pendiente y los datos del cliente. */
+  readonly giveUp: () => void;
+  /** Quita lo que ya caducó. */
+  readonly expireNow: () => void;
+  /** El cliente ya leyó que su envío caducó. */
+  readonly dismissExpired: () => void;
+  /** Quita del rechazo lo de unos campos, porque el cliente los cambió. */
+  readonly clearRejection: (fields: ReadonlySet<Field>) => void;
+  /** El cliente ya vio por qué se rechazó. */
+  readonly markRejectionSeen: () => void;
+  /** El cliente volvió a abrir el carrito: la última orden ya no es «la que acaba de hacer». */
+  readonly startOver: () => void;
+}
+
+/**
+ * El envío de la sucursal `address`.
+ *
+ * Por qué no vive en la hoja del checkout: mandar tarda, y el cliente puede cerrarla mientras tanto. Si el resultado fuera
+ * de la hoja, un rechazo se perdería y él creería que ya pidió (revisión de la 1.4.4).
+ */
+export function useSending(address: string): Sending {
+  const slug = address.toLowerCase();
+  const { orders, sending, setForm, activities, setActivity } = useOrderContext();
+  const state = useSyncExternalStore(sending.subscribe, () => sending.get(slug));
+  const activity = activities[slug] ?? QUIET;
+
+  const deliver = async (
+    api: UmamiClient,
+    pending: PendingOrder,
+    from: 'form' | 'retry',
+  ): Promise<SendResult> => {
+    setActivity(slug, { sendingFrom: from, rejection: null });
+    const result = await sendOrder(api, pending);
+    const { received } = sending.get(slug);
+    switch (result.kind) {
+      case 'created': {
+        const { order } = result;
+        sending.set(slug, {
+          pending: null,
+          expired: null,
+          received: {
+            folio: order.folio,
+            service_mode: order.service_mode,
+            payment: order.payment,
+            items_total_cents: order.items_total_cents,
+            delivery_fee_cents: order.delivery_fee_cents,
+            total_cents: order.total_cents,
+            when: pending.when,
+            expiresAt: Date.now() + RECEIVED_MS,
+          },
+        });
+        orders.removeSent(slug, pending.lines);
+        setForm(slug, () => EMPTY_FORM); // Los datos del cliente no se quedan.
+        setActivity(slug, { sendingFrom: null, failedRetries: 0, justReceived: true });
+        break;
+      }
+      case 'rejected':
+        sending.set(slug, { pending: null, expired: null, received });
+        // Tras recargar la página el formulario está vacío: se recupera de lo que se mandó.
+        setForm(slug, (form) => (form === EMPTY_FORM ? formOfInput(pending.input) : form));
+        setActivity(slug, {
+          sendingFrom: null,
+          failedRetries: 0,
+          rejection: rejectionOf(newId(), result.problem, pending.input.expected_items_total_cents),
+        });
+        break;
+      case 'unknown':
+        // El envío sigue guardado: la única opción es repetirlo.
+        setActivity(slug, {
+          sendingFrom: null,
+          failedRetries: from === 'retry' ? activity.failedRetries + 1 : 0,
+        });
+    }
+    return result;
+  };
+
+  const expireNow = () => {
+    const current = sending.get(slug);
+    const next = expire(current, Date.now());
+    if (next !== current) sending.set(slug, next);
+  };
+
+  return {
+    ...state,
+    ...activity,
+    send: (api, pending) => {
+      // Se guarda ANTES de mandar: si la página se cierra a la mitad, al volver se sabe que hay un envío sin respuesta.
+      sending.set(slug, { ...sending.get(slug), pending, expired: null });
+      return deliver(api, pending, 'form');
+    },
+    retry: async (api) => {
+      expireNow();
+      const { pending } = sending.get(slug);
+      return pending === null ? null : deliver(api, pending, 'retry');
+    },
+    giveUp: () => {
+      sending.set(slug, { ...sending.get(slug), pending: null });
+      setActivity(slug, { failedRetries: 0 });
+    },
+    expireNow,
+    dismissExpired: () => {
+      sending.set(slug, { ...sending.get(slug), expired: null });
+    },
+    clearRejection: (fields) => {
+      const { rejection } = activity;
+      if (rejection === null) return;
+      const errors = Object.fromEntries(
+        Object.entries(rejection.errors).filter(([field]) => !fields.has(field as Field)),
+      );
+      setActivity(slug, { rejection: { ...rejection, errors, failure: null } });
+    },
+    markRejectionSeen: () => {
+      const { rejection } = activity;
+      if (rejection?.seen === false) setActivity(slug, { rejection: { ...rejection, seen: true } });
+    },
+    startOver: () => {
+      setActivity(slug, { justReceived: false });
+    },
+  };
+}
+
+/** Lo que el cliente lleva escrito en el checkout: se conserva al regresar al carrito, no al recargar. */
+export function useCheckoutForm(address: string): [CheckoutForm, (form: CheckoutForm) => void] {
+  const slug = address.toLowerCase();
+  const { forms, setForm } = useOrderContext();
+  return [
+    forms[slug] ?? EMPTY_FORM,
+    (form) => {
+      setForm(slug, () => form);
+    },
+  ];
 }

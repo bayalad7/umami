@@ -30,6 +30,7 @@ type caseFile struct {
 			ASAP         bool              `json:"asap_available"`
 			Days         []expectedDay     `json:"days"`
 			StartsAt     map[string]string `json:"starts_at"`
+			Unavailable  []expectedMissing `json:"unavailable_days"`
 		} `json:"expected"`
 	} `json:"cases"`
 }
@@ -37,6 +38,13 @@ type caseFile struct {
 type expectedDay struct {
 	Date  string   `json:"date"`
 	Slots []string `json:"slots"`
+}
+
+type expectedMissing struct {
+	Date   string `json:"date"`
+	Reason Reason `json:"reason"`
+	// From es un puntero para distinguir null de una hora.
+	From *time.Time `json:"available_from"`
 }
 
 // TestSharedOrderingCases pasa los casos de horarios de los dos negocios (contracts/examples/ordering/): los mismos que
@@ -87,11 +95,15 @@ func TestSharedOrderingCases(t *testing.T) {
 				}
 				var asap bool
 				days, instants := []expectedDay{}, map[string]string{}
+				missing := []expectedMissing{}
 				for _, m := range got.Modes {
 					if m.Mode != tc.Mode {
 						continue
 					}
 					asap = m.ASAP
+					for _, u := range m.Unavailable {
+						missing = append(missing, expectedMissing{Date: u.Date.Format(businessday.Layout), Reason: u.Reason, From: u.AvailableFrom})
+					}
 					for _, day := range m.Days {
 						e := expectedDay{Date: day.Date.Format(businessday.Layout)}
 						for _, s := range day.Slots {
@@ -106,6 +118,9 @@ func TestSharedOrderingCases(t *testing.T) {
 				}
 				if !reflect.DeepEqual(days, tc.Expected.Days) {
 					t.Errorf("días = %+v\nse esperaba %+v", days, tc.Expected.Days)
+				}
+				if !reflect.DeepEqual(missing, tc.Expected.Unavailable) {
+					t.Errorf("días que faltan = %+v\nse esperaba %+v", missing, tc.Expected.Unavailable)
 				}
 				for slot, want := range tc.Expected.StartsAt {
 					if instants[slot] != want {

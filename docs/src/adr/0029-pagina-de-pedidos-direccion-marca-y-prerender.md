@@ -100,7 +100,7 @@ declarada en cada consulta (ADR-0011), y ninguna dependencia nueva sin ADR.
      `role="status"` que existe desde el principio (también en la primera vista de Go): mientras la hoja está abierta,
      React Aria esconde del lector lo que está fuera de ella.
    - **El pedido vive en memoria** (un contexto de React por sucursal) hasta la 1.4.4, que lo guarda en el
-     dispositivo; recargar la página lo pierde. Cada línea guarda el producto, la presentación, lo elegido, la nota
+     dispositivo ([ADR-0031](0031-carrito-y-envio-del-pedido.md)). Cada línea guarda el producto, la presentación, lo elegido, la nota
      (hasta 200 caracteres) y la cantidad (de 1 a 99), no el precio: el total de la barra se recalcula con el menú.
    - La hoja es un componente de `@umami/ui` (`Sheet`), porque las apps no importan React Aria directo.
 

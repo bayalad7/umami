@@ -9,6 +9,7 @@
  *   `priceItem` da el precio de lo elegido y `offeredOptions` qué respuestas todavía tienen precio. Son las mismas reglas
  *   que el servidor (pasan los casos de `contracts/examples/pricing/`), y el servidor vuelve a calcular al recibir la
  *   orden (1.4.3 y 1.4.4).
+ * - También cambia un platillo que ya está en el pedido (`editing`, desde el carrito, 1.4.4).
  * - Lo agotado se ve con «Agotado» y no se puede elegir (ni cuenta como elegido, `selectionsFor`); lo que no tiene precio
  *   con lo elegido se apaga.
  * - Si falta algo, «Agregar al pedido» no se apaga: al tocarlo dice qué falta junto a la pregunta y lleva el foco ahí.
@@ -35,13 +36,14 @@ import {
 } from '@umami/ui';
 import { useMemo, useRef, useState } from 'react';
 
-import type { OrderLine } from '../order/order';
+import type { NewOrderLine, OrderLine } from '../order/order';
+import { MAX_LINE_QUANTITY } from '../order/store';
 import type { PublicProduct, Storefront } from './api';
 import {
   MAX_NOTE_LENGTH,
-  MAX_SHEET_QUANTITY,
   groupRule,
   groupsFor,
+  pickedFromSaved,
   selectionsFor,
   variantQuestion,
   whatIsMissing,
@@ -53,25 +55,41 @@ export interface ProductSheetProps {
   readonly page: Storefront;
   /** El platillo que se arma (a la venta: uno agotado no abre la hoja). */
   readonly product: PublicProduct;
-  /** Cerrar sin agregar: la flecha, Esc o el botón «atrás» del celular. */
+  /**
+   * El platillo del pedido que se está cambiando (1.4.4): la hoja abre con lo que ya tenía elegido y el botón dice
+   * «Guardar cambios». Sin él, se arma uno nuevo.
+   */
+  readonly editing?: OrderLine;
+  /** Cerrar sin guardar: la flecha, Esc o el botón «atrás» del celular. */
   readonly onClose: () => void;
-  /** Agregar al pedido lo armado. Quien la abrió guarda la línea y cierra la hoja. */
-  readonly onAdd: (line: Omit<OrderLine, 'id'>) => void;
+  /**
+   * Agregar lo armado, o guardar el cambio. Quien abrió la hoja guarda la línea y la cierra; si no se pudo, regresa por
+   * qué y la hoja lo dice.
+   */
+  readonly onSave: (line: NewOrderLine) => string | null;
 }
 
 /** La hoja de un platillo. */
-export function ProductSheet({ page, product, onClose, onAdd }: ProductSheetProps) {
+export function ProductSheet({ page, product, editing, onClose, onSave }: ProductSheetProps) {
   // Concepto — `useMemo`: guarda un cálculo y solo lo repite si cambia lo que dice el arreglo. El menú para calcular se
   // arma una vez por página, no en cada toque.
   const menu = useMemo(() => fromPublicMenu(page.menu), [page.menu]);
 
-  const [variantId, setVariantId] = useState(product.variants[0]?.id ?? '');
+  // `useState` con una función: lo inicial se calcula una sola vez. Al cambiar un platillo, su presentación puede ya no
+  // existir en el menú: entonces se empieza con la primera, como en uno nuevo.
+  const [variantId, setVariantId] = useState(() => {
+    const saved = product.variants.find((v) => v.id === editing?.variantId);
+    return (saved ?? product.variants[0])?.id ?? '';
+  });
   // Lo que tocó el cliente en cada pregunta; las que no ha tocado usan su respuesta por omisión (`selectionsFor`).
-  const [picked, setPicked] = useState<Readonly<Record<string, readonly string[]>>>({});
-  const [notes, setNotes] = useState('');
-  const [quantity, setQuantity] = useState(1);
+  const [picked, setPicked] = useState<Readonly<Record<string, readonly string[]>>>(() =>
+    editing === undefined ? {} : pickedFromSaved(product, editing.selections),
+  );
+  const [notes, setNotes] = useState(editing?.notes ?? '');
+  const [quantity, setQuantity] = useState(editing?.quantity ?? 1);
   // Si ya tocó «Agregar al pedido» con algo pendiente: desde entonces se dice qué falta junto a la pregunta.
   const [triedToAdd, setTriedToAdd] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
   // Concepto — `useRef`: una caja que guarda algo entre pintadas sin volver a pintar. Aquí, el contenedor de cada
   // pregunta, para llevar el foco a la que falta.
   const groupRefs = useRef(new Map<string, HTMLElement>());
@@ -89,7 +107,8 @@ export function ProductSheet({ page, product, onClose, onAdd }: ProductSheetProp
   const offered = offeredOptions(menu, request);
   const missing = whatIsMissing(price, groups);
 
-  const add = () => {
+  const action = editing === undefined ? 'Agregar al pedido' : 'Guardar cambios';
+  const save = () => {
     if (missing !== null) {
       setTriedToAdd(true);
       // Lleva al cliente a la pregunta que falta: la pantalla se mueve hasta ella y el lector de pantalla lee su nombre
@@ -99,7 +118,7 @@ export function ProductSheet({ page, product, onClose, onAdd }: ProductSheetProp
       target?.focus();
       return;
     }
-    onAdd({
+    const error = onSave({
       productId: product.id,
       productName: product.name,
       variantId,
@@ -107,6 +126,7 @@ export function ProductSheet({ page, product, onClose, onAdd }: ProductSheetProp
       notes: notes.trim(),
       quantity,
     });
+    setSaveError(error);
   };
 
   // El pie: lo que falta (si no es de una pregunta), el precio para el lector de pantalla y el botón.
@@ -115,6 +135,11 @@ export function ProductSheet({ page, product, onClose, onAdd }: ProductSheetProp
       {triedToAdd && missing !== null && missing.groupId === undefined && (
         <p role="alert" className="text-sm font-semibold text-error-text">
           {missing.message}
+        </p>
+      )}
+      {saveError !== null && (
+        <p role="alert" className="text-sm font-semibold text-error-text">
+          {saveError}
         </p>
       )}
       {/* El precio cambia con cada toque; el lector de pantalla lo lee sin mover el foco. */}
@@ -127,20 +152,32 @@ export function ProductSheet({ page, product, onClose, onAdd }: ProductSheetProp
           (missing?.message ?? '')
         )}
       </p>
-      <Button variant="primary" size="customer" icon="add" className="w-full" onPress={add}>
+      <Button
+        variant="primary"
+        size="customer"
+        icon={editing === undefined ? 'add' : 'ready'}
+        className="w-full"
+        onPress={save}
+      >
         {price.ok ? (
           <>
-            Agregar al pedido · <Money cents={price.lineTotalCents} />
+            {action} · <Money cents={price.lineTotalCents} />
           </>
         ) : (
-          'Agregar al pedido'
+          action
         )}
       </Button>
     </>
   );
 
   return (
-    <Sheet isOpen title={product.name} backLabel="Volver al menú" onClose={onClose} footer={footer}>
+    <Sheet
+      isOpen
+      title={product.name}
+      backLabel={editing === undefined ? 'Volver al menú' : 'Volver a tu pedido'}
+      onClose={onClose}
+      footer={footer}
+    >
       {product.image_url !== null && (
         <img
           src={product.image_url}
@@ -256,7 +293,7 @@ export function ProductSheet({ page, product, onClose, onAdd }: ProductSheetProp
         label="Cantidad"
         size="customer"
         minValue={1}
-        maxValue={MAX_SHEET_QUANTITY}
+        maxValue={MAX_LINE_QUANTITY}
         value={quantity}
         // Si se borra el número y se sale del campo, React Aria manda NaN: se queda en 1.
         onChange={(n) => {

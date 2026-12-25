@@ -54,7 +54,7 @@ function branch(timezone, dayStart) {
 
 const before = (a, b) => Temporal.Instant.compare(a, b) < 0;
 
-/** Lo que se puede pedir en un caso (README, reglas 1 a 8). */
+/** Lo que se puede pedir en un caso (README, reglas 1 a 9). */
 function orderSlots(file, testCase) {
   const settings = { ...file.settings, ...file.case_settings, ...testCase.settings };
   const place = branch(file.timezone, file.day_start);
@@ -65,6 +65,7 @@ function orderSlots(file, testCase) {
     business_date: today.toString(),
     asap_available: false,
     days: [],
+    unavailable_days: [],
     instants: {},
   };
   if (testCase.paused) return result;
@@ -72,12 +73,23 @@ function orderSlots(file, testCase) {
   const earliest = now.add({ minutes: settings.prep_minutes });
   for (let ahead = 0; ahead <= settings.max_days_ahead; ahead += 1) {
     const date = today.add({ days: ahead });
-    if (closed.includes(date.toString())) continue;
     // `dayOfWeek` va de 1 (lunes) a 7 (domingo); el contrato, de 0 (domingo) a 6.
     const ranges = settings.hours
       .filter((h) => h.weekday === date.dayOfWeek % 7 && h.service_mode === testCase.service_mode)
       .map((h) => ({ from: place.offset(h.starts_at), to: place.offset(h.ends_at), ...h }))
       .sort((a, b) => a.from - b.from);
+    if (ranges.length === 0) continue; // Sin horario ese día: no falta, no lo hay.
+    const missing = (reason, availableFrom = null) => {
+      result.unavailable_days.push({
+        date: date.toString(),
+        reason,
+        available_from: availableFrom,
+      });
+    };
+    if (closed.includes(date.toString())) {
+      missing('closed');
+      continue;
+    }
 
     if (ahead === 0) {
       result.asap_available = ranges.some(
@@ -87,7 +99,10 @@ function orderSlots(file, testCase) {
       );
     } else if (settings.cutoff_time !== null) {
       const cutoff = place.at(date.subtract({ days: 1 }), place.offset(settings.cutoff_time));
-      if (!before(now, cutoff.instant)) continue;
+      if (!before(now, cutoff.instant)) {
+        missing('past_cutoff', place.at(date, 0).instant.toString());
+        continue;
+      }
     }
 
     const slots = [];
@@ -100,6 +115,7 @@ function orderSlots(file, testCase) {
       }
     }
     if (slots.length > 0) result.days.push({ date: date.toString(), slots });
+    else missing('no_slots_left');
   }
   return result;
 }

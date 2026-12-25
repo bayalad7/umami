@@ -1531,6 +1531,8 @@ export interface paths {
          *     - **Lo antes posible** (`asap_available`): solo mientras corre un rango de hoy.
          *     - Un día cerrado no tiene horas. Con los pedidos en pausa (`paused`) no hay ninguna.
          *     - Una hora que no existe por el cambio de horario no se ofrece; una que se repite es la primera de las dos.
+         *     - **Un día que falta** (`unavailable_days`): si un día tiene horario pero no se puede elegir, se dice por qué, para
+         *       que la pantalla lo explique (1.4.4).
          *
          *     `now` es la hora del servidor: la pantalla no usa el reloj del celular. La respuesta depende de la hora, así que
          *     lleva `Cache-Control: no-store`. Una sucursal que no existe o está archivada es `404 NOT_FOUND`.
@@ -2832,6 +2834,23 @@ export interface components {
             asap_available: boolean;
             /** @description Los días con horas disponibles, en orden; vacío si no hay ninguno. */
             days: components["schemas"]["OrderDay"][];
+            /**
+             * @description Los días que tienen horario en esta modalidad y se podrían programar, pero ahora no, en orden. Un día sin
+             *     horario no aparece. En pausa va vacía: el motivo es la pausa.
+             */
+            unavailable_days: components["schemas"]["UnavailableDay"][];
+        };
+        /** @description Un día con horario que ahora no se puede elegir, y por qué. Si aplica más de un motivo, va el primero. */
+        UnavailableDay: {
+            date: components["schemas"]["BusinessDate"];
+            /**
+             * @description `closed`: la sucursal cerró ese día. `past_cutoff`: ya pasó la hora de corte (`cutoff_time`) del día anterior.
+             *     `no_slots_left`: ya no queda ninguna hora con tiempo para prepararla (casi siempre, hoy).
+             * @enum {string}
+             */
+            reason: "closed" | "past_cutoff" | "no_slots_left";
+            /** @description Con `past_cutoff`, desde cuándo se puede otra vez: cuando empieza ese día de operación. Nulo en los demás. */
+            available_from: components["schemas"]["Timestamp"] | null;
         };
         /** @description Lo que el cliente puede elegir al pedir (`GET /v1/branches/{branch_id}/order-slots`). */
         OrderSlots: {
@@ -2847,6 +2866,8 @@ export interface components {
             business_date: components["schemas"]["BusinessDate"];
             /** @description Si la sucursal pausó los pedidos en línea. */
             paused: boolean;
+            /** @description Hasta qué hora del día anterior se puede pedir para un día; `null` si no hay corte. */
+            cutoff_time: components["schemas"]["LocalTime"] | null;
             payment_options: components["schemas"]["PaymentOption"][];
             /** @description Las modalidades que tienen algún horario configurado. */
             modes: components["schemas"]["OrderModeSlots"][];

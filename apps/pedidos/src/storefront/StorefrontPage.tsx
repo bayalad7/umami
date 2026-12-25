@@ -17,9 +17,10 @@
  */
 
 import { Link } from '@tanstack/react-router';
-import { formatMoney, fromPublicMenu, priceItem } from '@umami/domain';
+import { formatMoney, fromPublicMenu } from '@umami/domain';
 import {
   BottomBar,
+  Button,
   Icon,
   Money,
   cx,
@@ -29,7 +30,8 @@ import {
 } from '@umami/ui';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 
-import { useOrder } from '../order/order';
+import { buildCart } from '../order/cart';
+import { useOrder, useSending } from '../order/order';
 import type { PublicCategory, PublicProduct, Storefront } from './api';
 import { priceLabel } from './price';
 
@@ -60,16 +62,27 @@ export function pageTitle(page: Storefront): string {
 }
 
 /**
- * La página completa de una sucursal. Recibe los datos ya cargados (el router los pide antes de pintarla) y si la hoja
- * de un platillo está abierta encima (`sheetOpen`): mientras lo está, la barra del pedido espera para avisar lo agregado
- * ({@link OrderBar}).
+ * La página completa de una sucursal. Recibe los datos ya cargados (el router los pide antes de pintarla), si hay una
+ * hoja abierta encima (`sheetOpen`: mientras lo está, la barra del pedido espera para avisar lo agregado,
+ * {@link OrderBar}), el aviso de los horarios y cómo abrir el carrito.
  */
 export function StorefrontPage({
   page,
   sheetOpen = false,
+  notice = null,
+  onOpenOrder,
+  onOpenPending,
+  onOpenReceived,
 }: {
   page: Storefront;
   sheetOpen?: boolean;
+  /** Lo que hay que saber antes de armar un pedido («Hoy ya no recibimos pedidos…», CU-035); `null` si nada. */
+  notice?: string | null;
+  onOpenOrder: () => void;
+  /** Volver a un envío que quedó sin respuesta (CU-034). */
+  onOpenPending: () => void;
+  /** Volver a ver el folio de la última orden. */
+  onOpenReceived: () => void;
 }) {
   const theme = restaurantTheme(page.restaurant.brand_color);
   // Concepto — `useEffect`: corre después de pintar, y otra vez si cambia lo que dice el arreglo del final. Aquí cambia
@@ -94,7 +107,14 @@ export function StorefrontPage({
         )}
       </main>
       <footer className="px-4 py-6 text-center text-xs text-ink-muted">{POWERED_BY}</footer>
-      <OrderBar page={page} sheetOpen={sheetOpen} />
+      <OrderBar
+        page={page}
+        sheetOpen={sheetOpen}
+        notice={notice}
+        onOpenOrder={onOpenOrder}
+        onOpenPending={onOpenPending}
+        onOpenReceived={onOpenReceived}
+      />
     </div>
   );
 }
@@ -270,8 +290,8 @@ export function ProductCard({ product, slug }: { product: PublicProduct; slug: s
               to="/$slug"
               params={{ slug }}
               search={{ producto: product.id }}
-              // Lo que se guarda en el historial: la hoja se abrió desde el menú (para cerrarla regresando).
-              state={{ openedFromMenu: true }}
+              // Lo que se guarda en el historial: la hoja se abrió desde la app (para cerrarla regresando).
+              state={{ openedInApp: true }}
               resetScroll={false}
               className={cx('after:absolute after:inset-0 after:rounded-lg', focusRingNative)}
             >
@@ -327,49 +347,57 @@ function PriceText({ price }: { price: ReturnType<typeof priceLabel> }) {
 }
 
 /**
- * La barra de abajo con el pedido de la sucursal: el último platillo agregado y cuántos van con su total
- * («Tu pedido · 3 platillos · $660.00»). No aparece mientras el pedido está vacío.
+ * La barra de abajo con el pedido de la sucursal: el último platillo agregado y el botón que abre el carrito, con cuántos
+ * van y su total («Ver pedido · 3 platillos · $660.00», CU-001). También dice si hoy no se puede pedir (CU-035) y si un
+ * envío quedó sin respuesta (CU-034). Sin nada que decir, no aparece.
  *
- * El total es la vista previa de `@umami/domain` con el menú de la página; el servidor vuelve a calcular al recibir la
- * orden (1.4.3 y 1.4.4). Un platillo que ya no se puede pedir (se agotó y la página se actualizó) no cuenta; el carrito
- * de la 1.4.4 lo dirá y dejará quitarlo.
+ * Por qué el aviso de los horarios va aquí y no arriba: llega después del primer dibujo, y arriba empujaría el menú
+ * justo cuando el cliente va a tocar un platillo.
+ *
+ * El total es la vista previa de `@umami/domain` con el menú de la página ({@link buildCart}); el servidor vuelve a
+ * calcular al confirmar. Un platillo que ya no se puede pedir no cuenta; el carrito lo dice y deja quitarlo.
  *
  * El aviso para el lector de pantalla («Agregaste Ceviche. Tu pedido: 1 platillo, $230.00.») va aparte, en un
  * `role="status"` que existe desde el principio, aunque el pedido esté vacío:
  * - Una región que aparece ya con su texto casi nunca se lee: el lector solo anuncia los cambios de una región que ya
  *   conocía.
- * - Mientras la hoja está abierta, React Aria esconde del lector todo lo que está fuera de ella (`aria-hidden`), y un
+ * - Mientras una hoja está abierta, React Aria esconde del lector todo lo que está fuera de ella (`aria-hidden`), y un
  *   cambio en una región escondida se pierde. Por eso el aviso se escribe cuando la hoja ya se cerró (`sheetOpen` en
  *   `false`), en un efecto: después de que la hoja se quitó y el menú volvió a ser visible.
  */
-function OrderBar({ page, sheetOpen }: { page: Storefront; sheetOpen: boolean }) {
-  const lines = useOrder().linesOf(page.slug);
+function OrderBar({
+  page,
+  sheetOpen,
+  notice,
+  onOpenOrder,
+  onOpenPending,
+  onOpenReceived,
+}: {
+  page: Storefront;
+  sheetOpen: boolean;
+  notice: string | null;
+  onOpenOrder: () => void;
+  onOpenPending: () => void;
+  /** Volver a ver el folio de la última orden. */
+  onOpenReceived: () => void;
+}) {
+  const { pending, expired, received, sendingFrom, rejection } = useSending(page.slug);
+  // Un envío del que no se sabe va antes que todo: hasta resolverlo, el pedido no se puede cambiar.
+  const isUnresolved = pending !== null || expired !== null;
+  const wasRejected = rejection?.seen === false;
+  const { lines, added } = useOrder(page.slug);
   const menu = useMemo(() => fromPublicMenu(page.menu), [page.menu]);
-  const last = lines.at(-1);
-  let count = 0;
-  let total = 0;
-  for (const line of lines) {
-    const price = priceItem(menu, {
-      productId: line.productId,
-      branchId: page.menu.branch_id,
-      variantId: line.variantId,
-      selections: line.selections,
-      quantity: line.quantity,
-    });
-    if (price.ok) {
-      count += line.quantity;
-      total += price.lineTotalCents;
-    }
-  }
-  const added =
-    last === undefined
+  const { count, totalCents } = buildCart(page, menu, lines);
+  // Al abrir la página con un pedido guardado, o después de cambiarlo en el carrito, nadie acaba de agregar nada.
+  const addedText =
+    added === null
       ? ''
-      : `${last.quantity > 1 ? `${String(last.quantity)} × ` : ''}${last.productName}`;
-  const platillos = count === 1 ? 'platillo' : 'platillos';
+      : `${added.quantity > 1 ? `${String(added.quantity)} × ` : ''}${added.productName}`;
+  const dishes = `${String(count)} ${count === 1 ? 'platillo' : 'platillos'}`;
   const message =
-    last === undefined
+    added === null
       ? ''
-      : `Agregaste ${added}. Tu pedido: ${String(count)} ${platillos}, ${formatMoney(total)}.`;
+      : `Agregaste ${addedText}. Tu pedido: ${dishes}, ${formatMoney(totalCents)}.`;
   // El aviso se escribe directo en el DOM, desde un efecto: es un anuncio para el lector de pantalla, algo de afuera
   // de lo que React pinta (como el título de la pestaña). React no toca el texto de ese `<p>` porque no le da hijos.
   const statusRef = useRef<HTMLParagraphElement>(null);
@@ -384,16 +412,54 @@ function OrderBar({ page, sheetOpen }: { page: Storefront; sheetOpen: boolean })
   return (
     <>
       <p ref={statusRef} role="status" className="sr-only" />
-      {last !== undefined && (
+      {(lines.length > 0 || notice !== null || isUnresolved || received !== null) && (
         <BottomBar>
-          <div className="mx-auto grid w-full max-w-3xl gap-1">
-            <p className="text-sm text-ink-secondary">Agregaste {added}</p>
-            <p className="flex items-baseline justify-between gap-3 text-lg font-bold">
-              <span>
-                Tu pedido · {count} {platillos}
-              </span>
-              <Money cents={total} />
-            </p>
+          <div className="mx-auto grid w-full max-w-3xl gap-2">
+            {addedText !== '' && (
+              <p className="text-sm text-ink-secondary">Agregaste {addedText}</p>
+            )}
+            {wasRejected && (
+              <p
+                role="alert"
+                className="flex items-start gap-1 text-sm font-semibold text-error-text"
+              >
+                <Icon name="error" size={16} className="mt-0.5 shrink-0" />
+                Tu pedido no se envió. Ábrelo y toca «Continuar» para ver por qué.
+              </p>
+            )}
+            {notice !== null && !isUnresolved && (
+              <p className="flex items-start gap-1 text-sm text-ink-secondary">
+                <Icon name="info" size={16} className="mt-0.5 shrink-0" />
+                {notice}
+              </p>
+            )}
+            {isUnresolved ? (
+              // Mientras va en camino todavía no hay nada que lamentar: se dice que se está enviando.
+              <Button
+                size="customer"
+                icon={sendingFrom === null ? 'warning' : 'send'}
+                className="w-full"
+                onPress={onOpenPending}
+              >
+                {sendingFrom === null
+                  ? 'No sabemos si tu pedido llegó · Revisar'
+                  : 'Enviando pedido…'}
+              </Button>
+            ) : (
+              <>
+                {received !== null && (
+                  // Se puede volver a ver el folio aunque se haya cerrado su hoja.
+                  <Button variant="ghost" size="customer" icon="receipt" onPress={onOpenReceived}>
+                    Tu último pedido: {received.folio}
+                  </Button>
+                )}
+                {lines.length > 0 && (
+                  <Button size="customer" icon="pickup" className="w-full" onPress={onOpenOrder}>
+                    Ver pedido · {dishes} · <Money cents={totalCents} />
+                  </Button>
+                )}
+              </>
+            )}
           </div>
         </BottomBar>
       )}

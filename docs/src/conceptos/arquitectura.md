@@ -62,7 +62,8 @@ menú: las secciones, el editor de productos con su tabla de precios y la vista 
 también `apps/pedidos`, la web de los clientes: la página de cada sucursal por su dirección pública, con la marca del
 restaurante, sus secciones y el «precio desde» de cada producto ([ADR-0029](../adr/0029-pagina-de-pedidos-direccion-marca-y-prerender.md)).
 Desde la 1.4.2, el cliente arma ahí cada platillo en una hoja (`?producto=<id>`) con el precio en vivo de
-`@umami/domain`, y lo que agrega queda en un pedido en memoria con su barra (ADR-0029 §7, CU-042).
+`@umami/domain`, y lo que agrega queda en un pedido con su barra (ADR-0029 §7, CU-042). Desde la 1.4.4, ese pedido se guarda en el
+dispositivo y el cliente lo revisa, elige para cuándo lo quiere y lo envía ([ADR-0031](../adr/0031-carrito-y-envio-del-pedido.md), CU-043).
 En desarrollo la sirve Vite; con `UMAMI_PEDIDOS_DIR`, la sirve la API ya compilada, con el título, las etiquetas `og:`
 para WhatsApp y los datos dentro del HTML (`httpapi.PedidosApp`, fuera del contrato; ver «La página de pedidos» abajo).
 Lo marcado con línea punteada se diseñó y llega en el sprint indicado.
@@ -70,11 +71,11 @@ Lo marcado con línea punteada se diseñó y llega en el sprint indicado.
 ```mermaid
 flowchart TB
     subgraph contracts["contracts/"]
-        OA["openapi.yaml 0.8.0<br/>70 operaciones, 65 implementadas"]
+        OA["openapi.yaml 0.9.0<br/>70 operaciones, 65 implementadas"]
         AA["asyncapi.yaml"]
         FX["fixtures/<br/>responses/ y routes.json"]
         EX["examples/pricing<br/>107 casos de precio"]
-        EXO["examples/ordering<br/>23 casos de horarios"]
+        EXO["examples/ordering<br/>24 casos de horarios"]
     end
 
     subgraph ts["packages/ (TypeScript)"]
@@ -151,7 +152,7 @@ flowchart TB
 
     subgraph apps["apps/"]
         WEB["web<br/>entrada, tablet con PIN, invitación,<br/>empresa, sucursal, guardas por rol<br/>y administración del menú"]
-        PED["pedidos<br/>página de cada sucursal por su dirección:<br/>marca, secciones, precio desde<br/>y hoja para armar el platillo"]
+        PED["pedidos<br/>página de cada sucursal por su dirección:<br/>marca, secciones, precio desde,<br/>hoja del platillo, carrito y envío"]
     end
 
     WEB --> APIC
@@ -219,7 +220,8 @@ pruebas comprueban que coinciden.
 
 Quien pide en la web no tiene sesión y muchas veces tiene mala señal. La llave de idempotencia (`Idempotency-Key`) vive en
 la orden y es única en la sucursal ([ADR-0030](../adr/0030-pedidos-en-linea-horarios-y-orden.md), CU-034). Implementado en
-la API desde la 1.4.3; la pantalla llega en la 1.4.4.
+la API desde la 1.4.3 y en la pantalla desde la 1.4.4: guarda el envío antes de mandarlo y, sin respuesta, solo deja
+repetir ese mismo, también después de recargar ([ADR-0031](../adr/0031-carrito-y-envio-del-pedido.md)).
 
 ```mermaid
 sequenceDiagram

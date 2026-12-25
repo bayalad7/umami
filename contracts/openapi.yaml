@@ -7,12 +7,12 @@ openapi: 3.1.0
 # dispositivos, las autorizaciones del administrador y los boletos del WebSocket (ADR-0026). La 1.3.1 agregó el menú
 # (público, cotización, administración, ajustes por sucursal y agotados). La 1.4.1 agregó la página de pedidos: la
 # dirección pública de cada sucursal, la marca del restaurante y el «precio desde» (ADR-0029). La 1.4.3 agregó los
-# horarios de los pedidos en línea y la orden que envía el cliente (ADR-0030). Los demás endpoints se agregan en sus
-# sesiones (atender pedidos en la 1.5…).
+# horarios de los pedidos en línea y la orden que envía el cliente (ADR-0030), y la 1.4.4, por qué falta un día. Los
+# demás endpoints se agregan en sus sesiones (atender pedidos en la 1.5…).
 
 info:
   title: API de Umami
-  version: 0.8.0
+  version: 0.9.0
   summary: Sistema de operación para restaurantes (punto de venta, pedidos en línea, cocina, caja y reparto).
   description: |
     API REST de Umami. Todo viaja en JSON (`application/json`) y los errores en *Problem Details*
@@ -2894,6 +2894,8 @@ paths:
         - **Lo antes posible** (`asap_available`): solo mientras corre un rango de hoy.
         - Un día cerrado no tiene horas. Con los pedidos en pausa (`paused`) no hay ninguna.
         - Una hora que no existe por el cambio de horario no se ofrece; una que se repite es la primera de las dos.
+        - **Un día que falta** (`unavailable_days`): si un día tiene horario pero no se puede elegir, se dice por qué, para
+          que la pantalla lo explique (1.4.4).
 
         `now` es la hora del servidor: la pantalla no usa el reloj del celular. La respuesta depende de la hora, así que
         lleva `Cache-Control: no-store`. Una sucursal que no existe o está archivada es `404 NOT_FOUND`.
@@ -2917,6 +2919,7 @@ paths:
                     now: '2026-12-23T18:00:00Z'
                     business_date: '2026-12-23'
                     paused: false
+                    cutoff_time: '21:00'
                     payment_options:
                       - service_mode: pickup
                         method: cash
@@ -2934,6 +2937,10 @@ paths:
                                 local_time: '13:00'
                               - starts_at: '2026-12-24T19:30:00Z'
                                 local_time: '13:30'
+                        unavailable_days:
+                          - date: '2026-12-25'
+                            reason: closed
+                            available_from: null
         '400':
           $ref: '#/components/responses/BadRequest'
         '404':
@@ -6066,7 +6073,7 @@ components:
     OrderModeSlots:
       type: object
       description: Cuándo se puede pedir en una modalidad.
-      required: [service_mode, asap_available, days]
+      required: [service_mode, asap_available, days, unavailable_days]
       additionalProperties: false
       properties:
         service_mode:
@@ -6079,10 +6086,38 @@ components:
           description: Los días con horas disponibles, en orden; vacío si no hay ninguno.
           items:
             $ref: '#/components/schemas/OrderDay'
+        unavailable_days:
+          type: array
+          description: |
+            Los días que tienen horario en esta modalidad y se podrían programar, pero ahora no, en orden. Un día sin
+            horario no aparece. En pausa va vacía: el motivo es la pausa.
+          items:
+            $ref: '#/components/schemas/UnavailableDay'
+    UnavailableDay:
+      type: object
+      description: Un día con horario que ahora no se puede elegir, y por qué. Si aplica más de un motivo, va el primero.
+      required: [date, reason, available_from]
+      additionalProperties: false
+      properties:
+        date:
+          $ref: '#/components/schemas/BusinessDate'
+        reason:
+          type: string
+          enum: [closed, past_cutoff, no_slots_left]
+          description: |
+            `closed`: la sucursal cerró ese día. `past_cutoff`: ya pasó la hora de corte (`cutoff_time`) del día anterior.
+            `no_slots_left`: ya no queda ninguna hora con tiempo para prepararla (casi siempre, hoy).
+        available_from:
+          description: |
+            Con `past_cutoff`, desde cuándo se puede otra vez: cuando empieza ese día de operación. Nulo en los demás.
+          oneOf:
+            - $ref: '#/components/schemas/Timestamp'
+            - type: 'null'
     OrderSlots:
       type: object
       description: Lo que el cliente puede elegir al pedir (`GET /v1/branches/{branch_id}/order-slots`).
-      required: [branch_id, timezone, now, business_date, paused, payment_options, modes]
+      required:
+        [branch_id, timezone, now, business_date, paused, cutoff_time, payment_options, modes]
       additionalProperties: false
       properties:
         branch_id:
@@ -6100,6 +6135,11 @@ components:
         paused:
           type: boolean
           description: Si la sucursal pausó los pedidos en línea.
+        cutoff_time:
+          description: Hasta qué hora del día anterior se puede pedir para un día; `null` si no hay corte.
+          oneOf:
+            - $ref: '#/components/schemas/LocalTime'
+            - type: 'null'
         payment_options:
           type: array
           items:

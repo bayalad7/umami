@@ -7,6 +7,9 @@ Todos los cambios importantes del proyecto se anotan aquí. Formato basado en
 
 ### Agregado
 
+- Sesión 1.4.4: carrito y checkout en la página de pedidos (CU-043, ADR-0031): pedido guardado en el dispositivo, extras,
+  día y hora según los horarios, total del servidor y envío que no se duplica al reintentar, con caducidad de 3 horas.
+  Contrato 0.9.0 (por qué falta un día) y `Notice` en `@umami/ui`. Pendientes P-106 a P-110.
 - Sesión 1.4.3: pedidos en línea en el servidor (CU-001, CU-002, CU-025, CU-034, CU-035; ADR-0030). Horarios por sucursal
   con hora de corte, pausa y días cerrados; crear la orden sin cuenta y sin duplicarla al reintentar, con precio,
   nombres e impuestos congelados y folio. Contrato 0.8.0 (65 de 70 operaciones), permiso `ManageOnlineOrdering`,
