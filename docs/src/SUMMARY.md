@@ -59,6 +59,7 @@
   - [CU-039 · Entrega que no se pudo hacer](casos/reparto/cu-039-entrega-que-no-se-pudo-hacer.md)
   - [CU-040 · Invitar a una persona con correo](casos/administracion/cu-040-invitar-a-una-persona-con-correo.md)
   - [CU-041 · Ver el menú y compartirlo](casos/clientes/cu-041-ver-el-menu-y-compartirlo.md)
+  - [CU-042 · Armar un platillo](casos/clientes/cu-042-armar-un-platillo.md)
   - [CU-004 · Recibir y confirmar un pedido en línea](casos/mostrador/cu-004-recibir-y-confirmar-un-pedido-en-linea.md)
   - [CU-005 · Capturar un pedido de WhatsApp o teléfono](casos/mostrador/cu-005-capturar-un-pedido-de-whatsapp-o-telefono.md)
   - [CU-006 · Venta de mostrador](casos/mostrador/cu-006-venta-de-mostrador.md)

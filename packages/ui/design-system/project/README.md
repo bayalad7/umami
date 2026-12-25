@@ -97,7 +97,7 @@ Los componentes de `@umami/ui` son de presentación: no hablan con la API ni gua
 - `StatusBadge`: uno de los cinco estados de operación con color, ícono y texto.
 - `LateBadge`: la condición «retrasado», junto a la insignia del estado.
 - `TextField`: campo de texto con etiqueta, ayuda y error.
-- `ChoiceGroup` y `Choice`: opciones elegibles, de una o de varias; la elección siempre es una lista.
+- `ChoiceGroup` y `Choice`: opciones elegibles, de una o de varias; la elección siempre es una lista. Una opción agotada dice «Agotado» con su ícono.
 - `Stepper`: contador de cantidad, de 1 a 99 por omisión.
 - `RepeatChoiceGroup` y `RepeatChoice`: opciones que se repiten («3 tacos»), con un contador por opción y un máximo para el grupo.
 - `PinPad`: el teclado del PIN en las tablets; muestra puntos, nunca los números.
@@ -106,6 +106,7 @@ Los componentes de `@umami/ui` son de presentación: no hablan con la API ni gua
 - `TextArea`: texto de varias líneas con contador.
 - `MoneyField`: escribir un importe en pesos; entrega centavos enteros.
 - `ConfirmDialog`: pregunta antes de publicar o de algo que no se deshace solo; «Cancelar» recibe el foco.
+- `Sheet`: hoja a pantalla completa para armar un platillo en el celular; flecha para volver, contenido que se desliza y la acción fija abajo.
 - `Card` y `SectionTitle`: la tarjeta y el título de una sección.
 - `SumRow`: un renglón de un resumen de importes.
 - `BottomBar`: la barra inferior fija del celular, con la acción principal.

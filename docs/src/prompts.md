@@ -1007,7 +1007,9 @@ de la sucursal (lectura pública y edición del administrador) y crear la
 orden en línea con Idempotency-Key, cotizada en el servidor (si el precio
 cambió, responde con el nuevo y no la crea). Casos de uso CU-002, CU-025
 y CU-035; estados según estados.md. Prueba de separación por empresa en
-cada consulta nueva y escena de datos ficticios del flujo.
+cada consulta nueva y escena de datos ficticios del flujo. Cada línea
+lleva la nota del cliente para la cocina (hasta 200 caracteres, como la
+hoja del platillo de la 1.4.2; P-098).
 ```
 
 - **Terminada cuando:** una orden en línea se crea por la API dentro del horario de la sucursal, fuera de él se

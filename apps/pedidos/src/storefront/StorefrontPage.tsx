@@ -10,14 +10,26 @@
  * - **El nombre primero** (situación 9): el nombre del restaurante es el título y va antes que el logo, que es solo
  *   una imagen de adorno (`alt=""`) dentro de una caja fija que acepta logos horizontales, cuadrados o ninguno.
  * - **Precios del servidor:** cada tarjeta muestra el `from_price_cents` que calculó la API ({@link priceLabel}).
+ * - **Cada platillo abre su hoja** (1.4.2, CU-042): el nombre de la tarjeta es un enlace a `?producto=<id>` y toda la
+ *   tarjeta responde al toque. Lo agregado se resume en la barra de abajo ({@link OrderBar}).
  *
  * @packageDocumentation
  */
 
 import { Link } from '@tanstack/react-router';
-import { Icon, Money, cx, focusRingNative, restaurantTheme, type BrandMode } from '@umami/ui';
-import { useEffect, useId, useState } from 'react';
+import { fromPublicMenu, priceItem } from '@umami/domain';
+import {
+  BottomBar,
+  Icon,
+  Money,
+  cx,
+  focusRingNative,
+  restaurantTheme,
+  type BrandMode,
+} from '@umami/ui';
+import { useEffect, useId, useMemo, useState } from 'react';
 
+import { useOrder } from '../order/order';
 import type { PublicCategory, PublicProduct, Storefront } from './api';
 import { priceLabel } from './price';
 
@@ -66,10 +78,13 @@ export function StorefrontPage({ page }: { page: Storefront }) {
         {categories.length === 0 ? (
           <p className="text-lg text-ink-secondary">Este restaurante todavía no publica su menú.</p>
         ) : (
-          categories.map((category) => <MenuSection key={category.id} category={category} />)
+          categories.map((category) => (
+            <MenuSection key={category.id} category={category} slug={page.slug} />
+          ))
         )}
       </main>
       <footer className="px-4 py-6 text-center text-xs text-ink-muted">{POWERED_BY}</footer>
+      <OrderBar page={page} />
     </div>
   );
 }
@@ -193,7 +208,7 @@ function SectionNav({ categories }: { categories: readonly PublicCategory[] }) {
 }
 
 /** Una sección del menú: su título y la lista de sus productos. */
-function MenuSection({ category }: { category: PublicCategory }) {
+function MenuSection({ category, slug }: { category: PublicCategory; slug: string }) {
   const anchor = sectionAnchor(category.id);
   return (
     // `scroll-mt-20`: al llegar desde la barra de secciones, el título no queda debajo de la barra fija.
@@ -204,7 +219,7 @@ function MenuSection({ category }: { category: PublicCategory }) {
       <ul className="grid gap-3">
         {category.products.map((product) => (
           <li key={product.id}>
-            <ProductCard product={product} />
+            <ProductCard product={product} slug={slug} />
           </li>
         ))}
       </ul>
@@ -217,9 +232,12 @@ function MenuSection({ category }: { category: PublicCategory }) {
  * `@umami/ui` (`DishTile`): fondo hundido, tinta secundaria y «Agotado por hoy» con su ícono, nunca solo con color ni
  * con transparencia.
  *
- * En la 1.4.2 se vuelve un botón que abre el producto para armarlo.
+ * El nombre es un enlace que abre la hoja del platillo (`?producto=<id>`, 1.4.2). Su `after:` (un recuadro invisible
+ * del tamaño de la tarjeta, porque la tarjeta es `relative`) hace que toda la tarjeta responda al toque, y el lector de
+ * pantalla oye un solo enlace con el nombre del platillo. `resetScroll={false}`: abrir la hoja no sube la página. Una
+ * tarjeta agotada no es enlace: no hay nada que armar.
  */
-export function ProductCard({ product }: { product: PublicProduct }) {
+export function ProductCard({ product, slug }: { product: PublicProduct; slug: string }) {
   const price = priceLabel(product);
   const soldOut = price.kind === 'sold-out';
   // Concepto — `useId`: un id único por tarjeta, estable entre pintadas; la tarjeta se nombra con su título para que un
@@ -229,13 +247,27 @@ export function ProductCard({ product }: { product: PublicProduct }) {
     <article
       aria-labelledby={titleId}
       className={cx(
-        'flex gap-4 rounded-lg border border-border-subtle p-4',
+        'relative flex gap-4 rounded-lg border border-border-subtle p-4',
         soldOut ? 'bg-surface-sunken text-ink-secondary' : 'bg-surface-raised text-ink',
       )}
     >
       <div className="grid min-w-0 flex-1 content-start gap-1">
         <h3 id={titleId} className="text-lg font-bold">
-          {product.name}
+          {soldOut ? (
+            product.name
+          ) : (
+            <Link
+              to="/$slug"
+              params={{ slug }}
+              search={{ producto: product.id }}
+              // Lo que se guarda en el historial: la hoja se abrió desde el menú (para cerrarla regresando).
+              state={{ openedFromMenu: true }}
+              resetScroll={false}
+              className={cx('after:absolute after:inset-0 after:rounded-lg', focusRingNative)}
+            >
+              {product.name}
+            </Link>
+          )}
         </h3>
         {product.description !== null && product.description !== '' && (
           <p className="line-clamp-2 text-sm text-ink-secondary">{product.description}</p>
@@ -282,4 +314,52 @@ function PriceText({ price }: { price: ReturnType<typeof priceLabel> }) {
     case 'unknown':
       return <span className="text-ink-secondary">El precio depende de lo que elijas</span>;
   }
+}
+
+/**
+ * La barra de abajo con el pedido de la sucursal: el último platillo agregado y cuántos van con su total
+ * («Tu pedido · 3 platillos · $660.00»). No aparece mientras el pedido está vacío.
+ *
+ * El total es la vista previa de `@umami/domain` con el menú de la página; el servidor vuelve a cotizar al enviar el
+ * pedido (1.4.4). Un platillo que ya no se puede pedir (se agotó y la página se actualizó) no cuenta; el carrito de la
+ * 1.4.4 lo dirá y dejará quitarlo.
+ *
+ * `aria-live="polite"`: al agregar un platillo, el lector de pantalla lee «Agregaste Ceviche…» sin mover el foco.
+ */
+function OrderBar({ page }: { page: Storefront }) {
+  const lines = useOrder().linesOf(page.slug);
+  const menu = useMemo(() => fromPublicMenu(page.menu), [page.menu]);
+  const last = lines.at(-1);
+  if (last === undefined) return null;
+  let count = 0;
+  let total = 0;
+  for (const line of lines) {
+    const price = priceItem(menu, {
+      productId: line.productId,
+      branchId: page.menu.branch_id,
+      variantId: line.variantId,
+      selections: line.selections,
+      quantity: line.quantity,
+    });
+    if (price.ok) {
+      count += line.quantity;
+      total += price.lineTotalCents;
+    }
+  }
+  return (
+    <BottomBar>
+      <div aria-live="polite" className="mx-auto grid w-full max-w-3xl gap-1">
+        <p className="text-sm text-ink-secondary">
+          Agregaste {last.quantity > 1 ? `${String(last.quantity)} × ` : ''}
+          {last.productName}
+        </p>
+        <p className="flex items-baseline justify-between gap-3 text-lg font-bold">
+          <span>
+            Tu pedido · {count} {count === 1 ? 'platillo' : 'platillos'}
+          </span>
+          <Money cents={total} />
+        </p>
+      </div>
+    </BottomBar>
+  );
 }

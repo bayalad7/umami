@@ -85,6 +85,8 @@ código (ADR-0016). Si un término nuevo aparece en una sesión, se agrega aquí
 | Dirección (de la página de pedidos) | `slug` | La parte del enlace que identifica a la sucursal (`/la-ola-centro`): única en todo Umami. No es el **domicilio** de entrega |
 | Marca (del restaurante) | `brand` (`logo_url`, `brand_color`) | El logo y el color de la empresa que lleva su página de pedidos |
 | Precio desde | `from_price_cents` | El precio más bajo al que hoy se puede pedir un producto, con lo que no está agotado; lo calcula el servidor («desde $150.00») |
+| Hoja del platillo | `ProductSheet` (sobre `Sheet` de `@umami/ui`) | Donde el cliente arma un platillo en la página de pedidos: presentación, opciones, nota y cantidad (`?producto=<id>`, CU-042) |
+| Pedido (antes de enviarlo) | `order` (`OrderLine`) | Lo que el cliente va agregando en la página de pedidos; cada platillo armado es una línea. En la pantalla se dice «Tu pedido», no «carrito» |
 
 ## Términos que **no** se usan
 

@@ -43,6 +43,7 @@ const COMPONENTS = [
   'TextArea',
   'MoneyField',
   'ConfirmDialog',
+  'Sheet',
   'Card',
   'SectionTitle',
   'SumRow',

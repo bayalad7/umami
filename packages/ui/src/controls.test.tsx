@@ -133,6 +133,32 @@ describe('ChoiceGroup de varias opciones', () => {
   });
 });
 
+describe('Choice agotada o sin recargo', () => {
+  it('agotada dice «Agotado», no se puede elegir y no es transparente', () => {
+    render(
+      <ChoiceGroup label="Marisco" size="customer">
+        <Choice value="pescado" label="Pescado" />
+        <Choice value="pulpo" label="Pulpo" soldOut />
+      </ChoiceGroup>,
+    );
+    const pulpo = screen.getByRole('radio', { name: 'Pulpo Agotado' });
+    expect(pulpo).toBeDisabled();
+    // El estilo va en la etiqueta que envuelve al control: fondo hundido, nunca una opacidad.
+    expect(pulpo.closest('label')?.className).not.toMatch(/opacity/);
+  });
+
+  it('un recargo de $0.00 no se escribe: «+ $0.00» no dice nada', () => {
+    render(
+      <ChoiceGroup label="Tortilla">
+        <Choice value="maiz" label="Maíz" extraCents={0} />
+        <Choice value="harina" label="Harina" extraCents={500} />
+      </ChoiceGroup>,
+    );
+    expect(screen.getByRole('radio', { name: 'Maíz' })).toBeInTheDocument();
+    expect(screen.getByRole('radio', { name: /^Harina \+/ })).toBeInTheDocument();
+  });
+});
+
 describe('Stepper', () => {
   it('suma y resta de uno en uno y avisa la cantidad nueva', async () => {
     const onChange = vi.fn();

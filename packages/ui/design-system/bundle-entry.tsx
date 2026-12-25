@@ -34,6 +34,7 @@ export {
   TextArea,
   MoneyField,
   ConfirmDialog,
+  Sheet,
   Card,
   SectionTitle,
   SumRow,

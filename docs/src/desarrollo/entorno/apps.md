@@ -156,6 +156,10 @@ Lo que hace la página (ADR-0029):
 - Cada producto muestra el precio que calculó el servidor: «Desde $150.00», «$45.00» si solo tiene un precio, o
   «Agotado por hoy».
 - Usa siempre el tema claro (los logos suelen venir sobre fondo blanco).
+- Al tocar un producto se abre su hoja (`/<dirección>?producto=<id>`): presentación, preguntas con su regla, nota,
+  cantidad y «Agregar al pedido · $X» con el precio de `@umami/domain` (CU-042). Lo agregado vive en memoria hasta la
+  1.4.4: al recargar se pierde. Para revisarla, en las pruebas del menú de El Machín están el aguachile, el ceviche,
+  la michelada y los productos simples; el combo taquero está en la taquería.
 
 Con `UMAMI_PEDIDOS_DIR=apps/pedidos/dist` en `.env`, la API sirve lo compilado en `http://localhost:8090/<dirección>`,
 como en producción: con el título, las etiquetas para WhatsApp, el color en `theme-color` y los datos de la página

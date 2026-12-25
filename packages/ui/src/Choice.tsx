@@ -159,8 +159,13 @@ export interface ChoiceProps {
   label: string;
   /** Lo que suma la opción al precio, en centavos; se muestra como «+ $25.00». */
   extraCents?: number;
-  /** Esta opción no se puede tocar (por ejemplo, agotada). */
+  /** Esta opción no se puede tocar (por ejemplo, no tiene precio con lo elegido). */
   isDisabled?: boolean;
+  /**
+   * Agotada por hoy: no se puede tocar y lo dice con ícono y la palabra «Agotado» (nunca solo con color ni con
+   * transparencia, `ux/pantallas.md` regla 7). El lector de pantalla lee «Pulpo Agotado».
+   */
+  soldOut?: boolean;
 }
 
 /**
@@ -173,13 +178,14 @@ export interface ChoiceProps {
  * Por qué así: elegida no se comunica solo con color (la palomita y las negritas también lo dicen). El precio extra
  * llega calculado; la opción no suma nada.
  */
-export function Choice({ value, label, extraCents, isDisabled }: ChoiceProps) {
+export function Choice({ value, label, extraCents, isDisabled, soldOut = false }: ChoiceProps) {
   const { mode, size } = useContext(GroupContext);
   const className = cx(
     'inline-flex cursor-pointer items-center gap-2 rounded-md border border-border-strong px-3 text-base text-ink',
     'data-selected:border-accent data-selected:bg-accent-subtle data-selected:font-semibold',
     'data-hovered:bg-surface-sunken data-selected:data-hovered:bg-accent-subtle',
-    'data-disabled:cursor-not-allowed data-disabled:opacity-50',
+    // Deshabilitada: fondo hundido y tinta secundaria, que se siguen leyendo (una opacidad bajaría el contraste).
+    'data-disabled:cursor-not-allowed data-disabled:border-border-subtle data-disabled:bg-surface-sunken data-disabled:text-ink-secondary',
     size === 'staff' ? 'min-h-touch-staff' : 'min-h-touch-customer',
     FOCUS_RING,
   );
@@ -189,21 +195,32 @@ export function Choice({ value, label, extraCents, isDisabled }: ChoiceProps) {
     <>
       {isSelected && <Icon name="ready" size={18} className="text-accent-text" />}
       {label}
-      {extraCents !== undefined && (
-        <span className="font-normal text-sm text-ink-secondary">
-          + <Money cents={extraCents} />
+      {/* Un espacio de texto: sin él, el lector de pantalla leería «PulpoAgotado» (el `gap` de CSS separa a la vista,
+          no en el nombre). En un contenedor flex un espacio suelto no se dibuja. */}
+      {soldOut || (extraCents !== undefined && extraCents !== 0) ? ' ' : null}
+      {soldOut ? (
+        <span className="inline-flex items-center gap-1 text-sm font-semibold">
+          <Icon name="warning" size={16} />
+          Agotado
         </span>
+      ) : (
+        extraCents !== undefined &&
+        extraCents !== 0 && (
+          <span className="font-normal text-sm text-ink-secondary">
+            + <Money cents={extraCents} />
+          </span>
+        )
       )}
     </>
   );
   // React Aria separa cada opción en dos piezas: el «campo» (`RadioField`, `CheckboxField`), que lleva el valor y si
   // está deshabilitada, y el «botón» (`RadioButton`, `CheckboxButton`), que es lo que se toca y se ve.
   return mode === 'single' ? (
-    <RadioField value={value} isDisabled={isDisabled} className="flex">
+    <RadioField value={value} isDisabled={isDisabled === true || soldOut} className="flex">
       <RadioButton className={className}>{children}</RadioButton>
     </RadioField>
   ) : (
-    <CheckboxField value={value} isDisabled={isDisabled} className="flex">
+    <CheckboxField value={value} isDisabled={isDisabled === true || soldOut} className="flex">
       <CheckboxButton className={className}>{children}</CheckboxButton>
     </CheckboxField>
   );

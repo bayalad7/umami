@@ -7,10 +7,11 @@ Grupo de opciones elegibles (`ChoiceGroup`) con sus opciones (`Choice`): de una,
 - `selectionMode`: `single` (por omisión) o `multiple`.
 - `value`, `defaultValue` y `onChange`: la elección es **siempre una lista** de los `value` de cada opción, también en `single`, para que los dos modos se usen igual.
 - `size`: `staff` (48 px, por omisión) o `customer` (44 px).
-- Cada `Choice` lleva `value`, `label`, y opcionalmente `extraCents` (se ve «+ $240.00») e `isDisabled`.
+- Cada `Choice` lleva `value`, `label`, y opcionalmente `extraCents` (se ve «+ $240.00»; con 0 no se escribe nada), `isDisabled` y `soldOut`.
 
 ## Reglas
 
 - Elegida se ve con borde y fondo de acento, en negritas y con una palomita: nunca solo con color.
 - En `single` se recorre con las flechas; en `multiple`, con Tab y espacio.
 - El precio extra llega calculado: la opción no suma nada.
+- Deshabilitada se ve con fondo hundido y tinta secundaria, nunca con transparencia; agotada además dice «Agotado» con el ícono de aviso.

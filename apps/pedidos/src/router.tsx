@@ -11,6 +11,7 @@
  * |---|---|
  * | `/` | Sin restaurante: explica que hay que abrir el enlace que compartió el restaurante |
  * | `/$slug` | La página de pedidos de una sucursal por su dirección pública (`/la-ola-centro`, ADR-0029) |
+ * | `/$slug?producto=<id>` | La misma página con la hoja de un platillo abierta encima (CU-042, ADR-0029 §7) |
  *
  * @packageDocumentation
  */
@@ -25,12 +26,15 @@ import {
   Outlet,
   RouterProvider,
   useRouter,
+  useRouterState,
   type RouterHistory,
 } from '@tanstack/react-router';
 import { Button } from '@umami/ui';
 
-import { StorefrontError, storefrontKey, storefrontQuery } from './storefront/api';
+import { OrderProvider, useOrder } from './order/order';
+import { StorefrontError, storefrontKey, storefrontQuery, type Storefront } from './storefront/api';
 import { readEmbeddedStorefront } from './storefront/embedded';
+import { ProductSheet } from './storefront/ProductSheet';
 import { POWERED_BY, StorefrontPage } from './storefront/StorefrontPage';
 
 /** Lo que el router le pasa a cada ruta: el cliente de la API y la caché de Query. */
@@ -59,6 +63,11 @@ const homeRoute = createRoute({
 const storefrontRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '$slug',
+  // Concepto — `validateSearch`: revisa lo que viene después de `?` en la dirección y dice qué forma tiene. Aquí solo
+  // importa `producto` (el id del platillo abierto); cualquier otra cosa se ignora. Con esto, `useSearch()` y los
+  // `Link` saben que existe `producto` y que es un texto.
+  validateSearch: (search: Record<string, unknown>): { producto?: string } =>
+    typeof search.producto === 'string' ? { producto: search.producto } : {},
   loader: async ({ context, params }) => {
     const { api, queryClient } = context;
     // Si la API escribió los datos de esta misma dirección en el HTML (producción, ADR-0029 §4), se guardan en la caché
@@ -87,14 +96,63 @@ const storefrontRoute = createRoute({
   notFoundComponent: NotFoundScreen,
 });
 
-/** Pinta la página con lo que dejó el `loader` en la caché. */
+/**
+ * Pinta la página con lo que dejó el `loader` en la caché y, si la dirección trae `?producto=<id>`, la hoja de ese
+ * platillo encima.
+ *
+ * Cómo se cierra la hoja: si se abrió desde una tarjeta del menú, se regresa en el historial (igual que el botón
+ * «atrás» del celular, que también la cierra); si alguien llegó con el enlace del platillo, se quita `?producto` sin
+ * salir de la página (regresar lo sacaría del restaurante). Ninguno de los dos mueve la página: el cliente sigue donde
+ * iba en el menú.
+ */
 function StorefrontRouteComponent() {
   const { slug } = storefrontRoute.useParams();
+  const { producto } = storefrontRoute.useSearch();
   const { api } = storefrontRoute.useRouteContext();
+  const navigate = storefrontRoute.useNavigate();
+  const router = useRouter();
+  const order = useOrder();
+  // `useRouterState` lee el estado del router; `select` toma solo lo que importa, para no volver a pintar por lo demás.
+  const openedFromMenu = useRouterState({
+    select: (state) => state.location.state.openedFromMenu === true,
+  });
   // `useSuspenseQuery`: los datos ya están (el `loader` esperó), así que nunca se ve un «cargando». Si la página se
   // vuelve vieja (un minuto), Query la vuelve a pedir en segundo plano y la pinta al llegar.
   const { data } = useSuspenseQuery(storefrontQuery(api, slug));
-  return <StorefrontPage page={data} />;
+
+  const closeSheet = () => {
+    if (openedFromMenu) router.history.back();
+    else void navigate({ search: {}, replace: true, resetScroll: false });
+  };
+  // Un id que no está en el menú (un enlace viejo) o un platillo agotado no abren nada: se ve el menú.
+  const product = producto === undefined ? undefined : findProduct(data, producto);
+  return (
+    <>
+      <StorefrontPage page={data} />
+      {product !== undefined && !product.sold_out && (
+        // `key`: otro platillo empieza con su hoja de cero (sin lo elegido en el anterior).
+        <ProductSheet
+          key={product.id}
+          page={data}
+          product={product}
+          onClose={closeSheet}
+          onAdd={(line) => {
+            order.add(data.slug, line);
+            closeSheet();
+          }}
+        />
+      )}
+    </>
+  );
+}
+
+/** Busca un platillo del menú de la página por su id. */
+function findProduct(page: Storefront, productId: string) {
+  for (const category of page.menu.categories) {
+    const product = category.products.find((p) => p.id === productId);
+    if (product !== undefined) return product;
+  }
+  return undefined;
 }
 
 /** El árbol de rutas. */
@@ -125,13 +183,21 @@ declare module '@tanstack/react-router' {
   interface Register {
     router: AppRouter;
   }
+  // Lo que la app guarda en cada paso del historial, además de la dirección: si la hoja del platillo se abrió desde una
+  // tarjeta del menú (para cerrarla regresando en el historial).
+  interface HistoryState {
+    openedFromMenu?: boolean;
+  }
 }
 
 /** La app: la caché de Query alrededor del router. */
 export function App({ router, queryClient }: { router: AppRouter; queryClient: QueryClient }) {
   return (
     <QueryClientProvider client={queryClient}>
-      <RouterProvider router={router} />
+      {/* El pedido vive aquí, por encima de las rutas: pasar de una sucursal a otra no lo borra. */}
+      <OrderProvider>
+        <RouterProvider router={router} />
+      </OrderProvider>
     </QueryClientProvider>
   );
 }

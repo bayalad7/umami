@@ -32,6 +32,8 @@ El **CU-040** (invitar a una persona con correo) se escribió en la sesión 1.3.
 implementación.
 El **CU-041** (ver el menú y compartirlo) se escribió en la sesión 1.4.1 con las situaciones 8 a 10 de
 [Referentes](../ux/referentes.md) (P-024) y ADR-0029, junto con su implementación.
+El **CU-042** (armar un platillo) detalla el paso 2 de CU-001 y CU-002; se escribió en la sesión 1.4.2 junto con su
+implementación.
 Categorías sin casos todavía: `plataformas/` (fase 3, con el local nuevo).
 
 Los estados y condiciones que mencionan los casos («Recibida», «Abierta», «Sin atender», «Retrasado», «Por cobrar»…) se
@@ -47,6 +49,7 @@ definen en [Estados y transiciones](../conceptos/estados.md); si un caso usa otr
 | [CU-034 · Pedido duplicado por reintento](clientes/cu-034-pedido-duplicado-por-reintento.md) | Cliente | 1.4 | Error | Validado con El Machín |
 | [CU-035 · Pedir fuera de horario](clientes/cu-035-pedir-fuera-de-horario.md) | Cliente | 1.4 | Error | Validado con El Machín |
 | [CU-041 · Ver el menú y compartirlo](clientes/cu-041-ver-el-menu-y-compartirlo.md) | Cliente | 1.4 | Flujo feliz | Implementado en la 1.4.1 |
+| [CU-042 · Armar un platillo](clientes/cu-042-armar-un-platillo.md) | Cliente | 1.4 | Flujo feliz | Implementado en la 1.4.2 |
 
 ### Pedidos y mostrador
 

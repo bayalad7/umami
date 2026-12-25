@@ -132,8 +132,11 @@ export declare function ChoiceGroup(props: ChoiceGroupProps): React.ReactElement
 export interface ChoiceProps {
   value: string;
   label: string;
+  /** El recargo; con 0 no se escribe «+ $0.00». */
   extraCents?: number;
   isDisabled?: boolean;
+  /** Agotada por hoy: deshabilitada, con ícono y «Agotado», fondo hundido (nunca transparencia). */
+  soldOut?: boolean;
 }
 export declare function Choice(props: ChoiceProps): React.ReactElement;
 
@@ -277,6 +280,22 @@ export interface ConfirmDialogProps {
 }
 export declare function ConfirmDialog(props: ConfirmDialogProps): React.ReactElement;
 
+/** Hoja a pantalla completa: flecha para volver y título arriba, contenido que se desliza y barra fija abajo. */
+export interface SheetProps {
+  isOpen: boolean;
+  /** Nombra a la hoja para el lector de pantalla («Ceviche»). */
+  title: string;
+  /** La flecha de arriba o Esc. */
+  onClose: () => void;
+  /** Lo que dice la flecha al lector de pantalla (por omisión, «Volver»). */
+  backLabel?: string;
+  children: React.ReactNode;
+  /** La acción principal, fija abajo. */
+  footer?: React.ReactNode;
+  size?: ButtonSize;
+}
+export declare function Sheet(props: SheetProps): React.ReactElement;
+
 /** Tarjeta: superficie elevada con borde sutil. */
 export interface CardProps {
   children: React.ReactNode;
@@ -367,6 +386,7 @@ declare global {
       TextArea: typeof TextArea;
       MoneyField: typeof MoneyField;
       ConfirmDialog: typeof ConfirmDialog;
+      Sheet: typeof Sheet;
       Card: typeof Card;
       SectionTitle: typeof SectionTitle;
       SumRow: typeof SumRow;

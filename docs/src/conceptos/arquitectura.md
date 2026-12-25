@@ -61,6 +61,8 @@ menú: las secciones, el editor de productos con su tabla de precios y la vista 
 áreas de caja, mesas, cocina y reparto todavía son avisos que se llenan en los sprints siguientes. Desde la 1.4.1 está
 también `apps/pedidos`, la web de los clientes: la página de cada sucursal por su dirección pública, con la marca del
 restaurante, sus secciones y el «precio desde» de cada producto ([ADR-0029](../adr/0029-pagina-de-pedidos-direccion-marca-y-prerender.md)).
+Desde la 1.4.2, el cliente arma ahí cada platillo en una hoja (`?producto=<id>`) con el precio en vivo de
+`@umami/domain`, y lo que agrega queda en un pedido en memoria con su barra (ADR-0029 §7, CU-042).
 En desarrollo la sirve Vite; con `UMAMI_PEDIDOS_DIR`, la sirve la API ya compilada, con el título, las etiquetas `og:`
 para WhatsApp y los datos dentro del HTML (`httpapi.PedidosApp`, fuera del contrato; ver «La página de pedidos» abajo).
 Lo marcado con línea punteada se diseñó y llega en el sprint indicado.
@@ -141,7 +143,7 @@ flowchart TB
 
     subgraph apps["apps/"]
         WEB["web<br/>entrada, tablet con PIN, invitación,<br/>empresa, sucursal, guardas por rol<br/>y administración del menú"]
-        PED["pedidos<br/>página de cada sucursal por su dirección:<br/>marca, secciones y precio desde"]
+        PED["pedidos<br/>página de cada sucursal por su dirección:<br/>marca, secciones, precio desde<br/>y hoja para armar el platillo"]
     end
 
     WEB --> APIC

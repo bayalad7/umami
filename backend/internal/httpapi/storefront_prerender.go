@@ -73,6 +73,7 @@ type prerenderCategory struct {
 // prerenderProduct es la tarjeta de un producto en la plantilla.
 type prerenderProduct struct {
 	TitleID     string // El id del título, que nombra la tarjeta (aria-labelledby).
+	Href        string // «/<dirección>?producto=<id>»: abre la hoja del platillo (1.4.2). No se usa si está agotado.
 	Name        string
 	Description string  // Vacía si no tiene (React tampoco la pinta vacía).
 	ImageURL    *string // nil si no tiene foto.
@@ -134,7 +135,10 @@ func renderStorefrontPage(p storefrontJSON) ([]byte, error) {
 		}
 		category := prerenderCategory{Anchor: "seccion-" + c.ID.String(), Name: c.Name}
 		for _, product := range c.Products {
+			// El enlace es el mismo que escribe el Link de ProductCard. La dirección (solo minúsculas, números y guiones)
+			// y el id (un UUID) no llevan nada que escapar; aun así, html/template revisa el href al escribirlo.
 			card := prerenderProduct{TitleID: "producto-" + product.ID.String() + "-titulo", Name: product.Name,
+				Href:     "/" + p.Slug + "?producto=" + product.ID.String(),
 				ImageURL: product.ImageURL, Price: priceLabel(product)}
 			if product.Description != nil {
 				card.Description = *product.Description

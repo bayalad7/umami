@@ -53,9 +53,14 @@
       <ul class="grid gap-3">
         {{range .Products}}
         <li>
-          <article aria-labelledby="{{.TitleID}}" class="flex gap-4 rounded-lg border border-border-subtle p-4 {{if eq .Price.Kind "sold-out"}}bg-surface-sunken text-ink-secondary{{else}}bg-surface-raised text-ink{{end}}">
+          <article aria-labelledby="{{.TitleID}}" class="relative flex gap-4 rounded-lg border border-border-subtle p-4 {{if eq .Price.Kind "sold-out"}}bg-surface-sunken text-ink-secondary{{else}}bg-surface-raised text-ink{{end}}">
             <div class="grid min-w-0 flex-1 content-start gap-1">
-              <h3 id="{{.TitleID}}" class="text-lg font-bold">{{.Name}}</h3>
+              {{/* El nombre abre la hoja del platillo; su after: cubre la tarjeta para que toda responda al toque. */}}
+              <h3 id="{{.TitleID}}" class="text-lg font-bold">
+                {{- if eq .Price.Kind "sold-out"}}{{.Name}}
+                {{- else}}<a href="{{.Href}}" class="after:absolute after:inset-0 after:rounded-lg {{$.FocusRing}}">{{.Name}}</a>
+                {{- end -}}
+              </h3>
               {{with .Description}}<p class="line-clamp-2 text-sm text-ink-secondary">{{.}}</p>{{end}}
               <p class="mt-1 text-base">
                 {{- if eq .Price.Kind "sold-out"}}<span class="flex items-center gap-1 font-semibold">{{$.WarningIcon}}Agotado por hoy</span>

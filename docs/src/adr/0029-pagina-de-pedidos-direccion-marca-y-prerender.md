@@ -82,6 +82,21 @@ declarada en cada consulta (ADR-0011), y ninguna dependencia nueva sin ADR.
    Go y la calculadora de referencia. `@umami/domain` no lo calcula: la pantalla solo lo muestra.
 6. **Por ahora la página no se instala como app.** Para instalarla, cada restaurante necesita su propio manifiesto e
    íconos de 192 y 512 px hechos con su logo, y eso depende de poder subir imágenes (P-076, 1.6.1). Queda en P-092.
+7. **Armar un platillo (sesión 1.4.2, CU-042).**
+   - **La hoja del platillo va en la dirección:** `/{slug}?producto=<id>`, en la misma ruta del menú y con el menú
+     debajo. Así el botón «Atrás» del celular la cierra, el enlace abre directo un platillo y el menú no pierde su
+     lugar. Al cerrarla con la flecha o con Esc: si se abrió desde el menú, se regresa en el historial; si se entró
+     directo con el enlace, se reemplaza la dirección por la del menú (no se sale de la página).
+   - **La tarjeta del producto es un enlace** (`<a href="/{slug}?producto=<id>">` en su nombre, que cubre toda la
+     tarjeta), también en la primera vista que escribe Go: antes del JavaScript, tocarla abre la misma página con el
+     platillo, que se muestra en cuanto carga la app. Un producto agotado no es enlace.
+   - **El precio de la hoja es la vista previa de `@umami/domain`** (`priceItem`, `offeredOptions`), probada con los
+     casos compartidos; el servidor lo vuelve a calcular al recibir la orden (1.4.3). Solo se ofrecen las opciones que
+     tienen precio con lo ya elegido.
+   - **El pedido vive en memoria** (un contexto de React por sucursal) hasta la 1.4.4, que lo guarda en el
+     dispositivo; recargar la página lo pierde. Cada línea guarda el producto, la presentación, lo elegido, la nota
+     (hasta 200 caracteres) y la cantidad (de 1 a 99), no el precio: el total de la barra se recalcula con el menú.
+   - La hoja es un componente de `@umami/ui` (`Sheet`), porque las apps no importan React Aria directo.
 
 ## Alternativas consideradas
 
@@ -96,6 +111,9 @@ declarada en cada consulta (ADR-0011), y ninguna dependencia nueva sin ADR.
 | Go dibuja el menú con `html/template` | HTML completo sin Node | Repite en Go la pantalla de React; dos lugares que se separan con el tiempo |
 | **«Precio desde» en el servidor (elegida)** | La pantalla no calcula precios; un solo cálculo, probado con casos | El menú público crece un campo por producto y tarda un poco más en armarse |
 | «Precio desde» en `@umami/domain` | Sin cambiar el contrato | La pantalla calcularía precios; habría que mantener el cálculo en dos lenguajes |
+| **Hoja del platillo con `?producto` en la dirección (elegida)** | «Atrás» la cierra; enlace a un platillo; el menú queda debajo y no pierde su lugar | Cerrar distingue si se abrió desde el menú o se entró directo |
+| Hoja con estado local, sin cambiar la dirección | Más sencilla | «Atrás» sale de la página con todo lo armado; no hay enlace a un platillo |
+| Ruta propia del platillo (`/{slug}/p/{id}`) | Dirección más limpia | Otra página: el menú se vuelve a pintar y pierde su lugar; Go tendría que servir otra ruta |
 
 ## Consecuencias
 

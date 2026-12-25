@@ -1,0 +1,87 @@
+<!-- @dsCard group="Controles" height=520 -->
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <title>Sheet — vista previa</title>
+  </head>
+  <body style="margin: 0">
+    <div
+      id="root"
+      style="
+        display: grid;
+        max-width: 520px;
+        gap: var(--space-3);
+        padding: var(--space-4);
+        background: var(--color-surface-canvas);
+        color: var(--color-ink);
+        font-family: var(--font-sans);
+      "
+    ></div>
+    <script>
+      // El bundle trae React 19 y los componentes en window.UmamiUI (React 19 no tiene versión de CDN).
+      var U = window.UmamiUI;
+      var h = U.React.createElement;
+      function Demo() {
+        var open = U.React.useState(true);
+        var size = U.React.useState(['medio']);
+        return h(
+          'div',
+          null,
+          h(
+            U.Button,
+            {
+              variant: 'secondary',
+              onPress: function () {
+                open[1](true);
+              },
+            },
+            'Abrir el ceviche',
+          ),
+          h(
+            U.Sheet,
+            {
+              isOpen: open[0],
+              title: 'Ceviche',
+              backLabel: 'Volver al menú',
+              onClose: function () {
+                open[1](false);
+              },
+              footer: h(
+                U.Button,
+                { variant: 'primary', size: 'customer' },
+                'Agregar al pedido · $150.00',
+              ),
+            },
+            h(
+              U.ChoiceGroup,
+              {
+                label: 'Tamaño',
+                description: 'Elige 1',
+                size: 'customer',
+                value: size[0],
+                onChange: size[1],
+              },
+              h(U.Choice, { value: 'medio', label: '½ litro' }),
+              h(U.Choice, { value: 'litro', label: 'Litro' }),
+              h(U.Choice, { value: 'kilo', label: 'Kilo' }),
+            ),
+            h(
+              U.ChoiceGroup,
+              {
+                label: 'Marisco',
+                description: 'Elige hasta 4',
+                selectionMode: 'multiple',
+                size: 'customer',
+              },
+              h(U.Choice, { value: 'pescado', label: 'Pescado' }),
+              h(U.Choice, { value: 'camaron', label: 'Camarón' }),
+              h(U.Choice, { value: 'pulpo', label: 'Pulpo', soldOut: true }),
+            ),
+          ),
+        );
+      }
+      U.createRoot(document.getElementById('root')).render(h(Demo));
+    </script>
+  </body>
+</html>
