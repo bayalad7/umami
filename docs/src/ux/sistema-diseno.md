@@ -349,7 +349,8 @@ o proyecto.
   siete SVG del isotipo y la portada.
 - **Cómo crece:** la 0.2.4 sumó los componentes de `@umami/ui` (README, vista previa y bundle con React 19); la
   0.2.5, los patrones por rol y la guía de voz; la 1.3.5 (P-085), las fichas de los controles de la 1.3.4 y del editor
-  de menú (22 componentes). Se actualiza solo con el sí de Benjamín, mandando únicamente los archivos de `project/`
+  de menú (22 componentes); la 1.4.2, `RepeatChoiceGroup`, `Sheet`, `Choice` agotada e `isClearable` (24 fichas). Se
+  actualiza solo con el sí de Benjamín, mandando únicamente los archivos de `project/`
   que cambiaron y el índice (`design-system.json`) al final.
 - **Cómo se genera:** los archivos viven en `packages/ui/design-system/project/`. `tokens.json` lo genera
   `scripts/tokens.mjs` desde `tokens.css` (y `pnpm lint` falla si quedó viejo); el bundle de componentes lo arma

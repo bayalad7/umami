@@ -238,8 +238,8 @@
   },
   "lastChange": {
     "by": "Benjamín",
-    "at": "2026-12-24T22:59:00Z",
+    "at": "2026-12-25T01:27:00Z",
     "via": "Claude Code",
-    "note": "Sesión 1.4.1: tokens del color del restaurante en su página de pedidos (color-brand, color-on-brand y color-brand-stripe), que restaurantTheme() cambia solo si el color se lee."
+    "note": "Sesión 1.4.2: RepeatChoiceGroup (opciones que se repiten, con contador) y Sheet (hoja a pantalla completa para armar un platillo); Choice con soldOut y sin «+ $0.00», ChoiceGroup con isClearable; regla «Obligatorio · hasta N» en los patrones."
   }
 }
