@@ -57,7 +57,8 @@ y reglas de precio) y [ADR-0023](../adr/0023-convenciones-del-modelo-de-datos.md
 9. **Eventos y auditoría:** cada transición escribe un evento (`domain_events`) en la misma transacción
    (ADR-0006) y las acciones delicadas, una fila en `audit_log` (§Auditoría). Son dos cosas distintas.
 10. **Idempotencia (ADR-0013):** `idempotency_keys` guarda la respuesta de cada escritura; `orders` tiene además su
-    llave única `(company_id, idempotency_key)` para que un reintento no cree otra orden (CU-034).
+    llave única `(branch_id, idempotency_key)` para que un reintento no cree otra orden (CU-034, ADR-0030): quien pide en
+    la web no tiene sesión, y `idempotency_keys` es por persona.
 
 11. **Comentarios obligatorios en español:** toda tabla y toda columna lleva `COMMENT ON TABLE` / `COMMENT ON COLUMN`
     en español de México, escrito en la misma migración que la crea. El comentario dice qué guarda, en qué unidad
@@ -93,7 +94,7 @@ y reglas de precio) y [ADR-0023](../adr/0023-convenciones-del-modelo-de-datos.md
 
 ## Qué existe hoy en la base
 
-Desde la sesión 1.3.4 hay 36 tablas en el esquema `public` (31 con RLS forzado; las 5 sin RLS son catálogos del SAT),
+Desde la sesión 1.4.3 hay 46 tablas en el esquema `public` (41 con RLS forzado; las 5 sin RLS son catálogos del SAT),
 31 funciones en el esquema `auth` y, desde la 1.4.1, dos en `public` (`open_branch_company` y `open_storefront`, las
 puertas que dicen de qué empresa es una sucursal antes de declarar la empresa). Lo demás de este documento es diseño y se
 crea en su sprint.
@@ -119,6 +120,9 @@ coinciden con este documento, manda la base y se corrige aquí.
 | `00011_menu_api` | 1.3.2 | `idempotency_keys`; `menu_snapshots.format`; la función `open_branch_company` (con su política de lectura en `branches`); nombres únicos solo entre lo no archivado en categorías, productos, presentaciones, grupos, opciones y estaciones |
 | `00012_invitations` | 1.3.4 | `invitations`; la función `auth.invitation_company` y los tipos `invitation_created` e `invitation_accepted` en `auth_events` |
 | `00013_storefront` | 1.4.1 | La página de pedidos (ADR-0029): `companies.logo_url` y `companies.brand_color`; `branches.slug`, única en todo Umami entre las sucursales no archivadas (`branches_slug_key`); la función `open_storefront`, que busca una dirección sin declarar empresa |
+| `00014_online_ordering` | 1.4.3 | Los pedidos en línea de una sucursal (ADR-0030): `branch_settings`, `branch_payment_options`, `service_hours` y `closed_days` |
+| `00015_orders` | 1.4.3 | La orden en línea (ADR-0030): `orders`, `deliveries`, `order_items`, `order_item_options`, `order_item_taxes` y `folio_counters` |
+| `00016_ordering_review` | 1.4.3 | Ninguna: `closed_days.updated_by` y la API ya no puede modificar `order_item_taxes` |
 
 El comentario en español del esquema `public` (P-075) no está en una migración sino en `bootstrap/roles.sql`: el
 esquema es del dueño de la base y solo el bootstrap, que corre como superusuario, lo puede comentar.
@@ -200,6 +204,7 @@ erDiagram
 | `membership_roles` | [S] | Los roles de un usuario en esa sucursal |
 | `devices` | [S] | Tablet, pantalla de cocina o caja registrada |
 | `branch_settings` | [S] | Configuración de la sucursal, una fila |
+| `branch_payment_options` | [S] | Formas de pago de los pedidos en línea, por modalidad |
 | `service_hours` | [S] | Días y horas de pedidos en línea |
 | `closed_days` | [S] | Festivos y cierres |
 
@@ -308,15 +313,24 @@ se llaman desde `store/auth.go` y `store/devices.go`.
 `companies` y `branches` también llevan `created_by → users` (nulo si lo creó la semilla o el sistema), desde la
 migración `00003`.
 
-**`branch_settings`** (una fila por sucursal): `online_orders_paused bool`, `prep_minutes_scheduled int = 30`
-(CU-010), `unattended_level1_minutes int = 5`, `unattended_level2_minutes int = 10` (CU-027),
-`duplicate_window_minutes int` (CU-034), `accepted_payment_methods text[]` (subconjunto de `cash`, `transfer`,
-`card` y `online`: las formas de pago que acepta la sucursal). Los umbrales de retraso viven en
-`stations`.
+**`branch_settings`** (una fila por sucursal; **creada en la `00014`**; sin fila valen los valores de fábrica):
+`online_orders_paused bool`, `online_cutoff_time time null` (hasta esa hora del día anterior se puede pedir para un día;
+nula = sin corte), `prep_minutes int = 30` (CU-010), `max_days_ahead int = 14`, `online_version int` (de aquí sale el
+`ETag`) y `updated_by`. Llegan en la 1.5: `unattended_level1_minutes int = 5`, `unattended_level2_minutes int = 10`
+(CU-027) y `duplicate_window_minutes int` (CU-034). Los umbrales de retraso viven en `stations`.
 
-**`service_hours`:** `weekday int (0–6)`, `slot_time time` (cada hora disponible: 13:00, 13:30…),
-`cutoff_time time` (hora de corte, 21:00) y `service_mode text`. **`closed_days`:** `day date`, `reason text`.
-`UNIQUE (branch_id, day)`. Los días y horas reales están por confirmar (P-031).
+**`branch_payment_options`** (`00014`): `service_mode`, `method CHECK (cash|transfer)`, `timing CHECK
+(prepay|on_receipt)`, `archived_at`. `PK (branch_id, service_mode, method, timing)`. Reemplaza al
+`accepted_payment_methods text[]` del diseño original, que no decía en qué modalidad ni cuándo se paga; el efectivo
+siempre es `on_receipt` (`CHECK`). La tarjeta llega en la 3.2.
+
+**`service_hours`** (`00014`): `weekday smallint` (0–6, 0 es domingo; **día de operación**), `service_mode`, `starts_at
+time`, `ends_at time` (incluida; si es menor que `starts_at`, es del día siguiente del calendario), `slot_minutes int`
+(cada cuánto se ofrece una hora) y `archived_at`. El diseño original tenía una fila por hora (`slot_time`); ver
+ADR-0030. Guardar horarios nuevos archiva los anteriores. Que no se encimen lo revisa Go (`ordering.Settings.Validate`).
+
+**`closed_days`** (`00014`): `day date`, `reason text null`, `archived_at` (se volvió a abrir), `created_by` (quién lo cerró
+primero) y `updated_by` (quién hizo el último cambio, `00016`). `PK (branch_id, day)`.
 
 ## Catálogo (`catalog`)
 
@@ -584,45 +598,51 @@ erDiagram
 | `order_tables` | [S] | Las mesas de una orden (se pueden unir varias) |
 | `order_items` | [S] | **Un artículo**, con id propio |
 | `order_item_options` | [S] | Las opciones elegidas de un artículo |
+| `order_item_taxes` | [S] | Los impuestos de un artículo, copiados al pedir |
 | `folio_counters` | [S] | Contador de folios por sucursal y día |
 
 **`areas`:** `name text`, `sort int`. **`dining_tables`:** `area_id → areas`, `number text`, `seats int`, `archived_at`.
 `UNIQUE (branch_id, number)`.
 
-**`orders`:**
+**`orders`** (**creada en la `00015`** con lo que usa un pedido de la web; las columnas marcadas con † llegan con su
+sesión: confirmar y clientes en la 1.5, sala en la 2.2, plataformas en la 3.3):
 
 | Campo | Tipo | Notas |
 |---|---|---|
 | `folio` | `text` | `MACH-20261127-003`. `UNIQUE (branch_id, folio)` |
-| `business_date` | `date` | Día de operación |
+| `business_date` | `date` | Día de operación en que se recibió (y el del folio) |
+| `delivery_date` | `date` | Día de operación en que se entrega: con su menú y lo agotado de ese día se revisó |
 | `channel` | `text CHECK (floor\|counter\|web\|whatsapp\|phone\|rappi\|uber_eats\|didi_food)` | De dónde vino |
 | `service_mode` | `text CHECK (dine_in\|pickup\|delivery)` | Modalidad |
 | `status` | `text CHECK (received\|open\|closed\|rejected\|cancelled)` | [Orden](estados.md#orden) |
-| `payment_timing` | `text CHECK (prepay\|on_receipt)` | Si se paga por adelantado (retiene la orden) |
-| `customer_id` | `uuid null → customers` | Nulo en sala y mostrador sin nombre |
-| `counter_name` | `text null` | Nombre o turno del mostrador («Juan», «#14») |
-| `guests` | `int null` | Comensales |
-| `taken_by` | `uuid null → users` | **Quién atendió** (CU-004); nulo hasta que alguien confirma un pedido de la web |
-| `confirmed_at` | `timestamptz null` | Cuando pasó de `received` a `open` |
-| `released_at` | `timestamptz null` | Cuando salió de la retención por pago (`order.released`) |
+| `payment_method`, `payment_timing` | `text CHECK (cash\|transfer)`, `text CHECK (prepay\|on_receipt)` | Cómo y cuándo dijo que paga; por adelantado retiene la orden. No es un pago (`payments`) |
+| `customer_name`, `customer_phone`, `customer_phone_key` | `text`, `text`, `char(10)` | Quién pide, como lo escribió, y los últimos 10 dígitos. Obligatorios en la web |
+| `notes` | `text null` | Nota para todo el pedido (hasta 200) |
+| `menu_version` | `int` | Versión del menú con la que se cotizó |
+| `customer_id` † | `uuid null → customers` | Nulo en sala y mostrador sin nombre |
+| `counter_name` † | `text null` | Nombre o turno del mostrador («Juan», «#14») |
+| `guests` † | `int null` | Comensales |
+| `taken_by` † | `uuid null → users` | **Quién atendió** (CU-004); nulo hasta que alguien confirma un pedido de la web |
+| `confirmed_at` † | `timestamptz null` | Cuando pasó de `received` a `open` |
+| `released_at` † | `timestamptz null` | Cuando salió de la retención por pago (`order.released`) |
 | `scheduled_for` | `timestamptz null` | Pedido programado |
-| `promised_from`, `promised_to` | `timestamptz null` | Hora estimada («entre 14:00 y 14:10») |
-| `bill_requested_at` | `timestamptz null` | «Pidió la cuenta» |
+| `promised_from`, `promised_to` † | `timestamptz null` | Hora estimada («entre 14:00 y 14:10») |
+| `bill_requested_at` † | `timestamptz null` | «Pidió la cuenta» |
 | `items_total_cents` | `cents` | Consumo: suma de artículos cobrables |
-| `delivery_fee_cents` | `cents` | Envío (no entra a la cuenta, CU-018) |
-| `total_cents` | `cents` | Consumo + envío: lo que ve el cliente |
+| `delivery_fee_cents` | `cents null` | Envío (no entra a la cuenta, CU-018); 0 si no es a domicilio y nulo mientras esté por confirmar |
+| `total_cents` | `cents` | Consumo + envío, si ya se conoce: lo que ve el cliente |
 | `currency` | `char(3)` | `MXN` |
-| `closed_at`, `cancelled_at` | `timestamptz null` | |
-| `reason` | `text null` | Motivo de rechazo o cancelación |
-| `decided_by`, `authorized_by` | `uuid null → users` | Quién rechazó o canceló, y quién autorizó |
-| `idempotency_key` | `text null` | `UNIQUE (company_id, idempotency_key)` (CU-034) |
-| `source_ref` | `text null` | Id de origen en una plataforma (Rappi…): ver `external_orders` |
+| `closed_at`, `cancelled_at` † | `timestamptz null` | |
+| `reason` † | `text null` | Motivo de rechazo o cancelación |
+| `decided_by`, `authorized_by` † | `uuid null → users` | Quién rechazó o canceló, y quién autorizó |
+| `idempotency_key`, `request_hash` | `text null` | `UNIQUE (branch_id, idempotency_key)` (CU-034) y la huella de la petición: la misma llave con otro contenido es un error |
+| `source_ref` † | `text null` | Id de origen en una plataforma (Rappi…): ver `external_orders` |
 | `version` | `int` | Control de concurrencia |
 
 **`order_tables`:** `order_id`, `table_id → dining_tables`, `PK (order_id, table_id)`. Una mesa solo puede estar en
 **una** orden abierta (índice único parcial sobre `status = 'open'`, CU-007).
 
-**`order_items`** — corrige la llave primaria del esquema anterior (`sucursal, orden, cuenta, producto`, que impedía
+**`order_items`** (**creada en la `00015`**; las columnas marcadas con † llegan en la fase 2) — corrige la llave primaria del esquema anterior (`sucursal, orden, cuenta, producto`, que impedía
 pedir dos aguachiles distintos):
 
 | Campo | Tipo | Notas |
@@ -630,31 +650,39 @@ pedir dos aguachiles distintos):
 | `id` | `uuid` | Propio. **Dos aguachiles con distinto picor son dos filas** |
 | `order_id` | `uuid → orders` | |
 | `seq` | `int` | Número de renglón. `UNIQUE (order_id, seq)` |
-| `check_id` | `uuid null → checks` | A qué cuenta pertenece (solo si se dividió por platillo) |
-| `ticket_id` | `uuid null → tickets` | Comanda que lo lleva; nulo mientras `draft` |
+| `check_id` † | `uuid null → checks` | A qué cuenta pertenece (solo si se dividió por platillo) |
+| `ticket_id` † | `uuid null → tickets` | Comanda que lo lleva; nulo mientras `draft` |
 | `product_id`, `variant_id` | `uuid → products, variants` | Referencias; el texto es la instantánea |
 | `product_name`, `variant_name` | `text` | Instantánea |
 | `quantity` | `int` de 1 a 999 | El tope es `MAX_QUANTITY` de los casos de precio y `catalog.MaxQuantity` (sesión 1.1.3): con él, el total nunca se sale de los enteros |
 | `unit_price_cents` | `cents` | Congelado, **ya con los recargos de opciones** |
 | `price_rule_id` | `uuid → price_rules` | Con qué regla se calculó (para auditar) |
 | `line_total_cents` | `cents` | `unit_price_cents × quantity` |
-| `tax_rate_bps` | `int` | Instantánea de la tasa del producto. *Se ajusta al crear la tabla (2.x/3.1): será la instantánea de los renglones del perfil (`tax_profile_lines`, en millonésimas)* |
+| `tax_object_code`, `tax_included` | `char(2) → tax_objects`, `bool` | Datos fiscales del perfil del producto al pedir; sus impuestos, en `order_item_taxes` |
 | `notes` | `text null` | Texto libre (lo que no tiene opción: «sin cebolla») |
-| `course` | `text CHECK (starter\|main\|other)` | El tiempo («entradas», «fuertes») |
+| `course` † | `text CHECK (starter\|main\|other)` | El tiempo («entradas», «fuertes») |
 | `status` | `text CHECK (draft\|pending\|preparing\|ready\|delivered\|cancelled)` | [Artículo](estados.md#artículo-de-la-orden) |
-| `station_id` | `uuid → stations` | A dónde va (instantánea del ruteo) |
-| `charged` | `bool = true` | En `cancelled`: `true` = se sigue cobrando (A9); `false` = no |
-| `is_addition` | `bool` | Enviado a una comanda ya abierta («Agregado») |
-| `sent_at`, `started_at`, `ready_at`, `delivered_at` | `timestamptz null` | Los relojes de cocina |
-| `cancel_reason` | `text null` | |
-| `cancelled_by`, `authorized_by` | `uuid null → users` | |
+| `station_id` † | `uuid → stations` | A dónde va (instantánea del ruteo) |
+| `charged` † | `bool = true` | En `cancelled`: `true` = se sigue cobrando (A9); `false` = no |
+| `is_addition` † | `bool` | Enviado a una comanda ya abierta («Agregado») |
+| `sent_at`, `started_at`, `ready_at`, `delivered_at` † | `timestamptz null` | Los relojes de cocina |
+| `cancel_reason` † | `text null` | |
+| `cancelled_by`, `authorized_by` † | `uuid null → users` | |
 | `version` | `int` | |
 
-**`order_item_options`:** `order_item_id → order_items`, `group_id`, `option_id` (referencias), `group_name`,
-`option_name` (instantánea), `price_delta_cents cents`. `PK (order_item_id, group_id, option_id)`. **Cambiar una
+**`order_item_options`** (`00015`): `order_item_id → order_items`, `group_id`, `option_id` (referencias), `seq`,
+`group_name`, `option_name` (instantánea), `quantity int` y `price_delta_cents cents`. `PK (order_item_id, group_id,
+option_id)`. Guarda también la opción por omisión que se puso sola. `quantity` no estaba en el diseño original: sin ella,
+un combo con dos tacos de pastor no cabía en la llave.
+
+**`order_item_taxes`** (`00015`): `order_item_id`, `tax_code → taxes`, `factor_type`, `rate_micros null` (nula si es
+Exento), `seq`. `PK (order_item_id, tax_code)`. Los impuestos que tenía el perfil del producto al pedir: si la tasa
+cambia, la venta se factura con la suya (3.1). La API solo puede agregarlos, no modificarlos.
+
+**Cambiar una
 opción** (CU-028) cambia estas filas y el precio, y la versión anterior queda en `audit_log` (`item.changed`).
 
-**`folio_counters`:** `business_date date`, `kind text` (`order`, `ticket`), `last_value int`. `PK (branch_id,
+**`folio_counters`** (`00015`): `business_date date`, `kind text` (`order`; `ticket` llega en la 2.3), `last_value int`. `PK (branch_id,
 business_date, kind)`. Se incrementa con `UPDATE … RETURNING` dentro de la transacción que crea la orden.
 
 ## Cocina (`kitchen`)
@@ -761,7 +789,8 @@ están en CU-017.
 
 **`couriers`:** `name text`, `phone text`, `provider text` (el proveedor externo; después, `own`), `archived_at`.
 
-**`deliveries`:** `order_id → orders` (**una** por orden, `UNIQUE (order_id)`), `status text CHECK (pending|requested|out|
+**`deliveries`** (**creada en la `00015`** con `order_id`, `status`, `address_text` y `address_references`; lo demás llega en
+la 1.4.5 y la 3.4): `order_id → orders` (**una** por orden, `UNIQUE (order_id)`), `status text CHECK (pending|requested|out|
 delivered|failed|cancelled)`, `courier_id → couriers null` (el del intento actual), `address_text text`,
 `address_lat/lng numeric`, `address_notes text` (instantánea del domicilio), `customer_address_id → customer_addresses
 null`, `distance_m int`, `charged_km int`, `rate_kind text CHECK (normal|rain)`, `fee_cents cents` (**lo que se le cobra

@@ -1,0 +1,44 @@
+{
+  "method": "POST",
+  "path": "/v1/branches/{branch_id}/orders",
+  "status": 201,
+  "content_type": "application/json; charset=utf-8",
+  "body": {
+    "created_at": "2026-12-02T19:40:00Z",
+    "currency": "MXN",
+    "delivery_fee_cents": null,
+    "folio": "CEN-20261202-001",
+    "items": [
+      {
+        "line_total_cents": 5000,
+        "notes": null,
+        "options": [
+          {
+            "group_name": "Proteína",
+            "option_name": "Pastor",
+            "quantity": 1
+          },
+          {
+            "group_name": "Tortilla",
+            "option_name": "Maíz",
+            "quantity": 1
+          }
+        ],
+        "product_name": "Taco",
+        "quantity": 2,
+        "unit_price_cents": 2500,
+        "variant_name": "Unidad"
+      }
+    ],
+    "items_total_cents": 5000,
+    "notes": null,
+    "payment": {
+      "method": "transfer",
+      "timing": "prepay"
+    },
+    "scheduled_for": "2026-12-02T19:40:00Z",
+    "service_mode": "delivery",
+    "status": "received",
+    "total_cents": 5000
+  }
+}

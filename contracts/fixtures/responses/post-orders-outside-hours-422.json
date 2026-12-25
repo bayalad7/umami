@@ -1,0 +1,82 @@
+{
+  "method": "POST",
+  "path": "/v1/branches/{branch_id}/orders",
+  "status": 422,
+  "content_type": "application/problem+json",
+  "body": {
+    "code": "OUTSIDE_SERVICE_HOURS",
+    "detail": "Las 13:10 ya no están disponibles. Elige otra hora.",
+    "instance": "/v1/branches/019350a4-0000-7000-8000-000000000001/orders",
+    "order_slots": {
+      "branch_id": "019350a4-0000-7000-8000-000000000001",
+      "business_date": "2026-12-02",
+      "modes": [
+        {
+          "asap_available": false,
+          "days": [
+            {
+              "date": "2026-12-02",
+              "slots": [
+                {
+                  "local_time": "13:00",
+                  "starts_at": "2026-12-02T19:40:00Z"
+                },
+                {
+                  "local_time": "13:30",
+                  "starts_at": "2026-12-02T19:40:00Z"
+                },
+                {
+                  "local_time": "14:00",
+                  "starts_at": "2026-12-02T19:40:00Z"
+                }
+              ]
+            }
+          ],
+          "service_mode": "pickup"
+        },
+        {
+          "asap_available": false,
+          "days": [
+            {
+              "date": "2026-12-02",
+              "slots": [
+                {
+                  "local_time": "13:00",
+                  "starts_at": "2026-12-02T19:40:00Z"
+                },
+                {
+                  "local_time": "13:30",
+                  "starts_at": "2026-12-02T19:40:00Z"
+                },
+                {
+                  "local_time": "14:00",
+                  "starts_at": "2026-12-02T19:40:00Z"
+                }
+              ]
+            }
+          ],
+          "service_mode": "delivery"
+        }
+      ],
+      "now": "2026-12-02T19:40:00Z",
+      "paused": false,
+      "payment_options": [
+        {
+          "method": "cash",
+          "service_mode": "pickup",
+          "timing": "on_receipt"
+        },
+        {
+          "method": "transfer",
+          "service_mode": "delivery",
+          "timing": "prepay"
+        }
+      ],
+      "timezone": "America/Mexico_City"
+    },
+    "request_id": "req_test",
+    "status": 422,
+    "title": "Esa hora no está disponible",
+    "type": "/problems/outside-service-hours"
+  }
+}

@@ -28,8 +28,9 @@ negocio nuevo tendría que **configurar** a su manera (ver [Alta de un negocio n
 - **A domicilio:** pagan al recibir en efectivo o transfieren antes (pedido + envío).
 - **Cuándo piden:** de todo: programado con días de anticipación, el mismo día con hora y «lo antes posible».
 - **Días y horas de pedidos en línea** (configuración de la app provisional): jueves a sábado, 13:00 a 17:00 cada
-  media hora, hora de corte 21 h. Benjamín confirmó los días y horas el 2026-11-29; falta saber qué significa la hora
-  de corte (P-031).
+  media hora, hora de corte 21 h. Benjamín confirmó los días y horas el 2026-11-29 y, el 2026-12-25, qué es el corte:
+  hasta las 21 h se aceptan pedidos programados para el siguiente día de servicio. El mismo día se puede pedir en la
+  mañana (ADR-0030). La semilla los carga de `contracts/examples/ordering/el-machin.json`.
 
 ### Canales
 

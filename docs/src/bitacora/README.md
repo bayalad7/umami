@@ -10,6 +10,7 @@ detalle vive en [Pendientes](../pendientes.md)).
 
 | Fecha | Tema | Sesión | Área | Pendientes |
 |---|---|---|---|---|
+| 2026-12-25 | [La orden en línea en el servidor](2026-12-25-orden-en-linea-servidor.md) | 1.4.3 | api, dominio, bd, contratos, docs, infra | P-102 a P-105; P-031, P-090 y P-098 (cerrados) |
 | 2026-12-24 | [Armar un platillo](2026-12-24-armar-un-platillo.md) | 1.4.2 | pedidos, ui, web, api, contratos, docs | P-098 (agendado), P-099 y P-101; P-088, P-096 y P-100 (cerrados) |
 | 2026-12-24 | [La página de pedidos: dirección, marca y menú](2026-12-24-pagina-de-pedidos.md) | 1.4.1 | pedidos, api, ui, bd, contratos, dominio, docs | P-091 a P-094, P-096 y P-097; P-024, P-089 y P-095 (cerrados) |
 | 2026-12-24 | [Cierre del sprint 1.3](2026-12-24-cierre-sprint-1-3.md) | Cierre del sprint 1.3 | docs | P-089 y P-090; P-024 y P-088 (agendados) |

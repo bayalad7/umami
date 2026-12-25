@@ -1,0 +1,15 @@
+{
+  "method": "GET",
+  "path": "/v1/branches/{branch_id}/order-slots",
+  "status": 200,
+  "content_type": "application/json; charset=utf-8",
+  "body": {
+    "branch_id": "019350a4-0000-7000-8000-000000000001",
+    "business_date": "2026-12-02",
+    "modes": [],
+    "now": "2026-12-02T19:40:00Z",
+    "paused": false,
+    "payment_options": [],
+    "timezone": "America/Mexico_City"
+  }
+}

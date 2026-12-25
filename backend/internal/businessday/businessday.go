@@ -79,3 +79,41 @@ func Parse(s string) (time.Time, error) {
 	}
 	return d, nil
 }
+
+// Offset dice cuánto pasa desde que empieza el día de operación hasta una hora del reloj (contada desde la medianoche).
+// Con el día que empieza a las 05:00, las 13:00 están a 8 horas y la 01:00, a 20: es de la madrugada siguiente, pero
+// del mismo día de operación. El resultado va de 0 a menos de 24 horas.
+func (c Clock) Offset(timeOfDay time.Duration) time.Duration {
+	// Se suman 24 horas antes del residuo porque en Go el residuo de un número negativo es negativo.
+	return (timeOfDay - c.DayStart + 24*time.Hour) % (24 * time.Hour)
+}
+
+// At devuelve el instante (en UTC) en que el reloj de la sucursal marca una hora de un día de operación. offset es lo
+// que da Offset: cuánto pasa desde que empieza el día. exists es false si esa hora no existe porque esa noche el reloj
+// se adelanta; entonces el instante es el que correspondería si el reloj no se hubiera movido (las 02:30 que no
+// existen se vuelven las 03:30). Si la hora ocurre dos veces porque el reloj se atrasa, es la primera.
+//
+// Cómo funciona: una hora del reloj se vuelve instante restándole la diferencia de la zona con UTC, pero la noche del
+// cambio hay dos diferencias posibles, la de antes y la de después. Se prueban las dos, de la que da el instante más
+// temprano a la otra, y vale la primera que, convertida de regreso, marca la hora pedida.
+//
+// Por qué no basta time.Date(…, c.Location): su documentación dice que, para una hora que no existe o que se repite,
+// no garantiza cuál de los dos instantes devuelve. Aquí la respuesta tiene que ser siempre la misma, porque es la hora
+// a la que un cliente va a pasar por su pedido.
+func (c Clock) At(day time.Time, offset time.Duration) (instant time.Time, exists bool) {
+	year, month, d := day.Date()
+	// La hora del reloj, escrita como si fuera UTC: Add no se topa con cambios de horario, porque UTC no los tiene.
+	wall := time.Date(year, month, d, 0, 0, 0, 0, time.UTC).Add(c.DayStart + offset)
+	// Zone devuelve el nombre y la diferencia con UTC, en segundos. Un día antes y un día después alcanzan para ver las
+	// dos diferencias de un cambio que ocurra esa noche.
+	_, before := wall.Add(-24 * time.Hour).In(c.Location).Zone()
+	_, after := wall.Add(24 * time.Hour).In(c.Location).Zone()
+	// Una diferencia mayor (menos negativa) da un instante más temprano: esa va primero.
+	for _, seconds := range []int{max(before, after), min(before, after)} {
+		candidate := wall.Add(-time.Duration(seconds) * time.Second)
+		if _, got := candidate.In(c.Location).Zone(); got == seconds {
+			return candidate, true
+		}
+	}
+	return wall.Add(-time.Duration(before) * time.Second), false
+}

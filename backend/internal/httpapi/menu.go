@@ -404,35 +404,13 @@ func (h *handlers) createQuote(w http.ResponseWriter, r *http.Request) {
 		Items: make([]quotedItemJSON, 0, len(req.Items))}
 	var problems []FieldError
 	for i, it := range req.Items {
-		qr := catalog.QuoteRequest{ProductID: it.ProductID, BranchID: branch.ID, Quantity: 1, Selections: map[uuid.UUID][]uuid.UUID{}}
-		if it.VariantID != nil {
-			qr.VariantID = *it.VariantID
+		qr, invalid := it.toQuote(i)
+		if invalid != nil {
+			h.badRequest(w, r, *invalid)
+			return
 		}
-		// Las llaves y los valores de options son ids: uno mal escrito es un dato inválido (400), no un problema de precio.
-		for gk, opts := range it.Options {
-			gid, err := uuid.Parse(gk)
-			if err != nil {
-				h.badRequest(w, r, FieldError{Pointer: "/items/" + strconv.Itoa(i) + "/options/" + gk, Code: CodeValidationFailed, Message: "No es un id."})
-				return
-			}
-			for j, ok := range opts {
-				oid, err := uuid.Parse(ok)
-				if err != nil {
-					h.badRequest(w, r, FieldError{Pointer: "/items/" + strconv.Itoa(i) + "/options/" + gk + "/" + strconv.Itoa(j), Code: CodeValidationFailed, Message: "No es un id."})
-					return
-				}
-				qr.Selections[gid] = append(qr.Selections[gid], oid)
-			}
-		}
-		// Cada artículo con su propio error (itemErr): uno que falla no debe arrastrar su error al siguiente.
-		var quote catalog.Quote
-		var itemErr error
-		if it.Quantity != nil {
-			qr.Quantity, itemErr = catalog.QuantityFromJSON(*it.Quantity)
-		}
-		if itemErr == nil {
-			quote, itemErr = menu.Quote(qr)
-		}
+		qr.BranchID = branch.ID
+		quote, itemErr := menu.Quote(qr)
 		var perr *catalog.Error
 		switch {
 		case errors.As(itemErr, &perr):

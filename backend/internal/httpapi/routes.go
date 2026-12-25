@@ -174,6 +174,18 @@ func routeTable() []routeSpec {
 		{Method: "PATCH", Path: "/v1/storefront", Access: accessPermission, Permission: identity.PermManageStorefront, AllBranches: true, Idempotent: true, handler: withStorefront(func(h *handlers) http.HandlerFunc { return h.updateStorefrontBrand })},
 		{Method: "PUT", Path: "/v1/branches/{branch_id}/storefront", Access: accessPermission, Permission: identity.PermManageStorefront, Idempotent: true, handler: withStorefront(func(h *handlers) http.HandlerFunc { return h.setBranchStorefront })},
 
+		// Pedidos en línea (contrato 0.8.0, ADR-0030): los horarios y la orden son públicos; la configuración pide
+		// ManageOnlineOrdering en la sucursal. La orden lleva Idempotency-Key, pero quien pide no tiene sesión: su llave se
+		// guarda en la orden (CU-034), no con el middleware idempotent, que la guarda por persona.
+		{Method: "GET", Path: "/v1/branches/{branch_id}/order-slots", Access: accessPublic, handler: withOnlineOrdering(func(h *handlers) http.HandlerFunc { return h.getOrderSlots })},
+		{Method: "POST", Path: "/v1/branches/{branch_id}/orders", LargeBody: true, Access: accessPublic, Idempotent: true, handler: withOrders(func(h *handlers) http.HandlerFunc { return h.createOnlineOrder })},
+		{Method: "GET", Path: "/v1/branches/{branch_id}/online-ordering", Access: accessPermission, Permission: identity.PermManageOnlineOrdering, handler: withOnlineOrdering(func(h *handlers) http.HandlerFunc { return h.getOnlineOrdering })},
+		{Method: "PUT", Path: "/v1/branches/{branch_id}/online-ordering", Access: accessPermission, Permission: identity.PermManageOnlineOrdering, Idempotent: true, handler: withOnlineOrdering(func(h *handlers) http.HandlerFunc { return h.saveOnlineOrdering })},
+		{Method: "POST", Path: "/v1/branches/{branch_id}/online-ordering/pause", Access: accessPermission, Permission: identity.PermManageOnlineOrdering, Idempotent: true, handler: withOnlineOrdering(func(h *handlers) http.HandlerFunc { return h.setOnlineOrdersPaused(true) })},
+		{Method: "POST", Path: "/v1/branches/{branch_id}/online-ordering/resume", Access: accessPermission, Permission: identity.PermManageOnlineOrdering, Idempotent: true, handler: withOnlineOrdering(func(h *handlers) http.HandlerFunc { return h.setOnlineOrdersPaused(false) })},
+		{Method: "PUT", Path: "/v1/branches/{branch_id}/online-ordering/closed-days/{date}", Access: accessPermission, Permission: identity.PermManageOnlineOrdering, Idempotent: true, handler: withOnlineOrdering(func(h *handlers) http.HandlerFunc { return h.setClosedDay })},
+		{Method: "DELETE", Path: "/v1/branches/{branch_id}/online-ordering/closed-days/{date}", Access: accessPermission, Permission: identity.PermManageOnlineOrdering, Idempotent: true, handler: withOnlineOrdering(func(h *handlers) http.HandlerFunc { return h.removeClosedDay })},
+
 		// Tiempo real (1.5.1).
 		{Method: "POST", Path: "/v1/realtime/tickets", Access: accessSession, Since: "1.5.1"},
 		{Method: "POST", Path: "/v1/tracking/{tracking_token}/realtime-tickets", Access: accessPublic, LimitByIP: true, Since: "1.5.1"},
@@ -184,7 +196,8 @@ func routeTable() []routeSpec {
 // adentro: límite por IP (frena una ráfaga antes de tocar la base), sesión, empresa y permiso.
 func (h *handlers) wrap(spec routeSpec, f http.HandlerFunc) http.HandlerFunc {
 	// La idempotencia va lo más adentro: solo guarda llave una petición que ya pasó sesión, empresa y permiso.
-	if spec.Idempotent {
+	// Una ruta pública con llave (la orden en línea) la revisa en su propio dominio: idempotent la guarda por persona.
+	if spec.Idempotent && spec.Access != accessPublic {
 		f = h.idempotent(f)
 	}
 	switch spec.Access {

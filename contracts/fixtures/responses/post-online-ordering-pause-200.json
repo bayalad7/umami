@@ -1,0 +1,36 @@
+{
+  "method": "POST",
+  "path": "/v1/branches/{branch_id}/online-ordering/pause",
+  "status": 200,
+  "content_type": "application/json; charset=utf-8",
+  "body": {
+    "closed_days": [],
+    "cutoff_time": "21:00",
+    "hours": [
+      {
+        "ends_at": "14:00",
+        "service_mode": "pickup",
+        "slot_minutes": 30,
+        "starts_at": "13:00",
+        "weekday": 4
+      },
+      {
+        "ends_at": "14:00",
+        "service_mode": "pickup",
+        "slot_minutes": 30,
+        "starts_at": "13:00",
+        "weekday": 5
+      }
+    ],
+    "max_days_ahead": 7,
+    "paused": true,
+    "payment_options": [
+      {
+        "method": "cash",
+        "service_mode": "pickup",
+        "timing": "on_receipt"
+      }
+    ],
+    "prep_minutes": 30
+  }
+}

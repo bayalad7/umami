@@ -1,0 +1,15 @@
+{
+  "method": "GET",
+  "path": "/v1/branches/{branch_id}/online-ordering",
+  "status": 200,
+  "content_type": "application/json; charset=utf-8",
+  "body": {
+    "closed_days": [],
+    "cutoff_time": null,
+    "hours": [],
+    "max_days_ahead": 14,
+    "paused": false,
+    "payment_options": [],
+    "prep_minutes": 30
+  }
+}

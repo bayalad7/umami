@@ -139,6 +139,28 @@ type Branch struct {
 	Slug pgtype.Text
 }
 
+// Formas de pago que una sucursal acepta en los pedidos en línea, por modalidad. Dejar de aceptar una la archiva; volver a aceptarla reactiva la misma fila. RLS por empresa.
+type BranchPaymentOption struct {
+	// Empresa (companies.id).
+	CompanyID uuid.UUID
+	// La sucursal (branches.id, de la misma empresa).
+	BranchID uuid.UUID
+	// Modalidad: pickup (para recoger) o delivery (a domicilio).
+	ServiceMode string
+	// Cómo paga el cliente: cash (efectivo) o transfer (transferencia). La tarjeta y el pago en línea llegan en la 3.2.
+	Method string
+	// Cuándo paga: prepay (por adelantado, antes de preparar) u on_receipt (al recibir o recoger).
+	Timing string
+	// Cuándo se dejó de aceptar; nulo si se acepta.
+	ArchivedAt pgtype.Timestamptz
+	// Cuándo se creó la fila (UTC).
+	CreatedAt pgtype.Timestamptz
+	// Última modificación de la fila (UTC).
+	UpdatedAt pgtype.Timestamptz
+	// Quién la agregó (users.id); nulo si lo hizo la semilla o el sistema.
+	CreatedBy *uuid.UUID
+}
+
 // Otro precio para una regla en una sucursal. Cambia solo el importe: las condiciones son las de la regla, así que sigue coincidiendo exactamente una regla. RLS por empresa.
 type BranchPriceOverride struct {
 	// Empresa (companies.id).
@@ -181,6 +203,30 @@ type BranchProduct struct {
 	CreatedBy *uuid.UUID
 }
 
+// Configuración de una sucursal, una fila por sucursal; sin fila, valen los valores de fábrica. Hoy, la de los pedidos en línea (CU-025, ADR-0030); los avisos de pedido sin atender llegan en la 1.5. RLS por empresa.
+type BranchSetting struct {
+	// Empresa de la sucursal (companies.id).
+	CompanyID uuid.UUID
+	// La sucursal (branches.id, de la misma empresa).
+	BranchID uuid.UUID
+	// Verdadero si el administrador pausó los pedidos en línea: la web no crea órdenes hasta que se reanuden. No afecta a sala, mostrador ni a las órdenes ya recibidas.
+	OnlineOrdersPaused bool
+	// Hora de corte, en el reloj de la sucursal: hasta esa hora del día de operación anterior se puede pedir para un día. No aplica a los pedidos del mismo día. Nula = sin corte.
+	OnlineCutoffTime pgtype.Time
+	// Minutos de preparación (de fábrica, 30): la anticipación mínima de una hora de hoy y cuánto antes pasa a cocina un pedido programado (CU-010).
+	PrepMinutes int32
+	// Con cuántos días de operación de anticipación se puede programar un pedido (de fábrica, 14); 0 = solo para hoy.
+	MaxDaysAhead int32
+	// Cuántas veces se guardó la configuración de pedidos en línea (corte, minutos, días, formas de pago y horarios). Es el ETag con que dos personas no se pisan; pausar o cerrar un día no la cambia.
+	OnlineVersion int32
+	// Cuándo se creó la fila (UTC).
+	CreatedAt pgtype.Timestamptz
+	// Última modificación de la fila (UTC).
+	UpdatedAt pgtype.Timestamptz
+	// Quién hizo el último cambio (users.id); nulo si lo hizo la semilla o el sistema.
+	UpdatedBy *uuid.UUID
+}
+
 // Sección del menú de una empresa (Ceviches, Micheladas, Refrescos). RLS por empresa.
 type Category struct {
 	// Identificador de la sección (UUIDv7).
@@ -199,6 +245,28 @@ type Category struct {
 	UpdatedAt pgtype.Timestamptz
 	// Quién creó la sección (users.id); nulo si la creó la semilla o el sistema.
 	CreatedBy *uuid.UUID
+}
+
+// Días en que una sucursal no recibe pedidos en línea (festivos y cierres). No cancela las órdenes ya recibidas para ese día. RLS por empresa.
+type ClosedDay struct {
+	// Empresa (companies.id).
+	CompanyID uuid.UUID
+	// La sucursal (branches.id, de la misma empresa).
+	BranchID uuid.UUID
+	// Día de operación cerrado.
+	Day pgtype.Date
+	// Por qué se cierra («Navidad»), para el personal, hasta 120 caracteres; nulo si no se dijo.
+	Reason pgtype.Text
+	// Cuándo se volvió a abrir el día; nulo si sigue cerrado. Cerrarlo otra vez reactiva la misma fila.
+	ArchivedAt pgtype.Timestamptz
+	// Cuándo se creó la fila (UTC).
+	CreatedAt pgtype.Timestamptz
+	// Última modificación de la fila (UTC).
+	UpdatedAt pgtype.Timestamptz
+	// Quién cerró el día (users.id); nulo si lo hizo la semilla o el sistema.
+	CreatedBy *uuid.UUID
+	// Quién hizo el último cambio: cerrar el día, cambiar el motivo o volver a abrirlo (users.id); nulo si lo hizo la semilla o el sistema, o si fue antes de la migración 00016.
+	UpdatedBy *uuid.UUID
 }
 
 // Empresa (cliente de Umami): la raíz de la separación de datos. Cada fila de negocio pertenece a una empresa. RLS: solo se ve la empresa declarada en la transacción.
@@ -241,6 +309,28 @@ type Currency struct {
 	ValidFrom pgtype.Date
 	// Fecha de fin de vigencia en el catálogo del SAT; nula mientras siga vigente.
 	ValidTo pgtype.Date
+}
+
+// La entrega de una orden a domicilio, una por orden. Hoy guarda a dónde va; la ubicación, la distancia y la tarifa llegan en la 1.4.5 y el repartidor en la 3.4. Trae datos personales (domicilio). RLS por empresa.
+type Delivery struct {
+	// Identificador de la entrega (UUIDv7).
+	ID uuid.UUID
+	// Empresa (companies.id).
+	CompanyID uuid.UUID
+	// La sucursal (branches.id, de la misma empresa).
+	BranchID uuid.UUID
+	// La orden (orders.id, de la misma sucursal).
+	OrderID uuid.UUID
+	// Estado (estados.md §Entrega): pending, requested, out, delivered, failed o cancelled.
+	Status string
+	// Domicilio como lo escribió el cliente, hasta 300 caracteres. Dato personal.
+	AddressText string
+	// Señas para encontrarlo («portón azul»), hasta 200 caracteres; nulas si no hay. Dato personal.
+	AddressReferences pgtype.Text
+	// Cuándo se creó la fila (UTC).
+	CreatedAt pgtype.Timestamptz
+	// Última modificación de la fila (UTC).
+	UpdatedAt pgtype.Timestamptz
 }
 
 // Dispositivo registrado en una sucursal (tablet, pantalla de cocina, caja, celular). El personal entra en él con su PIN (CU-023). RLS por empresa.
@@ -313,6 +403,24 @@ type DeviceStation struct {
 	UpdatedAt pgtype.Timestamptz
 	// Quién la asignó (users.id); nulo si lo hizo la semilla o el sistema.
 	CreatedBy *uuid.UUID
+}
+
+// Último número de folio usado en una sucursal en un día de operación. Se incrementa dentro de la transacción que crea la orden: si algo falla, el número no se gasta. RLS por empresa.
+type FolioCounter struct {
+	// Empresa (companies.id).
+	CompanyID uuid.UUID
+	// La sucursal (branches.id, de la misma empresa).
+	BranchID uuid.UUID
+	// Día de operación que cuenta.
+	BusinessDate pgtype.Date
+	// Qué se numera: order (órdenes). Las comandas (ticket) llegan en la 2.3.
+	Kind string
+	// El último número usado ese día; el siguiente es uno más.
+	LastValue int32
+	// Cuándo se creó la fila (UTC).
+	CreatedAt pgtype.Timestamptz
+	// Última modificación de la fila (UTC).
+	UpdatedAt pgtype.Timestamptz
 }
 
 // Llaves de idempotencia de las escrituras (ADR-0013): la huella del cuerpo y la respuesta que se dio, para repetirla sin repetir el efecto. Por empresa y persona; caducan a las 24 horas. RLS por empresa.
@@ -525,6 +633,152 @@ type OptionGroupVariant struct {
 	CreatedBy *uuid.UUID
 }
 
+// La orden: un servicio completo (una mesa, una venta de mostrador o un pedido). Desde la 1.4.3, los pedidos de la web. Trae datos personales del cliente (nombre y teléfono). RLS por empresa.
+type Order struct {
+	// Identificador de la orden (UUIDv7).
+	ID uuid.UUID
+	// Empresa (companies.id).
+	CompanyID uuid.UUID
+	// La sucursal (branches.id, de la misma empresa).
+	BranchID uuid.UUID
+	// Folio legible, único en la sucursal: prefijo, día en que se recibió y número del día (MACH-20261223-001).
+	Folio string
+	// Día de operación en que se recibió.
+	BusinessDate pgtype.Date
+	// Día de operación en que se entrega: hoy si es lo antes posible, o el de la hora elegida. Con el menú y lo agotado de ese día se revisó la orden.
+	DeliveryDate pgtype.Date
+	// De dónde vino: floor (sala), counter (mostrador), web, whatsapp, phone (teléfono), rappi, uber_eats o didi_food.
+	Channel string
+	// Modalidad: dine_in (comer aquí), pickup (para recoger) o delivery (a domicilio).
+	ServiceMode string
+	// Estado (estados.md §Orden): received (recibida), open (abierta), closed (cerrada), rejected (rechazada) o cancelled (cancelada).
+	Status string
+	// Hora elegida por el cliente (UTC); nula si es lo antes posible.
+	ScheduledFor pgtype.Timestamptz
+	// Cómo dijo que va a pagar: cash (efectivo) o transfer (transferencia). No es un pago: eso llega en la 2.4.
+	PaymentMethod pgtype.Text
+	// Cuándo paga: prepay (por adelantado: la orden espera la transferencia) u on_receipt (al recibir).
+	PaymentTiming pgtype.Text
+	// Nombre de quien pide, como lo escribió. Dato personal.
+	CustomerName pgtype.Text
+	// Teléfono de quien pide, como lo escribió. Dato personal.
+	CustomerPhone pgtype.Text
+	// Los últimos 10 dígitos del teléfono: con ellos se reconoce al cliente (1.5.4). Dato personal.
+	CustomerPhoneKey pgtype.Text
+	// Nota del cliente para todo el pedido, hasta 200 caracteres; nula si no hay.
+	Notes pgtype.Text
+	// Moneda de la sucursal al crear la orden; clave del catálogo c_Moneda del SAT (currencies.code).
+	Currency string
+	// Consumo en centavos con IVA: la suma de los artículos.
+	ItemsTotalCents int64
+	// Envío en centavos; 0 si no es a domicilio y nulo mientras esté por confirmar.
+	DeliveryFeeCents pgtype.Int8
+	// Total en centavos: consumo más envío, si ya se conoce.
+	TotalCents int64
+	// Versión del menú con la que se calcularon los precios (menu_snapshots.version); 0 si la empresa no guarda versiones.
+	MenuVersion int32
+	// Llave que mandó el cliente (Idempotency-Key), única en la sucursal y sin caducidad: repetir el envío devuelve esta misma orden (CU-034).
+	IdempotencyKey pgtype.Text
+	// Huella SHA-256 de la petición que la creó: la misma llave con otro contenido es un error.
+	RequestHash pgtype.Text
+	// Control de concurrencia: sube con cada cambio de la orden.
+	Version int32
+	// Cuándo se recibió (UTC).
+	CreatedAt pgtype.Timestamptz
+	// Última modificación de la fila (UTC).
+	UpdatedAt pgtype.Timestamptz
+}
+
+// Un artículo de la orden, con id propio: dos aguachiles con distinto picor son dos filas. Los nombres y el precio son los del momento en que se pidió. RLS por empresa.
+type OrderItem struct {
+	// Identificador del artículo (UUIDv7).
+	ID uuid.UUID
+	// Empresa (companies.id).
+	CompanyID uuid.UUID
+	// La sucursal (branches.id, de la misma empresa).
+	BranchID uuid.UUID
+	// La orden (orders.id, de la misma sucursal).
+	OrderID uuid.UUID
+	// Número de renglón en la orden: 1, 2, 3…
+	Seq int32
+	// El producto del menú (products.id), como referencia.
+	ProductID uuid.UUID
+	// La presentación (variants.id), como referencia.
+	VariantID uuid.UUID
+	// Nombre del producto al pedir.
+	ProductName string
+	// Nombre de la presentación al pedir.
+	VariantName string
+	// Cuántos, de 1 a 999.
+	Quantity int32
+	// Precio de uno en centavos con IVA, ya con los recargos de sus opciones; congelado al pedir.
+	UnitPriceCents int64
+	// Precio por cantidad, en centavos.
+	LineTotalCents int64
+	// La regla con la que se calculó (price_rules.id), para poder revisar el precio.
+	PriceRuleID uuid.UUID
+	// Si el concepto es objeto de impuesto, al pedir; clave del catálogo c_ObjetoImp del SAT (tax_objects.code).
+	TaxObjectCode string
+	// Verdadero si el precio ya incluye los impuestos, según el perfil del producto al pedir.
+	TaxIncluded bool
+	// Nota del cliente para la cocina («sin cebolla»), hasta 200 caracteres; nula si no hay.
+	Notes pgtype.Text
+	// Estado (estados.md §Artículo): draft (sin enviar a cocina), pending, preparing, ready, delivered o cancelled.
+	Status string
+	// Control de concurrencia: sube con cada cambio del artículo.
+	Version int32
+	// Cuándo se creó la fila (UTC).
+	CreatedAt pgtype.Timestamptz
+	// Última modificación de la fila (UTC).
+	UpdatedAt pgtype.Timestamptz
+}
+
+// Las opciones de un artículo: las que eligió el cliente y las que se ponen solas (la opción por omisión de un grupo). RLS por empresa.
+type OrderItemOption struct {
+	// Empresa (companies.id).
+	CompanyID uuid.UUID
+	// La sucursal (branches.id, de la misma empresa).
+	BranchID uuid.UUID
+	// El artículo (order_items.id, de la misma sucursal).
+	OrderItemID uuid.UUID
+	// La pregunta (option_groups.id), como referencia.
+	GroupID uuid.UUID
+	// La respuesta (options.id), como referencia.
+	OptionID uuid.UUID
+	// Orden en que se muestran: el de las preguntas y las respuestas del menú.
+	Seq int32
+	// Nombre de la pregunta al pedir («Marisco»).
+	GroupName string
+	// Nombre de la respuesta al pedir («Camarón»).
+	OptionName string
+	// Cuántas veces se eligió: más de una solo si el grupo permite repetir («2 de pastor» en un combo).
+	Quantity int32
+	// Recargo de una vez, en centavos, al pedir; ya está sumado en order_items.unit_price_cents.
+	PriceDeltaCents int64
+	// Cuándo se creó la fila (UTC).
+	CreatedAt pgtype.Timestamptz
+}
+
+// Los impuestos que traslada un artículo, copiados del perfil del producto al pedir: si la tasa cambia después, esta venta se desglosa y se factura con la suya (3.1). RLS por empresa.
+type OrderItemTax struct {
+	// Empresa (companies.id).
+	CompanyID uuid.UUID
+	// La sucursal (branches.id, de la misma empresa).
+	BranchID uuid.UUID
+	// El artículo (order_items.id, de la misma sucursal).
+	OrderItemID uuid.UUID
+	// El impuesto; clave del catálogo c_Impuesto del SAT (taxes.code).
+	TaxCode string
+	// Tasa, Cuota o Exento; clave del catálogo c_TipoFactor del SAT (tax_factor_types.code).
+	FactorType string
+	// Tasa o cuota en millonésimas (160000 = 16 %); nula si es Exento.
+	RateMicros pgtype.Int8
+	// Orden de cálculo del impuesto: 1, 2…
+	Seq int32
+	// Cuándo se creó la fila (UTC).
+	CreatedAt pgtype.Timestamptz
+}
+
 // Cuánto cuesta una combinación de un producto: si se cumplen todas sus condiciones (price_rule_conditions), cuesta price_cents. Con cada combinación completa coincide exactamente una regla activa (ADR-0022). Sus condiciones no se editan: para cambiarlas se desactiva la regla y se crea otra, así un artículo ya pedido conserva la regla con la que se calculó. RLS por empresa.
 type PriceRule struct {
 	// Identificador de la regla (UUIDv7). Los artículos de un pedido guardan con qué regla se calcularon.
@@ -600,6 +854,34 @@ type Product struct {
 	// Última modificación de la fila (UTC).
 	UpdatedAt pgtype.Timestamptz
 	// Quién creó el producto (users.id); nulo si lo creó la semilla o el sistema.
+	CreatedBy *uuid.UUID
+}
+
+// Días y horas en que una sucursal recibe pedidos en línea: un rango de un día de operación en una modalidad, con una hora cada slot_minutes. Al guardar horarios nuevos, los anteriores se archivan. RLS por empresa.
+type ServiceHour struct {
+	// Identificador del rango (UUIDv7).
+	ID uuid.UUID
+	// Empresa (companies.id).
+	CompanyID uuid.UUID
+	// La sucursal (branches.id, de la misma empresa).
+	BranchID uuid.UUID
+	// Día de operación de la semana, de 0 (domingo) a 6 (sábado). La 01:00 del viernes de operación es la madrugada del sábado.
+	Weekday int16
+	// Modalidad: pickup (para recoger) o delivery (a domicilio).
+	ServiceMode string
+	// Primera hora que se ofrece, en el reloj de la sucursal.
+	StartsAt pgtype.Time
+	// Hasta qué hora, incluida, en el reloj de la sucursal; si es menor que starts_at, es del día siguiente del calendario.
+	EndsAt pgtype.Time
+	// Cada cuántos minutos se ofrece una hora (de 5 a 240).
+	SlotMinutes int32
+	// Cuándo se reemplazó por otros horarios; nulo si está vigente.
+	ArchivedAt pgtype.Timestamptz
+	// Cuándo se creó la fila (UTC).
+	CreatedAt pgtype.Timestamptz
+	// Última modificación de la fila (UTC).
+	UpdatedAt pgtype.Timestamptz
+	// Quién lo guardó (users.id); nulo si lo hizo la semilla o el sistema.
 	CreatedBy *uuid.UUID
 }
 

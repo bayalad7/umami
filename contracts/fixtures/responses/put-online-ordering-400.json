@@ -1,0 +1,22 @@
+{
+  "method": "PUT",
+  "path": "/v1/branches/{branch_id}/online-ordering",
+  "status": 400,
+  "content_type": "application/problem+json",
+  "body": {
+    "code": "VALIDATION_FAILED",
+    "detail": "Revisa los datos marcados.",
+    "errors": [
+      {
+        "code": "HOURS_OVERLAP",
+        "message": "Este horario se encima con otro del mismo día. Junta los dos o cambia las horas.",
+        "pointer": "/hours/1"
+      }
+    ],
+    "instance": "/v1/branches/019350a4-0000-7000-8000-000000000001/online-ordering",
+    "request_id": "req_test",
+    "status": 400,
+    "title": "Datos inválidos",
+    "type": "/problems/validation-failed"
+  }
+}

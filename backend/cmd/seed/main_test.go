@@ -29,6 +29,10 @@ func TestSeedRefusesIncompleteArguments(t *testing.T) {
 			"--folio", "MACH", "--slug", "admin"}, "palabra reservada"},
 		{"dirección con espacios", []string{"--catalog", "../../../contracts/examples/pricing/el-machin/catalog.json", "--company", "X",
 			"--folio", "MACH", "--slug", "el machin"}, "no sirve"},
+		{"horarios de un archivo que no los trae", []string{"--catalog", "../../../contracts/examples/pricing/el-machin/catalog.json", "--company", "X",
+			"--folio", "MACH", "--ordering", "../../../contracts/examples/pricing/el-machin/catalog.json"}, "no trae settings"},
+		{"horarios que no caben en el día de la sucursal", []string{"--catalog", "../../../contracts/examples/pricing/el-machin/catalog.json", "--company", "X",
+			"--folio", "MACH", "--day-start", "14:00", "--ordering", "../../../contracts/examples/ordering/el-machin.json"}, "tienen problemas"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -97,12 +101,14 @@ func TestSeedLoadsElMachinIntoTheDatabase(t *testing.T) {
 	var out bytes.Buffer
 	err := run([]string{"--catalog", "../../../contracts/examples/pricing/el-machin/catalog.json",
 		"--company", "Mariscos El Machín", "--branch", "Matriz", "--folio", "MACH",
-		"--slug", "mariscos-el-machin", "--brand-color", "#0E7490"}, env, &out)
+		"--slug", "mariscos-el-machin", "--brand-color", "#0E7490",
+		"--ordering", "../../../contracts/examples/ordering/el-machin.json"}, env, &out)
 	if err != nil {
 		t.Fatal(err)
 	}
 	for _, want := range []string{"Mariscos El Machín", `Sucursal "Matriz" (folio MACH)`, "16 productos", "77 reglas", "3 estaciones",
-		"versión del menú 1", "Página de pedidos: /mariscos-el-machin", `color "#0e7490"`} {
+		"versión del menú 1", "Página de pedidos: /mariscos-el-machin", `color "#0e7490"`,
+		"Pedidos en línea: 6 horarios y 5 formas de pago"} {
 		if !strings.Contains(out.String(), want) {
 			t.Errorf("el reporte no dice %q:\n%s", want, out.String())
 		}

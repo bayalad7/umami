@@ -7,6 +7,11 @@ Todos los cambios importantes del proyecto se anotan aquí. Formato basado en
 
 ### Agregado
 
+- Sesión 1.4.3: pedidos en línea en el servidor (CU-001, CU-002, CU-025, CU-034, CU-035; ADR-0030). Horarios por sucursal
+  con hora de corte, pausa y días cerrados; crear la orden sin cuenta y sin duplicarla al reintentar, con precio,
+  nombres e impuestos congelados y folio. Contrato 0.8.0 (65 de 70 operaciones), permiso `ManageOnlineOrdering`,
+  migraciones `00014` a `00016`, casos compartidos de horarios, `--ordering` en la semilla y escena `ordenes`.
+  Pendientes P-102 a P-105.
 - Sesión 1.4.2: armar un platillo en la página de pedidos (CU-042, ADR-0029 §7): presentación, opciones con su regla,
   lo agotado, nota, cantidad y precio en vivo, y el pedido en memoria con su barra. `RepeatChoiceGroup`, `Sheet`,
   `Choice` con `soldOut` e `isClearable` en `@umami/ui`, y el Design System al día. Los casos del «precio desde» dicen

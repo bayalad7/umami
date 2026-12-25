@@ -32,6 +32,7 @@ llega directo al panel de pedidos (CU-004).
 - El envío se calcula con el tarifario de la sucursal (CU-017): distancia en línea recta × factor de calles, se
   cobra el km siguiente a partir de medio km, tabla normal o de lluvia, y km extra después de la tabla.
 - **No hay distancia máxima** de entrega en El Machín: más allá de la tabla se cobra el km extra.
+- Un teléfono copiado de los contactos se acepta aunque traiga espacios, guiones o marcas invisibles.
 - El cliente se identifica por los últimos 10 dígitos de su teléfono; si la dirección cambia o queda a más de 60 m de
   una guardada, se guarda como un domicilio nuevo.
 - Con **transferencia**, el cliente transfiere pedido + envío; la orden no pasa a preparación hasta que caja confirma
@@ -45,7 +46,8 @@ llega directo al panel de pedidos (CU-004).
 - Ya pasó la hora de corte o el día no tiene entregas (CU-035).
 - Un platillo se agotó mientras armaba el pedido: «Se agotó el pulpo. Cambia el marisco de tu Ceviche mixto o quítalo para
   enviar tu pedido.»
-- El precio cambió entre la vista previa y el envío: se muestra el nuevo total antes de confirmar.
+- El precio cambió entre la vista previa y el envío: se muestra el nuevo total antes de confirmar. El servidor no crea la
+  orden hasta que el cliente la manda con el total nuevo (ADR-0030).
 
 ## Resultado esperado (lo que la prueba comprueba)
 

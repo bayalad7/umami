@@ -14,7 +14,7 @@ detalle de cada tabla está en [Modelo de datos v1](modelo-de-datos.md); como ej
 |---|---|---|---|
 | 1 | **Empresa:** nombre, razón social, RFC, plan | `companies` | `SUP` |
 | 2 | **Sucursales:** nombre, prefijo de folio, zona horaria, a qué hora empieza el día de operación, domicilio | `branches` | `SUP` o `ADM` |
-| 3 | **Reglas de la sucursal:** horarios y días de pedidos en línea, hora de corte, minutos de preparación de pedidos programados, avisos de pedido sin atender | `branch_settings`, `service_hours`, `closed_days` | `ADM` |
+| 3 | **Reglas de la sucursal:** horarios y días de pedidos en línea, hora de corte, minutos de preparación, anticipación máxima, formas de pago por modalidad (desde la 1.4.3, por la API o con `--ordering` en la semilla); avisos de pedido sin atender (1.5) | `branch_settings`, `branch_payment_options`, `service_hours`, `closed_days` | `ADM` |
 | 4 | **Personal:** usuarios, su rol en cada sucursal y si pueden «Atender pedidos»; PIN temporal de cada quien (desde la 1.2.3, por la API: `POST …/staff`; quien tiene correo, por invitación desde la 1.3.4) | `users`, `memberships`, `membership_roles`, `staff_pins` | `ADM` |
 | 5 | **Dispositivos:** tablets, pantallas de cocina y cajas, registrados y emparejados con un código (desde la 1.2.3, por la API) | `devices`, `device_pairing_codes` | `ADM` |
 | 6 | **Estaciones:** cuáles hay (frío, caliente, barra…), cuándo se considera retrasada una comanda y qué pantalla muestra cuáles | `stations`, `device_stations` | `ADM` |

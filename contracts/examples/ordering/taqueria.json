@@ -1,0 +1,173 @@
+{
+  "description": "Taquería ficticia en Tijuana (que sí cambia de horario): viernes y sábado, de 19:00 a 02:00 cada hora para recoger y de 20:00 a 23:00 a domicilio, sin hora de corte.",
+  "timezone": "America/Tijuana",
+  "day_start": "05:00",
+  "settings": {
+    "cutoff_time": null,
+    "prep_minutes": 20,
+    "max_days_ahead": 2,
+    "payment_options": [
+      {
+        "service_mode": "pickup",
+        "method": "cash",
+        "timing": "on_receipt"
+      },
+      {
+        "service_mode": "delivery",
+        "method": "cash",
+        "timing": "on_receipt"
+      }
+    ],
+    "hours": [
+      {
+        "weekday": 5,
+        "service_mode": "pickup",
+        "starts_at": "19:00",
+        "ends_at": "02:00",
+        "slot_minutes": 60
+      },
+      {
+        "weekday": 6,
+        "service_mode": "pickup",
+        "starts_at": "19:00",
+        "ends_at": "02:00",
+        "slot_minutes": 60
+      },
+      {
+        "weekday": 5,
+        "service_mode": "delivery",
+        "starts_at": "20:00",
+        "ends_at": "23:00",
+        "slot_minutes": 60
+      },
+      {
+        "weekday": 6,
+        "service_mode": "delivery",
+        "starts_at": "20:00",
+        "ends_at": "23:00",
+        "slot_minutes": 60
+      }
+    ]
+  },
+  "cases": [
+    {
+      "id": "friday-afternoon",
+      "why": "Viernes 17:00: la noche del viernes y la del sábado",
+      "now": "2026-12-26T01:00:00Z",
+      "service_mode": "pickup",
+      "expected": {
+        "business_date": "2026-12-25",
+        "asap_available": false,
+        "days": [
+          {
+            "date": "2026-12-25",
+            "slots": ["19:00", "20:00", "21:00", "22:00", "23:00", "00:00", "01:00", "02:00"]
+          },
+          {
+            "date": "2026-12-26",
+            "slots": ["19:00", "20:00", "21:00", "22:00", "23:00", "00:00", "01:00", "02:00"]
+          }
+        ]
+      }
+    },
+    {
+      "id": "after-midnight",
+      "why": "Sábado 00:30: sigue siendo el viernes de operación; quedan la 01:00 y las 02:00",
+      "now": "2026-12-26T08:30:00Z",
+      "service_mode": "pickup",
+      "expected": {
+        "business_date": "2026-12-25",
+        "asap_available": true,
+        "days": [
+          {
+            "date": "2026-12-25",
+            "slots": ["01:00", "02:00"]
+          },
+          {
+            "date": "2026-12-26",
+            "slots": ["19:00", "20:00", "21:00", "22:00", "23:00", "00:00", "01:00", "02:00"]
+          }
+        ],
+        "starts_at": {
+          "2026-12-25 01:00": "2026-12-26T09:00:00Z"
+        }
+      }
+    },
+    {
+      "id": "no-cutoff",
+      "why": "Viernes 23:30: sin corte se puede para el sábado",
+      "now": "2026-12-26T07:30:00Z",
+      "service_mode": "pickup",
+      "expected": {
+        "business_date": "2026-12-25",
+        "asap_available": true,
+        "days": [
+          {
+            "date": "2026-12-25",
+            "slots": ["00:00", "01:00", "02:00"]
+          },
+          {
+            "date": "2026-12-26",
+            "slots": ["19:00", "20:00", "21:00", "22:00", "23:00", "00:00", "01:00", "02:00"]
+          }
+        ]
+      }
+    },
+    {
+      "id": "delivery-closes-earlier",
+      "why": "Viernes 23:30 a domicilio: ya cerró hoy, aunque para recoger siga abierto",
+      "now": "2026-12-26T07:30:00Z",
+      "service_mode": "delivery",
+      "expected": {
+        "business_date": "2026-12-25",
+        "asap_available": false,
+        "days": [
+          {
+            "date": "2026-12-26",
+            "slots": ["20:00", "21:00", "22:00", "23:00"]
+          }
+        ]
+      }
+    },
+    {
+      "id": "clock-moves-forward",
+      "why": "La noche en que el reloj se adelanta: las 02:00 no existen",
+      "now": "2027-03-13T20:00:00Z",
+      "service_mode": "pickup",
+      "expected": {
+        "business_date": "2027-03-13",
+        "asap_available": false,
+        "days": [
+          {
+            "date": "2027-03-13",
+            "slots": ["19:00", "20:00", "21:00", "22:00", "23:00", "00:00", "01:00"]
+          }
+        ],
+        "starts_at": {
+          "2027-03-13 01:00": "2027-03-14T09:00:00Z"
+        }
+      }
+    },
+    {
+      "id": "clock-moves-back",
+      "why": "La noche en que el reloj se atrasa: la 01:00 ocurre dos veces y vale la primera",
+      "now": "2026-10-31T19:00:00Z",
+      "service_mode": "pickup",
+      "expected": {
+        "business_date": "2026-10-31",
+        "asap_available": false,
+        "days": [
+          {
+            "date": "2026-10-31",
+            "slots": ["19:00", "20:00", "21:00", "22:00", "23:00", "00:00", "01:00", "02:00"]
+          }
+        ],
+        "starts_at": {
+          "2026-10-31 00:00": "2026-11-01T07:00:00Z",
+          "2026-10-31 01:00": "2026-11-01T08:00:00Z",
+          "2026-10-31 02:00": "2026-11-01T10:00:00Z"
+        }
+      }
+    }
+  ]
+}

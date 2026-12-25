@@ -9,7 +9,6 @@ openapi.yaml:
     # Las usa asyncapi.yaml (`$ref: 'openapi.yaml#/…'`), que Redocly no lee. También las comprueba
     # scripts/check-consistency.mjs contra docs/src/conceptos/modelo-de-datos.md.
     - '#/components/schemas/SignedCents'
-    - '#/components/schemas/OrderStatus'
     - '#/components/schemas/OrderItemStatus'
     - '#/components/schemas/TicketStatus'
     - '#/components/schemas/CheckStatus'

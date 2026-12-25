@@ -83,6 +83,11 @@ stateDiagram-v2
 CU-030), corregir la ubicación o el envío (`order.fee_changed`, CU-033), unir o cambiar mesas (`order.tables_changed`,
 CU-007, CU-008) y pedir la cuenta (`order.bill_requested`, CU-013).
 
+**Qué está implementado (sesión 1.4.3):** solo O1, desde la web (`POST /v1/branches/{branch_id}/orders`, `ordering.Service`,
+ADR-0030): crea la orden en `received` y sus artículos en `draft` (A1). **Todavía no escribe su evento**
+`order.received`, porque la tabla de eventos llega con el tiempo real en la 1.5.1 (P-103). Las demás transiciones llegan
+en la 1.5.2.
+
 ### La orden hacia el cliente
 
 El cliente no ve los estados internos: ve una **proyección** (`CU-003`), que se calcula del estado de la orden, de sus

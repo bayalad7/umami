@@ -14,6 +14,7 @@ import (
 
 	"github.com/bayalad7/umami/backend/internal/auth"
 	"github.com/bayalad7/umami/backend/internal/idempotency"
+	"github.com/bayalad7/umami/backend/internal/ordering"
 )
 
 // Los nombres de las cookies (ADR-0026 §7). El prefijo __Host- obliga al navegador a exigir Secure, Path=/ y sin
@@ -48,8 +49,10 @@ type handlers struct {
 	menu        MenuStore
 	editor      MenuEditor
 	branchMenu  BranchMenuStore
-	storefront  StorefrontStore // La página de pedidos (1.4.1, ADR-0029).
-	pedidos     *PedidosApp     // La web de pedidos compilada que sirve la API (1.4.1, ADR-0029 §4); nil sin UMAMI_PEDIDOS_DIR.
+	storefront  StorefrontStore     // La página de pedidos (1.4.1, ADR-0029).
+	ordering    OnlineOrderingStore // Los pedidos en línea de cada sucursal (1.4.3, ADR-0030).
+	orders      *ordering.Service   // Crea las órdenes en línea (1.4.3).
+	pedidos     *PedidosApp         // La web de pedidos compilada que sirve la API (1.4.1, ADR-0029 §4); nil sin UMAMI_PEDIDOS_DIR.
 	now         func() time.Time
 }
 

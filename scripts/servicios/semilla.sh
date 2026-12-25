@@ -28,7 +28,8 @@ preparar_base
 
 if [ "$#" -eq 0 ]; then
   set -- --catalog contracts/examples/pricing/el-machin/catalog.json \
-    --company "Mariscos El Machín" --branch Matriz --folio MACH
+    --company "Mariscos El Machín" --branch Matriz --folio MACH \
+    --ordering contracts/examples/ordering/el-machin.json
 fi
 echo "Cargando el menú..."
 go run ./backend/cmd/seed "$@"

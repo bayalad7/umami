@@ -136,11 +136,13 @@
 - [ADR-0027 · La base de apps/web](adr/0027-apps-web-base.md)
 - [ADR-0028 · El editor de menú y la tabla de precios](adr/0028-editor-de-menu-y-tabla-de-precios.md)
 - [ADR-0029 · La página de pedidos: dirección, marca y HTML del servidor](adr/0029-pagina-de-pedidos-direccion-marca-y-prerender.md)
+- [ADR-0030 · Pedidos en línea: horarios, hora de corte y creación de la orden](adr/0030-pedidos-en-linea-horarios-y-orden.md)
 
 # Bitácora
 
 - [Bitácora](bitacora/README.md)
   - [Diciembre 2026]()
+    - [25 · La orden en línea en el servidor](bitacora/2026-12-25-orden-en-linea-servidor.md)
     - [24 · Armar un platillo](bitacora/2026-12-24-armar-un-platillo.md)
     - [24 · La página de pedidos: dirección, marca y menú](bitacora/2026-12-24-pagina-de-pedidos.md)
     - [24 · Cierre del sprint 1.3](bitacora/2026-12-24-cierre-sprint-1-3.md)

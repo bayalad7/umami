@@ -44,7 +44,7 @@ go run ./backend/cmd/migrate up
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
 if ($args.Count -eq 0) {
-  $seedArgs = @('--catalog', 'contracts/examples/pricing/el-machin/catalog.json', '--company', 'Mariscos El Machín', '--branch', 'Matriz', '--folio', 'MACH')
+  $seedArgs = @('--catalog', 'contracts/examples/pricing/el-machin/catalog.json', '--company', 'Mariscos El Machín', '--branch', 'Matriz', '--folio', 'MACH', '--ordering', 'contracts/examples/ordering/el-machin.json')
 } else {
   $seedArgs = $args
 }

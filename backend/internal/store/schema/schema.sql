@@ -2,7 +2,7 @@
 -- GENERADO por TestSchemaSnapshot (backend/internal/store/schema_snapshot_test.go). No se edita a mano:
 --   go test ./backend/internal/store -run TestSchemaSnapshot -update
 -- Es para leer y comparar; la base se crea con las migraciones (cmd/migrate), no con este archivo.
--- Última migración: 00013_storefront.sql
+-- Última migración: 00016_ordering_review.sql
 
 -- ==================================================================================================
 -- Esquemas
@@ -160,6 +160,41 @@ COMMENT ON COLUMN public.availability_blocks.created_at IS 'Cuándo se creó la 
 COMMENT ON COLUMN public.availability_blocks.updated_at IS 'Última modificación de la fila (UTC).';
 COMMENT ON COLUMN public.availability_blocks.created_by IS 'Quién marcó el agotado (users.id); nulo si lo hizo el sistema.';
 
+-- public.branch_payment_options
+CREATE TABLE public.branch_payment_options (
+    company_id uuid NOT NULL,
+    branch_id uuid NOT NULL,
+    service_mode text NOT NULL,
+    method text NOT NULL,
+    timing text NOT NULL,
+    archived_at timestamp with time zone,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    created_by uuid
+);
+ALTER TABLE public.branch_payment_options OWNER TO umami_owner;
+ALTER TABLE public.branch_payment_options ADD CONSTRAINT branch_payment_options_check CHECK (((method <> 'cash'::text) OR (timing = 'on_receipt'::text)));
+ALTER TABLE public.branch_payment_options ADD CONSTRAINT branch_payment_options_company_id_branch_id_fkey FOREIGN KEY (company_id, branch_id) REFERENCES branches(company_id, id);
+ALTER TABLE public.branch_payment_options ADD CONSTRAINT branch_payment_options_created_by_fkey FOREIGN KEY (created_by) REFERENCES users(id);
+ALTER TABLE public.branch_payment_options ADD CONSTRAINT branch_payment_options_method_check CHECK ((method = ANY (ARRAY['cash'::text, 'transfer'::text])));
+ALTER TABLE public.branch_payment_options ADD CONSTRAINT branch_payment_options_pkey PRIMARY KEY (branch_id, service_mode, method, timing);
+ALTER TABLE public.branch_payment_options ADD CONSTRAINT branch_payment_options_service_mode_check CHECK ((service_mode = ANY (ARRAY['pickup'::text, 'delivery'::text])));
+ALTER TABLE public.branch_payment_options ADD CONSTRAINT branch_payment_options_timing_check CHECK ((timing = ANY (ARRAY['prepay'::text, 'on_receipt'::text])));
+ALTER TABLE public.branch_payment_options ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.branch_payment_options FORCE ROW LEVEL SECURITY;
+CREATE POLICY company_isolation ON public.branch_payment_options AS PERMISSIVE FOR ALL TO public USING ((company_id = current_company_id())) WITH CHECK ((company_id = current_company_id()));
+GRANT INSERT, SELECT, UPDATE ON public.branch_payment_options TO umami_app;
+COMMENT ON TABLE public.branch_payment_options IS 'Formas de pago que una sucursal acepta en los pedidos en línea, por modalidad. Dejar de aceptar una la archiva; volver a aceptarla reactiva la misma fila. RLS por empresa.';
+COMMENT ON COLUMN public.branch_payment_options.company_id IS 'Empresa (companies.id).';
+COMMENT ON COLUMN public.branch_payment_options.branch_id IS 'La sucursal (branches.id, de la misma empresa).';
+COMMENT ON COLUMN public.branch_payment_options.service_mode IS 'Modalidad: pickup (para recoger) o delivery (a domicilio).';
+COMMENT ON COLUMN public.branch_payment_options.method IS 'Cómo paga el cliente: cash (efectivo) o transfer (transferencia). La tarjeta y el pago en línea llegan en la 3.2.';
+COMMENT ON COLUMN public.branch_payment_options.timing IS 'Cuándo paga: prepay (por adelantado, antes de preparar) u on_receipt (al recibir o recoger).';
+COMMENT ON COLUMN public.branch_payment_options.archived_at IS 'Cuándo se dejó de aceptar; nulo si se acepta.';
+COMMENT ON COLUMN public.branch_payment_options.created_at IS 'Cuándo se creó la fila (UTC).';
+COMMENT ON COLUMN public.branch_payment_options.updated_at IS 'Última modificación de la fila (UTC).';
+COMMENT ON COLUMN public.branch_payment_options.created_by IS 'Quién la agregó (users.id); nulo si lo hizo la semilla o el sistema.';
+
 -- public.branch_price_overrides
 CREATE TABLE public.branch_price_overrides (
     company_id uuid NOT NULL,
@@ -223,6 +258,42 @@ COMMENT ON COLUMN public.branch_products.sort IS 'Orden propio del producto en e
 COMMENT ON COLUMN public.branch_products.created_at IS 'Cuándo se creó la fila (UTC).';
 COMMENT ON COLUMN public.branch_products.updated_at IS 'Última modificación de la fila (UTC).';
 COMMENT ON COLUMN public.branch_products.created_by IS 'Quién hizo el ajuste (users.id); nulo si lo hizo la semilla o el sistema.';
+
+-- public.branch_settings
+CREATE TABLE public.branch_settings (
+    company_id uuid NOT NULL,
+    branch_id uuid NOT NULL,
+    online_orders_paused boolean DEFAULT false NOT NULL,
+    online_cutoff_time time without time zone,
+    prep_minutes integer DEFAULT 30 NOT NULL,
+    max_days_ahead integer DEFAULT 14 NOT NULL,
+    online_version integer DEFAULT 0 NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_by uuid
+);
+ALTER TABLE public.branch_settings OWNER TO umami_owner;
+ALTER TABLE public.branch_settings ADD CONSTRAINT branch_settings_company_id_branch_id_fkey FOREIGN KEY (company_id, branch_id) REFERENCES branches(company_id, id);
+ALTER TABLE public.branch_settings ADD CONSTRAINT branch_settings_max_days_ahead_check CHECK (((max_days_ahead >= 0) AND (max_days_ahead <= 60)));
+ALTER TABLE public.branch_settings ADD CONSTRAINT branch_settings_online_version_check CHECK ((online_version >= 0));
+ALTER TABLE public.branch_settings ADD CONSTRAINT branch_settings_pkey PRIMARY KEY (branch_id);
+ALTER TABLE public.branch_settings ADD CONSTRAINT branch_settings_prep_minutes_check CHECK (((prep_minutes >= 0) AND (prep_minutes <= 1440)));
+ALTER TABLE public.branch_settings ADD CONSTRAINT branch_settings_updated_by_fkey FOREIGN KEY (updated_by) REFERENCES users(id);
+ALTER TABLE public.branch_settings ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.branch_settings FORCE ROW LEVEL SECURITY;
+CREATE POLICY company_isolation ON public.branch_settings AS PERMISSIVE FOR ALL TO public USING ((company_id = current_company_id())) WITH CHECK ((company_id = current_company_id()));
+GRANT INSERT, SELECT, UPDATE ON public.branch_settings TO umami_app;
+COMMENT ON TABLE public.branch_settings IS 'Configuración de una sucursal, una fila por sucursal; sin fila, valen los valores de fábrica. Hoy, la de los pedidos en línea (CU-025, ADR-0030); los avisos de pedido sin atender llegan en la 1.5. RLS por empresa.';
+COMMENT ON COLUMN public.branch_settings.company_id IS 'Empresa de la sucursal (companies.id).';
+COMMENT ON COLUMN public.branch_settings.branch_id IS 'La sucursal (branches.id, de la misma empresa).';
+COMMENT ON COLUMN public.branch_settings.online_orders_paused IS 'Verdadero si el administrador pausó los pedidos en línea: la web no crea órdenes hasta que se reanuden. No afecta a sala, mostrador ni a las órdenes ya recibidas.';
+COMMENT ON COLUMN public.branch_settings.online_cutoff_time IS 'Hora de corte, en el reloj de la sucursal: hasta esa hora del día de operación anterior se puede pedir para un día. No aplica a los pedidos del mismo día. Nula = sin corte.';
+COMMENT ON COLUMN public.branch_settings.prep_minutes IS 'Minutos de preparación (de fábrica, 30): la anticipación mínima de una hora de hoy y cuánto antes pasa a cocina un pedido programado (CU-010).';
+COMMENT ON COLUMN public.branch_settings.max_days_ahead IS 'Con cuántos días de operación de anticipación se puede programar un pedido (de fábrica, 14); 0 = solo para hoy.';
+COMMENT ON COLUMN public.branch_settings.online_version IS 'Cuántas veces se guardó la configuración de pedidos en línea (corte, minutos, días, formas de pago y horarios). Es el ETag con que dos personas no se pisan; pausar o cerrar un día no la cambia.';
+COMMENT ON COLUMN public.branch_settings.created_at IS 'Cuándo se creó la fila (UTC).';
+COMMENT ON COLUMN public.branch_settings.updated_at IS 'Última modificación de la fila (UTC).';
+COMMENT ON COLUMN public.branch_settings.updated_by IS 'Quién hizo el último cambio (users.id); nulo si lo hizo la semilla o el sistema.';
 
 -- public.branches
 CREATE TABLE public.branches (
@@ -315,6 +386,39 @@ COMMENT ON COLUMN public.categories.created_at IS 'Cuándo se creó la fila (UTC
 COMMENT ON COLUMN public.categories.updated_at IS 'Última modificación de la fila (UTC).';
 COMMENT ON COLUMN public.categories.created_by IS 'Quién creó la sección (users.id); nulo si la creó la semilla o el sistema.';
 
+-- public.closed_days
+CREATE TABLE public.closed_days (
+    company_id uuid NOT NULL,
+    branch_id uuid NOT NULL,
+    day date NOT NULL,
+    reason text,
+    archived_at timestamp with time zone,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    created_by uuid,
+    updated_by uuid
+);
+ALTER TABLE public.closed_days OWNER TO umami_owner;
+ALTER TABLE public.closed_days ADD CONSTRAINT closed_days_company_id_branch_id_fkey FOREIGN KEY (company_id, branch_id) REFERENCES branches(company_id, id);
+ALTER TABLE public.closed_days ADD CONSTRAINT closed_days_created_by_fkey FOREIGN KEY (created_by) REFERENCES users(id);
+ALTER TABLE public.closed_days ADD CONSTRAINT closed_days_pkey PRIMARY KEY (branch_id, day);
+ALTER TABLE public.closed_days ADD CONSTRAINT closed_days_reason_check CHECK (((reason <> ''::text) AND (char_length(reason) <= 120)));
+ALTER TABLE public.closed_days ADD CONSTRAINT closed_days_updated_by_fkey FOREIGN KEY (updated_by) REFERENCES users(id);
+ALTER TABLE public.closed_days ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.closed_days FORCE ROW LEVEL SECURITY;
+CREATE POLICY company_isolation ON public.closed_days AS PERMISSIVE FOR ALL TO public USING ((company_id = current_company_id())) WITH CHECK ((company_id = current_company_id()));
+GRANT INSERT, SELECT, UPDATE ON public.closed_days TO umami_app;
+COMMENT ON TABLE public.closed_days IS 'Días en que una sucursal no recibe pedidos en línea (festivos y cierres). No cancela las órdenes ya recibidas para ese día. RLS por empresa.';
+COMMENT ON COLUMN public.closed_days.company_id IS 'Empresa (companies.id).';
+COMMENT ON COLUMN public.closed_days.branch_id IS 'La sucursal (branches.id, de la misma empresa).';
+COMMENT ON COLUMN public.closed_days.day IS 'Día de operación cerrado.';
+COMMENT ON COLUMN public.closed_days.reason IS 'Por qué se cierra («Navidad»), para el personal, hasta 120 caracteres; nulo si no se dijo.';
+COMMENT ON COLUMN public.closed_days.archived_at IS 'Cuándo se volvió a abrir el día; nulo si sigue cerrado. Cerrarlo otra vez reactiva la misma fila.';
+COMMENT ON COLUMN public.closed_days.created_at IS 'Cuándo se creó la fila (UTC).';
+COMMENT ON COLUMN public.closed_days.updated_at IS 'Última modificación de la fila (UTC).';
+COMMENT ON COLUMN public.closed_days.created_by IS 'Quién cerró el día (users.id); nulo si lo hizo la semilla o el sistema.';
+COMMENT ON COLUMN public.closed_days.updated_by IS 'Quién hizo el último cambio: cerrar el día, cambiar el motivo o volver a abrirlo (users.id); nulo si lo hizo la semilla o el sistema, o si fue antes de la migración 00016.';
+
 -- public.companies
 CREATE TABLE public.companies (
     id uuid DEFAULT uuidv7() NOT NULL,
@@ -380,6 +484,40 @@ COMMENT ON COLUMN public.currencies.decimals IS 'Decimales que admite la moneda 
 COMMENT ON COLUMN public.currencies.variation_percent IS 'Porcentaje de variación que el SAT permite en el tipo de cambio del CFDI; nulo si el SAT no lo define.';
 COMMENT ON COLUMN public.currencies.valid_from IS 'Fecha de inicio de vigencia de la moneda en el catálogo del SAT.';
 COMMENT ON COLUMN public.currencies.valid_to IS 'Fecha de fin de vigencia en el catálogo del SAT; nula mientras siga vigente.';
+
+-- public.deliveries
+CREATE TABLE public.deliveries (
+    id uuid DEFAULT uuidv7() NOT NULL,
+    company_id uuid NOT NULL,
+    branch_id uuid NOT NULL,
+    order_id uuid NOT NULL,
+    status text DEFAULT 'pending'::text NOT NULL,
+    address_text text NOT NULL,
+    address_references text,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL
+);
+ALTER TABLE public.deliveries OWNER TO umami_owner;
+ALTER TABLE public.deliveries ADD CONSTRAINT deliveries_address_references_check CHECK (((address_references <> ''::text) AND (char_length(address_references) <= 200)));
+ALTER TABLE public.deliveries ADD CONSTRAINT deliveries_address_text_check CHECK (((address_text <> ''::text) AND (char_length(address_text) <= 300)));
+ALTER TABLE public.deliveries ADD CONSTRAINT deliveries_company_id_branch_id_order_id_fkey FOREIGN KEY (company_id, branch_id, order_id) REFERENCES orders(company_id, branch_id, id);
+ALTER TABLE public.deliveries ADD CONSTRAINT deliveries_order_id_key UNIQUE (order_id);
+ALTER TABLE public.deliveries ADD CONSTRAINT deliveries_pkey PRIMARY KEY (id);
+ALTER TABLE public.deliveries ADD CONSTRAINT deliveries_status_check CHECK ((status = ANY (ARRAY['pending'::text, 'requested'::text, 'out'::text, 'delivered'::text, 'failed'::text, 'cancelled'::text])));
+ALTER TABLE public.deliveries ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.deliveries FORCE ROW LEVEL SECURITY;
+CREATE POLICY company_isolation ON public.deliveries AS PERMISSIVE FOR ALL TO public USING ((company_id = current_company_id())) WITH CHECK ((company_id = current_company_id()));
+GRANT INSERT, SELECT, UPDATE ON public.deliveries TO umami_app;
+COMMENT ON TABLE public.deliveries IS 'La entrega de una orden a domicilio, una por orden. Hoy guarda a dónde va; la ubicación, la distancia y la tarifa llegan en la 1.4.5 y el repartidor en la 3.4. Trae datos personales (domicilio). RLS por empresa.';
+COMMENT ON COLUMN public.deliveries.id IS 'Identificador de la entrega (UUIDv7).';
+COMMENT ON COLUMN public.deliveries.company_id IS 'Empresa (companies.id).';
+COMMENT ON COLUMN public.deliveries.branch_id IS 'La sucursal (branches.id, de la misma empresa).';
+COMMENT ON COLUMN public.deliveries.order_id IS 'La orden (orders.id, de la misma sucursal).';
+COMMENT ON COLUMN public.deliveries.status IS 'Estado (estados.md §Entrega): pending, requested, out, delivered, failed o cancelled.';
+COMMENT ON COLUMN public.deliveries.address_text IS 'Domicilio como lo escribió el cliente, hasta 300 caracteres. Dato personal.';
+COMMENT ON COLUMN public.deliveries.address_references IS 'Señas para encontrarlo («portón azul»), hasta 200 caracteres; nulas si no hay. Dato personal.';
+COMMENT ON COLUMN public.deliveries.created_at IS 'Cuándo se creó la fila (UTC).';
+COMMENT ON COLUMN public.deliveries.updated_at IS 'Última modificación de la fila (UTC).';
 
 -- public.device_pairing_codes
 CREATE TABLE public.device_pairing_codes (
@@ -488,6 +626,34 @@ COMMENT ON COLUMN public.devices.created_by IS 'Quién registró el dispositivo 
 COMMENT ON COLUMN public.devices.pin_failures_window_start IS 'Cuándo empezó la ventana actual de PIN fallidos en este dispositivo (UTC); nula si no hay. La ventana dura 15 minutos (ADR-0026 §5).';
 COMMENT ON COLUMN public.devices.pin_failures_count IS 'PIN fallidos en la ventana actual, sumando a todas las personas. A los 20 se pausa el dispositivo.';
 COMMENT ON COLUMN public.devices.paused_until IS 'Hasta cuándo el dispositivo no acepta PIN (UTC) por demasiados fallidos; nula si no está pausado.';
+
+-- public.folio_counters
+CREATE TABLE public.folio_counters (
+    company_id uuid NOT NULL,
+    branch_id uuid NOT NULL,
+    business_date date NOT NULL,
+    kind text NOT NULL,
+    last_value integer NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL
+);
+ALTER TABLE public.folio_counters OWNER TO umami_owner;
+ALTER TABLE public.folio_counters ADD CONSTRAINT folio_counters_company_id_branch_id_fkey FOREIGN KEY (company_id, branch_id) REFERENCES branches(company_id, id);
+ALTER TABLE public.folio_counters ADD CONSTRAINT folio_counters_kind_check CHECK ((kind = 'order'::text));
+ALTER TABLE public.folio_counters ADD CONSTRAINT folio_counters_last_value_check CHECK ((last_value > 0));
+ALTER TABLE public.folio_counters ADD CONSTRAINT folio_counters_pkey PRIMARY KEY (branch_id, business_date, kind);
+ALTER TABLE public.folio_counters ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.folio_counters FORCE ROW LEVEL SECURITY;
+CREATE POLICY company_isolation ON public.folio_counters AS PERMISSIVE FOR ALL TO public USING ((company_id = current_company_id())) WITH CHECK ((company_id = current_company_id()));
+GRANT INSERT, SELECT, UPDATE ON public.folio_counters TO umami_app;
+COMMENT ON TABLE public.folio_counters IS 'Último número de folio usado en una sucursal en un día de operación. Se incrementa dentro de la transacción que crea la orden: si algo falla, el número no se gasta. RLS por empresa.';
+COMMENT ON COLUMN public.folio_counters.company_id IS 'Empresa (companies.id).';
+COMMENT ON COLUMN public.folio_counters.branch_id IS 'La sucursal (branches.id, de la misma empresa).';
+COMMENT ON COLUMN public.folio_counters.business_date IS 'Día de operación que cuenta.';
+COMMENT ON COLUMN public.folio_counters.kind IS 'Qué se numera: order (órdenes). Las comandas (ticket) llegan en la 2.3.';
+COMMENT ON COLUMN public.folio_counters.last_value IS 'El último número usado ese día; el siguiente es uno más.';
+COMMENT ON COLUMN public.folio_counters.created_at IS 'Cuándo se creó la fila (UTC).';
+COMMENT ON COLUMN public.folio_counters.updated_at IS 'Última modificación de la fila (UTC).';
 
 -- public.idempotency_keys
 CREATE TABLE public.idempotency_keys (
@@ -821,6 +987,231 @@ COMMENT ON COLUMN public.options.created_at IS 'Cuándo se creó la fila (UTC).'
 COMMENT ON COLUMN public.options.updated_at IS 'Última modificación de la fila (UTC).';
 COMMENT ON COLUMN public.options.created_by IS 'Quién creó la respuesta (users.id); nulo si la creó la semilla o el sistema.';
 
+-- public.order_item_options
+CREATE TABLE public.order_item_options (
+    company_id uuid NOT NULL,
+    branch_id uuid NOT NULL,
+    order_item_id uuid NOT NULL,
+    group_id uuid NOT NULL,
+    option_id uuid NOT NULL,
+    seq integer NOT NULL,
+    group_name text NOT NULL,
+    option_name text NOT NULL,
+    quantity integer NOT NULL,
+    price_delta_cents bigint NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL
+);
+ALTER TABLE public.order_item_options OWNER TO umami_owner;
+ALTER TABLE public.order_item_options ADD CONSTRAINT order_item_options_company_id_branch_id_order_item_id_fkey FOREIGN KEY (company_id, branch_id, order_item_id) REFERENCES order_items(company_id, branch_id, id);
+ALTER TABLE public.order_item_options ADD CONSTRAINT order_item_options_company_id_group_id_option_id_fkey FOREIGN KEY (company_id, group_id, option_id) REFERENCES options(company_id, group_id, id);
+ALTER TABLE public.order_item_options ADD CONSTRAINT order_item_options_group_name_check CHECK ((group_name <> ''::text));
+ALTER TABLE public.order_item_options ADD CONSTRAINT order_item_options_option_name_check CHECK ((option_name <> ''::text));
+ALTER TABLE public.order_item_options ADD CONSTRAINT order_item_options_pkey PRIMARY KEY (order_item_id, group_id, option_id);
+ALTER TABLE public.order_item_options ADD CONSTRAINT order_item_options_price_delta_cents_check CHECK ((price_delta_cents >= 0));
+ALTER TABLE public.order_item_options ADD CONSTRAINT order_item_options_quantity_check CHECK ((quantity > 0));
+ALTER TABLE public.order_item_options ADD CONSTRAINT order_item_options_seq_check CHECK ((seq > 0));
+ALTER TABLE public.order_item_options ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.order_item_options FORCE ROW LEVEL SECURITY;
+CREATE POLICY company_isolation ON public.order_item_options AS PERMISSIVE FOR ALL TO public USING ((company_id = current_company_id())) WITH CHECK ((company_id = current_company_id()));
+GRANT INSERT, SELECT, UPDATE ON public.order_item_options TO umami_app;
+COMMENT ON TABLE public.order_item_options IS 'Las opciones de un artículo: las que eligió el cliente y las que se ponen solas (la opción por omisión de un grupo). RLS por empresa.';
+COMMENT ON COLUMN public.order_item_options.company_id IS 'Empresa (companies.id).';
+COMMENT ON COLUMN public.order_item_options.branch_id IS 'La sucursal (branches.id, de la misma empresa).';
+COMMENT ON COLUMN public.order_item_options.order_item_id IS 'El artículo (order_items.id, de la misma sucursal).';
+COMMENT ON COLUMN public.order_item_options.group_id IS 'La pregunta (option_groups.id), como referencia.';
+COMMENT ON COLUMN public.order_item_options.option_id IS 'La respuesta (options.id), como referencia.';
+COMMENT ON COLUMN public.order_item_options.seq IS 'Orden en que se muestran: el de las preguntas y las respuestas del menú.';
+COMMENT ON COLUMN public.order_item_options.group_name IS 'Nombre de la pregunta al pedir («Marisco»).';
+COMMENT ON COLUMN public.order_item_options.option_name IS 'Nombre de la respuesta al pedir («Camarón»).';
+COMMENT ON COLUMN public.order_item_options.quantity IS 'Cuántas veces se eligió: más de una solo si el grupo permite repetir («2 de pastor» en un combo).';
+COMMENT ON COLUMN public.order_item_options.price_delta_cents IS 'Recargo de una vez, en centavos, al pedir; ya está sumado en order_items.unit_price_cents.';
+COMMENT ON COLUMN public.order_item_options.created_at IS 'Cuándo se creó la fila (UTC).';
+
+-- public.order_item_taxes
+CREATE TABLE public.order_item_taxes (
+    company_id uuid NOT NULL,
+    branch_id uuid NOT NULL,
+    order_item_id uuid NOT NULL,
+    tax_code character(3) NOT NULL,
+    factor_type text NOT NULL,
+    rate_micros bigint,
+    seq integer NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL
+);
+ALTER TABLE public.order_item_taxes OWNER TO umami_owner;
+ALTER TABLE public.order_item_taxes ADD CONSTRAINT order_item_taxes_check CHECK (((factor_type = 'Exento'::text) = (rate_micros IS NULL)));
+ALTER TABLE public.order_item_taxes ADD CONSTRAINT order_item_taxes_company_id_branch_id_order_item_id_fkey FOREIGN KEY (company_id, branch_id, order_item_id) REFERENCES order_items(company_id, branch_id, id);
+ALTER TABLE public.order_item_taxes ADD CONSTRAINT order_item_taxes_factor_type_fkey FOREIGN KEY (factor_type) REFERENCES tax_factor_types(code);
+ALTER TABLE public.order_item_taxes ADD CONSTRAINT order_item_taxes_pkey PRIMARY KEY (order_item_id, tax_code);
+ALTER TABLE public.order_item_taxes ADD CONSTRAINT order_item_taxes_rate_micros_check CHECK ((rate_micros >= 0));
+ALTER TABLE public.order_item_taxes ADD CONSTRAINT order_item_taxes_seq_check CHECK ((seq > 0));
+ALTER TABLE public.order_item_taxes ADD CONSTRAINT order_item_taxes_tax_code_fkey FOREIGN KEY (tax_code) REFERENCES taxes(code);
+ALTER TABLE public.order_item_taxes ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.order_item_taxes FORCE ROW LEVEL SECURITY;
+CREATE POLICY company_isolation ON public.order_item_taxes AS PERMISSIVE FOR ALL TO public USING ((company_id = current_company_id())) WITH CHECK ((company_id = current_company_id()));
+GRANT INSERT, SELECT ON public.order_item_taxes TO umami_app;
+COMMENT ON TABLE public.order_item_taxes IS 'Los impuestos que traslada un artículo, copiados del perfil del producto al pedir: si la tasa cambia después, esta venta se desglosa y se factura con la suya (3.1). RLS por empresa.';
+COMMENT ON COLUMN public.order_item_taxes.company_id IS 'Empresa (companies.id).';
+COMMENT ON COLUMN public.order_item_taxes.branch_id IS 'La sucursal (branches.id, de la misma empresa).';
+COMMENT ON COLUMN public.order_item_taxes.order_item_id IS 'El artículo (order_items.id, de la misma sucursal).';
+COMMENT ON COLUMN public.order_item_taxes.tax_code IS 'El impuesto; clave del catálogo c_Impuesto del SAT (taxes.code).';
+COMMENT ON COLUMN public.order_item_taxes.factor_type IS 'Tasa, Cuota o Exento; clave del catálogo c_TipoFactor del SAT (tax_factor_types.code).';
+COMMENT ON COLUMN public.order_item_taxes.rate_micros IS 'Tasa o cuota en millonésimas (160000 = 16 %); nula si es Exento.';
+COMMENT ON COLUMN public.order_item_taxes.seq IS 'Orden de cálculo del impuesto: 1, 2…';
+COMMENT ON COLUMN public.order_item_taxes.created_at IS 'Cuándo se creó la fila (UTC).';
+
+-- public.order_items
+CREATE TABLE public.order_items (
+    id uuid DEFAULT uuidv7() NOT NULL,
+    company_id uuid NOT NULL,
+    branch_id uuid NOT NULL,
+    order_id uuid NOT NULL,
+    seq integer NOT NULL,
+    product_id uuid NOT NULL,
+    variant_id uuid NOT NULL,
+    product_name text NOT NULL,
+    variant_name text NOT NULL,
+    quantity integer NOT NULL,
+    unit_price_cents bigint NOT NULL,
+    line_total_cents bigint NOT NULL,
+    price_rule_id uuid NOT NULL,
+    tax_object_code character(2) NOT NULL,
+    tax_included boolean NOT NULL,
+    notes text,
+    status text NOT NULL,
+    version integer DEFAULT 1 NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL
+);
+ALTER TABLE public.order_items OWNER TO umami_owner;
+ALTER TABLE public.order_items ADD CONSTRAINT order_items_check CHECK ((line_total_cents = (unit_price_cents * quantity)));
+ALTER TABLE public.order_items ADD CONSTRAINT order_items_company_id_branch_id_id_key UNIQUE (company_id, branch_id, id);
+ALTER TABLE public.order_items ADD CONSTRAINT order_items_company_id_branch_id_order_id_fkey FOREIGN KEY (company_id, branch_id, order_id) REFERENCES orders(company_id, branch_id, id);
+ALTER TABLE public.order_items ADD CONSTRAINT order_items_company_id_product_id_fkey FOREIGN KEY (company_id, product_id) REFERENCES products(company_id, id);
+ALTER TABLE public.order_items ADD CONSTRAINT order_items_company_id_product_id_price_rule_id_fkey FOREIGN KEY (company_id, product_id, price_rule_id) REFERENCES price_rules(company_id, product_id, id);
+ALTER TABLE public.order_items ADD CONSTRAINT order_items_company_id_product_id_variant_id_fkey FOREIGN KEY (company_id, product_id, variant_id) REFERENCES variants(company_id, product_id, id);
+ALTER TABLE public.order_items ADD CONSTRAINT order_items_notes_check CHECK (((notes <> ''::text) AND (char_length(notes) <= 200)));
+ALTER TABLE public.order_items ADD CONSTRAINT order_items_pkey PRIMARY KEY (id);
+ALTER TABLE public.order_items ADD CONSTRAINT order_items_product_name_check CHECK ((product_name <> ''::text));
+ALTER TABLE public.order_items ADD CONSTRAINT order_items_quantity_check CHECK (((quantity >= 1) AND (quantity <= 999)));
+ALTER TABLE public.order_items ADD CONSTRAINT order_items_seq_check CHECK ((seq > 0));
+ALTER TABLE public.order_items ADD CONSTRAINT order_items_seq_key UNIQUE (order_id, seq);
+ALTER TABLE public.order_items ADD CONSTRAINT order_items_status_check CHECK ((status = ANY (ARRAY['draft'::text, 'pending'::text, 'preparing'::text, 'ready'::text, 'delivered'::text, 'cancelled'::text])));
+ALTER TABLE public.order_items ADD CONSTRAINT order_items_tax_object_code_fkey FOREIGN KEY (tax_object_code) REFERENCES tax_objects(code);
+ALTER TABLE public.order_items ADD CONSTRAINT order_items_unit_price_cents_check CHECK ((unit_price_cents >= 0));
+ALTER TABLE public.order_items ADD CONSTRAINT order_items_variant_name_check CHECK ((variant_name <> ''::text));
+ALTER TABLE public.order_items ADD CONSTRAINT order_items_version_check CHECK ((version > 0));
+ALTER TABLE public.order_items ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.order_items FORCE ROW LEVEL SECURITY;
+CREATE POLICY company_isolation ON public.order_items AS PERMISSIVE FOR ALL TO public USING ((company_id = current_company_id())) WITH CHECK ((company_id = current_company_id()));
+GRANT INSERT, SELECT, UPDATE ON public.order_items TO umami_app;
+COMMENT ON TABLE public.order_items IS 'Un artículo de la orden, con id propio: dos aguachiles con distinto picor son dos filas. Los nombres y el precio son los del momento en que se pidió. RLS por empresa.';
+COMMENT ON COLUMN public.order_items.id IS 'Identificador del artículo (UUIDv7).';
+COMMENT ON COLUMN public.order_items.company_id IS 'Empresa (companies.id).';
+COMMENT ON COLUMN public.order_items.branch_id IS 'La sucursal (branches.id, de la misma empresa).';
+COMMENT ON COLUMN public.order_items.order_id IS 'La orden (orders.id, de la misma sucursal).';
+COMMENT ON COLUMN public.order_items.seq IS 'Número de renglón en la orden: 1, 2, 3…';
+COMMENT ON COLUMN public.order_items.product_id IS 'El producto del menú (products.id), como referencia.';
+COMMENT ON COLUMN public.order_items.variant_id IS 'La presentación (variants.id), como referencia.';
+COMMENT ON COLUMN public.order_items.product_name IS 'Nombre del producto al pedir.';
+COMMENT ON COLUMN public.order_items.variant_name IS 'Nombre de la presentación al pedir.';
+COMMENT ON COLUMN public.order_items.quantity IS 'Cuántos, de 1 a 999.';
+COMMENT ON COLUMN public.order_items.unit_price_cents IS 'Precio de uno en centavos con IVA, ya con los recargos de sus opciones; congelado al pedir.';
+COMMENT ON COLUMN public.order_items.line_total_cents IS 'Precio por cantidad, en centavos.';
+COMMENT ON COLUMN public.order_items.price_rule_id IS 'La regla con la que se calculó (price_rules.id), para poder revisar el precio.';
+COMMENT ON COLUMN public.order_items.tax_object_code IS 'Si el concepto es objeto de impuesto, al pedir; clave del catálogo c_ObjetoImp del SAT (tax_objects.code).';
+COMMENT ON COLUMN public.order_items.tax_included IS 'Verdadero si el precio ya incluye los impuestos, según el perfil del producto al pedir.';
+COMMENT ON COLUMN public.order_items.notes IS 'Nota del cliente para la cocina («sin cebolla»), hasta 200 caracteres; nula si no hay.';
+COMMENT ON COLUMN public.order_items.status IS 'Estado (estados.md §Artículo): draft (sin enviar a cocina), pending, preparing, ready, delivered o cancelled.';
+COMMENT ON COLUMN public.order_items.version IS 'Control de concurrencia: sube con cada cambio del artículo.';
+COMMENT ON COLUMN public.order_items.created_at IS 'Cuándo se creó la fila (UTC).';
+COMMENT ON COLUMN public.order_items.updated_at IS 'Última modificación de la fila (UTC).';
+
+-- public.orders
+CREATE TABLE public.orders (
+    id uuid DEFAULT uuidv7() NOT NULL,
+    company_id uuid NOT NULL,
+    branch_id uuid NOT NULL,
+    folio text NOT NULL,
+    business_date date NOT NULL,
+    delivery_date date NOT NULL,
+    channel text NOT NULL,
+    service_mode text NOT NULL,
+    status text NOT NULL,
+    scheduled_for timestamp with time zone,
+    payment_method text,
+    payment_timing text,
+    customer_name text,
+    customer_phone text,
+    customer_phone_key character(10),
+    notes text,
+    currency character(3) NOT NULL,
+    items_total_cents bigint NOT NULL,
+    delivery_fee_cents bigint,
+    total_cents bigint NOT NULL,
+    menu_version integer NOT NULL,
+    idempotency_key text,
+    request_hash text,
+    version integer DEFAULT 1 NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL
+);
+ALTER TABLE public.orders OWNER TO umami_owner;
+ALTER TABLE public.orders ADD CONSTRAINT orders_channel_check CHECK ((channel = ANY (ARRAY['floor'::text, 'counter'::text, 'web'::text, 'whatsapp'::text, 'phone'::text, 'rappi'::text, 'uber_eats'::text, 'didi_food'::text])));
+ALTER TABLE public.orders ADD CONSTRAINT orders_check CHECK ((total_cents = (items_total_cents + COALESCE(delivery_fee_cents, (0)::bigint))));
+ALTER TABLE public.orders ADD CONSTRAINT orders_check1 CHECK (((service_mode = 'delivery'::text) OR (NOT (delivery_fee_cents IS DISTINCT FROM 0))));
+ALTER TABLE public.orders ADD CONSTRAINT orders_check2 CHECK (((channel <> 'web'::text) OR (num_nulls(customer_name, customer_phone, customer_phone_key, payment_method, payment_timing, idempotency_key, request_hash) = 0)));
+ALTER TABLE public.orders ADD CONSTRAINT orders_company_id_branch_id_fkey FOREIGN KEY (company_id, branch_id) REFERENCES branches(company_id, id);
+ALTER TABLE public.orders ADD CONSTRAINT orders_company_id_branch_id_id_key UNIQUE (company_id, branch_id, id);
+ALTER TABLE public.orders ADD CONSTRAINT orders_currency_fkey FOREIGN KEY (currency) REFERENCES currencies(code);
+ALTER TABLE public.orders ADD CONSTRAINT orders_customer_name_check CHECK ((customer_name <> ''::text));
+ALTER TABLE public.orders ADD CONSTRAINT orders_customer_phone_check CHECK ((customer_phone <> ''::text));
+ALTER TABLE public.orders ADD CONSTRAINT orders_customer_phone_key_check CHECK ((customer_phone_key ~ '^[0-9]{10}$'::text));
+ALTER TABLE public.orders ADD CONSTRAINT orders_delivery_fee_cents_check CHECK ((delivery_fee_cents >= 0));
+ALTER TABLE public.orders ADD CONSTRAINT orders_folio_check CHECK ((folio <> ''::text));
+ALTER TABLE public.orders ADD CONSTRAINT orders_folio_key UNIQUE (branch_id, folio);
+ALTER TABLE public.orders ADD CONSTRAINT orders_idempotency_key UNIQUE (branch_id, idempotency_key);
+ALTER TABLE public.orders ADD CONSTRAINT orders_items_total_cents_check CHECK ((items_total_cents >= 0));
+ALTER TABLE public.orders ADD CONSTRAINT orders_menu_version_check CHECK ((menu_version >= 0));
+ALTER TABLE public.orders ADD CONSTRAINT orders_notes_check CHECK (((notes <> ''::text) AND (char_length(notes) <= 200)));
+ALTER TABLE public.orders ADD CONSTRAINT orders_payment_method_check CHECK ((payment_method = ANY (ARRAY['cash'::text, 'transfer'::text])));
+ALTER TABLE public.orders ADD CONSTRAINT orders_payment_timing_check CHECK ((payment_timing = ANY (ARRAY['prepay'::text, 'on_receipt'::text])));
+ALTER TABLE public.orders ADD CONSTRAINT orders_pkey PRIMARY KEY (id);
+ALTER TABLE public.orders ADD CONSTRAINT orders_service_mode_check CHECK ((service_mode = ANY (ARRAY['dine_in'::text, 'pickup'::text, 'delivery'::text])));
+ALTER TABLE public.orders ADD CONSTRAINT orders_status_check CHECK ((status = ANY (ARRAY['received'::text, 'open'::text, 'closed'::text, 'rejected'::text, 'cancelled'::text])));
+ALTER TABLE public.orders ADD CONSTRAINT orders_version_check CHECK ((version > 0));
+ALTER TABLE public.orders ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.orders FORCE ROW LEVEL SECURITY;
+CREATE POLICY company_isolation ON public.orders AS PERMISSIVE FOR ALL TO public USING ((company_id = current_company_id())) WITH CHECK ((company_id = current_company_id()));
+GRANT INSERT, SELECT, UPDATE ON public.orders TO umami_app;
+COMMENT ON TABLE public.orders IS 'La orden: un servicio completo (una mesa, una venta de mostrador o un pedido). Desde la 1.4.3, los pedidos de la web. Trae datos personales del cliente (nombre y teléfono). RLS por empresa.';
+COMMENT ON COLUMN public.orders.id IS 'Identificador de la orden (UUIDv7).';
+COMMENT ON COLUMN public.orders.company_id IS 'Empresa (companies.id).';
+COMMENT ON COLUMN public.orders.branch_id IS 'La sucursal (branches.id, de la misma empresa).';
+COMMENT ON COLUMN public.orders.folio IS 'Folio legible, único en la sucursal: prefijo, día en que se recibió y número del día (MACH-20261223-001).';
+COMMENT ON COLUMN public.orders.business_date IS 'Día de operación en que se recibió.';
+COMMENT ON COLUMN public.orders.delivery_date IS 'Día de operación en que se entrega: hoy si es lo antes posible, o el de la hora elegida. Con el menú y lo agotado de ese día se revisó la orden.';
+COMMENT ON COLUMN public.orders.channel IS 'De dónde vino: floor (sala), counter (mostrador), web, whatsapp, phone (teléfono), rappi, uber_eats o didi_food.';
+COMMENT ON COLUMN public.orders.service_mode IS 'Modalidad: dine_in (comer aquí), pickup (para recoger) o delivery (a domicilio).';
+COMMENT ON COLUMN public.orders.status IS 'Estado (estados.md §Orden): received (recibida), open (abierta), closed (cerrada), rejected (rechazada) o cancelled (cancelada).';
+COMMENT ON COLUMN public.orders.scheduled_for IS 'Hora elegida por el cliente (UTC); nula si es lo antes posible.';
+COMMENT ON COLUMN public.orders.payment_method IS 'Cómo dijo que va a pagar: cash (efectivo) o transfer (transferencia). No es un pago: eso llega en la 2.4.';
+COMMENT ON COLUMN public.orders.payment_timing IS 'Cuándo paga: prepay (por adelantado: la orden espera la transferencia) u on_receipt (al recibir).';
+COMMENT ON COLUMN public.orders.customer_name IS 'Nombre de quien pide, como lo escribió. Dato personal.';
+COMMENT ON COLUMN public.orders.customer_phone IS 'Teléfono de quien pide, como lo escribió. Dato personal.';
+COMMENT ON COLUMN public.orders.customer_phone_key IS 'Los últimos 10 dígitos del teléfono: con ellos se reconoce al cliente (1.5.4). Dato personal.';
+COMMENT ON COLUMN public.orders.notes IS 'Nota del cliente para todo el pedido, hasta 200 caracteres; nula si no hay.';
+COMMENT ON COLUMN public.orders.currency IS 'Moneda de la sucursal al crear la orden; clave del catálogo c_Moneda del SAT (currencies.code).';
+COMMENT ON COLUMN public.orders.items_total_cents IS 'Consumo en centavos con IVA: la suma de los artículos.';
+COMMENT ON COLUMN public.orders.delivery_fee_cents IS 'Envío en centavos; 0 si no es a domicilio y nulo mientras esté por confirmar.';
+COMMENT ON COLUMN public.orders.total_cents IS 'Total en centavos: consumo más envío, si ya se conoce.';
+COMMENT ON COLUMN public.orders.menu_version IS 'Versión del menú con la que se calcularon los precios (menu_snapshots.version); 0 si la empresa no guarda versiones.';
+COMMENT ON COLUMN public.orders.idempotency_key IS 'Llave que mandó el cliente (Idempotency-Key), única en la sucursal y sin caducidad: repetir el envío devuelve esta misma orden (CU-034).';
+COMMENT ON COLUMN public.orders.request_hash IS 'Huella SHA-256 de la petición que la creó: la misma llave con otro contenido es un error.';
+COMMENT ON COLUMN public.orders.version IS 'Control de concurrencia: sube con cada cambio de la orden.';
+COMMENT ON COLUMN public.orders.created_at IS 'Cuándo se recibió (UTC).';
+COMMENT ON COLUMN public.orders.updated_at IS 'Última modificación de la fila (UTC).';
+
 -- public.price_rule_conditions
 CREATE TABLE public.price_rule_conditions (
     id uuid DEFAULT uuidv7() NOT NULL,
@@ -942,6 +1333,47 @@ COMMENT ON COLUMN public.products.archived_at IS 'Cuándo se archivó el product
 COMMENT ON COLUMN public.products.created_at IS 'Cuándo se creó la fila (UTC).';
 COMMENT ON COLUMN public.products.updated_at IS 'Última modificación de la fila (UTC).';
 COMMENT ON COLUMN public.products.created_by IS 'Quién creó el producto (users.id); nulo si lo creó la semilla o el sistema.';
+
+-- public.service_hours
+CREATE TABLE public.service_hours (
+    id uuid DEFAULT uuidv7() NOT NULL,
+    company_id uuid NOT NULL,
+    branch_id uuid NOT NULL,
+    weekday smallint NOT NULL,
+    service_mode text NOT NULL,
+    starts_at time without time zone NOT NULL,
+    ends_at time without time zone NOT NULL,
+    slot_minutes integer NOT NULL,
+    archived_at timestamp with time zone,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    created_by uuid
+);
+ALTER TABLE public.service_hours OWNER TO umami_owner;
+ALTER TABLE public.service_hours ADD CONSTRAINT service_hours_company_id_branch_id_fkey FOREIGN KEY (company_id, branch_id) REFERENCES branches(company_id, id);
+ALTER TABLE public.service_hours ADD CONSTRAINT service_hours_created_by_fkey FOREIGN KEY (created_by) REFERENCES users(id);
+ALTER TABLE public.service_hours ADD CONSTRAINT service_hours_pkey PRIMARY KEY (id);
+ALTER TABLE public.service_hours ADD CONSTRAINT service_hours_service_mode_check CHECK ((service_mode = ANY (ARRAY['pickup'::text, 'delivery'::text])));
+ALTER TABLE public.service_hours ADD CONSTRAINT service_hours_slot_minutes_check CHECK (((slot_minutes >= 5) AND (slot_minutes <= 240)));
+ALTER TABLE public.service_hours ADD CONSTRAINT service_hours_weekday_check CHECK (((weekday >= 0) AND (weekday <= 6)));
+CREATE INDEX service_hours_current_idx ON public.service_hours USING btree (branch_id) WHERE (archived_at IS NULL);
+ALTER TABLE public.service_hours ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.service_hours FORCE ROW LEVEL SECURITY;
+CREATE POLICY company_isolation ON public.service_hours AS PERMISSIVE FOR ALL TO public USING ((company_id = current_company_id())) WITH CHECK ((company_id = current_company_id()));
+GRANT INSERT, SELECT, UPDATE ON public.service_hours TO umami_app;
+COMMENT ON TABLE public.service_hours IS 'Días y horas en que una sucursal recibe pedidos en línea: un rango de un día de operación en una modalidad, con una hora cada slot_minutes. Al guardar horarios nuevos, los anteriores se archivan. RLS por empresa.';
+COMMENT ON COLUMN public.service_hours.id IS 'Identificador del rango (UUIDv7).';
+COMMENT ON COLUMN public.service_hours.company_id IS 'Empresa (companies.id).';
+COMMENT ON COLUMN public.service_hours.branch_id IS 'La sucursal (branches.id, de la misma empresa).';
+COMMENT ON COLUMN public.service_hours.weekday IS 'Día de operación de la semana, de 0 (domingo) a 6 (sábado). La 01:00 del viernes de operación es la madrugada del sábado.';
+COMMENT ON COLUMN public.service_hours.service_mode IS 'Modalidad: pickup (para recoger) o delivery (a domicilio).';
+COMMENT ON COLUMN public.service_hours.starts_at IS 'Primera hora que se ofrece, en el reloj de la sucursal.';
+COMMENT ON COLUMN public.service_hours.ends_at IS 'Hasta qué hora, incluida, en el reloj de la sucursal; si es menor que starts_at, es del día siguiente del calendario.';
+COMMENT ON COLUMN public.service_hours.slot_minutes IS 'Cada cuántos minutos se ofrece una hora (de 5 a 240).';
+COMMENT ON COLUMN public.service_hours.archived_at IS 'Cuándo se reemplazó por otros horarios; nulo si está vigente.';
+COMMENT ON COLUMN public.service_hours.created_at IS 'Cuándo se creó la fila (UTC).';
+COMMENT ON COLUMN public.service_hours.updated_at IS 'Última modificación de la fila (UTC).';
+COMMENT ON COLUMN public.service_hours.created_by IS 'Quién lo guardó (users.id); nulo si lo hizo la semilla o el sistema.';
 
 -- public.sessions
 CREATE TABLE public.sessions (

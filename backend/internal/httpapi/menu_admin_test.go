@@ -17,6 +17,7 @@ import (
 	"github.com/bayalad7/umami/backend/internal/auth/authtest"
 	"github.com/bayalad7/umami/backend/internal/catalog"
 	"github.com/bayalad7/umami/backend/internal/catalog/catalogfile"
+	"github.com/bayalad7/umami/backend/internal/ordering"
 	"github.com/bayalad7/umami/backend/internal/store"
 	"github.com/bayalad7/umami/backend/internal/store/sqlcgen"
 	"github.com/bayalad7/umami/backend/internal/store/storetest"
@@ -26,6 +27,7 @@ import (
 // dos sucursales) y un gerente (administrador en el centro, cajero en el norte), y el router con todo lo del editor.
 type editorEnv struct {
 	*authEnv
+	db     *storetest.DB // Para mirar lo que quedó en las tablas.
 	report store.ImportReport
 	owner  *http.Cookie
 	keyN   int
@@ -82,11 +84,23 @@ func newEditorEnv(t *testing.T) *editorEnv {
 			t.Fatal(err)
 		}
 	}
-	e := &editorEnv{report: report, authEnv: &authEnv{clock: clock, router: NewRouter(Deps{Version: "test", Logger: discardLogger(),
-		DB: db.App, Auth: svc, Access: db.Store, Menu: db.Store, MenuEditor: db.Store, BranchMenu: db.Store, Storefront: db.Store, Idempotency: db.Store,
+	e := &editorEnv{db: db, report: report, authEnv: &authEnv{clock: clock, router: NewRouter(Deps{Version: "test", Logger: discardLogger(),
+		DB: db.App, Auth: svc, Access: db.Store, Menu: db.Store, MenuEditor: db.Store, BranchMenu: db.Store, Storefront: db.Store, Ordering: db.Store, Orders: ordering.NewService(db.Store), Idempotency: db.Store,
 		Limiter: auth.NewIPLimiter(1000, time.Minute, clock.Now), Now: clock.Now})}}
 	e.owner = e.login(t, "duena@taqueria.example")
 	return e
+}
+
+// toWednesdayNoon adelanta el reloj al siguiente miércoles a las 12:00 de la sucursal (18:00 UTC en la Ciudad de México)
+// y vuelve a entrar como la dueña, porque su sesión ya venció. Así las pruebas de horarios no dependen del día en que
+// corren.
+func (e *editorEnv) toWednesdayNoon(t *testing.T) {
+	t.Helper()
+	e.clock.Advance(e.clock.Now().Truncate(time.Hour).Add(time.Hour).Sub(e.clock.Now()))
+	for e.clock.Now().Weekday() != time.Wednesday || e.clock.Now().Hour() != 18 {
+		e.clock.Advance(time.Hour)
+	}
+	e.owner = e.login(t, "duena@taqueria.example")
 }
 
 // write manda una escritura de la dueña con una Idempotency-Key nueva (o la que se pase) y devuelve la respuesta.

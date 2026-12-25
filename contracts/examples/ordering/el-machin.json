@@ -1,0 +1,879 @@
+{
+  "description": "Mariscos El Machín: jueves a sábado, de 13:00 a 17:00 cada media hora, con corte a las 21:00 del día anterior (P-031). También es la configuración que carga la semilla.",
+  "timezone": "America/Mexico_City",
+  "day_start": "05:00",
+  "settings": {
+    "cutoff_time": "21:00",
+    "prep_minutes": 30,
+    "max_days_ahead": 14,
+    "payment_options": [
+      {
+        "service_mode": "pickup",
+        "method": "cash",
+        "timing": "on_receipt"
+      },
+      {
+        "service_mode": "pickup",
+        "method": "transfer",
+        "timing": "on_receipt"
+      },
+      {
+        "service_mode": "pickup",
+        "method": "transfer",
+        "timing": "prepay"
+      },
+      {
+        "service_mode": "delivery",
+        "method": "cash",
+        "timing": "on_receipt"
+      },
+      {
+        "service_mode": "delivery",
+        "method": "transfer",
+        "timing": "prepay"
+      }
+    ],
+    "hours": [
+      {
+        "weekday": 4,
+        "service_mode": "pickup",
+        "starts_at": "13:00",
+        "ends_at": "17:00",
+        "slot_minutes": 30
+      },
+      {
+        "weekday": 5,
+        "service_mode": "pickup",
+        "starts_at": "13:00",
+        "ends_at": "17:00",
+        "slot_minutes": 30
+      },
+      {
+        "weekday": 6,
+        "service_mode": "pickup",
+        "starts_at": "13:00",
+        "ends_at": "17:00",
+        "slot_minutes": 30
+      },
+      {
+        "weekday": 4,
+        "service_mode": "delivery",
+        "starts_at": "13:00",
+        "ends_at": "17:00",
+        "slot_minutes": 30
+      },
+      {
+        "weekday": 5,
+        "service_mode": "delivery",
+        "starts_at": "13:00",
+        "ends_at": "17:00",
+        "slot_minutes": 30
+      },
+      {
+        "weekday": 6,
+        "service_mode": "delivery",
+        "starts_at": "13:00",
+        "ends_at": "17:00",
+        "slot_minutes": 30
+      }
+    ]
+  },
+  "case_settings": {
+    "max_days_ahead": 7
+  },
+  "cases": [
+    {
+      "id": "day-before-noon",
+      "why": "Miércoles 12:00: se puede para el jueves",
+      "now": "2026-12-23T18:00:00Z",
+      "service_mode": "pickup",
+      "expected": {
+        "business_date": "2026-12-23",
+        "asap_available": false,
+        "days": [
+          {
+            "date": "2026-12-24",
+            "slots": [
+              "13:00",
+              "13:30",
+              "14:00",
+              "14:30",
+              "15:00",
+              "15:30",
+              "16:00",
+              "16:30",
+              "17:00"
+            ]
+          },
+          {
+            "date": "2026-12-25",
+            "slots": [
+              "13:00",
+              "13:30",
+              "14:00",
+              "14:30",
+              "15:00",
+              "15:30",
+              "16:00",
+              "16:30",
+              "17:00"
+            ]
+          },
+          {
+            "date": "2026-12-26",
+            "slots": [
+              "13:00",
+              "13:30",
+              "14:00",
+              "14:30",
+              "15:00",
+              "15:30",
+              "16:00",
+              "16:30",
+              "17:00"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "one-second-before-cutoff",
+      "why": "Miércoles 20:59:59: todavía se puede para el jueves",
+      "now": "2026-12-24T02:59:59Z",
+      "service_mode": "pickup",
+      "expected": {
+        "business_date": "2026-12-23",
+        "asap_available": false,
+        "days": [
+          {
+            "date": "2026-12-24",
+            "slots": [
+              "13:00",
+              "13:30",
+              "14:00",
+              "14:30",
+              "15:00",
+              "15:30",
+              "16:00",
+              "16:30",
+              "17:00"
+            ]
+          },
+          {
+            "date": "2026-12-25",
+            "slots": [
+              "13:00",
+              "13:30",
+              "14:00",
+              "14:30",
+              "15:00",
+              "15:30",
+              "16:00",
+              "16:30",
+              "17:00"
+            ]
+          },
+          {
+            "date": "2026-12-26",
+            "slots": [
+              "13:00",
+              "13:30",
+              "14:00",
+              "14:30",
+              "15:00",
+              "15:30",
+              "16:00",
+              "16:30",
+              "17:00"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "at-cutoff",
+      "why": "Miércoles 21:00:00: el jueves ya no; el viernes sí",
+      "now": "2026-12-24T03:00:00Z",
+      "service_mode": "pickup",
+      "expected": {
+        "business_date": "2026-12-23",
+        "asap_available": false,
+        "days": [
+          {
+            "date": "2026-12-25",
+            "slots": [
+              "13:00",
+              "13:30",
+              "14:00",
+              "14:30",
+              "15:00",
+              "15:30",
+              "16:00",
+              "16:30",
+              "17:00"
+            ]
+          },
+          {
+            "date": "2026-12-26",
+            "slots": [
+              "13:00",
+              "13:30",
+              "14:00",
+              "14:30",
+              "15:00",
+              "15:30",
+              "16:00",
+              "16:30",
+              "17:00"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "before-day-starts",
+      "why": "Jueves 04:59: para la sucursal todavía es miércoles, después del corte",
+      "now": "2026-12-24T10:59:00Z",
+      "service_mode": "pickup",
+      "expected": {
+        "business_date": "2026-12-23",
+        "asap_available": false,
+        "days": [
+          {
+            "date": "2026-12-25",
+            "slots": [
+              "13:00",
+              "13:30",
+              "14:00",
+              "14:30",
+              "15:00",
+              "15:30",
+              "16:00",
+              "16:30",
+              "17:00"
+            ]
+          },
+          {
+            "date": "2026-12-26",
+            "slots": [
+              "13:00",
+              "13:30",
+              "14:00",
+              "14:30",
+              "15:00",
+              "15:30",
+              "16:00",
+              "16:30",
+              "17:00"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "day-starts",
+      "why": "Jueves 05:00: empieza el día y se vuelve a poder para hoy",
+      "now": "2026-12-24T11:00:00Z",
+      "service_mode": "pickup",
+      "expected": {
+        "business_date": "2026-12-24",
+        "asap_available": false,
+        "days": [
+          {
+            "date": "2026-12-24",
+            "slots": [
+              "13:00",
+              "13:30",
+              "14:00",
+              "14:30",
+              "15:00",
+              "15:30",
+              "16:00",
+              "16:30",
+              "17:00"
+            ]
+          },
+          {
+            "date": "2026-12-25",
+            "slots": [
+              "13:00",
+              "13:30",
+              "14:00",
+              "14:30",
+              "15:00",
+              "15:30",
+              "16:00",
+              "16:30",
+              "17:00"
+            ]
+          },
+          {
+            "date": "2026-12-26",
+            "slots": [
+              "13:00",
+              "13:30",
+              "14:00",
+              "14:30",
+              "15:00",
+              "15:30",
+              "16:00",
+              "16:30",
+              "17:00"
+            ]
+          },
+          {
+            "date": "2026-12-31",
+            "slots": [
+              "13:00",
+              "13:30",
+              "14:00",
+              "14:30",
+              "15:00",
+              "15:30",
+              "16:00",
+              "16:30",
+              "17:00"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "same-day-morning",
+      "why": "Jueves 10:00: se puede para hoy en la tarde, pero no lo antes posible",
+      "now": "2026-12-24T16:00:00Z",
+      "service_mode": "pickup",
+      "expected": {
+        "business_date": "2026-12-24",
+        "asap_available": false,
+        "days": [
+          {
+            "date": "2026-12-24",
+            "slots": [
+              "13:00",
+              "13:30",
+              "14:00",
+              "14:30",
+              "15:00",
+              "15:30",
+              "16:00",
+              "16:30",
+              "17:00"
+            ]
+          },
+          {
+            "date": "2026-12-25",
+            "slots": [
+              "13:00",
+              "13:30",
+              "14:00",
+              "14:30",
+              "15:00",
+              "15:30",
+              "16:00",
+              "16:30",
+              "17:00"
+            ]
+          },
+          {
+            "date": "2026-12-26",
+            "slots": [
+              "13:00",
+              "13:30",
+              "14:00",
+              "14:30",
+              "15:00",
+              "15:30",
+              "16:00",
+              "16:30",
+              "17:00"
+            ]
+          },
+          {
+            "date": "2026-12-31",
+            "slots": [
+              "13:00",
+              "13:30",
+              "14:00",
+              "14:30",
+              "15:00",
+              "15:30",
+              "16:00",
+              "16:30",
+              "17:00"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "inside-hours",
+      "why": "Jueves 14:10: lo antes posible, o desde las 15:00 (las 14:30 están a 20 minutos)",
+      "now": "2026-12-24T20:10:00Z",
+      "service_mode": "pickup",
+      "expected": {
+        "business_date": "2026-12-24",
+        "asap_available": true,
+        "days": [
+          {
+            "date": "2026-12-24",
+            "slots": ["15:00", "15:30", "16:00", "16:30", "17:00"]
+          },
+          {
+            "date": "2026-12-25",
+            "slots": [
+              "13:00",
+              "13:30",
+              "14:00",
+              "14:30",
+              "15:00",
+              "15:30",
+              "16:00",
+              "16:30",
+              "17:00"
+            ]
+          },
+          {
+            "date": "2026-12-26",
+            "slots": [
+              "13:00",
+              "13:30",
+              "14:00",
+              "14:30",
+              "15:00",
+              "15:30",
+              "16:00",
+              "16:30",
+              "17:00"
+            ]
+          },
+          {
+            "date": "2026-12-31",
+            "slots": [
+              "13:00",
+              "13:30",
+              "14:00",
+              "14:30",
+              "15:00",
+              "15:30",
+              "16:00",
+              "16:30",
+              "17:00"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "exactly-prep-minutes",
+      "why": "Jueves 14:30: las 15:00 están justo a 30 minutos y se ofrecen",
+      "now": "2026-12-24T20:30:00Z",
+      "service_mode": "pickup",
+      "expected": {
+        "business_date": "2026-12-24",
+        "asap_available": true,
+        "days": [
+          {
+            "date": "2026-12-24",
+            "slots": ["15:00", "15:30", "16:00", "16:30", "17:00"]
+          },
+          {
+            "date": "2026-12-25",
+            "slots": [
+              "13:00",
+              "13:30",
+              "14:00",
+              "14:30",
+              "15:00",
+              "15:30",
+              "16:00",
+              "16:30",
+              "17:00"
+            ]
+          },
+          {
+            "date": "2026-12-26",
+            "slots": [
+              "13:00",
+              "13:30",
+              "14:00",
+              "14:30",
+              "15:00",
+              "15:30",
+              "16:00",
+              "16:30",
+              "17:00"
+            ]
+          },
+          {
+            "date": "2026-12-31",
+            "slots": [
+              "13:00",
+              "13:30",
+              "14:00",
+              "14:30",
+              "15:00",
+              "15:30",
+              "16:00",
+              "16:30",
+              "17:00"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "last-minute",
+      "why": "Jueves 17:00: lo antes posible todavía; ya no quedan horas de hoy",
+      "now": "2026-12-24T23:00:00Z",
+      "service_mode": "pickup",
+      "expected": {
+        "business_date": "2026-12-24",
+        "asap_available": true,
+        "days": [
+          {
+            "date": "2026-12-25",
+            "slots": [
+              "13:00",
+              "13:30",
+              "14:00",
+              "14:30",
+              "15:00",
+              "15:30",
+              "16:00",
+              "16:30",
+              "17:00"
+            ]
+          },
+          {
+            "date": "2026-12-26",
+            "slots": [
+              "13:00",
+              "13:30",
+              "14:00",
+              "14:30",
+              "15:00",
+              "15:30",
+              "16:00",
+              "16:30",
+              "17:00"
+            ]
+          },
+          {
+            "date": "2026-12-31",
+            "slots": [
+              "13:00",
+              "13:30",
+              "14:00",
+              "14:30",
+              "15:00",
+              "15:30",
+              "16:00",
+              "16:30",
+              "17:00"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "after-hours",
+      "why": "Jueves 17:01: hoy ya no se reciben pedidos",
+      "now": "2026-12-24T23:01:00Z",
+      "service_mode": "pickup",
+      "expected": {
+        "business_date": "2026-12-24",
+        "asap_available": false,
+        "days": [
+          {
+            "date": "2026-12-25",
+            "slots": [
+              "13:00",
+              "13:30",
+              "14:00",
+              "14:30",
+              "15:00",
+              "15:30",
+              "16:00",
+              "16:30",
+              "17:00"
+            ]
+          },
+          {
+            "date": "2026-12-26",
+            "slots": [
+              "13:00",
+              "13:30",
+              "14:00",
+              "14:30",
+              "15:00",
+              "15:30",
+              "16:00",
+              "16:30",
+              "17:00"
+            ]
+          },
+          {
+            "date": "2026-12-31",
+            "slots": [
+              "13:00",
+              "13:30",
+              "14:00",
+              "14:30",
+              "15:00",
+              "15:30",
+              "16:00",
+              "16:30",
+              "17:00"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "thursday-at-cutoff",
+      "why": "Jueves 21:00: el viernes ya no; el sábado sí",
+      "now": "2026-12-25T03:00:00Z",
+      "service_mode": "pickup",
+      "expected": {
+        "business_date": "2026-12-24",
+        "asap_available": false,
+        "days": [
+          {
+            "date": "2026-12-26",
+            "slots": [
+              "13:00",
+              "13:30",
+              "14:00",
+              "14:30",
+              "15:00",
+              "15:30",
+              "16:00",
+              "16:30",
+              "17:00"
+            ]
+          },
+          {
+            "date": "2026-12-31",
+            "slots": [
+              "13:00",
+              "13:30",
+              "14:00",
+              "14:30",
+              "15:00",
+              "15:30",
+              "16:00",
+              "16:30",
+              "17:00"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "closed-day",
+      "why": "Miércoles 12:00 con el viernes cerrado",
+      "now": "2026-12-23T18:00:00Z",
+      "service_mode": "pickup",
+      "closed_days": ["2026-12-25"],
+      "expected": {
+        "business_date": "2026-12-23",
+        "asap_available": false,
+        "days": [
+          {
+            "date": "2026-12-24",
+            "slots": [
+              "13:00",
+              "13:30",
+              "14:00",
+              "14:30",
+              "15:00",
+              "15:30",
+              "16:00",
+              "16:30",
+              "17:00"
+            ]
+          },
+          {
+            "date": "2026-12-26",
+            "slots": [
+              "13:00",
+              "13:30",
+              "14:00",
+              "14:30",
+              "15:00",
+              "15:30",
+              "16:00",
+              "16:30",
+              "17:00"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "closed-today",
+      "why": "Jueves 14:10 con el jueves cerrado: tampoco lo antes posible",
+      "now": "2026-12-24T20:10:00Z",
+      "service_mode": "pickup",
+      "closed_days": ["2026-12-24"],
+      "expected": {
+        "business_date": "2026-12-24",
+        "asap_available": false,
+        "days": [
+          {
+            "date": "2026-12-25",
+            "slots": [
+              "13:00",
+              "13:30",
+              "14:00",
+              "14:30",
+              "15:00",
+              "15:30",
+              "16:00",
+              "16:30",
+              "17:00"
+            ]
+          },
+          {
+            "date": "2026-12-26",
+            "slots": [
+              "13:00",
+              "13:30",
+              "14:00",
+              "14:30",
+              "15:00",
+              "15:30",
+              "16:00",
+              "16:30",
+              "17:00"
+            ]
+          },
+          {
+            "date": "2026-12-31",
+            "slots": [
+              "13:00",
+              "13:30",
+              "14:00",
+              "14:30",
+              "15:00",
+              "15:30",
+              "16:00",
+              "16:30",
+              "17:00"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "paused",
+      "why": "Jueves 14:10 con los pedidos en pausa: nada",
+      "now": "2026-12-24T20:10:00Z",
+      "service_mode": "pickup",
+      "paused": true,
+      "expected": {
+        "business_date": "2026-12-24",
+        "asap_available": false,
+        "days": []
+      }
+    },
+    {
+      "id": "without-hours",
+      "why": "Una sucursal sin horarios no recibe pedidos",
+      "now": "2026-12-24T20:10:00Z",
+      "service_mode": "pickup",
+      "settings": {
+        "hours": []
+      },
+      "expected": {
+        "business_date": "2026-12-24",
+        "asap_available": false,
+        "days": []
+      }
+    },
+    {
+      "id": "delivery",
+      "why": "A domicilio, con los mismos horarios",
+      "now": "2026-12-23T18:00:00Z",
+      "service_mode": "delivery",
+      "expected": {
+        "business_date": "2026-12-23",
+        "asap_available": false,
+        "days": [
+          {
+            "date": "2026-12-24",
+            "slots": [
+              "13:00",
+              "13:30",
+              "14:00",
+              "14:30",
+              "15:00",
+              "15:30",
+              "16:00",
+              "16:30",
+              "17:00"
+            ]
+          },
+          {
+            "date": "2026-12-25",
+            "slots": [
+              "13:00",
+              "13:30",
+              "14:00",
+              "14:30",
+              "15:00",
+              "15:30",
+              "16:00",
+              "16:30",
+              "17:00"
+            ]
+          },
+          {
+            "date": "2026-12-26",
+            "slots": [
+              "13:00",
+              "13:30",
+              "14:00",
+              "14:30",
+              "15:00",
+              "15:30",
+              "16:00",
+              "16:30",
+              "17:00"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "only-today",
+      "why": "max_days_ahead 0: solo se puede para hoy",
+      "now": "2026-12-24T16:00:00Z",
+      "service_mode": "pickup",
+      "settings": {
+        "max_days_ahead": 0
+      },
+      "expected": {
+        "business_date": "2026-12-24",
+        "asap_available": false,
+        "days": [
+          {
+            "date": "2026-12-24",
+            "slots": [
+              "13:00",
+              "13:30",
+              "14:00",
+              "14:30",
+              "15:00",
+              "15:30",
+              "16:00",
+              "16:30",
+              "17:00"
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

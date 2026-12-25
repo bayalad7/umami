@@ -69,3 +69,40 @@ func TestNewClockRejectsUnknownZoneAndBadStart(t *testing.T) {
 		t.Errorf("Parse(2026-12-24) = %v, %v", d, err)
 	}
 }
+
+// TestAtFindsTheInstantOfALocalTime comprueba el instante de una hora del día de operación: una tarde normal; la 01:00,
+// que es de la madrugada siguiente; y las dos noches del año en que Tijuana mueve el reloj: las 02:30 que no existen,
+// la 01:30 que ocurre dos veces (vale la primera) y las horas de alrededor, que no cambian.
+func TestAtFindsTheInstantOfALocalTime(t *testing.T) {
+	cases := []struct {
+		name, zone, day string
+		timeOfDay       time.Duration
+		want            string
+		exists          bool
+	}{
+		{"13:00 en la Ciudad de México", "America/Mexico_City", "2026-12-24", 13 * time.Hour, "2026-12-24T19:00:00Z", true},
+		{"05:00, cuando empieza el día", "America/Mexico_City", "2026-12-24", 5 * time.Hour, "2026-12-24T11:00:00Z", true},
+		{"01:00 es de la madrugada siguiente", "America/Mexico_City", "2026-12-24", time.Hour, "2026-12-25T07:00:00Z", true},
+		{"cruce de año", "America/Mexico_City", "2026-12-31", 0, "2027-01-01T06:00:00Z", true},
+		{"antes de adelantar el reloj", "America/Tijuana", "2027-03-13", 90 * time.Minute, "2027-03-14T09:30:00Z", true},
+		{"una hora que no existe", "America/Tijuana", "2027-03-13", 150 * time.Minute, "2027-03-14T10:30:00Z", false},
+		{"después de adelantarlo", "America/Tijuana", "2027-03-13", 3 * time.Hour, "2027-03-14T10:00:00Z", true},
+		{"antes de atrasar el reloj", "America/Tijuana", "2026-10-31", 0, "2026-11-01T07:00:00Z", true},
+		{"una hora que ocurre dos veces", "America/Tijuana", "2026-10-31", 90 * time.Minute, "2026-11-01T08:30:00Z", true},
+		{"después de atrasarlo", "America/Tijuana", "2026-10-31", 2 * time.Hour, "2026-11-01T10:00:00Z", true},
+	}
+	for _, tc := range cases {
+		clock, err := NewClock(tc.zone, 5*time.Hour)
+		if err != nil {
+			t.Fatal(err)
+		}
+		day, err := Parse(tc.day)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, exists := clock.At(day, clock.Offset(tc.timeOfDay))
+		if got.Format(time.RFC3339) != tc.want || exists != tc.exists {
+			t.Errorf("%s: At = %s (existe: %v), se esperaba %s (%v)", tc.name, got.Format(time.RFC3339), exists, tc.want, tc.exists)
+		}
+	}
+}

@@ -25,6 +25,7 @@ import (
 	// "internal" significa que solo código dentro de backend/ puede importarlos.
 	"github.com/bayalad7/umami/backend/internal/auth"
 	"github.com/bayalad7/umami/backend/internal/httpapi"
+	"github.com/bayalad7/umami/backend/internal/ordering"
 	"github.com/bayalad7/umami/backend/internal/platform/config"
 	"github.com/bayalad7/umami/backend/internal/store"
 )
@@ -108,7 +109,7 @@ func run(logger *slog.Logger) error {
 		Addr: cfg.Addr(),
 		Handler: httpapi.NewRouter(httpapi.Deps{
 			Version: version, Logger: logger, DB: pool, Auth: authService, Devices: devices,
-			Approvals: auth.NewApprovalService(devices, st), Access: st, Limiter: limiter, Menu: st, MenuEditor: st, BranchMenu: st, Storefront: st, Pedidos: pedidos, Idempotency: st,
+			Approvals: auth.NewApprovalService(devices, st), Access: st, Limiter: limiter, Menu: st, MenuEditor: st, BranchMenu: st, Storefront: st, Ordering: st, Orders: ordering.NewService(st), Pedidos: pedidos, Idempotency: st,
 			// Las invitaciones por correo (1.3.4) arman su enlace con la dirección de apps/web (UMAMI_WEB_URL).
 			Invitations: auth.NewInvitationService(authService, st), WebURL: cfg.WebURL,
 		}),

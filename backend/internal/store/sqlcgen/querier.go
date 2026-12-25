@@ -16,8 +16,14 @@ type Querier interface {
 	// se reemplazó o venció: de dos aceptaciones a la vez, la segunda espera el candado de la fila y ya no la encuentra
 	// pendiente.
 	AcceptInvitation(ctx context.Context, arg AcceptInvitationParams) (int64, error)
+	// Un artículo sin enviar a cocina (draft), con los datos fiscales que tiene hoy el perfil de su producto.
+	AddOrderItem(ctx context.Context, arg AddOrderItemParams) (uuid.UUID, error)
+	AddOrderItemOption(ctx context.Context, arg AddOrderItemOptionParams) error
+	// Agrega una forma de pago, o reactiva la que ya estaba.
+	AddPaymentOption(ctx context.Context, arg AddPaymentOptionParams) error
 	// Agrega una condición a una regla: includes con option_id, o count / count_at_least con n.
 	AddRuleCondition(ctx context.Context, arg AddRuleConditionParams) error
+	AddServiceHours(ctx context.Context, arg AddServiceHoursParams) error
 	// Agrega un impuesto trasladado a un perfil: impuesto (c_Impuesto), tipo de factor (c_TipoFactor) y, si no es Exento,
 	// el renglón de c_TasaOCuota y su valor en millonésimas. Antes de guardar se revisa con catalog.ValidateTaxProfile.
 	AddTaxProfileLine(ctx context.Context, arg AddTaxProfileLineParams) (uuid.UUID, error)
@@ -38,6 +44,8 @@ type Querier interface {
 	ArchiveOptionGroups(ctx context.Context, arg ArchiveOptionGroupsParams) error
 	// Archiva opciones de la empresa por id.
 	ArchiveOptions(ctx context.Context, arg ArchiveOptionsParams) error
+	// Archiva todas las formas de pago de una sucursal; después se reactivan las que se siguen aceptando.
+	ArchivePaymentOptions(ctx context.Context, arg ArchivePaymentOptionsParams) error
 	// Quita todas las presentaciones a las que aplican los grupos de un producto (el guardado las vuelve a poner con
 	// ApplyGroupToVariant, que reactiva las que siguen).
 	ArchiveProductGroupVariants(ctx context.Context, arg ArchiveProductGroupVariantsParams) error
@@ -46,6 +54,8 @@ type Querier interface {
 	ArchiveRolesExcept(ctx context.Context, arg ArchiveRolesExceptParams) (int64, error)
 	// Quita los precios propios de una regla (desactivada o reemplazada).
 	ArchiveRuleOverrides(ctx context.Context, arg ArchiveRuleOverridesParams) error
+	// Archiva los horarios vigentes de una sucursal, para guardar los nuevos.
+	ArchiveServiceHours(ctx context.Context, arg ArchiveServiceHoursParams) error
 	// Archiva una estación vigente; sin fila si no existe o ya estaba archivada.
 	ArchiveStation(ctx context.Context, arg ArchiveStationParams) (ArchiveStationRow, error)
 	// Archiva presentaciones de la empresa por id.
@@ -67,12 +77,16 @@ type Querier interface {
 	// tipo anterior vuelven a la de siempre (station_id nulo): un ajuste nunca apunta a una estación de otro tipo, la misma
 	// regla que revisa SetBranchProduct. Las que eligieron una del tipo nuevo se quedan con ella.
 	ClearOtherKindBranchStations(ctx context.Context, arg ClearOtherKindBranchStationsParams) error
+	// Cierra un día; si ya estaba cerrado cambia el motivo, y si se había vuelto a abrir lo cierra otra vez.
+	CloseDay(ctx context.Context, arg CloseDayParams) error
 	// Guarda la respuesta final (200 a 499) de una llave en curso.
 	CompleteIdempotencyKey(ctx context.Context, arg CompleteIdempotencyKeyParams) (int64, error)
 	// Usa el token de una autorización: solo cambia la fila si es de esa acción, ese objetivo, esa sucursal y esa sesión,
 	// el importe no pasa del autorizado, no venció y no se usó. Una sola sentencia: dos peticiones a la vez no lo usan dos
 	// veces. Las acciones delicadas (fase 2) la llaman dentro de su propia transacción. Sin fila si el token no sirve.
 	ConsumeApproval(ctx context.Context, arg ConsumeApprovalParams) (uuid.UUID, error)
+	// Copia al artículo los impuestos vigentes del perfil de su producto, en su orden de cálculo.
+	CopyOrderItemTaxes(ctx context.Context, arg CopyOrderItemTaxesParams) error
 	// Cuántos productos sin archivar tiene una sección.
 	CountActiveProductsInCategory(ctx context.Context, arg CountActiveProductsInCategoryParams) (int64, error)
 	// Cuántos productos tiene la empresa, archivados incluidos. La importación se niega si hay alguno: importar sobre un
@@ -84,6 +98,7 @@ type Querier interface {
 	CreateCategory(ctx context.Context, arg CreateCategoryParams) (uuid.UUID, error)
 	// Crea la empresa declarada en la transacción: RLS exige que id sea esa misma empresa.
 	CreateCompany(ctx context.Context, arg CreateCompanyParams) (CreateCompanyRow, error)
+	CreateDelivery(ctx context.Context, arg CreateDeliveryParams) error
 	// Registra un dispositivo en una sucursal, todavía sin token (se empareja en la sesión 1.2).
 	CreateDevice(ctx context.Context, arg CreateDeviceParams) (CreateDeviceRow, error)
 	// Una autorización en modo local: nace aprobada, con la huella de su token.
@@ -95,6 +110,8 @@ type Querier interface {
 	// Guarda una versión del menú completo. version es la siguiente de la empresa: quien llama tiene que haber tomado antes
 	// el candado del menú de la empresa (LockCompanyMenu), o dos guardados a la vez tomarían el mismo número (P-059).
 	CreateMenuSnapshot(ctx context.Context, arg CreateMenuSnapshotParams) (CreateMenuSnapshotRow, error)
+	// Una orden de la web, recién recibida. Si la llave ya se usó en la sucursal, falla con 23505 en orders_idempotency_key.
+	CreateOnlineOrder(ctx context.Context, arg CreateOnlineOrderParams) (uuid.UUID, error)
 	// Agrega una respuesta a un grupo, con su recargo (0 si no cambia el precio).
 	CreateOption(ctx context.Context, arg CreateOptionParams) (uuid.UUID, error)
 	// Agrega una pregunta a un producto, todavía sin opción por omisión (se pone con SetGroupDefault, después de crear
@@ -117,6 +134,9 @@ type Querier interface {
 	CreateVariant(ctx context.Context, arg CreateVariantParams) (uuid.UUID, error)
 	// Desactiva una regla (deja de usarse al calcular). Los artículos ya pedidos con ella la conservan.
 	DeactivateRule(ctx context.Context, arg DeactivateRuleParams) (int64, error)
+	// Crea la fila de la sucursal con los valores de fábrica si todavía no existe. Así los cambios de abajo son siempre un
+	// UPDATE, y dos personas que guardan por primera vez a la vez no chocan.
+	EnsureBranchSettings(ctx context.Context, arg EnsureBranchSettingsParams) error
 	// Hace que un bloqueo dure hasta que alguien lo regrese.
 	ExtendBlock(ctx context.Context, arg ExtendBlockParams) error
 	// La petición respondió 5xx: la llave queda libre para que el reintento vuelva a correr.
@@ -132,6 +152,10 @@ type Querier interface {
 	GetBranch(ctx context.Context, arg GetBranchParams) (GetBranchRow, error)
 	// Un dispositivo de la sucursal, activo o no. Sin fila si no existe o es de otra sucursal o empresa.
 	GetBranchDevice(ctx context.Context, arg GetBranchDeviceParams) (GetBranchDeviceRow, error)
+	// La configuración de los pedidos en línea de una sucursal (CU-025, ADR-0030, sesión 1.4.3). Todas filtran por
+	// company_id además de RLS (ADR-0011: doble candado).
+	// La configuración de una sucursal; pgx.ErrNoRows si nunca se guardó (valen los valores de fábrica).
+	GetBranchOrderingSettings(ctx context.Context, arg GetBranchOrderingSettingsParams) (GetBranchOrderingSettingsRow, error)
 	// La empresa por su id; pgx.ErrNoRows si no existe o no es la declarada en la transacción.
 	GetCompany(ctx context.Context, id uuid.UUID) (GetCompanyRow, error)
 	// La marca de la empresa: su nombre, su logo y su color.
@@ -155,6 +179,8 @@ type Querier interface {
 	GetMenuProductKind(ctx context.Context, arg GetMenuProductKindParams) (string, error)
 	// Una versión del menú con su contenido; pgx.ErrNoRows si no existe.
 	GetMenuVersion(ctx context.Context, arg GetMenuVersionParams) (GetMenuVersionRow, error)
+	// La orden que creó una llave de idempotencia en la sucursal; pgx.ErrNoRows si ninguna.
+	GetOrderByKey(ctx context.Context, arg GetOrderByKeyParams) (GetOrderByKeyRow, error)
 	// Una estación de la sucursal; pgx.ErrNoRows si no existe o es de otra sucursal o empresa.
 	GetStation(ctx context.Context, arg GetStationParams) (GetStationRow, error)
 	// Una persona por su id; pgx.ErrNoRows si no existe o no tiene asignación en la empresa declarada.
@@ -222,6 +248,8 @@ type Querier interface {
 	ListBranchStaff(ctx context.Context, arg ListBranchStaffParams) ([]ListBranchStaffRow, error)
 	// Sucursales activas de la empresa, por nombre.
 	ListBranches(ctx context.Context, companyID uuid.UUID) ([]ListBranchesRow, error)
+	// Los días cerrados de una sucursal desde un día de operación, en orden.
+	ListClosedDays(ctx context.Context, arg ListClosedDaysParams) ([]ListClosedDaysRow, error)
 	// El personal que puede entrar con PIN en un dispositivo de la sucursal: asignación activa, persona activa y con PIN
 	// en la empresa. Lee de staff_pins solo columnas permitidas (nunca pin_hash). Por nombre.
 	ListDeviceStaff(ctx context.Context, arg ListDeviceStaffParams) ([]ListDeviceStaffRow, error)
@@ -251,10 +279,17 @@ type Querier interface {
 	ListMenuVersions(ctx context.Context, companyID uuid.UUID) ([]ListMenuVersionsRow, error)
 	// Las sucursales abiertas de la empresa.
 	ListOpenBranchIDs(ctx context.Context, companyID uuid.UUID) ([]uuid.UUID, error)
+	// Las opciones de todos los artículos de una orden, por artículo y en su orden.
+	ListOrderItemOptions(ctx context.Context, arg ListOrderItemOptionsParams) ([]ListOrderItemOptionsRow, error)
+	ListOrderItems(ctx context.Context, arg ListOrderItemsParams) ([]ListOrderItemsRow, error)
+	// Las formas de pago que acepta una sucursal, por modalidad (primero para recoger).
+	ListPaymentOptions(ctx context.Context, arg ListPaymentOptionsParams) ([]ListPaymentOptionsRow, error)
 	// Las condiciones de todas las reglas de un producto.
 	ListProductConditions(ctx context.Context, arg ListProductConditionsParams) ([]ListProductConditionsRow, error)
 	// Todas las reglas de un producto, activas e inactivas (la historia que necesita el plan de un guardado).
 	ListProductRules(ctx context.Context, arg ListProductRulesParams) ([]ListProductRulesRow, error)
+	// Los horarios vigentes de una sucursal, por día, modalidad (primero para recoger) y hora.
+	ListServiceHours(ctx context.Context, arg ListServiceHoursParams) ([]ListServiceHoursRow, error)
 	// Las sucursales activas donde la persona tiene una asignación activa en la empresa declarada, con su nombre, sus
 	// roles activos y el permiso «Atender pedidos». Es lo que responde la sesión (SessionBranch del contrato,
 	// ADR-0026). Una persona archivada en todo Umami no tiene ninguna.
@@ -288,6 +323,10 @@ type Querier interface {
 	LockInvitationsTo(ctx context.Context, arg LockInvitationsToParams) error
 	// Pasa los precios propios vigentes de cada sucursal de una regla reemplazada a la nueva.
 	MoveRuleOverrides(ctx context.Context, arg MoveRuleOverridesParams) error
+	// Las órdenes (ADR-0030, sesión 1.4.3). Todas filtran por company_id además de RLS (ADR-0011: doble candado).
+	// Toma el siguiente número de folio de la sucursal ese día. La fila queda con candado hasta el final de la transacción:
+	// dos órdenes a la vez reciben números distintos, y si la transacción se deshace el número no se gasta.
+	NextFolio(ctx context.Context, arg NextFolioParams) (int32, error)
 	// La posición que sigue a la última estación vigente de la sucursal.
 	NextStationSort(ctx context.Context, arg NextStationSortParams) (int32, error)
 	// La empresa de una sucursal que existe y no está archivada (función SECURITY DEFINER de la migración 00011); sin fila
@@ -316,6 +355,8 @@ type Querier interface {
 	RenameCompany(ctx context.Context, arg RenameCompanyParams) (int64, error)
 	// Cambia el nombre de una persona. Devuelve 0 si no existe o no tiene asignación en la empresa declarada.
 	RenameUser(ctx context.Context, arg RenameUserParams) (int64, error)
+	// Vuelve a abrir un día cerrado; 0 filas si no estaba cerrado.
+	ReopenDay(ctx context.Context, arg ReopenDayParams) (int64, error)
 	// ---------------------------------------------------------------------------------------------------------------
 	// Ajustes de las sucursales al restaurar una versión
 	// ---------------------------------------------------------------------------------------------------------------
@@ -328,6 +369,9 @@ type Querier interface {
 	RevokeRole(ctx context.Context, arg RevokeRoleParams) (int64, error)
 	// Si la regla existe en la empresa y está activa.
 	RuleIsActive(ctx context.Context, arg RuleIsActiveParams) (bool, error)
+	// Guarda corte, minutos y días si nadie guardó después de la versión que leyó la pantalla; 0 filas si alguien lo hizo.
+	// La fila queda con candado hasta el final de la transacción: otro guardado espera y después ve la versión nueva.
+	SaveBranchOrderingSettings(ctx context.Context, arg SaveBranchOrderingSettingsParams) (int64, error)
 	// Pone otro precio para una regla en una sucursal (o lo cambia, o lo reactiva si se había quitado).
 	SetBranchPriceOverride(ctx context.Context, arg SetBranchPriceOverrideParams) error
 	// Ajusta un producto en una sucursal: si lo vende y en qué estación se prepara (NULL = la de su tipo).
@@ -344,6 +388,8 @@ type Querier interface {
 	SetCategorySort(ctx context.Context, arg SetCategorySortParams) (int64, error)
 	// Pone (o quita, con NULL) la opción por omisión de un grupo. La llave compuesta exige que sea del mismo grupo.
 	SetGroupDefault(ctx context.Context, arg SetGroupDefaultParams) (int64, error)
+	// Pausa o reanuda los pedidos en línea. No cambia la versión de la configuración.
+	SetOnlineOrdersPaused(ctx context.Context, arg SetOnlineOrdersPausedParams) error
 	// Archiva un producto (archived = true) o lo regresa. Solo cambia si estaba en el estado contrario: sin fila
 	// (pgx.ErrNoRows) si no existe o ya estaba así.
 	SetProductArchived(ctx context.Context, arg SetProductArchivedParams) (pgtype.Timestamptz, error)

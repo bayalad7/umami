@@ -10,6 +10,7 @@ cambia el código; la skill `/cambiar-contrato` guía el cambio.
 | [`asyncapi.yaml`](asyncapi.yaml) | Los eventos en tiempo real por WebSocket (AsyncAPI 3.1) |
 | [`examples/pricing/`](examples/pricing/README.md) | Casos de precio que Go y TypeScript tienen que pasar, en dos negocios de ejemplo |
 | [`examples/brand-color/`](examples/brand-color/README.md) | Casos del color del restaurante en su página de pedidos (llenar el encabezado o solo adornar), que pasan Go y `@umami/ui` |
+| [`examples/ordering/`](examples/ordering/README.md) | Casos de días y horas de los pedidos en línea, en dos negocios de ejemplo |
 | `fixtures/responses/` | Respuestas reales del backend que guardan las pruebas de Go y que `check-responses.mjs` revisa contra `openapi.yaml` |
 | `fixtures/pages/` | La primera vista de la página de pedidos que escribe Go (`<nombre>.html`) para tres páginas, y la página inventada `storefront-completa.json`; `apps/pedidos` comprueba que React pinta lo mismo (ADR-0029 §4) |
 | `redocly.yaml` | Reglas de estilo de `openapi.yaml` |
@@ -29,7 +30,10 @@ La `0.7.0` (sesión 1.4.1) agrega la página de pedidos (ADR-0029): la página d
 (`GET /v1/storefronts/{slug}`, con el restaurante, la sucursal y el menú del día), la marca de la empresa y la dirección
 de cada sucursal (`/v1/storefront` y `PUT /v1/branches/{branch_id}/storefront`, permiso `ManageStorefront`) y el
 «precio desde» de cada producto del menú público (`from_price_cents`).
-Los demás endpoints se agregan en sus sesiones (pedidos en la 1.4 y 1.5…). La versión del contrato es `0.x`; mientras sea `0.x`, un cambio que
+La `0.8.0` (sesión 1.4.3) agrega los pedidos en línea (ADR-0030): los días y horas que puede elegir el cliente
+(`GET …/order-slots`), la orden que envía (`POST /v1/branches/{branch_id}/orders`) y la configuración de la sucursal con su
+pausa y sus días cerrados (`…/online-ordering`, permiso `ManageOnlineOrdering`).
+Los demás endpoints se agregan en sus sesiones (atender pedidos en la 1.5…). La versión del contrato es `0.x`; mientras sea `0.x`, un cambio que
 rompe compatibilidad sube la versión menor, y uno que solo agrega, también.
 
 ## Cómo se valida
@@ -40,9 +44,10 @@ pnpm --filter @umami/contracts lint         # openapi.yaml (Redocly) y asyncapi.
 pnpm --filter @umami/contracts test         # casos de precio, coherencia con la documentación y ejemplos de eventos
 ```
 
-`test` comprueba que **los contratos y la documentación dicen lo mismo**: cada evento de
-`docs/src/conceptos/estados.md` está en `asyncapi.yaml` (y no sobra ninguno), los estados y catálogos de `openapi.yaml`
-son los de `docs/src/conceptos/modelo-de-datos.md`, y todo código de error de los casos de precio existe en `ErrorCode`.
+`test` comprueba los casos de precio y los de horarios (`examples/ordering/verify.mjs`) y que **los contratos y la
+documentación dicen lo mismo**: cada evento de `docs/src/conceptos/estados.md` está en `asyncapi.yaml` (y no sobra
+ninguno), los estados y catálogos de `openapi.yaml` son los de `docs/src/conceptos/modelo-de-datos.md`, y todo código de
+error de los casos de precio existe en `ErrorCode`.
 Los dos corren en el job «Contratos» del CI, que también corre cuando cambian esos dos documentos.
 
 ## Convenciones de la API REST
@@ -93,6 +98,10 @@ Los dos corren en el job «Contratos» del CI, que también corre cuando cambian
 cliente genera por cada intento). Repetirla con el mismo cuerpo devuelve **la misma respuesta**, con
 `Idempotency-Replayed: true`. La misma llave con otro cuerpo es `422 IDEMPOTENCY_KEY_REUSED`; si la primera petición
 sigue en curso, `409 IDEMPOTENCY_IN_PROGRESS` con `Retry-After`. Las llaves caducan a las 24 horas.
+
+**La orden en línea** (`POST /v1/branches/{branch_id}/orders`) también lleva `Idempotency-Key`, pero quien pide no tiene
+sesión: la llave se guarda en la orden, es única en la sucursal y no caduca (CU-034). Repetirla devuelve la misma orden con
+su estado actual; una petición rechazada no la gasta. Dos peticiones iguales a la vez dan la misma orden, sin `409`.
 
 **Excepción:** las rutas de autenticación del ADR-0026 (`/v1/auth/…`, invitaciones, dispositivos, `/v1/device/…`,
 personal con PIN, autorizaciones y boletos) **no** llevan `Idempotency-Key`. O emiten un secreto (la respuesta guardada
@@ -153,6 +162,11 @@ opción nueva en el mismo documento. Los agotados y las estaciones no crean vers
 **La página de pedidos (sesión 1.4.1).** Cada sucursal puede tener una dirección pública (`slug`), única en todo
 Umami, con la que la web de pedidos encuentra su página sin saber el id (ADR-0029). La marca (nombre, logo y color) es de
 la empresa. `GET /v1/storefronts/{slug}` es público y trae todo lo de la página en una respuesta, con `ETag`.
+
+**Los pedidos en línea (sesión 1.4.3).** El servidor dice qué días y horas hay (`getOrderSlots`); las pantallas no los
+calculan ni usan el reloj del dispositivo. Al enviar el pedido, el cliente manda el total que vio
+(`expected_items_total_cents`): si el del servidor es otro, `409 PRICE_CHANGED` con la cotización nueva en `quote` y no se
+crea nada. Una hora que ya no está disponible es `422 OUTSIDE_SERVICE_HOURS`, con las que sí están en `order_slots`.
 
 **Listas y paginación.** Por cursor: `?limit=` (1 a 100, 25 por omisión) y `?cursor=` (opaco, se devuelve tal cual). La
 respuesta es `{ "data": [ … ], "page": { "next_cursor": "…" | null, "has_more": true } }`. El orden es estable
@@ -236,4 +250,4 @@ reales se comprueban contra este contrato: las pruebas de Go las guardan en `fix
 Desde la 1.3.2 también las 29 rutas del menú (el menú público, la cotización, los perfiles de impuestos, el editor del
 menú de la empresa con su historial y restaurar, los ajustes de cada sucursal, las estaciones y los agotados) y el
 middleware de `Idempotency-Key` para las escrituras que lo declaran. Desde la 1.3.4, las 3 rutas de las invitaciones
-(53 de 58). Desde la 1.4.1, las 4 rutas de la página de pedidos (57 de 62). Todavía no: los boletos del WebSocket (1.5.1) y las autorizaciones remotas (2.2.3). `fixtures/routes.json` dice en `since` en qué sesión llega cada una.
+(53 de 58). Desde la 1.4.1, las 4 rutas de la página de pedidos (57 de 62). Desde la 1.4.3, las 8 rutas de los pedidos en línea (65 de 70). Todavía no: los boletos del WebSocket (1.5.1) y las autorizaciones remotas (2.2.3). `fixtures/routes.json` dice en `since` en qué sesión llega cada una.

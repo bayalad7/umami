@@ -1,0 +1,28 @@
+{
+  "method": "POST",
+  "path": "/v1/branches/{branch_id}/orders",
+  "status": 409,
+  "content_type": "application/problem+json",
+  "body": {
+    "code": "PRICE_CHANGED",
+    "detail": "El total de tu pedido ahora es $50.00. Revísalo antes de enviarlo.",
+    "instance": "/v1/branches/019350a4-0000-7000-8000-000000000001/orders",
+    "quote": {
+      "business_date": "2026-12-02",
+      "currency": "MXN",
+      "items": [
+        {
+          "line_total_cents": 5000,
+          "price_rule_id": "019350a4-0000-7000-8000-000000000002",
+          "unit_price_cents": 2500
+        }
+      ],
+      "menu_version": 2,
+      "subtotal_cents": 5000
+    },
+    "request_id": "req_test",
+    "status": 409,
+    "title": "El precio cambió",
+    "type": "/problems/price-changed"
+  }
+}

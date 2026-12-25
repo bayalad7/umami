@@ -4,7 +4,7 @@
 
 ## Situación
 
-Un cliente abre el menú un día sin entregas o después de la hora de corte (hoy, las 21 h; P-031).
+Un cliente abre el menú un día sin entregas o después de la hora de corte (en el piloto, las 21 h).
 
 ## Pasos
 
@@ -16,6 +16,9 @@ Un cliente abre el menú un día sin entregas o después de la hora de corte (ho
 
 ## Reglas
 
+- **La hora de corte es para el día siguiente:** el miércoles después de las 21 h ya no se puede pedir para el jueves;
+  desde que empieza el jueves (05:00) se puede otra vez, para ese mismo día (ADR-0030).
+- «Lo antes posible» solo se ofrece mientras corre un horario de hoy.
 - Los días, horas, hora de corte y días cerrados (festivos o cierre manual) son configuración de la sucursal.
 - El administrador puede cerrar los pedidos en línea en el momento («Pausar pedidos en línea»), por ejemplo cuando hay
   demasiados.

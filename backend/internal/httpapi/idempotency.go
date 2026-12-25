@@ -43,6 +43,22 @@ func (c *capture) Write(b []byte) (int, error) {
 	return c.ResponseWriter.Write(b)
 }
 
+// idempotencyKey lee el encabezado Idempotency-Key; si falta o está mal formado responde 400 y devuelve ok = false.
+func (h *handlers) idempotencyKey(w http.ResponseWriter, r *http.Request) (string, bool) {
+	value := r.Header.Get("Idempotency-Key")
+	if value == "" {
+		writeProblem(w, r, h.logger, Problem{Status: http.StatusBadRequest, Code: CodeIdempotencyKeyRequired,
+			Title: "Falta Idempotency-Key", Detail: "Toda escritura lleva el encabezado Idempotency-Key (un UUIDv7 nuevo por intento)."})
+		return "", false
+	}
+	if !idempotencyKeyRE.MatchString(value) {
+		h.badRequest(w, r, FieldError{Pointer: "Idempotency-Key", Code: CodeValidationFailed,
+			Message: "La llave tiene que tener de 16 a 64 letras, números, guiones o guiones bajos."})
+		return "", false
+	}
+	return value, true
+}
+
 // idempotent es el middleware de las escrituras con Idempotency-Key (routeSpec.Idempotent; ADR-0013, P-046).
 //
 // Cómo funciona:
@@ -56,15 +72,8 @@ func (c *capture) Write(b []byte) (int, error) {
 func (h *handlers) idempotent(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		principal, _ := principalFrom(r.Context()) // requireSession y requireCompany ya pasaron.
-		value := r.Header.Get("Idempotency-Key")
-		if value == "" {
-			writeProblem(w, r, h.logger, Problem{Status: http.StatusBadRequest, Code: CodeIdempotencyKeyRequired,
-				Title: "Falta Idempotency-Key", Detail: "Toda escritura lleva el encabezado Idempotency-Key (un UUIDv7 nuevo por intento)."})
-			return
-		}
-		if !idempotencyKeyRE.MatchString(value) {
-			h.badRequest(w, r, FieldError{Pointer: "Idempotency-Key", Code: CodeValidationFailed,
-				Message: "La llave tiene que tener de 16 a 64 letras, números, guiones o guiones bajos."})
+		value, ok := h.idempotencyKey(w, r)
+		if !ok {
 			return
 		}
 		// io.ReadAll lee hasta el final; MaxBytesReader corta si pasa del máximo (el mismo de decodeJSON).

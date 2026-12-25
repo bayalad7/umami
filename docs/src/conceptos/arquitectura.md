@@ -70,10 +70,11 @@ Lo marcado con línea punteada se diseñó y llega en el sprint indicado.
 ```mermaid
 flowchart TB
     subgraph contracts["contracts/"]
-        OA["openapi.yaml 0.7.0<br/>62 operaciones, 57 implementadas"]
+        OA["openapi.yaml 0.8.0<br/>70 operaciones, 65 implementadas"]
         AA["asyncapi.yaml"]
         FX["fixtures/<br/>responses/ y routes.json"]
         EX["examples/pricing<br/>107 casos de precio"]
+        EXO["examples/ordering<br/>23 casos de horarios"]
     end
 
     subgraph ts["packages/ (TypeScript)"]
@@ -97,6 +98,7 @@ flowchart TB
             ID["identity<br/>roles y permisos"]
             CAT["catalog<br/>precio, precio desde, agotados,<br/>menú de la sucursal, validación y plan del editor"]
             SF["storefront<br/>dirección pública y marca"]
+            ORD["ordering<br/>horarios de los pedidos en línea<br/>y creación de la orden"]
             IDEM["idempotency<br/>Idempotency-Key"]
             BDAY["businessday<br/>día de operación"]
             MONEY["money<br/>centavos e IVA"]
@@ -106,7 +108,7 @@ flowchart TB
     end
 
     subgraph pg["PostgreSQL 19 (umami-db-1)"]
-        PUB["esquema public<br/>36 tablas, RLS en las de negocio"]
+        PUB["esquema public<br/>46 tablas, RLS en las de negocio"]
         AUTHS["esquema auth<br/>31 funciones SECURITY DEFINER"]
     end
 
@@ -120,6 +122,11 @@ flowchart TB
     HTTP --> TEXT
     HTTP --> SF
     SEED --> SF
+    HTTP --> ORD
+    SEED --> ORD
+    ORD --> BDAY
+    ORD --> CAT
+    ORD -. "interfaz (Repository)" .-> STORE
     AUTH --> ID
     AUTH --> TEXT
     IDEM -. "interfaz" .-> STORE
@@ -135,6 +142,7 @@ flowchart TB
     HTTP -. "pruebas guardan respuestas reales" .-> FX
     FX -. "check-responses y check-routes" .-> OA
     CAT -. "pasa los mismos casos" .-> EX
+    ORD -. "pasa los mismos casos" .-> EXO
     OA -->|"openapi-typescript"| APIC
     DOM -->|"tipos del contrato"| APIC
     DOM -. "pasa los mismos casos" .-> EX
@@ -206,6 +214,36 @@ Si la base falla al armar la página, la API la manda sin datos (200) y la pági
 dice «No pudimos cargar el menú» con «Reintentar». Estas rutas no están en `routeTable` ni en el contrato: no son
 operaciones de la API, sino páginas (`contracts/README.md`). Sus datos son los de `GET /v1/storefronts/{slug}`, y las
 pruebas comprueban que coinciden.
+
+## Un pedido en línea: una sola orden aunque se envíe dos veces
+
+Quien pide en la web no tiene sesión y muchas veces tiene mala señal. La llave de idempotencia (`Idempotency-Key`) vive en
+la orden y es única en la sucursal ([ADR-0030](../adr/0030-pedidos-en-linea-horarios-y-orden.md), CU-034). Implementado en
+la API desde la 1.4.3; la pantalla llega en la 1.4.4.
+
+```mermaid
+sequenceDiagram
+    participant C as Celular del cliente
+    participant H as httpapi
+    participant O as ordering.Service
+    participant P as PostgreSQL
+
+    C->>H: POST …/orders con su llave y el total que vio
+    H->>O: Place(pedido)
+    O->>P: ¿ya hay una orden con esta llave?
+    P-->>O: no
+    O->>O: pausa, hora, forma de pago, artículos y total
+    O->>P: una transacción: folio, orden, artículos, opciones e impuestos
+    P-->>H: orden OLA-20261225-001
+    H--xC: 201, pero la respuesta se pierde
+    C->>H: el mismo pedido con la misma llave
+    H->>O: Place(pedido)
+    O->>P: ¿ya hay una orden con esta llave?
+    P-->>O: sí, OLA-20261225-001
+    O-->>C: 201 con la misma orden (Idempotency-Replayed)
+    Note over O,P: Si los dos envíos llegan a la vez, el índice único deja pasar a uno<br/>y el otro responde la orden del primero.
+    Note over O,P: Antes de rechazar un pedido se busca la llave otra vez:<br/>el primer envío pudo terminar mientras tanto.
+```
 
 ## Cómo atraviesa una petición el backend
 

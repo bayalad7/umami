@@ -54,6 +54,13 @@ const (
 	CodeSlugInvalid  ErrorCode = "SLUG_INVALID"
 	CodeSlugReserved ErrorCode = "SLUG_RESERVED"
 	CodeSlugInUse    ErrorCode = "SLUG_IN_USE"
+	// Desde la 1.4.3 (pedidos en línea): dos rangos del mismo día que se enciman; va en errors de VALIDATION_FAILED.
+	CodeHoursOverlap ErrorCode = "HOURS_OVERLAP"
+	// Por qué no se crea una orden en línea (1.4.3).
+	CodeOnlineOrdersPaused  ErrorCode = "ONLINE_ORDERS_PAUSED"
+	CodeOutsideServiceHours ErrorCode = "OUTSIDE_SERVICE_HOURS"
+	CodePaymentNotAccepted  ErrorCode = "PAYMENT_NOT_ACCEPTED"
+	CodePriceChanged        ErrorCode = "PRICE_CHANGED"
 )
 
 // FieldError es un dato inválido de la petición (FieldError del contrato).
@@ -82,6 +89,9 @@ type Problem struct {
 	Errors    []FieldError `json:"errors,omitempty"`
 	// Problems son los problemas del menú de MENU_INVALID (con los ids de lo que hay que corregir).
 	Problems []menuProblemJSON `json:"problems,omitempty"`
+	// Quote es la cotización nueva de PRICE_CHANGED y OrderSlots, los horarios vigentes de OUTSIDE_SERVICE_HOURS.
+	Quote      *quoteJSON      `json:"quote,omitempty"`
+	OrderSlots *orderSlotsJSON `json:"order_slots,omitempty"`
 }
 
 // problemType arma el «type» del problema a partir del código: INVALID_CREDENTIALS se vuelve

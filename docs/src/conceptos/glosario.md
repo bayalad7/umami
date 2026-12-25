@@ -86,6 +86,14 @@ código (ADR-0016). Si un término nuevo aparece en una sesión, se agrega aquí
 | Marca (del restaurante) | `brand` (`logo_url`, `brand_color`) | El logo y el color de la empresa que lleva su página de pedidos |
 | Precio desde | `from_price_cents` | El precio más bajo al que hoy se puede pedir un producto, con lo que no está agotado; lo calcula el servidor («desde $150.00») |
 | Hoja del platillo | `ProductSheet` (sobre `Sheet` de `@umami/ui`) | Donde el cliente arma un platillo en la página de pedidos: presentación, opciones, nota y cantidad (`?producto=<id>`, CU-042) |
+| Horario (de pedidos en línea) | `service_hours` | Un rango de un día de operación en que una sucursal recibe pedidos de una modalidad («de 13:00 a 17:00, cada 30 minutos»); puede cruzar la medianoche |
+| Hora (que elige el cliente) | `slot` (`OrderSlot`) | Una hora disponible de un horario, como «jueves, 13:30» |
+| Hora de corte | `cutoff_time` | Hasta qué hora del día anterior se puede pedir para un día; no aplica a los pedidos del mismo día (ADR-0030) |
+| Lo antes posible | `asap` | Pedido sin hora elegida; solo mientras corre un horario de hoy |
+| Día cerrado | `closed_day` | Día en que la sucursal no recibe pedidos en línea |
+| Día de entrega | `delivery_date` | El día de operación en que se entrega una orden; con su menú y lo agotado de ese día se revisa. No es el del folio, que es el día en que se recibió |
+| Envío por confirmar | `delivery_fee_cents: null` | Pedido a domicilio cuyo costo de envío todavía no se calcula |
+| Pausar los pedidos en línea | `pause` / `paused` | Dejar de recibir pedidos de la web hasta reanudar, sin tocar los que ya llegaron |
 | Pedido (antes de enviarlo) | `order` (`OrderLine`) | Lo que el cliente va agregando en la página de pedidos; cada platillo armado es una línea. En la pantalla se dice «Tu pedido», no «carrito» |
 
 ## Términos que **no** se usan

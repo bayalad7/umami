@@ -1031,7 +1031,10 @@ o transferencia por ahora), notas. Cotiza en el servidor antes de
 confirmar y avisa si el precio cambió. La llave de idempotencia se
 repite en cada reintento hasta tener una respuesta definitiva, con el
 patrón de apps/web/src/menu/useWrite.ts (ADR-0028). Carrito guardado en
-el dispositivo.
+el dispositivo. Los horarios salen de GET …/order-slots (ADR-0030), nunca
+del reloj del celular; explica bien por qué después de la hora de corte
+no se puede pedir para mañana. A domicilio, el envío dice «por
+confirmar» hasta la 1.4.5.
 ```
 
 - **Terminada cuando:** se crea una orden en línea desde el celular y repetir el envío no la duplica.
@@ -1074,7 +1077,10 @@ Sprint 1.4, sesión 5: envío a domicilio.
 ```
 Sprint 1.4, sesión 6: pantalla de confirmación con folio, resumen y botón
 para mandar el pedido por WhatsApp al restaurante (como hoy, con el folio
-en el mensaje). Página de seguimiento por enlace privado con el estado en
+en el mensaje). El enlace de seguimiento (umr_…, ADR-0026) no se creó en
+la 1.4.3: agrégalo a la orden; como solo se guarda su huella, decide cómo
+lo recibe un reintento con la misma llave (ADR-0030). Página de
+seguimiento por enlace privado con el estado en
 vivo (polling por ahora; tiempo real en 1.5). Si no hay conexión al
 confirmar, se guarda y se reintenta con la misma llave de idempotencia.
 ```
@@ -1115,6 +1121,9 @@ objeto); reconexión pidiendo eventos desde la última secuencia; latidos y
 cierre limpio. Pruebas con -race, incluida una de 200 clientes.
 Cliente en packages/api-client con reconexión y reenvío. Explica
 goroutines, canales y select en la guía de Go con este código.
+La orden en línea de la 1.4.3 todavía no escribe su evento: agrega
+order.received en la transacción que la crea (store.CreateOnlineOrder,
+regla 2 de estados.md).
 ```
 
 - **Terminada cuando:** `go test -race` pasa y un cliente desconectado recupera los eventos perdidos.

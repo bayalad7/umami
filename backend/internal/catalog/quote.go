@@ -35,6 +35,26 @@ type Quote struct {
 	RuleID uuid.UUID
 }
 
+// Line es un artículo ya cotizado con lo que hay que copiar en la orden: los nombres que vio el cliente y las opciones
+// que lleva, también las que se ponen solas (la opción por omisión de un grupo).
+type Line struct {
+	Quote
+	ProductID, VariantID     uuid.UUID
+	ProductName, VariantName string
+	Quantity                 int
+	// Options van en el orden del menú: el de las preguntas y, en cada una, el de las respuestas.
+	Options []ChosenOption
+}
+
+// ChosenOption es una opción de un artículo y cuántas veces se eligió (más de una solo si el grupo permite repetir).
+type ChosenOption struct {
+	GroupID, OptionID     uuid.UUID
+	GroupName, OptionName string
+	Quantity              int
+	// PriceDeltaCents es el recargo de una vez; ya está sumado en Quote.UnitPriceCents.
+	PriceDeltaCents int64
+}
+
 // resolved es lo que queda de una petición después de revisarla: el producto, la presentación y la selección
 // efectiva de cada grupo que aplica (con la opción por omisión ya puesta).
 type resolved struct {
@@ -146,11 +166,24 @@ func check(menu Menu, req QuoteRequest, complete bool) (*resolved, error) {
 //
 // Devuelve un *Error con su ErrorCode si algo no cuadra.
 func (m Menu) Quote(req QuoteRequest) (Quote, error) {
+	line, err := m.QuoteLine(req)
+	return line.Quote, err
+}
+
+// QuoteLine es Quote con el artículo completo, para copiarlo en una orden. Es el único cálculo de precio de Umami: la
+// cotización y la orden pasan por aquí, así que no pueden dar precios distintos.
+func (m Menu) QuoteLine(req QuoteRequest) (Line, error) {
 	r, err := check(m, req, true)
 	if err != nil {
-		return Quote{}, err
+		return Line{}, err
 	}
 
+	line := Line{ProductID: r.product.ID, ProductName: r.product.Name, VariantID: r.variantID, Quantity: req.Quantity}
+	for _, v := range r.product.Variants {
+		if v.ID == r.variantID {
+			line.VariantName = v.Name
+		}
+	}
 	selection := make(map[uuid.UUID][]uuid.UUID, len(r.groups))
 	var surcharge int64
 	for _, g := range r.groups {
@@ -160,12 +193,25 @@ func (m Menu) Quote(req QuoteRequest) (Quote, error) {
 			o, _ := g.option(id) // Ya revisado en check: existe.
 			surcharge += o.PriceDeltaCents
 		}
+		// Las mismas opciones, juntas y en el orden del menú: «pastor, pastor, bistec» son 2 de pastor y 1 de bistec.
+		for _, o := range g.Options {
+			n := 0
+			for _, id := range chosen {
+				if id == o.ID {
+					n++
+				}
+			}
+			if n > 0 {
+				line.Options = append(line.Options, ChosenOption{GroupID: g.ID, GroupName: g.Name, OptionID: o.ID,
+					OptionName: o.Name, Quantity: n, PriceDeltaCents: o.PriceDeltaCents})
+			}
+		}
 	}
 
 	matching := matchingRules(r.product, r.variantID, selection)
 	switch len(matching) {
 	case 0:
-		return Quote{}, fail(ErrNotOffered, uuid.Nil(), uuid.Nil())
+		return Line{}, fail(ErrNotOffered, uuid.Nil(), uuid.Nil())
 	case 1:
 		// Sigue abajo.
 	default:
@@ -173,7 +219,7 @@ func (m Menu) Quote(req QuoteRequest) (Quote, error) {
 		for i, rule := range matching {
 			ids[i] = rule.ID
 		}
-		return Quote{}, &Error{Code: ErrAmbiguousRules, RuleIDs: ids}
+		return Line{}, &Error{Code: ErrAmbiguousRules, RuleIDs: ids}
 	}
 
 	rule := matching[0]
@@ -185,7 +231,8 @@ func (m Menu) Quote(req QuoteRequest) (Quote, error) {
 		}
 	}
 	unit := base + surcharge
-	return Quote{UnitPriceCents: unit, LineTotalCents: unit * int64(req.Quantity), RuleID: rule.ID}, nil
+	line.Quote = Quote{UnitPriceCents: unit, LineTotalCents: unit * int64(req.Quantity), RuleID: rule.ID}
+	return line, nil
 }
 
 // QuantityFromJSON convierte la cantidad tal como llega en el JSON de una petición en un entero de Quote. Una

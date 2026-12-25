@@ -17,8 +17,11 @@ programados se dejan listos antes de la hora (CU-010).
 
 ## Reglas
 
-- Los días y horas disponibles salen de la configuración de la sucursal (hoy: jueves a sábado, 13:00 a 17:00 cada
-  media hora, y la «hora de corte» de las 21 h; los días y horas reales del local se confirman en P-031).
+- Los días y horas disponibles salen de la configuración de la sucursal (en el piloto: jueves a sábado, de 13:00 a 17:00
+  cada media hora, con corte a las 21 h). Los calcula el servidor (ADR-0030).
+- **Para otro día** se puede pedir hasta la hora de corte del día anterior: para el jueves, hasta el miércoles a las 21 h.
+- **Para el mismo día** se puede pedir desde que empieza el día de operación, con al menos los minutos de preparación de
+  anticipación: el jueves a las 10:00 se puede pedir para las 13:00.
 - Para recoger se puede pagar por transferencia antes o al recoger, en efectivo o transferencia.
 - Un pedido programado aparece en cocina con anticipación según el tiempo de preparación configurado (CU-010).
 

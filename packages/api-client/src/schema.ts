@@ -1508,6 +1508,207 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/branches/{branch_id}/order-slots": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Sucursal. Todo lo que es de una sucursal (órdenes, caja, cocina) va bajo `/v1/branches/{branch_id}`. */
+                branch_id: components["parameters"]["BranchId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Si la sucursal recibe pedidos ahora y para qué días y horas
+         * @description Público. Lo que el cliente puede elegir al pedir: «lo antes posible» o una hora de los próximos días, por
+         *     modalidad, y las formas de pago que acepta la sucursal (CU-002, CU-035).
+         *
+         *     **Cómo se decide** (casos compartidos en `examples/ordering/`):
+         *
+         *     - Los días son **días de operación**: en una sucursal que abre de 19:00 a 02:00, la 01:00 es del día anterior.
+         *     - **Otro día:** se puede pedir hasta la hora de corte (`cutoff_time`) del día de operación anterior.
+         *     - **Hoy:** las horas a las que todavía les faltan al menos `prep_minutes`. La hora de corte no cuenta para hoy.
+         *     - **Lo antes posible** (`asap_available`): solo mientras corre un rango de hoy.
+         *     - Un día cerrado no tiene horas. Con los pedidos en pausa (`paused`) no hay ninguna.
+         *     - Una hora que no existe por el cambio de horario no se ofrece; una que se repite es la primera de las dos.
+         *
+         *     `now` es la hora del servidor: la pantalla no usa el reloj del celular. La respuesta depende de la hora, así que
+         *     lleva `Cache-Control: no-store`. Una sucursal que no existe o está archivada es `404 NOT_FOUND`.
+         */
+        get: operations["getOrderSlots"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/branches/{branch_id}/orders": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Sucursal. Todo lo que es de una sucursal (órdenes, caja, cocina) va bajo `/v1/branches/{branch_id}`. */
+                branch_id: components["parameters"]["BranchId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Enviar un pedido desde la web
+         * @description Público. Crea la orden con canal `web` y estado `received` (O1 de `estados.md`), sus artículos en `draft` con el
+         *     precio congelado y su folio. El servidor revisa, en este orden: la llave de idempotencia, que los pedidos no
+         *     estén en pausa, la hora, la forma de pago, cada artículo (el menú del **día de entrega**) y el total.
+         *
+         *     **El precio (ADR-0004):** lo calcula el servidor. `expected_items_total_cents` es el total que vio el cliente; si
+         *     no es el mismo, `409 PRICE_CHANGED` con la cotización nueva en `quote` y **no se crea nada**: la pantalla enseña el
+         *     total nuevo y, si el cliente acepta, lo vuelve a mandar.
+         *
+         *     **La llave de idempotencia (CU-034)** es de la orden y de la sucursal, porque quien pide no tiene sesión:
+         *
+         *     - la misma llave con el mismo cuerpo devuelve la **misma orden**, con el mismo folio y su estado actual, y
+         *       `Idempotency-Replayed: true`; no caduca a las 24 horas;
+         *     - con otro cuerpo, `422 IDEMPOTENCY_KEY_REUSED`;
+         *     - una petición rechazada no gasta la llave;
+         *     - la misma llave en otra sucursal es otra orden.
+         *
+         *     **A domicilio:** `delivery` es obligatorio y el envío queda por confirmar (`delivery_fee_cents: null`) hasta que
+         *     exista el tarifario (1.4.5). Para recoger, `delivery` no va.
+         *
+         *     La respuesta no trae el id de la orden ni el teléfono; el enlace de seguimiento se agrega en la 1.4.6.
+         */
+        post: operations["createOnlineOrder"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/branches/{branch_id}/online-ordering": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Sucursal. Todo lo que es de una sucursal (órdenes, caja, cocina) va bajo `/v1/branches/{branch_id}`. */
+                branch_id: components["parameters"]["BranchId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * La configuración de los pedidos en línea de la sucursal
+         * @description Permiso `ManageOnlineOrdering` en la sucursal (CU-025). Horarios, hora de corte, formas de pago, si está en pausa
+         *     y los días cerrados de hoy en adelante. Una sucursal que nunca se configuró trae los valores de fábrica y
+         *     ningún horario: así no recibe pedidos en línea.
+         *
+         *     El `ETag` es de lo que guarda `saveOnlineOrdering`; pausar o cerrar un día no lo cambia.
+         */
+        get: operations["getOnlineOrdering"];
+        /**
+         * Guardar los horarios, la hora de corte y las formas de pago
+         * @description Permiso `ManageOnlineOrdering` en la sucursal. Reemplaza la configuración completa y aplica de inmediato. No
+         *     cancela ni cambia las órdenes ya recibidas.
+         *
+         *     **Los rangos:** `weekday` es el día de operación. Un rango con `ends_at` menor que `starts_at` termina al día
+         *     siguiente, pero siempre antes de que empiece el siguiente día de operación de la sucursal; si no,
+         *     `400 VALIDATION_FAILED`. Dos rangos del mismo día y modalidad que se tocan o se enciman son
+         *     `400 VALIDATION_FAILED` con `HOURS_OVERLAP` en `errors`.
+         *
+         *     **Lo que se podría pedir:** cada modalidad con horarios necesita al menos una forma de pago, y la configuración no
+         *     puede ofrecer más de 3000 horas a la vez, sumando días y modalidades. Si no, `400 VALIDATION_FAILED`.
+         *
+         *     `If-Match` lleva el `ETag` del `GET`: si alguien guardó después, `412 EDIT_CONFLICT`.
+         */
+        put: operations["saveOnlineOrdering"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/branches/{branch_id}/online-ordering/pause": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Sucursal. Todo lo que es de una sucursal (órdenes, caja, cocina) va bajo `/v1/branches/{branch_id}`. */
+                branch_id: components["parameters"]["BranchId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Pausar los pedidos en línea
+         * @description Permiso `ManageOnlineOrdering` en la sucursal (CU-025). Desde ese momento la web no crea órdenes
+         *     (`ONLINE_ORDERS_PAUSED`), ni programadas, hasta que alguien los reanude. No toca las órdenes ya recibidas ni la
+         *     sala o el mostrador. Pausar lo que ya está en pausa responde `200` sin cambiar nada.
+         */
+        post: operations["pauseOnlineOrdering"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/branches/{branch_id}/online-ordering/resume": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Sucursal. Todo lo que es de una sucursal (órdenes, caja, cocina) va bajo `/v1/branches/{branch_id}`. */
+                branch_id: components["parameters"]["BranchId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reanudar los pedidos en línea
+         * @description Permiso `ManageOnlineOrdering` en la sucursal (CU-025). La web vuelve a recibir pedidos según los horarios.
+         *     Reanudar lo que no está en pausa responde `200` sin cambiar nada.
+         */
+        post: operations["resumeOnlineOrdering"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/branches/{branch_id}/online-ordering/closed-days/{date}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Sucursal. Todo lo que es de una sucursal (órdenes, caja, cocina) va bajo `/v1/branches/{branch_id}`. */
+                branch_id: components["parameters"]["BranchId"];
+                /** @description El día de operación que se cierra o se vuelve a abrir. */
+                date: components["parameters"]["ClosedDate"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Cerrar los pedidos en línea de un día
+         * @description Permiso `ManageOnlineOrdering` en la sucursal (CU-025, «24 dic · Cerrado»). Si el día ya estaba cerrado, cambia
+         *     el motivo. No cancela las órdenes ya recibidas para ese día. Un día anterior al de hoy es
+         *     `400 VALIDATION_FAILED`.
+         */
+        put: operations["setClosedDay"];
+        post?: never;
+        /**
+         * Volver a abrir un día cerrado
+         * @description Permiso `ManageOnlineOrdering` en la sucursal. El registro se archiva, no se borra. Si el día no estaba cerrado,
+         *     `404 NOT_FOUND`.
+         */
+        delete: operations["removeClosedDay"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -2577,11 +2778,230 @@ export interface components {
             slug: components["schemas"]["StorefrontSlugValue"] | null;
         };
         /**
+         * @description Las modalidades de un pedido en línea (`ServiceMode` sin comer aquí).
+         * @enum {string}
+         */
+        OnlineServiceMode: "pickup" | "delivery";
+        /**
+         * @description Cómo va a pagar el cliente. La tarjeta y el pago en línea llegan en la 3.2.
+         * @enum {string}
+         */
+        PaymentMethod: "cash" | "transfer";
+        /**
+         * @description Cuándo paga: por adelantado (`prepay`, la orden espera la transferencia antes de pasar a cocina) o al recibir
+         *     (`on_receipt`).
+         * @enum {string}
+         */
+        PaymentTiming: "prepay" | "on_receipt";
+        /**
+         * @description Hora del reloj de la sucursal, de 00:00 a 23:59.
+         * @example 13:30
+         */
+        LocalTime: string;
+        /** @description Cómo y cuándo paga el cliente. */
+        PaymentChoice: {
+            method: components["schemas"]["PaymentMethod"];
+            timing: components["schemas"]["PaymentTiming"];
+        };
+        /**
+         * @description Una forma de pago que la sucursal acepta en una modalidad. El efectivo siempre es al recibir: `cash` con `prepay`
+         *     es `400 VALIDATION_FAILED` al guardar.
+         */
+        PaymentOption: {
+            service_mode: components["schemas"]["OnlineServiceMode"];
+            method: components["schemas"]["PaymentMethod"];
+            timing: components["schemas"]["PaymentTiming"];
+        };
+        /** @description Una hora que se puede elegir. */
+        OrderSlot: {
+            /** @description El instante; es lo que se manda en `scheduled_for`. */
+            starts_at: components["schemas"]["Timestamp"];
+            /** @description La misma hora en el reloj de la sucursal, para mostrarla. */
+            local_time: components["schemas"]["LocalTime"];
+        };
+        /** @description Un día con al menos una hora disponible. */
+        OrderDay: {
+            date: components["schemas"]["BusinessDate"];
+            /** @description Las horas, en orden. */
+            slots: components["schemas"]["OrderSlot"][];
+        };
+        /** @description Cuándo se puede pedir en una modalidad. */
+        OrderModeSlots: {
+            service_mode: components["schemas"]["OnlineServiceMode"];
+            /** @description Si ahora se acepta «lo antes posible». */
+            asap_available: boolean;
+            /** @description Los días con horas disponibles, en orden; vacío si no hay ninguno. */
+            days: components["schemas"]["OrderDay"][];
+        };
+        /** @description Lo que el cliente puede elegir al pedir (`GET /v1/branches/{branch_id}/order-slots`). */
+        OrderSlots: {
+            branch_id: components["schemas"]["Uuid"];
+            /**
+             * @description Zona horaria de la sucursal (IANA).
+             * @example America/Mexico_City
+             */
+            timezone: string;
+            /** @description La hora del servidor. */
+            now: components["schemas"]["Timestamp"];
+            /** @description El día de operación de hoy. */
+            business_date: components["schemas"]["BusinessDate"];
+            /** @description Si la sucursal pausó los pedidos en línea. */
+            paused: boolean;
+            payment_options: components["schemas"]["PaymentOption"][];
+            /** @description Las modalidades que tienen algún horario configurado. */
+            modes: components["schemas"]["OrderModeSlots"][];
+        };
+        /** @description Un rango de un día de operación en que se reciben pedidos de una modalidad. */
+        ServiceHours: {
+            /** @description Día de operación, de 0 (domingo) a 6 (sábado). */
+            weekday: number;
+            service_mode: components["schemas"]["OnlineServiceMode"];
+            /** @description La primera hora que se ofrece. */
+            starts_at: components["schemas"]["LocalTime"];
+            /** @description Hasta cuándo, incluida; si es menor que `starts_at`, es del día siguiente del calendario. */
+            ends_at: components["schemas"]["LocalTime"];
+            /** @description Cada cuántos minutos se ofrece una hora. */
+            slot_minutes: number;
+        };
+        /** @description La configuración que edita el administrador, completa. */
+        OnlineOrderingInput: {
+            /**
+             * @description Hasta qué hora del día de operación anterior se puede pedir para un día; `null` si no hay corte. No aplica a
+             *     los pedidos del mismo día.
+             */
+            cutoff_time: components["schemas"]["LocalTime"] | null;
+            /**
+             * @description Minutos de preparación (30 de fábrica): la anticipación mínima de una hora de hoy y cuánto antes pasa a cocina
+             *     un pedido programado (CU-010).
+             */
+            prep_minutes: number;
+            /** @description Con cuántos días de anticipación se puede programar (14 de fábrica; 0 = solo hoy). */
+            max_days_ahead: number;
+            /** @description Las formas de pago aceptadas, sin repetir. */
+            payment_options: components["schemas"]["PaymentOption"][];
+            /** @description Los rangos; vacío si no se reciben pedidos en línea. */
+            hours: components["schemas"]["ServiceHours"][];
+        };
+        /** @description La configuración de los pedidos en línea de una sucursal, con la pausa y los días cerrados. */
+        OnlineOrdering: {
+            /**
+             * @description Hasta qué hora del día de operación anterior se puede pedir para un día; `null` si no hay corte. No aplica a
+             *     los pedidos del mismo día.
+             */
+            cutoff_time: components["schemas"]["LocalTime"] | null;
+            /**
+             * @description Minutos de preparación (30 de fábrica): la anticipación mínima de una hora de hoy y cuánto antes pasa a cocina
+             *     un pedido programado (CU-010).
+             */
+            prep_minutes: number;
+            /** @description Con cuántos días de anticipación se puede programar (14 de fábrica; 0 = solo hoy). */
+            max_days_ahead: number;
+            /** @description Las formas de pago aceptadas, sin repetir. */
+            payment_options: components["schemas"]["PaymentOption"][];
+            /** @description Los rangos; vacío si no se reciben pedidos en línea. */
+            hours: components["schemas"]["ServiceHours"][];
+            paused: boolean;
+            /** @description Los días cerrados de hoy en adelante, en orden. */
+            closed_days: components["schemas"]["ClosedDay"][];
+        };
+        ClosedDay: {
+            date: components["schemas"]["BusinessDate"];
+            reason: string | null;
+        };
+        ClosedDayInput: {
+            /** @description Por qué se cierra («Navidad»), para el personal; `null` si no se dice. */
+            reason: string | null;
+        };
+        /**
+         * @description Nota libre para el restaurante, hasta 200 caracteres. Se guarda sin espacios en las orillas; vacía es `null`. No
+         *     lleva caracteres de control, salvo saltos de línea y tabuladores.
+         */
+        OrderNotes: string | null;
+        /** @description Un artículo del pedido. Es un `QuoteItem` con su nota para la cocina (CU-042). */
+        OnlineOrderItemInput: {
+            product_id: components["schemas"]["Uuid"];
+            variant_id?: components["schemas"]["Uuid"];
+            /** @description `{ "<group_id>": ["<option_id>", …] }`, como en `QuoteItem`. */
+            options?: {
+                [key: string]: components["schemas"]["Uuid"][];
+            };
+            /** @default 1 */
+            quantity: number;
+            notes?: components["schemas"]["OrderNotes"];
+        };
+        /** @description Un pedido de la web (`POST /v1/branches/{branch_id}/orders`). */
+        OnlineOrderInput: {
+            service_mode: components["schemas"]["OnlineServiceMode"];
+            /** @description Una hora de `getOrderSlots` (`starts_at`), o `null` para «lo antes posible». */
+            scheduled_for: components["schemas"]["Timestamp"] | null;
+            /** @description Quién pide. */
+            customer: {
+                name: string;
+                /**
+                 * @description Teléfono con 10 dígitos o más; se aceptan espacios, guiones, paréntesis y `+`. Al cliente lo identifican
+                 *     los últimos 10 dígitos. Los espacios duros, guiones especiales y marcas invisibles que trae un número copiado de
+                 *     los contactos se limpian al guardar; ya limpio, hasta 20 caracteres.
+                 */
+                phone: string;
+            };
+            /** @description A dónde se lleva. Obligatorio a domicilio; para recoger no va. La ubicación en el mapa llega en la 1.4.5. */
+            delivery?: {
+                address: string;
+                /** @description Señas para encontrar el domicilio. */
+                references?: string | null;
+            };
+            payment: components["schemas"]["PaymentChoice"];
+            notes?: components["schemas"]["OrderNotes"];
+            /** @description El total de los artículos que vio el cliente, sin envío. Si no es el del servidor, `PRICE_CHANGED`. */
+            expected_items_total_cents: components["schemas"]["Cents"];
+            items: components["schemas"]["OnlineOrderItemInput"][];
+        };
+        /** @description Una opción elegida, con el nombre que tenía al pedir. */
+        OnlineOrderOption: {
+            group_name: string;
+            option_name: string;
+            /** @description Cuántas veces se eligió (más de una solo si el grupo permite repetir). */
+            quantity: number;
+        };
+        /** @description Un artículo de la orden, con el nombre y el precio congelados. */
+        OnlineOrderItem: {
+            product_name: string;
+            variant_name: string;
+            options: components["schemas"]["OnlineOrderOption"][];
+            quantity: number;
+            unit_price_cents: components["schemas"]["Cents"];
+            line_total_cents: components["schemas"]["Cents"];
+            notes: components["schemas"]["OrderNotes"];
+        };
+        /** @description La orden como la ve quien la envió, sin ids internos ni su teléfono. */
+        OnlineOrder: {
+            /**
+             * @description Prefijo de la sucursal, día de operación en que se recibió y número del día. No es el día de entrega.
+             * @example MACH-20261223-001
+             */
+            folio: string;
+            status: components["schemas"]["OrderStatus"];
+            service_mode: components["schemas"]["OnlineServiceMode"];
+            /** @description La hora elegida; `null` si es lo antes posible. */
+            scheduled_for: components["schemas"]["Timestamp"] | null;
+            payment: components["schemas"]["PaymentChoice"];
+            notes: components["schemas"]["OrderNotes"];
+            currency: components["schemas"]["Currency"];
+            /** @description La suma de los artículos. */
+            items_total_cents: components["schemas"]["Cents"];
+            /** @description El envío; `null` a domicilio mientras esté por confirmar y `0` para recoger. */
+            delivery_fee_cents: components["schemas"]["Cents"] | null;
+            /** @description Los artículos más el envío, si ya se conoce. */
+            total_cents: components["schemas"]["Cents"];
+            created_at: components["schemas"]["Timestamp"];
+            items: components["schemas"]["OnlineOrderItem"][];
+        };
+        /**
          * @description Código estable del error. **Los clientes deciden por el código, no por el texto** (`title` y `detail` están
          *     en español y pueden cambiar). Cada endpoint nuevo agrega los suyos aquí.
          * @enum {string}
          */
-        ErrorCode: "VALIDATION_FAILED" | "INVALID_CURSOR" | "UNAUTHENTICATED" | "FORBIDDEN" | "AUTHORIZATION_REQUIRED" | "NOT_FOUND" | "METHOD_NOT_ALLOWED" | "INVALID_STATE_TRANSITION" | "IDEMPOTENCY_KEY_REQUIRED" | "IDEMPOTENCY_KEY_REUSED" | "IDEMPOTENCY_IN_PROGRESS" | "RATE_LIMITED" | "INTERNAL_ERROR" | "SERVICE_UNAVAILABLE" | "INVALID_CREDENTIALS" | "MULTIPLE_CREDENTIALS" | "COMPANY_NOT_SELECTED" | "INVALID_PAIRING_CODE" | "INVALID_PIN" | "PIN_LOCKED" | "PIN_DISABLED" | "PIN_CHANGE_REQUIRED" | "APPROVAL_INVALID" | "PASSWORD_TOO_SHORT" | "PASSWORD_TOO_LONG" | "PASSWORD_TOO_COMMON" | "PIN_INVALID_FORMAT" | "PIN_TOO_SIMPLE" | "UNKNOWN_PRODUCT" | "UNKNOWN_BRANCH" | "INVALID_QUANTITY" | "MISSING_VARIANT" | "UNKNOWN_VARIANT" | "UNKNOWN_GROUP" | "UNKNOWN_OPTION" | "DUPLICATE_OPTION" | "OPTION_NOT_APPLICABLE" | "MISSING_REQUIRED_OPTION" | "TOO_MANY_OPTIONS" | "NOT_OFFERED" | "AMBIGUOUS_RULES" | "ONLINE_ORDERS_PAUSED" | "OUTSIDE_SERVICE_HOURS" | "PRODUCT_UNAVAILABLE" | "MENU_INVALID" | "MENU_VERSION_NOT_RESTORABLE" | "EDIT_CONFLICT" | "IF_MATCH_REQUIRED" | "CATEGORY_NOT_EMPTY" | "STATION_IN_USE" | "NAME_IN_USE" | "ID_IN_USE" | "SLUG_INVALID" | "SLUG_RESERVED" | "SLUG_IN_USE";
+        ErrorCode: "VALIDATION_FAILED" | "INVALID_CURSOR" | "UNAUTHENTICATED" | "FORBIDDEN" | "AUTHORIZATION_REQUIRED" | "NOT_FOUND" | "METHOD_NOT_ALLOWED" | "INVALID_STATE_TRANSITION" | "IDEMPOTENCY_KEY_REQUIRED" | "IDEMPOTENCY_KEY_REUSED" | "IDEMPOTENCY_IN_PROGRESS" | "RATE_LIMITED" | "INTERNAL_ERROR" | "SERVICE_UNAVAILABLE" | "INVALID_CREDENTIALS" | "MULTIPLE_CREDENTIALS" | "COMPANY_NOT_SELECTED" | "INVALID_PAIRING_CODE" | "INVALID_PIN" | "PIN_LOCKED" | "PIN_DISABLED" | "PIN_CHANGE_REQUIRED" | "APPROVAL_INVALID" | "PASSWORD_TOO_SHORT" | "PASSWORD_TOO_LONG" | "PASSWORD_TOO_COMMON" | "PIN_INVALID_FORMAT" | "PIN_TOO_SIMPLE" | "UNKNOWN_PRODUCT" | "UNKNOWN_BRANCH" | "INVALID_QUANTITY" | "MISSING_VARIANT" | "UNKNOWN_VARIANT" | "UNKNOWN_GROUP" | "UNKNOWN_OPTION" | "DUPLICATE_OPTION" | "OPTION_NOT_APPLICABLE" | "MISSING_REQUIRED_OPTION" | "TOO_MANY_OPTIONS" | "NOT_OFFERED" | "AMBIGUOUS_RULES" | "ONLINE_ORDERS_PAUSED" | "OUTSIDE_SERVICE_HOURS" | "PRODUCT_UNAVAILABLE" | "PRICE_CHANGED" | "PAYMENT_NOT_ACCEPTED" | "HOURS_OVERLAP" | "MENU_INVALID" | "MENU_VERSION_NOT_RESTORABLE" | "EDIT_CONFLICT" | "IF_MATCH_REQUIRED" | "CATEGORY_NOT_EMPTY" | "STATION_IN_USE" | "NAME_IN_USE" | "ID_IN_USE" | "SLUG_INVALID" | "SLUG_RESERVED" | "SLUG_IN_USE";
         /** @description Un dato inválido de una petición, con la ruta exacta del campo. */
         FieldError: {
             /**
@@ -2647,6 +3067,10 @@ export interface components {
             context?: components["schemas"]["ProblemContext"];
             /** @description Con `MENU_INVALID`, todos los problemas del menú (errores y avisos) con los ids de lo que hay que corregir. */
             problems?: components["schemas"]["MenuProblem"][];
+            /** @description Con `PRICE_CHANGED`, la cotización nueva del pedido. */
+            quote?: components["schemas"]["Quote"];
+            /** @description Con `OUTSIDE_SERVICE_HOURS`, los días y horas que sí están disponibles. */
+            order_slots?: components["schemas"]["OrderSlots"];
             /** @description Con `AUTHORIZATION_REQUIRED`, el rol que tiene que autorizar la acción (siempre `ADM`, CU-024). */
             required_role?: components["schemas"]["Role"];
         };
@@ -2868,10 +3292,12 @@ export interface components {
          *     puede ser anterior al de hoy.
          */
         DeliveryDate: components["schemas"]["BusinessDate"];
+        /** @description El día de operación que se cierra o se vuelve a abrir. */
+        ClosedDate: components["schemas"]["BusinessDate"];
         /** @description Si es `true`, trae también lo archivado. */
         IncludeArchived: boolean;
         /**
-         * @description El `ETag` del producto como lo leyó el editor. Si alguien lo guardó después, la respuesta es
+         * @description El `ETag` de lo que se edita (un producto, la configuración de pedidos en línea) como lo leyó la pantalla. Si alguien lo guardó después, la respuesta es
          *     `412 EDIT_CONFLICT` y no se guarda nada.
          */
         IfMatch: string;
@@ -4228,7 +4654,7 @@ export interface operations {
                  */
                 "Idempotency-Key": components["parameters"]["IdempotencyKey"];
                 /**
-                 * @description El `ETag` del producto como lo leyó el editor. Si alguien lo guardó después, la respuesta es
+                 * @description El `ETag` de lo que se edita (un producto, la configuración de pedidos en línea) como lo leyó la pantalla. Si alguien lo guardó después, la respuesta es
                  *     `412 EDIT_CONFLICT` y no se guarda nada.
                  */
                 "If-Match": components["parameters"]["IfMatch"];
@@ -5083,6 +5509,342 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["BranchStorefront"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["UnprocessableEntity"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    getOrderSlots: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Sucursal. Todo lo que es de una sucursal (órdenes, caja, cocina) va bajo `/v1/branches/{branch_id}`. */
+                branch_id: components["parameters"]["BranchId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Los días y horas disponibles. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrderSlots"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    createOnlineOrder: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Llave que el cliente genera por cada intento de escritura (se recomienda un UUIDv7). Repetir la petición con la
+                 *     misma llave y el mismo cuerpo devuelve la misma respuesta (con `Idempotency-Replayed: true`) sin repetir el
+                 *     efecto; la misma llave con otro cuerpo es un error (`IDEMPOTENCY_KEY_REUSED`). Caduca a las 24 horas (ADR-0013).
+                 */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                /** @description Sucursal. Todo lo que es de una sucursal (órdenes, caja, cocina) va bajo `/v1/branches/{branch_id}`. */
+                branch_id: components["parameters"]["BranchId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OnlineOrderInput"];
+            };
+        };
+        responses: {
+            /** @description Orden creada (o la misma, si la llave ya la había creado). */
+            201: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Idempotency-Replayed": components["headers"]["IdempotencyReplayed"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OnlineOrder"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            404: components["responses"]["NotFound"];
+            /** @description El total cambió (`PRICE_CHANGED`); no se creó nada y `quote` trae la cotización nueva. */
+            409: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /**
+             * @description La sucursal no puede recibir esta orden: pedidos en pausa (`ONLINE_ORDERS_PAUSED`), hora no disponible
+             *     (`OUTSIDE_SERVICE_HOURS`, con los horarios vigentes en `order_slots`), forma de pago que no acepta
+             *     (`PAYMENT_NOT_ACCEPTED`), un artículo sin precio o agotado (los códigos de `createQuote`, con todos los
+             *     problemas en `errors`) o la llave usada con otro cuerpo (`IDEMPOTENCY_KEY_REUSED`).
+             */
+            422: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            500: components["responses"]["InternalError"];
+        };
+    };
+    getOnlineOrdering: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Sucursal. Todo lo que es de una sucursal (órdenes, caja, cocina) va bajo `/v1/branches/{branch_id}`. */
+                branch_id: components["parameters"]["BranchId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description La configuración. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OnlineOrdering"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    saveOnlineOrdering: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Llave que el cliente genera por cada intento de escritura (se recomienda un UUIDv7). Repetir la petición con la
+                 *     misma llave y el mismo cuerpo devuelve la misma respuesta (con `Idempotency-Replayed: true`) sin repetir el
+                 *     efecto; la misma llave con otro cuerpo es un error (`IDEMPOTENCY_KEY_REUSED`). Caduca a las 24 horas (ADR-0013).
+                 */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+                /**
+                 * @description El `ETag` de lo que se edita (un producto, la configuración de pedidos en línea) como lo leyó la pantalla. Si alguien lo guardó después, la respuesta es
+                 *     `412 EDIT_CONFLICT` y no se guarda nada.
+                 */
+                "If-Match": components["parameters"]["IfMatch"];
+            };
+            path: {
+                /** @description Sucursal. Todo lo que es de una sucursal (órdenes, caja, cocina) va bajo `/v1/branches/{branch_id}`. */
+                branch_id: components["parameters"]["BranchId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OnlineOrderingInput"];
+            };
+        };
+        responses: {
+            /** @description Configuración guardada. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Idempotency-Replayed": components["headers"]["IdempotencyReplayed"];
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OnlineOrdering"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            412: components["responses"]["PreconditionFailed"];
+            422: components["responses"]["UnprocessableEntity"];
+            428: components["responses"]["PreconditionRequired"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    pauseOnlineOrdering: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Llave que el cliente genera por cada intento de escritura (se recomienda un UUIDv7). Repetir la petición con la
+                 *     misma llave y el mismo cuerpo devuelve la misma respuesta (con `Idempotency-Replayed: true`) sin repetir el
+                 *     efecto; la misma llave con otro cuerpo es un error (`IDEMPOTENCY_KEY_REUSED`). Caduca a las 24 horas (ADR-0013).
+                 */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                /** @description Sucursal. Todo lo que es de una sucursal (órdenes, caja, cocina) va bajo `/v1/branches/{branch_id}`. */
+                branch_id: components["parameters"]["BranchId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Pedidos en pausa; responde la configuración. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Idempotency-Replayed": components["headers"]["IdempotencyReplayed"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OnlineOrdering"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["UnprocessableEntity"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    resumeOnlineOrdering: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Llave que el cliente genera por cada intento de escritura (se recomienda un UUIDv7). Repetir la petición con la
+                 *     misma llave y el mismo cuerpo devuelve la misma respuesta (con `Idempotency-Replayed: true`) sin repetir el
+                 *     efecto; la misma llave con otro cuerpo es un error (`IDEMPOTENCY_KEY_REUSED`). Caduca a las 24 horas (ADR-0013).
+                 */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                /** @description Sucursal. Todo lo que es de una sucursal (órdenes, caja, cocina) va bajo `/v1/branches/{branch_id}`. */
+                branch_id: components["parameters"]["BranchId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Pedidos reanudados; responde la configuración. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Idempotency-Replayed": components["headers"]["IdempotencyReplayed"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OnlineOrdering"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["UnprocessableEntity"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    setClosedDay: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Llave que el cliente genera por cada intento de escritura (se recomienda un UUIDv7). Repetir la petición con la
+                 *     misma llave y el mismo cuerpo devuelve la misma respuesta (con `Idempotency-Replayed: true`) sin repetir el
+                 *     efecto; la misma llave con otro cuerpo es un error (`IDEMPOTENCY_KEY_REUSED`). Caduca a las 24 horas (ADR-0013).
+                 */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                /** @description Sucursal. Todo lo que es de una sucursal (órdenes, caja, cocina) va bajo `/v1/branches/{branch_id}`. */
+                branch_id: components["parameters"]["BranchId"];
+                /** @description El día de operación que se cierra o se vuelve a abrir. */
+                date: components["parameters"]["ClosedDate"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ClosedDayInput"];
+            };
+        };
+        responses: {
+            /** @description Día cerrado; responde la configuración. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Idempotency-Replayed": components["headers"]["IdempotencyReplayed"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OnlineOrdering"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["UnprocessableEntity"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    removeClosedDay: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Llave que el cliente genera por cada intento de escritura (se recomienda un UUIDv7). Repetir la petición con la
+                 *     misma llave y el mismo cuerpo devuelve la misma respuesta (con `Idempotency-Replayed: true`) sin repetir el
+                 *     efecto; la misma llave con otro cuerpo es un error (`IDEMPOTENCY_KEY_REUSED`). Caduca a las 24 horas (ADR-0013).
+                 */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                /** @description Sucursal. Todo lo que es de una sucursal (órdenes, caja, cocina) va bajo `/v1/branches/{branch_id}`. */
+                branch_id: components["parameters"]["BranchId"];
+                /** @description El día de operación que se cierra o se vuelve a abrir. */
+                date: components["parameters"]["ClosedDate"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Día abierto; responde la configuración. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Idempotency-Replayed": components["headers"]["IdempotencyReplayed"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OnlineOrdering"];
                 };
             };
             400: components["responses"]["BadRequest"];

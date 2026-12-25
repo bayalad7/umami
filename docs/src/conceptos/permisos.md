@@ -27,6 +27,7 @@ bartender, `REP` repartidor.
 | `ManageMenu` | ✔ | — | — | — | — | — | Editar el menú de la empresa y sus ajustes en la sucursal: qué vende, sus precios propios y sus estaciones (CU-022; desde la 1.3.2) |
 | `MarkUnavailable` | ✔ | ✔ | — | ✔ | ✔ | — | Marcar productos u opciones agotados y volver a ofrecerlos (CU-011; desde la 1.3.2) |
 | `ManageStorefront` | ✔ | — | — | — | — | — | La página de pedidos: la marca del restaurante (logo y color) y la dirección pública de la sucursal (ADR-0029; desde la 1.4.1) |
+| `ManageOnlineOrdering` | ✔ | — | — | — | — | — | Los pedidos en línea de la sucursal: horarios, hora de corte, formas de pago, días cerrados y pausa (CU-025, ADR-0030; desde la 1.4.3) |
 
 ## Qué pide cada ruta
 

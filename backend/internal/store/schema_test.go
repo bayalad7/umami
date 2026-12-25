@@ -186,6 +186,15 @@ func TestAppRoleHasOnlyTheExpectedPrivileges(t *testing.T) {
 	for _, name := range deletable {
 		t.Errorf("umami_app puede borrar en %s; nada se borra (se archiva)", name)
 	}
+
+	// Los impuestos copiados en una venta no cambian (migración 00016): la API solo los escribe una vez.
+	var canUpdate bool
+	if err := db.Admin.QueryRow(ctx, "SELECT has_table_privilege('umami_app', 'order_item_taxes', 'UPDATE')").Scan(&canUpdate); err != nil {
+		t.Fatal(err)
+	}
+	if canUpdate {
+		t.Error("umami_app puede modificar los impuestos de una venta (order_item_taxes)")
+	}
 }
 
 // TestMigrationsGoDownAndUpAgain comprueba que cada migración se puede revertir y volver a aplicar:

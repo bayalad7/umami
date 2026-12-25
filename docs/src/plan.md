@@ -70,7 +70,7 @@ Vive en [Flujo con Claude Code](desarrollo/flujo/claude-code.md). Resumen:
 Del arranque al primer cliente que paga: aproximadamente de 11 a 14 meses con 10 a 15 horas por semana.
 
 ```
-Fase 0 · Cimientos ............................................ EN CURSO · 4 a 6 semanas
+Fase 0 · Cimientos ............................................ TERMINADA · 4 a 6 semanas
    │  Stack aceptado, entorno, monorepo, CI, marca, Umami UI, operación documentada, contratos base.
    ◇  Puerta: logo elegido, tokens publicados, casos de uso de El Machín validados, CI en verde
    ▼

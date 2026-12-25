@@ -33,7 +33,7 @@ func TestSampleDataRunsEveryFlowAndReportsWhatWasStored(t *testing.T) {
 		"user_credentials: 4 personas", // Ana, Carla, Gerardo y Nora (la creó al aceptar su invitación).
 		// Gerardo en El Faro, Ana en las escenas devices y catalogo, y en la escena invitaciones: Nora, Ana (ya en El
 		// Faro) y Gerardo.
-		"sessions:         9 abiertas", // Y en la escena pedidos: Ana, Carla y Gerardo otra vez.
+		"sessions:         11 abiertas", // Y en la escena pedidos: Ana, Carla y Gerardo otra vez; en ordenes, Ana y Carla.
 		"login_succeeded",
 		"login_failed",
 		"login_locked",
@@ -66,6 +66,11 @@ func TestSampleDataRunsEveryFlowAndReportsWhatWasStored(t *testing.T) {
 		// La página HTML (sin UMAMI_PEDIDOS_DIR, la mínima en memoria): La Ola tiene dos sucursales con página, así que
 		// el título lleva la sucursal.
 		"(la vista previa dice «Mariscos La Ola (ficticia ",
+		// Escena ordenes (1.4.3): 7 días por 2 modalidades; dos órdenes aunque la primera se envió dos veces.
+		"service_hours:    14 horarios de pedidos en línea en Centro y 1 día cerrado",
+		"orders:           2 órdenes con 2 artículos",
+		"-001 received pickup",
+		"+ envío por confirmar, a Calle Inventada 123, Centro",
 	} {
 		if !strings.Contains(report, want) {
 			t.Errorf("el reporte no dice %q:\n%s", want, report)
@@ -105,6 +110,9 @@ func TestSampleDataRunsOnlyTheChosenScenes(t *testing.T) {
 	}
 	if strings.Contains(out.String(), "Escena «devices»") || !strings.Contains(out.String(), "Escena «auth»") {
 		t.Errorf("con --only auth:\n%s", out.String())
+	}
+	if err := run([]string{"--only", "ordenes"}, env, &bytes.Buffer{}); err == nil || !strings.Contains(err.Error(), "catalogo") {
+		t.Errorf("ordenes sin el menú de catalogo: %v", err)
 	}
 	if err := run([]string{"--only", "reparto"}, env, &bytes.Buffer{}); err == nil || !strings.Contains(err.Error(), "reparto") {
 		t.Errorf("escena inexistente: %v", err)

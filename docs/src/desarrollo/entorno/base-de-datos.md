@@ -134,6 +134,11 @@ se pone **después** de cargar el menú, con las mismas funciones del store que 
 sucursal (es única en todo Umami), el menú queda cargado y el error dice en qué empresa, para ponerle otra dirección
 desde la API. Por eso `semilla.sh` no pone dirección: cada corrida crea una empresa nueva y la segunda chocaría.
 
+Desde la 1.4.3, `--ordering contracts/examples/ordering/el-machin.json` deja los **horarios de pedidos en línea** en cada
+sucursal (ADR-0030): lee el campo `settings` del archivo y lo revisa con las mismas reglas que la API. `semilla.sh` sin
+argumentos ya lo pone para El Machín. Una empresa cargada antes no tiene horarios: se ponen por la API
+(`PUT /v1/branches/{id}/online-ordering`) o se carga otra vez el menú en una empresa nueva.
+
 ### Cargar datos ficticios (para ver qué guarda Umami)
 
 `scripts/servicios/datos-ficticios.sh` crea empresas y personal inventados y recorre los flujos reales de la API, así
@@ -329,14 +334,14 @@ go test ./backend/internal/store -run TestSchemaSnapshot -update
 El SQL completo, con el código de cada función, está en `backend/internal/store/schema/schema.sql`. El **diseño**
 (lo que se quiere, también lo que falta) vive en [Modelo de datos](../../conceptos/modelo-de-datos.md).
 
-**Última migración aplicada:** `00013_storefront.sql`. **Extensiones:** `plpgsql` 1.0.
+**Última migración aplicada:** `00016_ordering_review.sql`. **Extensiones:** `plpgsql` 1.0.
 
 ### Resumen por esquema
 
 | Esquema | Dueño | Tablas | Funciones | Procedimientos | Para qué |
 |---|---|---|---|---|---|
 | `auth` | `umami_owner` | 0 | 31 | 0 | Funciones SECURITY DEFINER de la autenticación: la única puerta para leer credenciales y sesiones antes de saber la empresa (ADR-0026, ADR-0011). Cada función hace una sola cosa; la lógica está en Go. |
-| `public` | `pg_database_owner` | 36 | 3 | 0 | Las tablas de negocio de Umami (empresas, sucursales, personal, catálogo…) con Row Level Security por empresa, y los catálogos del SAT. Las funciones de la autenticación viven en el esquema auth. |
+| `public` | `pg_database_owner` | 46 | 3 | 0 | Las tablas de negocio de Umami (empresas, sucursales, personal, catálogo…) con Row Level Security por empresa, y los catálogos del SAT. Las funciones de la autenticación viven en el esquema auth. |
 
 Vistas: ninguna. Triggers: ninguno. Tipos propios (enumerados o dominios): 0. Secuencias: 1 (los ids son UUIDv7).
 
@@ -387,15 +392,20 @@ Sin tablas.
 | `approvals` | forzado | Autorización del administrador para una acción delicada (CU-024): la solicitud y el registro de quién pidió y quién autorizó. Su token es de un solo uso, dura 2 minutos y solo sirve para esa acción, objetivo, importe, sucursal y sesión. RLS por empresa. |
 | `auth_events` | forzado | Registro de accesos (ADR-0026 §10): inicios, fallos, bloqueos, cierres y cambios de contraseña. Nunca contraseñas ni tokens. Se guarda 12 meses. RLS forzado solo para umami_owner; leerlo desde la API llega con la pantalla de accesos. |
 | `availability_blocks` | forzado | Un producto o una opción agotados en una sucursal, por día de entrega: «agotado por hoy» no bloquea un pedido programado para otro día (H6). Lo que no tiene precio no se bloquea aquí: no se ofrece por la regla de precio. RLS por empresa. |
+| `branch_payment_options` | forzado | Formas de pago que una sucursal acepta en los pedidos en línea, por modalidad. Dejar de aceptar una la archiva; volver a aceptarla reactiva la misma fila. RLS por empresa. |
 | `branch_price_overrides` | forzado | Otro precio para una regla en una sucursal. Cambia solo el importe: las condiciones son las de la regla, así que sigue coincidiendo exactamente una regla. RLS por empresa. |
 | `branch_products` | forzado | Ajuste de un producto en una sucursal: si lo vende y en qué estación se prepara. Sin fila, la sucursal vende el producto en su estación del tipo products.station_kind. RLS por empresa. |
+| `branch_settings` | forzado | Configuración de una sucursal, una fila por sucursal; sin fila, valen los valores de fábrica. Hoy, la de los pedidos en línea (CU-025, ADR-0030); los avisos de pedido sin atender llegan en la 1.5. RLS por empresa. |
 | `branches` | forzado | Sucursal de una empresa: donde se opera (pedidos, caja, cocina). RLS por empresa; la sucursal la filtran las consultas (ADR-0011). |
 | `categories` | forzado | Sección del menú de una empresa (Ceviches, Micheladas, Refrescos). RLS por empresa. |
+| `closed_days` | forzado | Días en que una sucursal no recibe pedidos en línea (festivos y cierres). No cancela las órdenes ya recibidas para ese día. RLS por empresa. |
 | `companies` | forzado | Empresa (cliente de Umami): la raíz de la separación de datos. Cada fila de negocio pertenece a una empresa. RLS: solo se ve la empresa declarada en la transacción. |
 | `currencies` | no | Catálogo c_Moneda del SAT (CFDI 4.0): monedas en las que puede operar una sucursal. Global, sin RLS; se actualiza con una migración nueva cuando el SAT publica otra versión. |
+| `deliveries` | forzado | La entrega de una orden a domicilio, una por orden. Hoy guarda a dónde va; la ubicación, la distancia y la tarifa llegan en la 1.4.5 y el repartidor en la 3.4. Trae datos personales (domicilio). RLS por empresa. |
 | `device_pairing_codes` | forzado | Códigos de emparejamiento de un solo uso (10 minutos, ADR-0026 §5). Solo su huella. RLS forzado con política solo para umami_owner: se canjean antes de saber la empresa, por las funciones de auth. |
 | `device_stations` | forzado | Qué estaciones muestra una pantalla de cocina o de barra; una pantalla puede mostrar varias (CU-009). RLS por empresa. |
 | `devices` | forzado | Dispositivo registrado en una sucursal (tablet, pantalla de cocina, caja, celular). El personal entra en él con su PIN (CU-023). RLS por empresa. |
+| `folio_counters` | forzado | Último número de folio usado en una sucursal en un día de operación. Se incrementa dentro de la transacción que crea la orden: si algo falla, el número no se gasta. RLS por empresa. |
 | `idempotency_keys` | forzado | Llaves de idempotencia de las escrituras (ADR-0013): la huella del cuerpo y la respuesta que se dio, para repetirla sin repetir el efecto. Por empresa y persona; caducan a las 24 horas. RLS por empresa. |
 | `invitations` | forzado | Invitación por correo a una sucursal (CU-040, ADR-0026 §4): enlace de un solo uso que dura 7 días. La asignación se crea solo al aceptarla. RLS por empresa; antes de saber la empresa solo se llega por auth.invitation_company. |
 | `login_attempts` | forzado | Intentos fallidos seguidos de inicio de sesión por correo (ADR-0026 §9). Un acierto los pone en cero. RLS forzado solo para umami_owner; la API la toca por las funciones de auth. |
@@ -405,9 +415,14 @@ Sin tablas.
 | `option_group_variants` | forzado | A qué presentaciones aplica un grupo (el camarón de la michelada solo en las que llevan camarón). Si un grupo no tiene filas activas aquí, aplica a todas. RLS por empresa. |
 | `option_groups` | forzado | Una pregunta al pedir un producto (marisco, sabor, picor), con cuántas respuestas se piden como mínimo y como máximo. Los grupos son del producto (ADR-0022). RLS por empresa. |
 | `options` | forzado | Una respuesta posible de un grupo (pescado, sabor rojo, picor 2), con su recargo si lo tiene. RLS por empresa. |
+| `order_item_options` | forzado | Las opciones de un artículo: las que eligió el cliente y las que se ponen solas (la opción por omisión de un grupo). RLS por empresa. |
+| `order_item_taxes` | forzado | Los impuestos que traslada un artículo, copiados del perfil del producto al pedir: si la tasa cambia después, esta venta se desglosa y se factura con la suya (3.1). RLS por empresa. |
+| `order_items` | forzado | Un artículo de la orden, con id propio: dos aguachiles con distinto picor son dos filas. Los nombres y el precio son los del momento en que se pidió. RLS por empresa. |
+| `orders` | forzado | La orden: un servicio completo (una mesa, una venta de mostrador o un pedido). Desde la 1.4.3, los pedidos de la web. Trae datos personales del cliente (nombre y teléfono). RLS por empresa. |
 | `price_rule_conditions` | forzado | Una condición de una regla de precio. La regla coincide si se cumplen todas las suyas; una regla sin condiciones coincide siempre (para su presentación). No se modifican ni se borran: son parte de la regla. RLS por empresa. |
 | `price_rules` | forzado | Cuánto cuesta una combinación de un producto: si se cumplen todas sus condiciones (price_rule_conditions), cuesta price_cents. Con cada combinación completa coincide exactamente una regla activa (ADR-0022). Sus condiciones no se editan: para cambiarlas se desactiva la regla y se crea otra, así un artículo ya pedido conserva la regla con la que se calculó. RLS por empresa. |
 | `products` | forzado | Lo que vende una empresa (ceviche, michelada, Coca Cola). El menú es de la empresa; cada sucursal solo lo ajusta (branch_products). RLS por empresa. |
+| `service_hours` | forzado | Días y horas en que una sucursal recibe pedidos en línea: un rango de un día de operación en una modalidad, con una hora cada slot_minutes. Al guardar horarios nuevos, los anteriores se archivan. RLS por empresa. |
 | `sessions` | forzado | Sesión iniciada (ADR-0026 §1): se busca por la huella del token en cada petición. Se cierra marcando revoked_at; nunca se borra. RLS forzado solo para umami_owner; la API la toca por las funciones de auth. |
 | `staff_pins` | forzado | PIN de una persona en una empresa (CU-023, ADR-0026 §5): sirve en todas las sucursales de la empresa donde tenga asignación activa. RLS por empresa; umami_app lee todo menos pin_hash; el hash y las escrituras van por las funciones de auth. |
 | `stations` | forzado | Lugar de una sucursal donde se prepara algo (barra fría, cocina caliente, barra de bebidas): recibe las comandas de su tipo. RLS por empresa. |
@@ -548,6 +563,38 @@ Un producto o una opción agotados en una sucursal, por día de entrega: «agota
 
 **Dueño:** `umami_owner`. **Permisos:** `umami_app`: INSERT, SELECT, UPDATE.
 
+#### `public.branch_payment_options`
+
+Formas de pago que una sucursal acepta en los pedidos en línea, por modalidad. Dejar de aceptar una la archiva; volver a aceptarla reactiva la misma fila. RLS por empresa.
+
+| Columna | Tipo | Nula | Por omisión | Qué guarda |
+|---|---|---|---|---|
+| `company_id` | `uuid` | no | — | Empresa (companies.id). |
+| `branch_id` | `uuid` | no | — | La sucursal (branches.id, de la misma empresa). |
+| `service_mode` | `text` | no | — | Modalidad: pickup (para recoger) o delivery (a domicilio). |
+| `method` | `text` | no | — | Cómo paga el cliente: cash (efectivo) o transfer (transferencia). La tarjeta y el pago en línea llegan en la 3.2. |
+| `timing` | `text` | no | — | Cuándo paga: prepay (por adelantado, antes de preparar) u on_receipt (al recibir o recoger). |
+| `archived_at` | `timestamp with time zone` | sí | — | Cuándo se dejó de aceptar; nulo si se acepta. |
+| `created_at` | `timestamp with time zone` | no | `now()` | Cuándo se creó la fila (UTC). |
+| `updated_at` | `timestamp with time zone` | no | `now()` | Última modificación de la fila (UTC). |
+| `created_by` | `uuid` | sí | — | Quién la agregó (users.id); nulo si lo hizo la semilla o el sistema. |
+
+**Restricciones:**
+
+- `branch_payment_options_check`: `CHECK (((method <> 'cash'::text) OR (timing = 'on_receipt'::text)))`
+- `branch_payment_options_company_id_branch_id_fkey`: `FOREIGN KEY (company_id, branch_id) REFERENCES branches(company_id, id)`
+- `branch_payment_options_created_by_fkey`: `FOREIGN KEY (created_by) REFERENCES users(id)`
+- `branch_payment_options_method_check`: `CHECK ((method = ANY (ARRAY['cash'::text, 'transfer'::text])))`
+- `branch_payment_options_pkey`: `PRIMARY KEY (branch_id, service_mode, method, timing)`
+- `branch_payment_options_service_mode_check`: `CHECK ((service_mode = ANY (ARRAY['pickup'::text, 'delivery'::text])))`
+- `branch_payment_options_timing_check`: `CHECK ((timing = ANY (ARRAY['prepay'::text, 'on_receipt'::text])))`
+
+**Políticas de RLS:**
+
+- `company_isolation` (permissive, ALL, para public): usa `(company_id = current_company_id())`; al escribir, `(company_id = current_company_id())`
+
+**Dueño:** `umami_owner`. **Permisos:** `umami_app`: INSERT, SELECT, UPDATE.
+
 #### `public.branch_price_overrides`
 
 Otro precio para una regla en una sucursal. Cambia solo el importe: las condiciones son las de la regla, así que sigue coincidiendo exactamente una regla. RLS por empresa.
@@ -600,6 +647,38 @@ Ajuste de un producto en una sucursal: si lo vende y en qué estación se prepar
 - `branch_products_company_id_product_id_fkey`: `FOREIGN KEY (company_id, product_id) REFERENCES products(company_id, id)`
 - `branch_products_created_by_fkey`: `FOREIGN KEY (created_by) REFERENCES users(id)`
 - `branch_products_pkey`: `PRIMARY KEY (branch_id, product_id)`
+
+**Políticas de RLS:**
+
+- `company_isolation` (permissive, ALL, para public): usa `(company_id = current_company_id())`; al escribir, `(company_id = current_company_id())`
+
+**Dueño:** `umami_owner`. **Permisos:** `umami_app`: INSERT, SELECT, UPDATE.
+
+#### `public.branch_settings`
+
+Configuración de una sucursal, una fila por sucursal; sin fila, valen los valores de fábrica. Hoy, la de los pedidos en línea (CU-025, ADR-0030); los avisos de pedido sin atender llegan en la 1.5. RLS por empresa.
+
+| Columna | Tipo | Nula | Por omisión | Qué guarda |
+|---|---|---|---|---|
+| `company_id` | `uuid` | no | — | Empresa de la sucursal (companies.id). |
+| `branch_id` | `uuid` | no | — | La sucursal (branches.id, de la misma empresa). |
+| `online_orders_paused` | `boolean` | no | `false` | Verdadero si el administrador pausó los pedidos en línea: la web no crea órdenes hasta que se reanuden. No afecta a sala, mostrador ni a las órdenes ya recibidas. |
+| `online_cutoff_time` | `time without time zone` | sí | — | Hora de corte, en el reloj de la sucursal: hasta esa hora del día de operación anterior se puede pedir para un día. No aplica a los pedidos del mismo día. Nula = sin corte. |
+| `prep_minutes` | `integer` | no | `30` | Minutos de preparación (de fábrica, 30): la anticipación mínima de una hora de hoy y cuánto antes pasa a cocina un pedido programado (CU-010). |
+| `max_days_ahead` | `integer` | no | `14` | Con cuántos días de operación de anticipación se puede programar un pedido (de fábrica, 14); 0 = solo para hoy. |
+| `online_version` | `integer` | no | `0` | Cuántas veces se guardó la configuración de pedidos en línea (corte, minutos, días, formas de pago y horarios). Es el ETag con que dos personas no se pisan; pausar o cerrar un día no la cambia. |
+| `created_at` | `timestamp with time zone` | no | `now()` | Cuándo se creó la fila (UTC). |
+| `updated_at` | `timestamp with time zone` | no | `now()` | Última modificación de la fila (UTC). |
+| `updated_by` | `uuid` | sí | — | Quién hizo el último cambio (users.id); nulo si lo hizo la semilla o el sistema. |
+
+**Restricciones:**
+
+- `branch_settings_company_id_branch_id_fkey`: `FOREIGN KEY (company_id, branch_id) REFERENCES branches(company_id, id)`
+- `branch_settings_max_days_ahead_check`: `CHECK (((max_days_ahead >= 0) AND (max_days_ahead <= 60)))`
+- `branch_settings_online_version_check`: `CHECK ((online_version >= 0))`
+- `branch_settings_pkey`: `PRIMARY KEY (branch_id)`
+- `branch_settings_prep_minutes_check`: `CHECK (((prep_minutes >= 0) AND (prep_minutes <= 1440)))`
+- `branch_settings_updated_by_fkey`: `FOREIGN KEY (updated_by) REFERENCES users(id)`
 
 **Políticas de RLS:**
 
@@ -692,6 +771,36 @@ Sección del menú de una empresa (Ceviches, Micheladas, Refrescos). RLS por emp
 
 **Dueño:** `umami_owner`. **Permisos:** `umami_app`: INSERT, SELECT, UPDATE.
 
+#### `public.closed_days`
+
+Días en que una sucursal no recibe pedidos en línea (festivos y cierres). No cancela las órdenes ya recibidas para ese día. RLS por empresa.
+
+| Columna | Tipo | Nula | Por omisión | Qué guarda |
+|---|---|---|---|---|
+| `company_id` | `uuid` | no | — | Empresa (companies.id). |
+| `branch_id` | `uuid` | no | — | La sucursal (branches.id, de la misma empresa). |
+| `day` | `date` | no | — | Día de operación cerrado. |
+| `reason` | `text` | sí | — | Por qué se cierra («Navidad»), para el personal, hasta 120 caracteres; nulo si no se dijo. |
+| `archived_at` | `timestamp with time zone` | sí | — | Cuándo se volvió a abrir el día; nulo si sigue cerrado. Cerrarlo otra vez reactiva la misma fila. |
+| `created_at` | `timestamp with time zone` | no | `now()` | Cuándo se creó la fila (UTC). |
+| `updated_at` | `timestamp with time zone` | no | `now()` | Última modificación de la fila (UTC). |
+| `created_by` | `uuid` | sí | — | Quién cerró el día (users.id); nulo si lo hizo la semilla o el sistema. |
+| `updated_by` | `uuid` | sí | — | Quién hizo el último cambio: cerrar el día, cambiar el motivo o volver a abrirlo (users.id); nulo si lo hizo la semilla o el sistema, o si fue antes de la migración 00016. |
+
+**Restricciones:**
+
+- `closed_days_company_id_branch_id_fkey`: `FOREIGN KEY (company_id, branch_id) REFERENCES branches(company_id, id)`
+- `closed_days_created_by_fkey`: `FOREIGN KEY (created_by) REFERENCES users(id)`
+- `closed_days_pkey`: `PRIMARY KEY (branch_id, day)`
+- `closed_days_reason_check`: `CHECK (((reason <> ''::text) AND (char_length(reason) <= 120)))`
+- `closed_days_updated_by_fkey`: `FOREIGN KEY (updated_by) REFERENCES users(id)`
+
+**Políticas de RLS:**
+
+- `company_isolation` (permissive, ALL, para public): usa `(company_id = current_company_id())`; al escribir, `(company_id = current_company_id())`
+
+**Dueño:** `umami_owner`. **Permisos:** `umami_app`: INSERT, SELECT, UPDATE.
+
 #### `public.companies`
 
 Empresa (cliente de Umami): la raíz de la separación de datos. Cada fila de negocio pertenece a una empresa. RLS: solo se ve la empresa declarada en la transacción.
@@ -751,6 +860,37 @@ Catálogo c_Moneda del SAT (CFDI 4.0): monedas en las que puede operar una sucur
 - `currencies_variation_percent_check`: `CHECK (((variation_percent >= 0) AND (variation_percent <= 100)))`
 
 **Dueño:** `umami_owner`. **Permisos:** `umami_app`: SELECT.
+
+#### `public.deliveries`
+
+La entrega de una orden a domicilio, una por orden. Hoy guarda a dónde va; la ubicación, la distancia y la tarifa llegan en la 1.4.5 y el repartidor en la 3.4. Trae datos personales (domicilio). RLS por empresa.
+
+| Columna | Tipo | Nula | Por omisión | Qué guarda |
+|---|---|---|---|---|
+| `id` | `uuid` | no | `uuidv7()` | Identificador de la entrega (UUIDv7). |
+| `company_id` | `uuid` | no | — | Empresa (companies.id). |
+| `branch_id` | `uuid` | no | — | La sucursal (branches.id, de la misma empresa). |
+| `order_id` | `uuid` | no | — | La orden (orders.id, de la misma sucursal). |
+| `status` | `text` | no | `'pending'::text` | Estado (estados.md §Entrega): pending, requested, out, delivered, failed o cancelled. |
+| `address_text` | `text` | no | — | Domicilio como lo escribió el cliente, hasta 300 caracteres. Dato personal. |
+| `address_references` | `text` | sí | — | Señas para encontrarlo («portón azul»), hasta 200 caracteres; nulas si no hay. Dato personal. |
+| `created_at` | `timestamp with time zone` | no | `now()` | Cuándo se creó la fila (UTC). |
+| `updated_at` | `timestamp with time zone` | no | `now()` | Última modificación de la fila (UTC). |
+
+**Restricciones:**
+
+- `deliveries_address_references_check`: `CHECK (((address_references <> ''::text) AND (char_length(address_references) <= 200)))`
+- `deliveries_address_text_check`: `CHECK (((address_text <> ''::text) AND (char_length(address_text) <= 300)))`
+- `deliveries_company_id_branch_id_order_id_fkey`: `FOREIGN KEY (company_id, branch_id, order_id) REFERENCES orders(company_id, branch_id, id)`
+- `deliveries_order_id_key`: `UNIQUE (order_id)`
+- `deliveries_pkey`: `PRIMARY KEY (id)`
+- `deliveries_status_check`: `CHECK ((status = ANY (ARRAY['pending'::text, 'requested'::text, 'out'::text, 'delivered'::text, 'failed'::text, 'cancelled'::text])))`
+
+**Políticas de RLS:**
+
+- `company_isolation` (permissive, ALL, para public): usa `(company_id = current_company_id())`; al escribir, `(company_id = current_company_id())`
+
+**Dueño:** `umami_owner`. **Permisos:** `umami_app`: INSERT, SELECT, UPDATE.
 
 #### `public.device_pairing_codes`
 
@@ -848,6 +988,33 @@ Dispositivo registrado en una sucursal (tablet, pantalla de cocina, caja, celula
 **Políticas de RLS:**
 
 - `auth_functions_write` (permissive, ALL, para umami_owner): usa `true`; al escribir, `true`
+- `company_isolation` (permissive, ALL, para public): usa `(company_id = current_company_id())`; al escribir, `(company_id = current_company_id())`
+
+**Dueño:** `umami_owner`. **Permisos:** `umami_app`: INSERT, SELECT, UPDATE.
+
+#### `public.folio_counters`
+
+Último número de folio usado en una sucursal en un día de operación. Se incrementa dentro de la transacción que crea la orden: si algo falla, el número no se gasta. RLS por empresa.
+
+| Columna | Tipo | Nula | Por omisión | Qué guarda |
+|---|---|---|---|---|
+| `company_id` | `uuid` | no | — | Empresa (companies.id). |
+| `branch_id` | `uuid` | no | — | La sucursal (branches.id, de la misma empresa). |
+| `business_date` | `date` | no | — | Día de operación que cuenta. |
+| `kind` | `text` | no | — | Qué se numera: order (órdenes). Las comandas (ticket) llegan en la 2.3. |
+| `last_value` | `integer` | no | — | El último número usado ese día; el siguiente es uno más. |
+| `created_at` | `timestamp with time zone` | no | `now()` | Cuándo se creó la fila (UTC). |
+| `updated_at` | `timestamp with time zone` | no | `now()` | Última modificación de la fila (UTC). |
+
+**Restricciones:**
+
+- `folio_counters_company_id_branch_id_fkey`: `FOREIGN KEY (company_id, branch_id) REFERENCES branches(company_id, id)`
+- `folio_counters_kind_check`: `CHECK ((kind = 'order'::text))`
+- `folio_counters_last_value_check`: `CHECK ((last_value > 0))`
+- `folio_counters_pkey`: `PRIMARY KEY (branch_id, business_date, kind)`
+
+**Políticas de RLS:**
+
 - `company_isolation` (permissive, ALL, para public): usa `(company_id = current_company_id())`; al escribir, `(company_id = current_company_id())`
 
 **Dueño:** `umami_owner`. **Permisos:** `umami_app`: INSERT, SELECT, UPDATE.
@@ -1164,6 +1331,190 @@ Una respuesta posible de un grupo (pescado, sabor rojo, picor 2), con su recargo
 
 **Dueño:** `umami_owner`. **Permisos:** `umami_app`: INSERT, SELECT, UPDATE.
 
+#### `public.order_item_options`
+
+Las opciones de un artículo: las que eligió el cliente y las que se ponen solas (la opción por omisión de un grupo). RLS por empresa.
+
+| Columna | Tipo | Nula | Por omisión | Qué guarda |
+|---|---|---|---|---|
+| `company_id` | `uuid` | no | — | Empresa (companies.id). |
+| `branch_id` | `uuid` | no | — | La sucursal (branches.id, de la misma empresa). |
+| `order_item_id` | `uuid` | no | — | El artículo (order_items.id, de la misma sucursal). |
+| `group_id` | `uuid` | no | — | La pregunta (option_groups.id), como referencia. |
+| `option_id` | `uuid` | no | — | La respuesta (options.id), como referencia. |
+| `seq` | `integer` | no | — | Orden en que se muestran: el de las preguntas y las respuestas del menú. |
+| `group_name` | `text` | no | — | Nombre de la pregunta al pedir («Marisco»). |
+| `option_name` | `text` | no | — | Nombre de la respuesta al pedir («Camarón»). |
+| `quantity` | `integer` | no | — | Cuántas veces se eligió: más de una solo si el grupo permite repetir («2 de pastor» en un combo). |
+| `price_delta_cents` | `bigint` | no | — | Recargo de una vez, en centavos, al pedir; ya está sumado en order_items.unit_price_cents. |
+| `created_at` | `timestamp with time zone` | no | `now()` | Cuándo se creó la fila (UTC). |
+
+**Restricciones:**
+
+- `order_item_options_company_id_branch_id_order_item_id_fkey`: `FOREIGN KEY (company_id, branch_id, order_item_id) REFERENCES order_items(company_id, branch_id, id)`
+- `order_item_options_company_id_group_id_option_id_fkey`: `FOREIGN KEY (company_id, group_id, option_id) REFERENCES options(company_id, group_id, id)`
+- `order_item_options_group_name_check`: `CHECK ((group_name <> ''::text))`
+- `order_item_options_option_name_check`: `CHECK ((option_name <> ''::text))`
+- `order_item_options_pkey`: `PRIMARY KEY (order_item_id, group_id, option_id)`
+- `order_item_options_price_delta_cents_check`: `CHECK ((price_delta_cents >= 0))`
+- `order_item_options_quantity_check`: `CHECK ((quantity > 0))`
+- `order_item_options_seq_check`: `CHECK ((seq > 0))`
+
+**Políticas de RLS:**
+
+- `company_isolation` (permissive, ALL, para public): usa `(company_id = current_company_id())`; al escribir, `(company_id = current_company_id())`
+
+**Dueño:** `umami_owner`. **Permisos:** `umami_app`: INSERT, SELECT, UPDATE.
+
+#### `public.order_item_taxes`
+
+Los impuestos que traslada un artículo, copiados del perfil del producto al pedir: si la tasa cambia después, esta venta se desglosa y se factura con la suya (3.1). RLS por empresa.
+
+| Columna | Tipo | Nula | Por omisión | Qué guarda |
+|---|---|---|---|---|
+| `company_id` | `uuid` | no | — | Empresa (companies.id). |
+| `branch_id` | `uuid` | no | — | La sucursal (branches.id, de la misma empresa). |
+| `order_item_id` | `uuid` | no | — | El artículo (order_items.id, de la misma sucursal). |
+| `tax_code` | `character(3)` | no | — | El impuesto; clave del catálogo c_Impuesto del SAT (taxes.code). |
+| `factor_type` | `text` | no | — | Tasa, Cuota o Exento; clave del catálogo c_TipoFactor del SAT (tax_factor_types.code). |
+| `rate_micros` | `bigint` | sí | — | Tasa o cuota en millonésimas (160000 = 16 %); nula si es Exento. |
+| `seq` | `integer` | no | — | Orden de cálculo del impuesto: 1, 2… |
+| `created_at` | `timestamp with time zone` | no | `now()` | Cuándo se creó la fila (UTC). |
+
+**Restricciones:**
+
+- `order_item_taxes_check`: `CHECK (((factor_type = 'Exento'::text) = (rate_micros IS NULL)))`
+- `order_item_taxes_company_id_branch_id_order_item_id_fkey`: `FOREIGN KEY (company_id, branch_id, order_item_id) REFERENCES order_items(company_id, branch_id, id)`
+- `order_item_taxes_factor_type_fkey`: `FOREIGN KEY (factor_type) REFERENCES tax_factor_types(code)`
+- `order_item_taxes_pkey`: `PRIMARY KEY (order_item_id, tax_code)`
+- `order_item_taxes_rate_micros_check`: `CHECK ((rate_micros >= 0))`
+- `order_item_taxes_seq_check`: `CHECK ((seq > 0))`
+- `order_item_taxes_tax_code_fkey`: `FOREIGN KEY (tax_code) REFERENCES taxes(code)`
+
+**Políticas de RLS:**
+
+- `company_isolation` (permissive, ALL, para public): usa `(company_id = current_company_id())`; al escribir, `(company_id = current_company_id())`
+
+**Dueño:** `umami_owner`. **Permisos:** `umami_app`: INSERT, SELECT.
+
+#### `public.order_items`
+
+Un artículo de la orden, con id propio: dos aguachiles con distinto picor son dos filas. Los nombres y el precio son los del momento en que se pidió. RLS por empresa.
+
+| Columna | Tipo | Nula | Por omisión | Qué guarda |
+|---|---|---|---|---|
+| `id` | `uuid` | no | `uuidv7()` | Identificador del artículo (UUIDv7). |
+| `company_id` | `uuid` | no | — | Empresa (companies.id). |
+| `branch_id` | `uuid` | no | — | La sucursal (branches.id, de la misma empresa). |
+| `order_id` | `uuid` | no | — | La orden (orders.id, de la misma sucursal). |
+| `seq` | `integer` | no | — | Número de renglón en la orden: 1, 2, 3… |
+| `product_id` | `uuid` | no | — | El producto del menú (products.id), como referencia. |
+| `variant_id` | `uuid` | no | — | La presentación (variants.id), como referencia. |
+| `product_name` | `text` | no | — | Nombre del producto al pedir. |
+| `variant_name` | `text` | no | — | Nombre de la presentación al pedir. |
+| `quantity` | `integer` | no | — | Cuántos, de 1 a 999. |
+| `unit_price_cents` | `bigint` | no | — | Precio de uno en centavos con IVA, ya con los recargos de sus opciones; congelado al pedir. |
+| `line_total_cents` | `bigint` | no | — | Precio por cantidad, en centavos. |
+| `price_rule_id` | `uuid` | no | — | La regla con la que se calculó (price_rules.id), para poder revisar el precio. |
+| `tax_object_code` | `character(2)` | no | — | Si el concepto es objeto de impuesto, al pedir; clave del catálogo c_ObjetoImp del SAT (tax_objects.code). |
+| `tax_included` | `boolean` | no | — | Verdadero si el precio ya incluye los impuestos, según el perfil del producto al pedir. |
+| `notes` | `text` | sí | — | Nota del cliente para la cocina («sin cebolla»), hasta 200 caracteres; nula si no hay. |
+| `status` | `text` | no | — | Estado (estados.md §Artículo): draft (sin enviar a cocina), pending, preparing, ready, delivered o cancelled. |
+| `version` | `integer` | no | `1` | Control de concurrencia: sube con cada cambio del artículo. |
+| `created_at` | `timestamp with time zone` | no | `now()` | Cuándo se creó la fila (UTC). |
+| `updated_at` | `timestamp with time zone` | no | `now()` | Última modificación de la fila (UTC). |
+
+**Restricciones:**
+
+- `order_items_check`: `CHECK ((line_total_cents = (unit_price_cents * quantity)))`
+- `order_items_company_id_branch_id_id_key`: `UNIQUE (company_id, branch_id, id)`
+- `order_items_company_id_branch_id_order_id_fkey`: `FOREIGN KEY (company_id, branch_id, order_id) REFERENCES orders(company_id, branch_id, id)`
+- `order_items_company_id_product_id_fkey`: `FOREIGN KEY (company_id, product_id) REFERENCES products(company_id, id)`
+- `order_items_company_id_product_id_price_rule_id_fkey`: `FOREIGN KEY (company_id, product_id, price_rule_id) REFERENCES price_rules(company_id, product_id, id)`
+- `order_items_company_id_product_id_variant_id_fkey`: `FOREIGN KEY (company_id, product_id, variant_id) REFERENCES variants(company_id, product_id, id)`
+- `order_items_notes_check`: `CHECK (((notes <> ''::text) AND (char_length(notes) <= 200)))`
+- `order_items_pkey`: `PRIMARY KEY (id)`
+- `order_items_product_name_check`: `CHECK ((product_name <> ''::text))`
+- `order_items_quantity_check`: `CHECK (((quantity >= 1) AND (quantity <= 999)))`
+- `order_items_seq_check`: `CHECK ((seq > 0))`
+- `order_items_seq_key`: `UNIQUE (order_id, seq)`
+- `order_items_status_check`: `CHECK ((status = ANY (ARRAY['draft'::text, 'pending'::text, 'preparing'::text, 'ready'::text, 'delivered'::text, 'cancelled'::text])))`
+- `order_items_tax_object_code_fkey`: `FOREIGN KEY (tax_object_code) REFERENCES tax_objects(code)`
+- `order_items_unit_price_cents_check`: `CHECK ((unit_price_cents >= 0))`
+- `order_items_variant_name_check`: `CHECK ((variant_name <> ''::text))`
+- `order_items_version_check`: `CHECK ((version > 0))`
+
+**Políticas de RLS:**
+
+- `company_isolation` (permissive, ALL, para public): usa `(company_id = current_company_id())`; al escribir, `(company_id = current_company_id())`
+
+**Dueño:** `umami_owner`. **Permisos:** `umami_app`: INSERT, SELECT, UPDATE.
+
+#### `public.orders`
+
+La orden: un servicio completo (una mesa, una venta de mostrador o un pedido). Desde la 1.4.3, los pedidos de la web. Trae datos personales del cliente (nombre y teléfono). RLS por empresa.
+
+| Columna | Tipo | Nula | Por omisión | Qué guarda |
+|---|---|---|---|---|
+| `id` | `uuid` | no | `uuidv7()` | Identificador de la orden (UUIDv7). |
+| `company_id` | `uuid` | no | — | Empresa (companies.id). |
+| `branch_id` | `uuid` | no | — | La sucursal (branches.id, de la misma empresa). |
+| `folio` | `text` | no | — | Folio legible, único en la sucursal: prefijo, día en que se recibió y número del día (MACH-20261223-001). |
+| `business_date` | `date` | no | — | Día de operación en que se recibió. |
+| `delivery_date` | `date` | no | — | Día de operación en que se entrega: hoy si es lo antes posible, o el de la hora elegida. Con el menú y lo agotado de ese día se revisó la orden. |
+| `channel` | `text` | no | — | De dónde vino: floor (sala), counter (mostrador), web, whatsapp, phone (teléfono), rappi, uber_eats o didi_food. |
+| `service_mode` | `text` | no | — | Modalidad: dine_in (comer aquí), pickup (para recoger) o delivery (a domicilio). |
+| `status` | `text` | no | — | Estado (estados.md §Orden): received (recibida), open (abierta), closed (cerrada), rejected (rechazada) o cancelled (cancelada). |
+| `scheduled_for` | `timestamp with time zone` | sí | — | Hora elegida por el cliente (UTC); nula si es lo antes posible. |
+| `payment_method` | `text` | sí | — | Cómo dijo que va a pagar: cash (efectivo) o transfer (transferencia). No es un pago: eso llega en la 2.4. |
+| `payment_timing` | `text` | sí | — | Cuándo paga: prepay (por adelantado: la orden espera la transferencia) u on_receipt (al recibir). |
+| `customer_name` | `text` | sí | — | Nombre de quien pide, como lo escribió. Dato personal. |
+| `customer_phone` | `text` | sí | — | Teléfono de quien pide, como lo escribió. Dato personal. |
+| `customer_phone_key` | `character(10)` | sí | — | Los últimos 10 dígitos del teléfono: con ellos se reconoce al cliente (1.5.4). Dato personal. |
+| `notes` | `text` | sí | — | Nota del cliente para todo el pedido, hasta 200 caracteres; nula si no hay. |
+| `currency` | `character(3)` | no | — | Moneda de la sucursal al crear la orden; clave del catálogo c_Moneda del SAT (currencies.code). |
+| `items_total_cents` | `bigint` | no | — | Consumo en centavos con IVA: la suma de los artículos. |
+| `delivery_fee_cents` | `bigint` | sí | — | Envío en centavos; 0 si no es a domicilio y nulo mientras esté por confirmar. |
+| `total_cents` | `bigint` | no | — | Total en centavos: consumo más envío, si ya se conoce. |
+| `menu_version` | `integer` | no | — | Versión del menú con la que se calcularon los precios (menu_snapshots.version); 0 si la empresa no guarda versiones. |
+| `idempotency_key` | `text` | sí | — | Llave que mandó el cliente (Idempotency-Key), única en la sucursal y sin caducidad: repetir el envío devuelve esta misma orden (CU-034). |
+| `request_hash` | `text` | sí | — | Huella SHA-256 de la petición que la creó: la misma llave con otro contenido es un error. |
+| `version` | `integer` | no | `1` | Control de concurrencia: sube con cada cambio de la orden. |
+| `created_at` | `timestamp with time zone` | no | `now()` | Cuándo se recibió (UTC). |
+| `updated_at` | `timestamp with time zone` | no | `now()` | Última modificación de la fila (UTC). |
+
+**Restricciones:**
+
+- `orders_channel_check`: `CHECK ((channel = ANY (ARRAY['floor'::text, 'counter'::text, 'web'::text, 'whatsapp'::text, 'phone'::text, 'rappi'::text, 'uber_eats'::text, 'didi_food'::text])))`
+- `orders_check`: `CHECK ((total_cents = (items_total_cents + COALESCE(delivery_fee_cents, (0)::bigint))))`
+- `orders_check1`: `CHECK (((service_mode = 'delivery'::text) OR (NOT (delivery_fee_cents IS DISTINCT FROM 0))))`
+- `orders_check2`: `CHECK (((channel <> 'web'::text) OR (num_nulls(customer_name, customer_phone, customer_phone_key, payment_method, payment_timing, idempotency_key, request_hash) = 0)))`
+- `orders_company_id_branch_id_fkey`: `FOREIGN KEY (company_id, branch_id) REFERENCES branches(company_id, id)`
+- `orders_company_id_branch_id_id_key`: `UNIQUE (company_id, branch_id, id)`
+- `orders_currency_fkey`: `FOREIGN KEY (currency) REFERENCES currencies(code)`
+- `orders_customer_name_check`: `CHECK ((customer_name <> ''::text))`
+- `orders_customer_phone_check`: `CHECK ((customer_phone <> ''::text))`
+- `orders_customer_phone_key_check`: `CHECK ((customer_phone_key ~ '^[0-9]{10}$'::text))`
+- `orders_delivery_fee_cents_check`: `CHECK ((delivery_fee_cents >= 0))`
+- `orders_folio_check`: `CHECK ((folio <> ''::text))`
+- `orders_folio_key`: `UNIQUE (branch_id, folio)`
+- `orders_idempotency_key`: `UNIQUE (branch_id, idempotency_key)`
+- `orders_items_total_cents_check`: `CHECK ((items_total_cents >= 0))`
+- `orders_menu_version_check`: `CHECK ((menu_version >= 0))`
+- `orders_notes_check`: `CHECK (((notes <> ''::text) AND (char_length(notes) <= 200)))`
+- `orders_payment_method_check`: `CHECK ((payment_method = ANY (ARRAY['cash'::text, 'transfer'::text])))`
+- `orders_payment_timing_check`: `CHECK ((payment_timing = ANY (ARRAY['prepay'::text, 'on_receipt'::text])))`
+- `orders_pkey`: `PRIMARY KEY (id)`
+- `orders_service_mode_check`: `CHECK ((service_mode = ANY (ARRAY['dine_in'::text, 'pickup'::text, 'delivery'::text])))`
+- `orders_status_check`: `CHECK ((status = ANY (ARRAY['received'::text, 'open'::text, 'closed'::text, 'rejected'::text, 'cancelled'::text])))`
+- `orders_version_check`: `CHECK ((version > 0))`
+
+**Políticas de RLS:**
+
+- `company_isolation` (permissive, ALL, para public): usa `(company_id = current_company_id())`; al escribir, `(company_id = current_company_id())`
+
+**Dueño:** `umami_owner`. **Permisos:** `umami_app`: INSERT, SELECT, UPDATE.
+
 #### `public.price_rule_conditions`
 
 Una condición de una regla de precio. La regla coincide si se cumplen todas las suyas; una regla sin condiciones coincide siempre (para su presentación). No se modifican ni se borran: son parte de la regla. RLS por empresa.
@@ -1267,6 +1618,44 @@ Lo que vende una empresa (ceviche, michelada, Coca Cola). El menú es de la empr
 **Índices:**
 
 - `CREATE UNIQUE INDEX products_company_id_name_key ON public.products USING btree (company_id, name) WHERE (archived_at IS NULL)`
+
+**Políticas de RLS:**
+
+- `company_isolation` (permissive, ALL, para public): usa `(company_id = current_company_id())`; al escribir, `(company_id = current_company_id())`
+
+**Dueño:** `umami_owner`. **Permisos:** `umami_app`: INSERT, SELECT, UPDATE.
+
+#### `public.service_hours`
+
+Días y horas en que una sucursal recibe pedidos en línea: un rango de un día de operación en una modalidad, con una hora cada slot_minutes. Al guardar horarios nuevos, los anteriores se archivan. RLS por empresa.
+
+| Columna | Tipo | Nula | Por omisión | Qué guarda |
+|---|---|---|---|---|
+| `id` | `uuid` | no | `uuidv7()` | Identificador del rango (UUIDv7). |
+| `company_id` | `uuid` | no | — | Empresa (companies.id). |
+| `branch_id` | `uuid` | no | — | La sucursal (branches.id, de la misma empresa). |
+| `weekday` | `smallint` | no | — | Día de operación de la semana, de 0 (domingo) a 6 (sábado). La 01:00 del viernes de operación es la madrugada del sábado. |
+| `service_mode` | `text` | no | — | Modalidad: pickup (para recoger) o delivery (a domicilio). |
+| `starts_at` | `time without time zone` | no | — | Primera hora que se ofrece, en el reloj de la sucursal. |
+| `ends_at` | `time without time zone` | no | — | Hasta qué hora, incluida, en el reloj de la sucursal; si es menor que starts_at, es del día siguiente del calendario. |
+| `slot_minutes` | `integer` | no | — | Cada cuántos minutos se ofrece una hora (de 5 a 240). |
+| `archived_at` | `timestamp with time zone` | sí | — | Cuándo se reemplazó por otros horarios; nulo si está vigente. |
+| `created_at` | `timestamp with time zone` | no | `now()` | Cuándo se creó la fila (UTC). |
+| `updated_at` | `timestamp with time zone` | no | `now()` | Última modificación de la fila (UTC). |
+| `created_by` | `uuid` | sí | — | Quién lo guardó (users.id); nulo si lo hizo la semilla o el sistema. |
+
+**Restricciones:**
+
+- `service_hours_company_id_branch_id_fkey`: `FOREIGN KEY (company_id, branch_id) REFERENCES branches(company_id, id)`
+- `service_hours_created_by_fkey`: `FOREIGN KEY (created_by) REFERENCES users(id)`
+- `service_hours_pkey`: `PRIMARY KEY (id)`
+- `service_hours_service_mode_check`: `CHECK ((service_mode = ANY (ARRAY['pickup'::text, 'delivery'::text])))`
+- `service_hours_slot_minutes_check`: `CHECK (((slot_minutes >= 5) AND (slot_minutes <= 240)))`
+- `service_hours_weekday_check`: `CHECK (((weekday >= 0) AND (weekday <= 6)))`
+
+**Índices:**
+
+- `CREATE INDEX service_hours_current_idx ON public.service_hours USING btree (branch_id) WHERE (archived_at IS NULL)`
 
 **Políticas de RLS:**
 

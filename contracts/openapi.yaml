@@ -6,12 +6,13 @@ openapi: 3.1.0
 # Nació como el contrato BASE de la sesión 0.3.4 (convenciones y GET /health). La 1.2.1 agregó la autenticación, los
 # dispositivos, las autorizaciones del administrador y los boletos del WebSocket (ADR-0026). La 1.3.1 agregó el menú
 # (público, cotización, administración, ajustes por sucursal y agotados). La 1.4.1 agregó la página de pedidos: la
-# dirección pública de cada sucursal, la marca del restaurante y el «precio desde» (ADR-0029). Los demás endpoints se
-# agregan en sus sesiones (pedidos en la 1.4 y 1.5…).
+# dirección pública de cada sucursal, la marca del restaurante y el «precio desde» (ADR-0029). La 1.4.3 agregó los
+# horarios de los pedidos en línea y la orden que envía el cliente (ADR-0030). Los demás endpoints se agregan en sus
+# sesiones (atender pedidos en la 1.5…).
 
 info:
   title: API de Umami
-  version: 0.7.0
+  version: 0.8.0
   summary: Sistema de operación para restaurantes (punto de venta, pedidos en línea, cocina, caja y reparto).
   description: |
     API REST de Umami. Todo viaja en JSON (`application/json`) y los errores en *Problem Details*
@@ -69,6 +70,10 @@ tags:
     description: |
       La dirección pública de cada sucursal y la marca del restaurante (nombre, logo y color) con que se ve su menú en
       la web de pedidos (ADR-0029).
+  - name: Pedidos en línea
+    description: |
+      Los días y horas en que una sucursal recibe pedidos por la web, su pausa y sus días cerrados (CU-025), y el pedido
+      que envía el cliente (CU-001, CU-002).
   - name: Tiempo real
     description: Boletos para abrir el WebSocket de `asyncapi.yaml` (ADR-0026 §12).
 
@@ -2867,6 +2872,512 @@ paths:
         '500':
           $ref: '#/components/responses/InternalError'
 
+  # ---------------------------------------------------------------------------------------------------------------
+  # Pedidos en línea (sesión 1.4.3; CU-001, CU-002, CU-025, CU-034, CU-035; ADR-0030)
+  # ---------------------------------------------------------------------------------------------------------------
+  /v1/branches/{branch_id}/order-slots:
+    parameters:
+      - $ref: '#/components/parameters/BranchId'
+    get:
+      tags: [Pedidos en línea]
+      operationId: getOrderSlots
+      summary: Si la sucursal recibe pedidos ahora y para qué días y horas
+      description: |
+        Público. Lo que el cliente puede elegir al pedir: «lo antes posible» o una hora de los próximos días, por
+        modalidad, y las formas de pago que acepta la sucursal (CU-002, CU-035).
+
+        **Cómo se decide** (casos compartidos en `examples/ordering/`):
+
+        - Los días son **días de operación**: en una sucursal que abre de 19:00 a 02:00, la 01:00 es del día anterior.
+        - **Otro día:** se puede pedir hasta la hora de corte (`cutoff_time`) del día de operación anterior.
+        - **Hoy:** las horas a las que todavía les faltan al menos `prep_minutes`. La hora de corte no cuenta para hoy.
+        - **Lo antes posible** (`asap_available`): solo mientras corre un rango de hoy.
+        - Un día cerrado no tiene horas. Con los pedidos en pausa (`paused`) no hay ninguna.
+        - Una hora que no existe por el cambio de horario no se ofrece; una que se repite es la primera de las dos.
+
+        `now` es la hora del servidor: la pantalla no usa el reloj del celular. La respuesta depende de la hora, así que
+        lleva `Cache-Control: no-store`. Una sucursal que no existe o está archivada es `404 NOT_FOUND`.
+      security: []
+      responses:
+        '200':
+          description: Los días y horas disponibles.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrderSlots'
+              examples:
+                miercoles:
+                  summary: Un miércoles al mediodía, para el jueves (recortado)
+                  value: &orderSlotsExample
+                    branch_id: 019350a4-6c1e-7b3a-9d2f-4e8a1c5b7f60
+                    timezone: America/Mexico_City
+                    now: '2026-12-23T18:00:00Z'
+                    business_date: '2026-12-23'
+                    paused: false
+                    payment_options:
+                      - service_mode: pickup
+                        method: cash
+                        timing: on_receipt
+                      - service_mode: pickup
+                        method: transfer
+                        timing: prepay
+                    modes:
+                      - service_mode: pickup
+                        asap_available: false
+                        days:
+                          - date: '2026-12-24'
+                            slots:
+                              - starts_at: '2026-12-24T19:00:00Z'
+                                local_time: '13:00'
+                              - starts_at: '2026-12-24T19:30:00Z'
+                                local_time: '13:30'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /v1/branches/{branch_id}/orders:
+    parameters:
+      - $ref: '#/components/parameters/BranchId'
+    post:
+      tags: [Pedidos en línea]
+      operationId: createOnlineOrder
+      summary: Enviar un pedido desde la web
+      description: |
+        Público. Crea la orden con canal `web` y estado `received` (O1 de `estados.md`), sus artículos en `draft` con el
+        precio congelado y su folio. El servidor revisa, en este orden: la llave de idempotencia, que los pedidos no
+        estén en pausa, la hora, la forma de pago, cada artículo (el menú del **día de entrega**) y el total.
+
+        **El precio (ADR-0004):** lo calcula el servidor. `expected_items_total_cents` es el total que vio el cliente; si
+        no es el mismo, `409 PRICE_CHANGED` con la cotización nueva en `quote` y **no se crea nada**: la pantalla enseña el
+        total nuevo y, si el cliente acepta, lo vuelve a mandar.
+
+        **La llave de idempotencia (CU-034)** es de la orden y de la sucursal, porque quien pide no tiene sesión:
+
+        - la misma llave con el mismo cuerpo devuelve la **misma orden**, con el mismo folio y su estado actual, y
+          `Idempotency-Replayed: true`; no caduca a las 24 horas;
+        - con otro cuerpo, `422 IDEMPOTENCY_KEY_REUSED`;
+        - una petición rechazada no gasta la llave;
+        - la misma llave en otra sucursal es otra orden.
+
+        **A domicilio:** `delivery` es obligatorio y el envío queda por confirmar (`delivery_fee_cents: null`) hasta que
+        exista el tarifario (1.4.5). Para recoger, `delivery` no va.
+
+        La respuesta no trae el id de la orden ni el teléfono; el enlace de seguimiento se agrega en la 1.4.6.
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OnlineOrderInput'
+            examples:
+              domicilio:
+                summary: Dos ceviches de litro a domicilio, programados
+                value:
+                  service_mode: delivery
+                  scheduled_for: '2026-12-24T20:00:00Z'
+                  customer:
+                    name: Cliente de prueba
+                    phone: '3120000000'
+                  delivery:
+                    address: Calle Inventada 123, Centro
+                    references: Portón azul
+                  payment:
+                    method: transfer
+                    timing: prepay
+                  notes: null
+                  expected_items_total_cents: 64000
+                  items:
+                    - product_id: 019350a4-7000-7000-8000-0000000000b1
+                      variant_id: 019350a4-7000-7000-8000-0000000000e1
+                      options:
+                        019350a4-7000-7000-8000-0000000000f1:
+                          - 019350a4-7000-7000-8000-000000000a01
+                          - 019350a4-7000-7000-8000-000000000a03
+                      quantity: 2
+                      notes: Sin cebolla
+      responses:
+        '201':
+          description: Orden creada (o la misma, si la llave ya la había creado).
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Idempotency-Replayed:
+              $ref: '#/components/headers/IdempotencyReplayed'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OnlineOrder'
+              examples:
+                domicilio:
+                  summary: La orden recibida, con el envío por confirmar
+                  value:
+                    folio: MACH-20261223-001
+                    status: received
+                    service_mode: delivery
+                    scheduled_for: '2026-12-24T20:00:00Z'
+                    payment:
+                      method: transfer
+                      timing: prepay
+                    notes: null
+                    currency: MXN
+                    items_total_cents: 64000
+                    delivery_fee_cents: null
+                    total_cents: 64000
+                    created_at: '2026-12-23T18:00:00Z'
+                    items:
+                      - product_name: Ceviche
+                        variant_name: Litro
+                        options:
+                          - group_name: Marisco
+                            option_name: Pescado
+                            quantity: 1
+                          - group_name: Marisco
+                            option_name: Camarón
+                            quantity: 1
+                        quantity: 2
+                        unit_price_cents: 32000
+                        line_total_cents: 64000
+                        notes: Sin cebolla
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: El total cambió (`PRICE_CHANGED`); no se creó nada y `quote` trae la cotización nueva.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+              examples:
+                precio:
+                  summary: El ceviche subió mientras el cliente armaba su pedido
+                  value:
+                    type: /problems/price-changed
+                    title: El precio cambió
+                    status: 409
+                    detail: El total de tu pedido ahora es $680.00. Revísalo antes de enviarlo.
+                    code: PRICE_CHANGED
+                    request_id: req_01HZ
+                    quote:
+                      currency: MXN
+                      business_date: '2026-12-24'
+                      menu_version: 8
+                      subtotal_cents: 68000
+                      items:
+                        - unit_price_cents: 34000
+                          line_total_cents: 68000
+                          price_rule_id: 019350a4-7000-7000-8000-000000000b02
+        '422':
+          description: |
+            La sucursal no puede recibir esta orden: pedidos en pausa (`ONLINE_ORDERS_PAUSED`), hora no disponible
+            (`OUTSIDE_SERVICE_HOURS`, con los horarios vigentes en `order_slots`), forma de pago que no acepta
+            (`PAYMENT_NOT_ACCEPTED`), un artículo sin precio o agotado (los códigos de `createQuote`, con todos los
+            problemas en `errors`) o la llave usada con otro cuerpo (`IDEMPOTENCY_KEY_REUSED`).
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+              examples:
+                hora:
+                  summary: La hora ya pasó mientras armaba el pedido
+                  value:
+                    type: /problems/outside-service-hours
+                    title: Esa hora no está disponible
+                    status: 422
+                    detail: Las 13:00 ya no están disponibles. Elige otra hora.
+                    code: OUTSIDE_SERVICE_HOURS
+                    request_id: req_01HZ
+                    order_slots: *orderSlotsExample
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /v1/branches/{branch_id}/online-ordering:
+    parameters:
+      - $ref: '#/components/parameters/BranchId'
+    get:
+      tags: [Pedidos en línea]
+      operationId: getOnlineOrdering
+      summary: La configuración de los pedidos en línea de la sucursal
+      description: |
+        Permiso `ManageOnlineOrdering` en la sucursal (CU-025). Horarios, hora de corte, formas de pago, si está en pausa
+        y los días cerrados de hoy en adelante. Una sucursal que nunca se configuró trae los valores de fábrica y
+        ningún horario: así no recibe pedidos en línea.
+
+        El `ETag` es de lo que guarda `saveOnlineOrdering`; pausar o cerrar un día no lo cambia.
+      responses:
+        '200':
+          description: La configuración.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            ETag:
+              $ref: '#/components/headers/ETag'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OnlineOrdering'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    put:
+      tags: [Pedidos en línea]
+      operationId: saveOnlineOrdering
+      summary: Guardar los horarios, la hora de corte y las formas de pago
+      description: |
+        Permiso `ManageOnlineOrdering` en la sucursal. Reemplaza la configuración completa y aplica de inmediato. No
+        cancela ni cambia las órdenes ya recibidas.
+
+        **Los rangos:** `weekday` es el día de operación. Un rango con `ends_at` menor que `starts_at` termina al día
+        siguiente, pero siempre antes de que empiece el siguiente día de operación de la sucursal; si no,
+        `400 VALIDATION_FAILED`. Dos rangos del mismo día y modalidad que se tocan o se enciman son
+        `400 VALIDATION_FAILED` con `HOURS_OVERLAP` en `errors`.
+
+        **Lo que se podría pedir:** cada modalidad con horarios necesita al menos una forma de pago, y la configuración no
+        puede ofrecer más de 3000 horas a la vez, sumando días y modalidades. Si no, `400 VALIDATION_FAILED`.
+
+        `If-Match` lleva el `ETag` del `GET`: si alguien guardó después, `412 EDIT_CONFLICT`.
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OnlineOrderingInput'
+            examples:
+              machin:
+                summary: Jueves para recoger, de 13:00 a 17:00 cada media hora
+                value:
+                  cutoff_time: '21:00'
+                  prep_minutes: 30
+                  max_days_ahead: 14
+                  payment_options:
+                    - service_mode: pickup
+                      method: cash
+                      timing: on_receipt
+                  hours:
+                    - weekday: 4
+                      service_mode: pickup
+                      starts_at: '13:00'
+                      ends_at: '17:00'
+                      slot_minutes: 30
+      responses:
+        '200':
+          description: Configuración guardada.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Idempotency-Replayed:
+              $ref: '#/components/headers/IdempotencyReplayed'
+            ETag:
+              $ref: '#/components/headers/ETag'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OnlineOrdering'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '412':
+          $ref: '#/components/responses/PreconditionFailed'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '428':
+          $ref: '#/components/responses/PreconditionRequired'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /v1/branches/{branch_id}/online-ordering/pause:
+    parameters:
+      - $ref: '#/components/parameters/BranchId'
+    post:
+      tags: [Pedidos en línea]
+      operationId: pauseOnlineOrdering
+      summary: Pausar los pedidos en línea
+      description: |
+        Permiso `ManageOnlineOrdering` en la sucursal (CU-025). Desde ese momento la web no crea órdenes
+        (`ONLINE_ORDERS_PAUSED`), ni programadas, hasta que alguien los reanude. No toca las órdenes ya recibidas ni la
+        sala o el mostrador. Pausar lo que ya está en pausa responde `200` sin cambiar nada.
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '200':
+          description: Pedidos en pausa; responde la configuración.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Idempotency-Replayed:
+              $ref: '#/components/headers/IdempotencyReplayed'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OnlineOrdering'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /v1/branches/{branch_id}/online-ordering/resume:
+    parameters:
+      - $ref: '#/components/parameters/BranchId'
+    post:
+      tags: [Pedidos en línea]
+      operationId: resumeOnlineOrdering
+      summary: Reanudar los pedidos en línea
+      description: |
+        Permiso `ManageOnlineOrdering` en la sucursal (CU-025). La web vuelve a recibir pedidos según los horarios.
+        Reanudar lo que no está en pausa responde `200` sin cambiar nada.
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '200':
+          description: Pedidos reanudados; responde la configuración.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Idempotency-Replayed:
+              $ref: '#/components/headers/IdempotencyReplayed'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OnlineOrdering'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /v1/branches/{branch_id}/online-ordering/closed-days/{date}:
+    parameters:
+      - $ref: '#/components/parameters/BranchId'
+      - $ref: '#/components/parameters/ClosedDate'
+    put:
+      tags: [Pedidos en línea]
+      operationId: setClosedDay
+      summary: Cerrar los pedidos en línea de un día
+      description: |
+        Permiso `ManageOnlineOrdering` en la sucursal (CU-025, «24 dic · Cerrado»). Si el día ya estaba cerrado, cambia
+        el motivo. No cancela las órdenes ya recibidas para ese día. Un día anterior al de hoy es
+        `400 VALIDATION_FAILED`.
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ClosedDayInput'
+      responses:
+        '200':
+          description: Día cerrado; responde la configuración.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Idempotency-Replayed:
+              $ref: '#/components/headers/IdempotencyReplayed'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OnlineOrdering'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    delete:
+      tags: [Pedidos en línea]
+      operationId: removeClosedDay
+      summary: Volver a abrir un día cerrado
+      description: |
+        Permiso `ManageOnlineOrdering` en la sucursal. El registro se archiva, no se borra. Si el día no estaba cerrado,
+        `404 NOT_FOUND`.
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '200':
+          description: Día abierto; responde la configuración.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Idempotency-Replayed:
+              $ref: '#/components/headers/IdempotencyReplayed'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OnlineOrdering'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
 components:
   # Los tokens son opacos (ADR-0026 §1): 32 bytes al azar en base64url con un prefijo que dice qué son (ver
   # `OpaqueToken`). El servidor solo guarda su huella SHA-256.
@@ -3058,6 +3569,13 @@ components:
         puede ser anterior al de hoy.
       schema:
         $ref: '#/components/schemas/BusinessDate'
+    ClosedDate:
+      name: date
+      in: path
+      required: true
+      description: El día de operación que se cierra o se vuelve a abrir.
+      schema:
+        $ref: '#/components/schemas/BusinessDate'
     IncludeArchived:
       name: include_archived
       in: query
@@ -3071,7 +3589,7 @@ components:
       in: header
       required: true
       description: |
-        El `ETag` del producto como lo leyó el editor. Si alguien lo guardó después, la respuesta es
+        El `ETag` de lo que se edita (un producto, la configuración de pedidos en línea) como lo leyó la pantalla. Si alguien lo guardó después, la respuesta es
         `412 EDIT_CONFLICT` y no se guarda nada.
       schema:
         type: string
@@ -5473,6 +5991,417 @@ components:
             - $ref: '#/components/schemas/StorefrontSlugValue'
             - type: 'null'
 
+    # --------------------------------------------------------------------------------------------------------------
+    # Pedidos en línea (sesión 1.4.3, ADR-0030)
+    # --------------------------------------------------------------------------------------------------------------
+    OnlineServiceMode:
+      type: string
+      enum: [pickup, delivery]
+      description: Las modalidades de un pedido en línea (`ServiceMode` sin comer aquí).
+    PaymentMethod:
+      type: string
+      enum: [cash, transfer]
+      description: Cómo va a pagar el cliente. La tarjeta y el pago en línea llegan en la 3.2.
+    PaymentTiming:
+      type: string
+      enum: [prepay, on_receipt]
+      description: |
+        Cuándo paga: por adelantado (`prepay`, la orden espera la transferencia antes de pasar a cocina) o al recibir
+        (`on_receipt`).
+    LocalTime:
+      type: string
+      pattern: '^([01][0-9]|2[0-3]):[0-5][0-9]$'
+      description: Hora del reloj de la sucursal, de 00:00 a 23:59.
+      examples: ['13:30']
+    PaymentChoice:
+      type: object
+      description: Cómo y cuándo paga el cliente.
+      required: [method, timing]
+      additionalProperties: false
+      properties:
+        method:
+          $ref: '#/components/schemas/PaymentMethod'
+        timing:
+          $ref: '#/components/schemas/PaymentTiming'
+    PaymentOption:
+      type: object
+      description: |
+        Una forma de pago que la sucursal acepta en una modalidad. El efectivo siempre es al recibir: `cash` con `prepay`
+        es `400 VALIDATION_FAILED` al guardar.
+      required: [service_mode, method, timing]
+      additionalProperties: false
+      properties:
+        service_mode:
+          $ref: '#/components/schemas/OnlineServiceMode'
+        method:
+          $ref: '#/components/schemas/PaymentMethod'
+        timing:
+          $ref: '#/components/schemas/PaymentTiming'
+    OrderSlot:
+      type: object
+      description: Una hora que se puede elegir.
+      required: [starts_at, local_time]
+      additionalProperties: false
+      properties:
+        starts_at:
+          $ref: '#/components/schemas/Timestamp'
+          description: El instante; es lo que se manda en `scheduled_for`.
+        local_time:
+          $ref: '#/components/schemas/LocalTime'
+          description: La misma hora en el reloj de la sucursal, para mostrarla.
+    OrderDay:
+      type: object
+      description: Un día con al menos una hora disponible.
+      required: [date, slots]
+      additionalProperties: false
+      properties:
+        date:
+          $ref: '#/components/schemas/BusinessDate'
+        slots:
+          type: array
+          minItems: 1
+          description: Las horas, en orden.
+          items:
+            $ref: '#/components/schemas/OrderSlot'
+    OrderModeSlots:
+      type: object
+      description: Cuándo se puede pedir en una modalidad.
+      required: [service_mode, asap_available, days]
+      additionalProperties: false
+      properties:
+        service_mode:
+          $ref: '#/components/schemas/OnlineServiceMode'
+        asap_available:
+          type: boolean
+          description: Si ahora se acepta «lo antes posible».
+        days:
+          type: array
+          description: Los días con horas disponibles, en orden; vacío si no hay ninguno.
+          items:
+            $ref: '#/components/schemas/OrderDay'
+    OrderSlots:
+      type: object
+      description: Lo que el cliente puede elegir al pedir (`GET /v1/branches/{branch_id}/order-slots`).
+      required: [branch_id, timezone, now, business_date, paused, payment_options, modes]
+      additionalProperties: false
+      properties:
+        branch_id:
+          $ref: '#/components/schemas/Uuid'
+        timezone:
+          type: string
+          description: Zona horaria de la sucursal (IANA).
+          examples: [America/Mexico_City]
+        now:
+          $ref: '#/components/schemas/Timestamp'
+          description: La hora del servidor.
+        business_date:
+          $ref: '#/components/schemas/BusinessDate'
+          description: El día de operación de hoy.
+        paused:
+          type: boolean
+          description: Si la sucursal pausó los pedidos en línea.
+        payment_options:
+          type: array
+          items:
+            $ref: '#/components/schemas/PaymentOption'
+        modes:
+          type: array
+          description: Las modalidades que tienen algún horario configurado.
+          items:
+            $ref: '#/components/schemas/OrderModeSlots'
+    ServiceHours:
+      type: object
+      description: Un rango de un día de operación en que se reciben pedidos de una modalidad.
+      required: [weekday, service_mode, starts_at, ends_at, slot_minutes]
+      additionalProperties: false
+      properties:
+        weekday:
+          type: integer
+          minimum: 0
+          maximum: 6
+          description: Día de operación, de 0 (domingo) a 6 (sábado).
+        service_mode:
+          $ref: '#/components/schemas/OnlineServiceMode'
+        starts_at:
+          $ref: '#/components/schemas/LocalTime'
+          description: La primera hora que se ofrece.
+        ends_at:
+          $ref: '#/components/schemas/LocalTime'
+          description: Hasta cuándo, incluida; si es menor que `starts_at`, es del día siguiente del calendario.
+        slot_minutes:
+          type: integer
+          minimum: 5
+          maximum: 240
+          description: Cada cuántos minutos se ofrece una hora.
+    OnlineOrderingInput:
+      type: object
+      description: La configuración que edita el administrador, completa.
+      required: [cutoff_time, prep_minutes, max_days_ahead, payment_options, hours]
+      additionalProperties: false
+      properties:
+        cutoff_time: &cutoffTime
+          description: |
+            Hasta qué hora del día de operación anterior se puede pedir para un día; `null` si no hay corte. No aplica a
+            los pedidos del mismo día.
+          oneOf:
+            - $ref: '#/components/schemas/LocalTime'
+            - type: 'null'
+        prep_minutes: &prepMinutes
+          type: integer
+          minimum: 0
+          maximum: 1440
+          description: |
+            Minutos de preparación (30 de fábrica): la anticipación mínima de una hora de hoy y cuánto antes pasa a cocina
+            un pedido programado (CU-010).
+        max_days_ahead: &maxDaysAhead
+          type: integer
+          minimum: 0
+          maximum: 60
+          description: Con cuántos días de anticipación se puede programar (14 de fábrica; 0 = solo hoy).
+        payment_options: &paymentOptions
+          type: array
+          description: Las formas de pago aceptadas, sin repetir.
+          maxItems: 20
+          uniqueItems: true
+          items:
+            $ref: '#/components/schemas/PaymentOption'
+        hours: &serviceHours
+          type: array
+          description: Los rangos; vacío si no se reciben pedidos en línea.
+          maxItems: 100
+          items:
+            $ref: '#/components/schemas/ServiceHours'
+    OnlineOrdering:
+      type: object
+      description: La configuración de los pedidos en línea de una sucursal, con la pausa y los días cerrados.
+      required:
+        [cutoff_time, prep_minutes, max_days_ahead, payment_options, hours, paused, closed_days]
+      additionalProperties: false
+      properties:
+        cutoff_time: *cutoffTime
+        prep_minutes: *prepMinutes
+        max_days_ahead: *maxDaysAhead
+        payment_options: *paymentOptions
+        hours: *serviceHours
+        paused:
+          type: boolean
+        closed_days:
+          type: array
+          description: Los días cerrados de hoy en adelante, en orden.
+          items:
+            $ref: '#/components/schemas/ClosedDay'
+    ClosedDay:
+      type: object
+      required: [date, reason]
+      additionalProperties: false
+      properties:
+        date:
+          $ref: '#/components/schemas/BusinessDate'
+        reason:
+          type:
+            - string
+            - 'null'
+    ClosedDayInput:
+      type: object
+      required: [reason]
+      additionalProperties: false
+      properties:
+        reason:
+          description: Por qué se cierra («Navidad»), para el personal; `null` si no se dice.
+          type:
+            - string
+            - 'null'
+          maxLength: 120
+    OrderNotes:
+      description: |
+        Nota libre para el restaurante, hasta 200 caracteres. Se guarda sin espacios en las orillas; vacía es `null`. No
+        lleva caracteres de control, salvo saltos de línea y tabuladores.
+      type:
+        - string
+        - 'null'
+      maxLength: 200
+    OnlineOrderItemInput:
+      type: object
+      description: Un artículo del pedido. Es un `QuoteItem` con su nota para la cocina (CU-042).
+      required: [product_id]
+      additionalProperties: false
+      properties:
+        product_id:
+          $ref: '#/components/schemas/Uuid'
+        variant_id:
+          $ref: '#/components/schemas/Uuid'
+        options:
+          type: object
+          description: '`{ "<group_id>": ["<option_id>", …] }`, como en `QuoteItem`.'
+          propertyNames:
+            $ref: '#/components/schemas/Uuid'
+          additionalProperties:
+            type: array
+            maxItems: 50
+            items:
+              $ref: '#/components/schemas/Uuid'
+        quantity:
+          type: integer
+          minimum: 1
+          maximum: 999
+          default: 1
+        notes:
+          $ref: '#/components/schemas/OrderNotes'
+    OnlineOrderInput:
+      type: object
+      description: Un pedido de la web (`POST /v1/branches/{branch_id}/orders`).
+      required: [service_mode, scheduled_for, customer, payment, expected_items_total_cents, items]
+      additionalProperties: false
+      properties:
+        service_mode:
+          $ref: '#/components/schemas/OnlineServiceMode'
+        scheduled_for:
+          description: Una hora de `getOrderSlots` (`starts_at`), o `null` para «lo antes posible».
+          oneOf:
+            - $ref: '#/components/schemas/Timestamp'
+            - type: 'null'
+        customer:
+          type: object
+          description: Quién pide.
+          required: [name, phone]
+          additionalProperties: false
+          properties:
+            name:
+              type: string
+              minLength: 1
+              maxLength: 80
+            phone:
+              type: string
+              minLength: 10
+              maxLength: 40
+              description: |
+                Teléfono con 10 dígitos o más; se aceptan espacios, guiones, paréntesis y `+`. Al cliente lo identifican
+                los últimos 10 dígitos. Los espacios duros, guiones especiales y marcas invisibles que trae un número copiado de
+                los contactos se limpian al guardar; ya limpio, hasta 20 caracteres.
+        delivery:
+          type: object
+          description: A dónde se lleva. Obligatorio a domicilio; para recoger no va. La ubicación en el mapa llega en la 1.4.5.
+          required: [address]
+          additionalProperties: false
+          properties:
+            address:
+              type: string
+              minLength: 1
+              maxLength: 300
+            references:
+              description: Señas para encontrar el domicilio.
+              type:
+                - string
+                - 'null'
+              maxLength: 200
+        payment:
+          $ref: '#/components/schemas/PaymentChoice'
+        notes:
+          $ref: '#/components/schemas/OrderNotes'
+        expected_items_total_cents:
+          $ref: '#/components/schemas/Cents'
+          description: El total de los artículos que vio el cliente, sin envío. Si no es el del servidor, `PRICE_CHANGED`.
+        items:
+          type: array
+          minItems: 1
+          maxItems: 100
+          items:
+            $ref: '#/components/schemas/OnlineOrderItemInput'
+    OnlineOrderOption:
+      type: object
+      description: Una opción elegida, con el nombre que tenía al pedir.
+      required: [group_name, option_name, quantity]
+      additionalProperties: false
+      properties:
+        group_name:
+          type: string
+        option_name:
+          type: string
+        quantity:
+          type: integer
+          minimum: 1
+          description: Cuántas veces se eligió (más de una solo si el grupo permite repetir).
+    OnlineOrderItem:
+      type: object
+      description: Un artículo de la orden, con el nombre y el precio congelados.
+      required:
+        [product_name, variant_name, options, quantity, unit_price_cents, line_total_cents, notes]
+      additionalProperties: false
+      properties:
+        product_name:
+          type: string
+        variant_name:
+          type: string
+        options:
+          type: array
+          items:
+            $ref: '#/components/schemas/OnlineOrderOption'
+        quantity:
+          type: integer
+          minimum: 1
+          maximum: 999
+        unit_price_cents:
+          $ref: '#/components/schemas/Cents'
+        line_total_cents:
+          $ref: '#/components/schemas/Cents'
+        notes:
+          $ref: '#/components/schemas/OrderNotes'
+    OnlineOrder:
+      type: object
+      description: La orden como la ve quien la envió, sin ids internos ni su teléfono.
+      required:
+        - folio
+        - status
+        - service_mode
+        - scheduled_for
+        - payment
+        - notes
+        - currency
+        - items_total_cents
+        - delivery_fee_cents
+        - total_cents
+        - created_at
+        - items
+      additionalProperties: false
+      properties:
+        folio:
+          type: string
+          description: |
+            Prefijo de la sucursal, día de operación en que se recibió y número del día. No es el día de entrega.
+          examples: [MACH-20261223-001]
+        status:
+          $ref: '#/components/schemas/OrderStatus'
+        service_mode:
+          $ref: '#/components/schemas/OnlineServiceMode'
+        scheduled_for:
+          description: La hora elegida; `null` si es lo antes posible.
+          oneOf:
+            - $ref: '#/components/schemas/Timestamp'
+            - type: 'null'
+        payment:
+          $ref: '#/components/schemas/PaymentChoice'
+        notes:
+          $ref: '#/components/schemas/OrderNotes'
+        currency:
+          $ref: '#/components/schemas/Currency'
+        items_total_cents:
+          $ref: '#/components/schemas/Cents'
+          description: La suma de los artículos.
+        delivery_fee_cents:
+          description: El envío; `null` a domicilio mientras esté por confirmar y `0` para recoger.
+          oneOf:
+            - $ref: '#/components/schemas/Cents'
+            - type: 'null'
+        total_cents:
+          $ref: '#/components/schemas/Cents'
+          description: Los artículos más el envío, si ya se conoce.
+        created_at:
+          $ref: '#/components/schemas/Timestamp'
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/OnlineOrderItem'
+
     ErrorCode:
       type: string
       description: |
@@ -5528,6 +6457,10 @@ components:
         - ONLINE_ORDERS_PAUSED
         - OUTSIDE_SERVICE_HOURS
         - PRODUCT_UNAVAILABLE
+        - PRICE_CHANGED
+        - PAYMENT_NOT_ACCEPTED
+        # Horarios inválidos (va en `errors` de VALIDATION_FAILED; CU-025)
+        - HOURS_OVERLAP
         # Menú (sesión 1.3.1)
         - MENU_INVALID
         - MENU_VERSION_NOT_RESTORABLE
@@ -5624,6 +6557,12 @@ components:
           description: Con `MENU_INVALID`, todos los problemas del menú (errores y avisos) con los ids de lo que hay que corregir.
           items:
             $ref: '#/components/schemas/MenuProblem'
+        quote:
+          $ref: '#/components/schemas/Quote'
+          description: Con `PRICE_CHANGED`, la cotización nueva del pedido.
+        order_slots:
+          $ref: '#/components/schemas/OrderSlots'
+          description: Con `OUTSIDE_SERVICE_HOURS`, los días y horas que sí están disponibles.
         required_role:
           $ref: '#/components/schemas/Role'
           description: Con `AUTHORIZATION_REQUIRED`, el rol que tiene que autorizar la acción (siempre `ADM`, CU-024).

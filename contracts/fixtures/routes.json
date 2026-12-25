@@ -228,6 +228,76 @@
     ]
   },
   {
+    "method": "GET",
+    "path": "/v1/branches/{branch_id}/online-ordering",
+    "access": "permission",
+    "permission": "ManageOnlineOrdering",
+    "roles": [
+      "ADM"
+    ]
+  },
+  {
+    "method": "PUT",
+    "path": "/v1/branches/{branch_id}/online-ordering",
+    "access": "permission",
+    "permission": "ManageOnlineOrdering",
+    "roles": [
+      "ADM"
+    ],
+    "idempotent": true
+  },
+  {
+    "method": "DELETE",
+    "path": "/v1/branches/{branch_id}/online-ordering/closed-days/{date}",
+    "access": "permission",
+    "permission": "ManageOnlineOrdering",
+    "roles": [
+      "ADM"
+    ],
+    "idempotent": true
+  },
+  {
+    "method": "PUT",
+    "path": "/v1/branches/{branch_id}/online-ordering/closed-days/{date}",
+    "access": "permission",
+    "permission": "ManageOnlineOrdering",
+    "roles": [
+      "ADM"
+    ],
+    "idempotent": true
+  },
+  {
+    "method": "POST",
+    "path": "/v1/branches/{branch_id}/online-ordering/pause",
+    "access": "permission",
+    "permission": "ManageOnlineOrdering",
+    "roles": [
+      "ADM"
+    ],
+    "idempotent": true
+  },
+  {
+    "method": "POST",
+    "path": "/v1/branches/{branch_id}/online-ordering/resume",
+    "access": "permission",
+    "permission": "ManageOnlineOrdering",
+    "roles": [
+      "ADM"
+    ],
+    "idempotent": true
+  },
+  {
+    "method": "GET",
+    "path": "/v1/branches/{branch_id}/order-slots",
+    "access": "public"
+  },
+  {
+    "method": "POST",
+    "path": "/v1/branches/{branch_id}/orders",
+    "access": "public",
+    "idempotent": true
+  },
+  {
     "method": "POST",
     "path": "/v1/branches/{branch_id}/quotes",
     "access": "public"
