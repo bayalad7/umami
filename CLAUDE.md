@@ -244,7 +244,7 @@ paso. Antes de empezar un sprint, léelo y confirma con Benjamín en qué sprint
 
 ## Estructura
 
-Lo que ya existe (sesión 1.4.3). Lo marcado con «(sprint X)» se crea en ese sprint (las carpetas vacías de apps y
+Lo que ya existe (sesión 1.4.4). Lo marcado con «(sprint X)» se crea en ese sprint (las carpetas vacías de apps y
 paquetes ya están, para que el workspace las conozca).
 
 ```
@@ -269,7 +269,7 @@ backend/                 Go — módulo github.com/bayalad7/umami/backend
   internal/catalog/      el menú: precio (Quote, OfferedOptions), agotados, validación, menú de la sucursal, plan del editor y el formato umami.menu/1; catalogfile/ lee los catálogos de ejemplo
   internal/money/        centavos e IVA incluido (ADR-0012); Format escribe «$1 250.00» igual que formatMoney
   internal/storefront/   la página de pedidos (ADR-0029): reglas de la dirección pública, el logo y el color, y ThemeFor (si el color del restaurante llena el encabezado o solo adorna)
-  internal/ordering/     pedidos en línea (ADR-0030): qué días y horas se ofrecen (Config.Available), revisión de la configuración y creación de la orden sin duplicados (Service.Place)
+  internal/ordering/     pedidos en línea (ADR-0030): qué días y horas se ofrecen y por qué falta un día (Config.Available), revisión de la configuración y creación de la orden sin duplicados (Service.Place)
   internal/text/         limpia y revisa los nombres y descripciones que escribe una persona (CleanName, CleanText)
   internal/idempotency/  reglas de Idempotency-Key (ADR-0013): huella, repetir, en curso u otra petición
   internal/businessday/  día de operación de una sucursal (zona horaria y hora de inicio) y el instante de una hora de ese día (At, con los cambios de horario)
@@ -282,14 +282,14 @@ backend/                 Go — módulo github.com/bayalad7/umami/backend
     storetest/           una base de PostgreSQL desechable por prueba
   internal/<dominio>/    kitchen, billing, delivery, channels, invoicing, inventory (por sprint)
   Dockerfile             imagen de producción: compila con golang:1.27.4, corre en distroless nonroot
-contracts/               openapi.yaml (0.8.0), asyncapi.yaml, examples/pricing/ (casos de precio en dos negocios), examples/ordering/ (casos de horarios de pedidos en línea en dos negocios), examples/brand-color/ (cuándo el color del restaurante se lee, para Go y @umami/ui), fixtures/ (respuestas reales del backend, routes.json y pages/: la primera vista que Go y React comparan) y scripts/ (las pruebas del contrato)
+contracts/               openapi.yaml (0.9.0), asyncapi.yaml, examples/pricing/ (casos de precio en dos negocios), examples/ordering/ (casos de horarios de pedidos en línea en dos negocios), examples/brand-color/ (cuándo el color del restaurante se lee, para Go y @umami/ui), fixtures/ (respuestas reales del backend, routes.json y pages/: la primera vista que Go y React comparan) y scripts/ (las pruebas del contrato)
 packages/config          TS — configuración compartida de TypeScript y ESLint (@umami/config): tsconfig base y de React, umamiEslint()
-packages/ui              TS — sistema de diseño Umami UI (@umami/ui): botones, campos (también MoneyField, Select, Switch y TextArea), opciones (Choice con soldOut, ChoiceGroup con isClearable y RepeatChoiceGroup con contador para las que se repiten), Sheet (hoja a pantalla completa), PinPad, ConfirmDialog, insignias de estado y LateBadge; restaurantTheme y los tokens brand, on-brand y brand-stripe; @umami/ui/tokens en hexadecimal; formatMoney viene de @umami/domain
+packages/ui              TS — sistema de diseño Umami UI (@umami/ui): botones, campos (también MoneyField, Select, Switch y TextArea), opciones (Choice con soldOut, ChoiceGroup con isClearable y RepeatChoiceGroup con contador para las que se repiten), Sheet (hoja a pantalla completa), Notice (aviso dentro de una pantalla), PinPad, ConfirmDialog, insignias de estado y LateBadge; restaurantTheme y los tokens brand, on-brand y brand-stripe; @umami/ui/tokens en hexadecimal; formatMoney viene de @umami/domain
 packages/api-client      TS — cliente de la API (openapi-fetch) y tipos generados desde contracts/openapi.yaml en src/schema.ts (no se edita a mano); withIdempotencyKey, newId (UUIDv7) e isProblem
 packages/domain          TS — lógica sin pantalla: dinero (formatMoney, parseMoney, taxBreakdown), vista previa de precio (priceItem, offeredOptions, fromPublicMenu) con los mismos casos que Go, y la tabla de precios y el resumen de cambios del editor; estados (después)
 apps/bocetos             bocetos de pantallas por rol con @umami/ui (sprint 0.2; capturas en docs/src/ux/bocetos/)
 apps/web                 personal: entrada, empresa y sucursal, guardas por rol, tablet con PIN, invitaciones y PWA (1.3.4, HTTPS en :5180, proxy /v1 a la API; ADR-0027); administración del menú: secciones, editor de productos con tabla de precios y vista previa, historial con «Restaurar», ajustes de la sucursal y estaciones (1.3.5, ADR-0028); las demás áreas llegan por sprint
-apps/pedidos             clientes: la página de pedidos de cada sucursal en /{slug}, con la marca del restaurante, el menú y el «precio desde» (1.4.1, HTTPS en :5181, proxy /v1 a la API; ADR-0029); la hoja para armar un platillo en ?producto=<id> con precio en vivo y el pedido en memoria (1.4.2, CU-042, ADR-0029 §7); el carrito, el envío y el pago llegan en el resto del sprint 1.4
+apps/pedidos             clientes: la página de pedidos de cada sucursal en /{slug}, con la marca del restaurante, el menú y el «precio desde» (1.4.1, HTTPS en :5181, proxy /v1 a la API; ADR-0029); la hoja para armar un platillo en ?producto=<id> con precio en vivo (1.4.2, CU-042, ADR-0029 §7); src/order/: el carrito guardado en el dispositivo (?paso=pedido), el checkout (?paso=confirmar) y el envío que se repite con la misma llave (1.4.4, CU-043, ADR-0031); el costo de envío (1.4.5) y el seguimiento (1.4.6) llegan en el resto del sprint 1.4
 apps/desktop             Wails v3: envuelve apps/web (sprint 2.5)
 apps/mobile              Expo (sprint 3.5)
 scripts/servicios/       levantar (con roles y migraciones), detener, probar-go, semilla, datos-ficticios y certificado-web (mkcert para apps/web) (.sh/.command en macOS/Linux, .ps1 en Windows)
@@ -338,7 +338,8 @@ scripts/servicios/certificado-web.sh  # una vez: certificado HTTPS de apps/web y
 pnpm --filter @umami/web dev          # la app del personal en https://localhost:5180 (con la API de levantar.sh; para probar el editor del menú, antes datos-ficticios.sh: apps.md)
 pnpm --filter @umami/web build        # compila apps/web en apps/web/dist/; `preview` lo sirve en el mismo puerto
 pnpm --filter @umami/web iconos       # rehace los íconos de la PWA (necesita Firefox y @umami/ui compilado)
-pnpm --filter @umami/pedidos dev      # la web de pedidos en https://localhost:5181/<dirección> (la dirección sale del reporte de la escena pedidos; un platillo: ?producto=<id>)
+pnpm --filter @umami/pedidos dev      # la web de pedidos en https://localhost:5181/<dirección> (la dirección sale del reporte de la escena pedidos; un platillo: ?producto=<id>; para enviar un pedido la sucursal necesita horarios: escena ordenes o semilla con --ordering)
+pnpm --filter @umami/pedidos test     # menú, hoja del platillo, carrito, checkout y envío sin respuesta (menús reales del servidor; horarios y órdenes simulados)
 pnpm --filter @umami/pedidos build    # compila en apps/pedidos/dist/; con UMAMI_PEDIDOS_DIR=apps/pedidos/dist en .env, la API la sirve en :8090/<dirección>
 go test ./backend/internal/httpapi -run TestFirstView -update   # rehace contracts/fixtures/pages/ tras cambiar a propósito la primera vista (y StorefrontPage)
 mdbook serve docs --open              # sitio de documentación (necesita `mdbook-mermaid` en el PATH: ADR-0021, instalacion.md)
