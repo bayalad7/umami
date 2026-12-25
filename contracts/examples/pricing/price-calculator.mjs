@@ -322,8 +322,12 @@ export function offeredOptions(catalog, input) {
  *
  * @param catalog  El catálogo (formato de `catalog.json`).
  * @param input    `{ product, branch? }`.
- * @returns        `{ from_price_cents }` (nulo si está agotado o no queda ninguna combinación con precio) o
- *                 `{ error: { code } }` si el producto o la sucursal no existen, o la sucursal no lo vende.
+ * @returns        `{ from_price_cents, sold_out }` o `{ error: { code } }` si el producto o la sucursal no existen, o la
+ *                 sucursal no lo vende. `sold_out` es `true` si hoy no se puede pedir: el producto está agotado o lo
+ *                 agotado no deja ninguna combinación con precio (por ejemplo, se acabaron todas las respuestas de una
+ *                 pregunta obligatoria); entonces `from_price_cents` es nulo. Esta referencia revisa todas las
+ *                 combinaciones; Go tiene además un límite (`MaxCombinations`) y, si lo pasa, manda el precio nulo con
+ *                 `sold_out: false` («el precio depende de lo que elijas»).
  */
 export function fromPrice(catalog, input) {
   const product = catalog.products.find((p) => p.key === input.product);
@@ -333,7 +337,9 @@ export function fromPrice(catalog, input) {
     branch = catalog.branches?.[input.branch] ?? null;
     if (branch === null) return fail('UNKNOWN_BRANCH');
     if ((branch.disabled_products ?? []).includes(product.key)) return fail('NOT_OFFERED');
-    if ((branch.sold_out_products ?? []).includes(product.key)) return { from_price_cents: null };
+    if ((branch.sold_out_products ?? []).includes(product.key)) {
+      return { from_price_cents: null, sold_out: true };
+    }
   }
 
   let best = null;
@@ -367,5 +373,6 @@ export function fromPrice(catalog, input) {
     }
     walk(0, {}, 0);
   }
-  return { from_price_cents: best };
+  // Sin ninguna combinación con precio, el producto no se puede pedir hoy: se muestra como agotado.
+  return { from_price_cents: best, sold_out: best === null };
 }

@@ -79,6 +79,21 @@
           "code": "PRODUCT_UNAVAILABLE"
         }
       }
+    },
+    {
+      "id": "north-agua-fresca-no-flavor-left",
+      "description": "En el norte se acabaron los tres sabores del agua fresca: la pregunta obligatoria se queda sin nada que ofrecer y no se puede completar (la página lo muestra como agotado).",
+      "input": {
+        "product": "agua_fresca",
+        "branch": "norte",
+        "variant": "small"
+      },
+      "expected": {
+        "offered": {
+          "flavor": []
+        },
+        "complete": false
+      }
     }
   ]
 }

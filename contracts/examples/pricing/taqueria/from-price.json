@@ -5,56 +5,121 @@
     {
       "id": "taco-optional-extras-add-nothing",
       "description": "El taco más barato es de pastor ($25.00); los extras son opcionales y no se suman.",
-      "input": { "product": "taco" },
-      "expected": { "from_price_cents": 2500 }
+      "input": {
+        "product": "taco"
+      },
+      "expected": {
+        "from_price_cents": 2500,
+        "sold_out": false
+      }
     },
     {
       "id": "taco-center-same-as-company",
       "description": "En el centro no hay ajustes: desde $25.00.",
-      "input": { "product": "taco", "branch": "centro" },
-      "expected": { "from_price_cents": 2500 }
+      "input": {
+        "product": "taco",
+        "branch": "centro"
+      },
+      "expected": {
+        "from_price_cents": 2500,
+        "sold_out": false
+      }
     },
     {
       "id": "taco-north-uses-branch-price",
       "description": "En el norte el taco de pastor cuesta $28.00 (precio de la sucursal), que sigue siendo el más barato.",
-      "input": { "product": "taco", "branch": "norte" },
-      "expected": { "from_price_cents": 2800 }
+      "input": {
+        "product": "taco",
+        "branch": "norte"
+      },
+      "expected": {
+        "from_price_cents": 2800,
+        "sold_out": false
+      }
     },
     {
       "id": "torta-north-small-pastor",
       "description": "En el norte se acabó la milanesa, que solo se vende grande; la más barata sigue siendo la chica de pastor: $65.00.",
-      "input": { "product": "torta", "branch": "norte" },
-      "expected": { "from_price_cents": 6500 }
+      "input": {
+        "product": "torta",
+        "branch": "norte"
+      },
+      "expected": {
+        "from_price_cents": 6500,
+        "sold_out": false
+      }
     },
     {
       "id": "combo-with-repeats",
       "description": "El combo pide 3 tacos (se pueden repetir) y una bebida: 3 de pastor y refresco no tienen recargo, $120.00.",
-      "input": { "product": "combo_taquero" },
-      "expected": { "from_price_cents": 12000 }
+      "input": {
+        "product": "combo_taquero"
+      },
+      "expected": {
+        "from_price_cents": 12000,
+        "sold_out": false
+      }
     },
     {
       "id": "agua-fresca-small",
       "description": "El agua fresca chica, de cualquier sabor: $30.00.",
-      "input": { "product": "agua_fresca" },
-      "expected": { "from_price_cents": 3000 }
+      "input": {
+        "product": "agua_fresca"
+      },
+      "expected": {
+        "from_price_cents": 3000,
+        "sold_out": false
+      }
     },
     {
       "id": "north-sold-out-product-has-none",
       "description": "En el norte se acabó el refresco: no tiene «precio desde» (la página dice «Agotado por hoy»).",
-      "input": { "product": "refresco", "branch": "norte" },
-      "expected": { "from_price_cents": null }
+      "input": {
+        "product": "refresco",
+        "branch": "norte"
+      },
+      "expected": {
+        "from_price_cents": null,
+        "sold_out": true
+      }
     },
     {
       "id": "north-does-not-sell-combo",
       "description": "El norte no vende el combo: no es un «precio desde» nulo, es que ahí no se ofrece.",
-      "input": { "product": "combo_taquero", "branch": "norte" },
-      "expected": { "error": { "code": "NOT_OFFERED" } }
+      "input": {
+        "product": "combo_taquero",
+        "branch": "norte"
+      },
+      "expected": {
+        "error": {
+          "code": "NOT_OFFERED"
+        }
+      }
     },
     {
       "id": "unknown-branch",
       "description": "Una sucursal que no existe.",
-      "input": { "product": "taco", "branch": "sur" },
-      "expected": { "error": { "code": "UNKNOWN_BRANCH" } }
+      "input": {
+        "product": "taco",
+        "branch": "sur"
+      },
+      "expected": {
+        "error": {
+          "code": "UNKNOWN_BRANCH"
+        }
+      }
+    },
+    {
+      "id": "north-every-flavor-sold-out",
+      "description": "En el norte se acabaron los tres sabores del agua fresca, una pregunta obligatoria: el producto no está agotado, pero no se puede armar ninguno, así que se muestra como agotado y sin «precio desde».",
+      "input": {
+        "product": "agua_fresca",
+        "branch": "norte"
+      },
+      "expected": {
+        "from_price_cents": null,
+        "sold_out": true
+      }
     }
   ]
 }

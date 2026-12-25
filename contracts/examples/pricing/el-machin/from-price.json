@@ -5,38 +5,69 @@
     {
       "id": "ceviche-cheapest-size-and-seafood",
       "description": "El ceviche más barato es el ½ litro de pescado: $150.00. El Mixto y los tamaños grandes cuestan más.",
-      "input": { "product": "ceviche" },
-      "expected": { "from_price_cents": 15000 }
+      "input": {
+        "product": "ceviche"
+      },
+      "expected": {
+        "from_price_cents": 15000,
+        "sold_out": false
+      }
     },
     {
       "id": "aguachile-mariposa-required-groups-add-nothing",
       "description": "El aguachile mariposa pide sabor y picor, que no tienen recargo: desde $160.00 (½ litro de pescado).",
-      "input": { "product": "aguachile_mariposa" },
-      "expected": { "from_price_cents": 16000 }
+      "input": {
+        "product": "aguachile_mariposa"
+      },
+      "expected": {
+        "from_price_cents": 16000,
+        "sold_out": false
+      }
     },
     {
       "id": "michelada-group-of-other-variants-does-not-count",
       "description": "La michelada sencilla no pide camarón (ese grupo solo aplica a las que llevan): desde $75.00.",
-      "input": { "product": "micheladas" },
-      "expected": { "from_price_cents": 7500 }
+      "input": {
+        "product": "micheladas"
+      },
+      "expected": {
+        "from_price_cents": 7500,
+        "sold_out": false
+      }
     },
     {
       "id": "tostiaguachile-tie-between-seafood",
       "description": "Tres mariscos cuestan lo mismo ($120.00); el pulpo y el Mixto, $150.00: desde $120.00.",
-      "input": { "product": "tostiaguachile" },
-      "expected": { "from_price_cents": 12000 }
+      "input": {
+        "product": "tostiaguachile"
+      },
+      "expected": {
+        "from_price_cents": 12000,
+        "sold_out": false
+      }
     },
     {
       "id": "simple-product-is-its-price",
       "description": "Un producto con un solo precio: el plato desechable, $2.50.",
-      "input": { "product": "plato_desechable" },
-      "expected": { "from_price_cents": 250 }
+      "input": {
+        "product": "plato_desechable"
+      },
+      "expected": {
+        "from_price_cents": 250,
+        "sold_out": false
+      }
     },
     {
       "id": "unknown-product",
       "description": "Un producto que no está en el menú no tiene «precio desde».",
-      "input": { "product": "langosta" },
-      "expected": { "error": { "code": "UNKNOWN_PRODUCT" } }
+      "input": {
+        "product": "langosta"
+      },
+      "expected": {
+        "error": {
+          "code": "UNKNOWN_PRODUCT"
+        }
+      }
     }
   ]
 }

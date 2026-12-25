@@ -144,6 +144,56 @@ func TestPublicMenuShowsTheBranchMenuOfTheDay(t *testing.T) {
 	}
 }
 
+// TestPublicMenuShowsAsSoldOutWhatCannotBeBuilt comprueba que, si en el norte se acaban los tres sabores del agua
+// fresca (una pregunta obligatoria), el producto no está bloqueado, pero no se puede armar ninguno. El menú público lo
+// manda como agotado (`sold_out: true`, Menu.SoldOut) y sin «precio desde», igual que el caso compartido
+// north-every-flavor-sold-out, y no como «el precio depende de lo que elijas» (P-096). En el centro sigue a la venta.
+func TestPublicMenuShowsAsSoldOutWhatCannotBeBuilt(t *testing.T) {
+	e := newMenuEnv(t)
+	today := pgtype.Date{Time: time.Date(2026, 12, 23, 0, 0, 0, 0, time.UTC), Valid: true}
+	err := e.db.Store.InCompany(t.Context(), e.report.CompanyID, func(q *sqlcgen.Queries) error {
+		for _, flavor := range []string{"horchata", "jamaica", "tamarindo"} {
+			option := e.report.Keys.ID(catalogfile.OptionKey("agua_fresca", "flavor", flavor))
+			if _, err := q.BlockAvailability(t.Context(), sqlcgen.BlockAvailabilityParams{CompanyID: e.report.CompanyID,
+				BranchID: e.norte, OptionID: &option, FromDate: today, ToDate: today}); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	agua := e.report.Keys.ID(catalogfile.ProductKey("agua_fresca"))
+	// aguaIn busca el agua fresca en el menú público de una sucursal.
+	aguaIn := func(branch uuid.UUID) publicProductJSON {
+		t.Helper()
+		rec := e.call(http.MethodGet, "/v1/branches/"+branch.String()+"/menu", "")
+		if rec.Code != http.StatusOK {
+			t.Fatalf("menú: %d %s", rec.Code, rec.Body)
+		}
+		var menu publicMenuJSON
+		if err := json.Unmarshal(rec.Body.Bytes(), &menu); err != nil {
+			t.Fatal(err)
+		}
+		for _, c := range menu.Categories {
+			for _, p := range c.Products {
+				if p.ID == agua {
+					return p
+				}
+			}
+		}
+		t.Fatal("el menú no trae el agua fresca")
+		return publicProductJSON{}
+	}
+	if p := aguaIn(e.norte); !p.SoldOut || p.FromPrice != nil {
+		t.Errorf("norte sin sabores: agotada = %v, precio desde = %v; se esperaba agotada y sin precio", p.SoldOut, p.FromPrice)
+	}
+	if p := aguaIn(e.centro); p.SoldOut || p.FromPrice == nil || *p.FromPrice != 3000 {
+		t.Errorf("centro: agotada = %v, precio desde = %v; se esperaba a la venta desde 3000", p.SoldOut, p.FromPrice)
+	}
+}
+
 // TestQuotePricesTheCartWithTheBranchRules comprueba POST /v1/branches/{branch_id}/quotes contra PostgreSQL real: dos
 // tacos de pastor con queso en el norte cuestan (28 + 10) × 2 = $76.00 más un agua grande de $45.00; y un carrito con
 // el suadero agotado y una opción que no existe responde 422 con los dos problemas, cada uno con su pointer.

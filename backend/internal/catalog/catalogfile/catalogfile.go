@@ -453,13 +453,15 @@ func checkOffered(c Case, menu catalog.Menu, keys *Keys) error {
 	return nil
 }
 
-// checkFromPrice corre un caso del «precio desde» (ADR-0029): el precio de uno más bajo, nulo si no se puede pedir, o
-// el error esperado.
+// checkFromPrice corre un caso del «precio desde» (ADR-0029): el precio de uno más bajo (nulo si no hay), si hoy no se
+// puede pedir (`sold_out`, que en el menú público sale de Menu.SoldOut) o el error esperado.
 func checkFromPrice(c Case, menu catalog.Menu, keys *Keys) error {
 	var want struct {
 		expectedError
 		// Un puntero distingue «null» (nil: sin precio desde) de un número.
 		FromPriceCents *int64 `json:"from_price_cents"`
+		// SoldOut: hoy no se puede pedir (el producto está agotado o lo agotado no deja ninguna combinación con precio).
+		SoldOut bool `json:"sold_out"`
 	}
 	if err := json.Unmarshal(c.Expected, &want); err != nil {
 		return err
@@ -483,6 +485,10 @@ func checkFromPrice(c Case, menu catalog.Menu, keys *Keys) error {
 		return fmt.Errorf("precio desde = null, se esperaba %d", *want.FromPriceCents)
 	case want.FromPriceCents != nil && cents != *want.FromPriceCents:
 		return fmt.Errorf("precio desde = %d, se esperaba %d", cents, *want.FromPriceCents)
+	}
+	// Lo mismo que el menú público pone en sold_out (httpapi, publicMenu).
+	if got := menu.SoldOut(req.BranchID, req.ProductID); got != want.SoldOut {
+		return fmt.Errorf("sold_out = %v, se esperaba %v", got, want.SoldOut)
 	}
 	return nil
 }

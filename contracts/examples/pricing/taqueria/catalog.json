@@ -18,6 +18,9 @@
         },
         "torta": {
           "protein": ["milanesa"]
+        },
+        "agua_fresca": {
+          "flavor": ["horchata", "jamaica", "tamarindo"]
         }
       }
     }

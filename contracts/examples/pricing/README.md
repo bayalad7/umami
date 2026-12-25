@@ -65,11 +65,13 @@ true|false }` o un error con los mismos códigos. Una opción se ofrece si, al e
   completar el pedido que tenga precio; en un grupo de una sola opción, elegir otra reemplaza a la elegida. `complete`
   dice si lo elegido hasta ahora ya tiene precio. La regla completa está en `offeredOptions`.
 - Un archivo con `"kind": "from_price"` trae casos del **«precio desde»** de un producto (ADR-0029, sesión 1.4.1):
-  `input` es `{ product, branch? }` y `expected` es `{ "from_price_cents": <centavos> | null }` o un error
-  (`UNKNOWN_PRODUCT`, `UNKNOWN_BRANCH` o `NOT_OFFERED`). Es el precio de uno más bajo entre las combinaciones que se
-  pueden pedir, con el precio de la sucursal, los recargos y sin lo agotado; nulo si el producto está agotado. Lo pasan
-  la calculadora de referencia (`fromPrice`) y Go (`catalog.FromPrice`); `packages/domain` no lo calcula, porque la
-  pantalla solo lo muestra.
+  `input` es `{ product, branch? }` y `expected` es `{ "from_price_cents": <centavos> | null, "sold_out": true|false }`
+  o un error (`UNKNOWN_PRODUCT`, `UNKNOWN_BRANCH` o `NOT_OFFERED`). Es el precio de uno más bajo entre las combinaciones
+  que se pueden pedir, con el precio de la sucursal, los recargos y sin lo agotado. `sold_out` dice si hoy no se puede
+  pedir: el producto está agotado o lo agotado no deja ninguna combinación con precio (se acabaron todas las respuestas
+  de una pregunta obligatoria); entonces el precio es nulo. Es lo mismo que el menú público manda en `sold_out` y
+  `from_price_cents`. Lo pasan la calculadora de referencia (`fromPrice`) y Go (`catalog.FromPrice` y
+  `catalog.Menu.SoldOut`); `packages/domain` no lo calcula, porque la pantalla solo lo muestra.
 - Un archivo con `"kind": "tax_breakdown"` trae casos `{ input: { total_cents, rate_bps }, expected: { base_cents,
 tax_cents } }`.
 
