@@ -20,6 +20,8 @@ import {
   Money,
   MoneyField,
   PinPad,
+  RepeatChoice,
+  RepeatChoiceGroup,
   SectionTitle,
   Select,
   StatusBadge,
@@ -139,6 +141,7 @@ function Panel({ theme, title, use }: { theme: ThemeName; title: string; use: st
           <Choice value="transfer" label="Transferencia" isDisabled />
         </ChoiceGroup>
         <Stepper label="Cantidad" defaultValue={2} />
+        <ComboDemo />
       </Card>
 
       <Card>
@@ -177,6 +180,24 @@ function Panel({ theme, title, use }: { theme: ThemeName; title: string; use: st
         </div>
       </div>
     </section>
+  );
+}
+
+/** Las opciones que se repiten (el combo taquero), con su estado: 3 tacos, una opción con recargo y otra agotada. */
+function ComboDemo() {
+  const [tacos, setTacos] = useState<string[]>(['pastor', 'pastor']);
+  return (
+    <RepeatChoiceGroup
+      label="Tacos (3)"
+      description="Elige 3 · puedes repetir"
+      max={3}
+      value={tacos}
+      onChange={setTacos}
+    >
+      <RepeatChoice value="pastor" label="Pastor" />
+      <RepeatChoice value="bistec" label="Bistec" extraCents={1000} />
+      <RepeatChoice value="suadero" label="Suadero" soldOut />
+    </RepeatChoiceGroup>
   );
 }
 

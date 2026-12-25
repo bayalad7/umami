@@ -26,6 +26,8 @@ export {
   ChoiceGroup,
   Choice,
   Stepper,
+  RepeatChoiceGroup,
+  RepeatChoice,
   PinPad,
   Select,
   Switch,

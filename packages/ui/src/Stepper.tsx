@@ -1,6 +1,7 @@
 // Stepper.tsx — contador de cantidad: − número +.
 
-import { Group, Input, Label, NumberField } from 'react-aria-components';
+import type { ReactNode } from 'react';
+import { Group, Input, Label, NumberField, Text } from 'react-aria-components';
 import type { NumberFieldProps } from 'react-aria-components';
 
 import { IconButton } from './Button';
@@ -21,6 +22,16 @@ export interface StepperProps extends Omit<
   label: string;
   /** Oculta la etiqueta a la vista y la deja para el lector de pantalla (cuando la tarjeta ya dice qué platillo es). */
   hideLabel?: boolean;
+  /**
+   * Un texto bajo la etiqueta que describe al campo («+ $10.00», «Agotado por hoy»). React Aria lo conecta con
+   * `aria-describedby`, así que el lector de pantalla lo dice después del nombre. Lo usa {@link RepeatChoice}.
+   */
+  description?: ReactNode;
+  /**
+   * La etiqueta en tinta principal, como contenido y no como rótulo: el nombre de una opción («Pastor») y no una
+   * etiqueta como «Cantidad». Con `description` ya va así.
+   */
+  strongLabel?: boolean;
   /** Para quién es: `staff` (48 px, por omisión) o `customer` (44 px). */
   size?: ControlSize;
   /** Clases extra para el contenedor. */
@@ -45,6 +56,8 @@ export interface StepperProps extends Omit<
 export function Stepper({
   label,
   hideLabel = false,
+  description,
+  strongLabel = false,
   size = 'staff',
   minValue = 1,
   maxValue = 99,
@@ -61,7 +74,25 @@ export function Stepper({
       formatOptions={{ maximumFractionDigits: 0, useGrouping: false }}
       className={cx('flex items-center justify-between gap-3', className)}
     >
-      <Label className={cx('text-ink-secondary', hideLabel && 'sr-only')}>{label}</Label>
+      {/* Con descripción, la etiqueta y su descripción van una sobre otra a la izquierda del contador. */}
+      {description === undefined ? (
+        <Label
+          className={cx(
+            strongLabel ? 'text-base text-ink' : 'text-ink-secondary',
+            hideLabel && 'sr-only',
+          )}
+        >
+          {label}
+        </Label>
+      ) : (
+        <div className={cx('grid gap-0.5', hideLabel && 'sr-only')}>
+          <Label className="text-base text-ink">{label}</Label>
+          {/* `slot="description"`: el lugar que React Aria reserva para la descripción del campo. */}
+          <Text slot="description" className="text-sm text-ink-secondary">
+            {description}
+          </Text>
+        </div>
+      )}
       <Group className="inline-flex items-center gap-1 rounded-md border border-border-strong">
         <IconButton slot="decrement" icon="subtract" label="Quitar uno" size={size} />
         <Input className="w-10 rounded-sm bg-transparent text-center text-lg font-bold text-ink tabular-nums outline-none data-focused:outline-2 data-focused:outline-border-focus data-focused:outline-solid" />

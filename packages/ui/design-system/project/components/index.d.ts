@@ -141,6 +141,10 @@ export declare function Choice(props: ChoiceProps): React.ReactElement;
 export interface StepperProps {
   label: string;
   hideLabel?: boolean;
+  /** Texto bajo la etiqueta que describe al campo («+ $10.00», «Agotado por hoy»). */
+  description?: React.ReactNode;
+  /** La etiqueta en tinta principal (el nombre de una opción) y no como rótulo. */
+  strongLabel?: boolean;
   size?: ControlSize;
   value?: number;
   defaultValue?: number;
@@ -151,6 +155,33 @@ export interface StepperProps {
   className?: string;
 }
 export declare function Stepper(props: StepperProps): React.ReactElement;
+
+/** Opciones que se repiten («3 tacos»): un contador por opción y un máximo para el grupo. */
+export interface RepeatChoiceGroupProps {
+  label: string;
+  description?: string;
+  max: number;
+  /** Lo elegido, con repetidos: ['pastor', 'pastor', 'suadero']. */
+  value: readonly string[];
+  onChange: (value: string[]) => void;
+  size?: ControlSize;
+  isDisabled?: boolean;
+  children: React.ReactNode;
+  className?: string;
+}
+export declare function RepeatChoiceGroup(props: RepeatChoiceGroupProps): React.ReactElement;
+
+/** Una opción de un RepeatChoiceGroup: nombre, recargo y contador. */
+export interface RepeatChoiceProps {
+  value: string;
+  label: string;
+  extraCents?: number;
+  /** Si se puede agregar otra con lo elegido (por omisión, sí). */
+  canAdd?: boolean;
+  /** Agotada por hoy: texto e ícono, fondo hundido. */
+  soldOut?: boolean;
+}
+export declare function RepeatChoice(props: RepeatChoiceProps): React.ReactElement;
 
 /** Teclado del PIN (4 a 6 números): un punto por lugar, nunca los números; teclas de 64 px. */
 export interface PinPadProps {
@@ -328,6 +359,8 @@ declare global {
       ChoiceGroup: typeof ChoiceGroup;
       Choice: typeof Choice;
       Stepper: typeof Stepper;
+      RepeatChoiceGroup: typeof RepeatChoiceGroup;
+      RepeatChoice: typeof RepeatChoice;
       PinPad: typeof PinPad;
       Select: typeof Select;
       Switch: typeof Switch;

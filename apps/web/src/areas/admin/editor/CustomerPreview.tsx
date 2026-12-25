@@ -21,7 +21,17 @@ import {
   type EditorProduct,
   type ItemPrice,
 } from '@umami/domain';
-import { Card, Choice, ChoiceGroup, Icon, Money, SectionTitle, Switch } from '@umami/ui';
+import {
+  Card,
+  Choice,
+  ChoiceGroup,
+  Icon,
+  Money,
+  RepeatChoice,
+  RepeatChoiceGroup,
+  SectionTitle,
+  Switch,
+} from '@umami/ui';
 import { useState } from 'react';
 
 /** Una sucursal para ver el precio como en ella. */
@@ -140,10 +150,37 @@ export function CustomerPreview({ doc, productId, branch }: CustomerPreviewProps
       {groups.map((g, i) => {
         const canPick = offered.ok ? offered.offered.get(g.id) : undefined;
         const chosen = selections[g.id] ?? [];
+        const groupName = shownName(g.name, `Grupo ${String(i + 1)}`);
+        if (g.allow_repeats) {
+          // Una pregunta que deja repetir («3 tacos, de los que quieras»): un contador por opción (P-088). Una opción que
+          // ya no tiene precio con lo elegido no deja agregar otra, pero sí quitar las que lleva.
+          return (
+            <RepeatChoiceGroup
+              key={g.id}
+              label={groupName}
+              description={`${g.min > 0 ? 'Obligatorio' : 'Opcional'} · se puede repetir`}
+              max={g.max}
+              value={chosen}
+              onChange={(ids) => {
+                setPicked({ ...picked, [g.id]: ids });
+              }}
+            >
+              {g.options.map((o, j) => (
+                <RepeatChoice
+                  key={o.id}
+                  value={o.id}
+                  label={shownName(o.name, `Opción ${String(j + 1)}`)}
+                  extraCents={o.price_delta_cents}
+                  canAdd={canPick === undefined || canPick.includes(o.id)}
+                />
+              ))}
+            </RepeatChoiceGroup>
+          );
+        }
         return (
           <ChoiceGroup
             key={g.id}
-            label={shownName(g.name, `Grupo ${String(i + 1)}`)}
+            label={groupName}
             description={g.min > 0 ? 'Obligatorio' : 'Opcional'}
             selectionMode={g.max === 1 ? 'single' : 'multiple'}
             value={chosen}
