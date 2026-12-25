@@ -244,7 +244,7 @@ paso. Antes de empezar un sprint, léelo y confirma con Benjamín en qué sprint
 
 ## Estructura
 
-Lo que ya existe (sesión 1.4.2). Lo marcado con «(sprint X)» se crea en ese sprint (las carpetas vacías de apps y
+Lo que ya existe (sesión 1.4.3). Lo marcado con «(sprint X)» se crea en ese sprint (las carpetas vacías de apps y
 paquetes ya están, para que el workspace las conozca).
 
 ```
@@ -259,29 +259,30 @@ docker-compose.yml       proyecto "umami": db (PostgreSQL 19.0, 127.0.0.1:5434) 
 backend/                 Go — módulo github.com/bayalad7/umami/backend
   cmd/api/               servidor: API REST (después también WebSocket y trabajos), un binario
   cmd/migrate/           roles (bootstrap) y migraciones (up, down, status) con goose
-  cmd/seed/              carga un catálogo de contracts/examples/pricing/ (el menú de El Machín) en la base; con --slug, --logo-url y --brand-color, también su página de pedidos
+  cmd/seed/              carga un catálogo de contracts/examples/pricing/ (el menú de El Machín) en la base; con --slug, --logo-url y --brand-color, también su página de pedidos; con --ordering, sus horarios de pedidos en línea
   cmd/admin/             tareas del superadministrador en el servidor (reset-password)
-  cmd/sampledata/        datos ficticios en la base de desarrollo por escenas (auth, devices, catalogo, invitaciones, pedidos) y los flujos reales por HTTPS (datos-ficticios.sh)
+  cmd/sampledata/        datos ficticios en la base de desarrollo por escenas (auth, devices, catalogo, invitaciones, pedidos, ordenes) y los flujos reales por HTTPS (datos-ficticios.sh)
   internal/platform/config/  configuración desde variables de entorno
-  internal/httpapi/      rutas y respuestas HTTP (traduce; no tiene lógica de negocio): routeTable, problem+json, X-Request-Id, CSRF, permisos (de sucursal y de toda la empresa), Idempotency-Key; autenticación, dispositivos, autorizaciones, invitaciones, las 29 rutas del menú y la página de pedidos (/v1/storefronts y, con UMAMI_PEDIDOS_DIR, el HTML de /{slug} con la primera vista escrita por Go en storefront_page.tmpl)
+  internal/httpapi/      rutas y respuestas HTTP (traduce; no tiene lógica de negocio): routeTable, problem+json, X-Request-Id, CSRF, permisos (de sucursal y de toda la empresa), Idempotency-Key; autenticación, dispositivos, autorizaciones, invitaciones, las 29 rutas del menú, los pedidos en línea (horarios, configuración y crear la orden, sin sesión) y la página de pedidos (/v1/storefronts y, con UMAMI_PEDIDOS_DIR, el HTML de /{slug} con la primera vista escrita por Go en storefront_page.tmpl)
   internal/auth/         contraseñas (argon2id), tokens, sesiones, PIN, dispositivos, autorizaciones e invitaciones (ADR-0026); authtest/ para las pruebas
   internal/identity/     roles y permisos por sucursal (Permission, Access.Can y CanEverywhere)
   internal/catalog/      el menú: precio (Quote, OfferedOptions), agotados, validación, menú de la sucursal, plan del editor y el formato umami.menu/1; catalogfile/ lee los catálogos de ejemplo
   internal/money/        centavos e IVA incluido (ADR-0012); Format escribe «$1 250.00» igual que formatMoney
   internal/storefront/   la página de pedidos (ADR-0029): reglas de la dirección pública, el logo y el color, y ThemeFor (si el color del restaurante llena el encabezado o solo adorna)
+  internal/ordering/     pedidos en línea (ADR-0030): qué días y horas se ofrecen (Config.Available), revisión de la configuración y creación de la orden sin duplicados (Service.Place)
   internal/text/         limpia y revisa los nombres y descripciones que escribe una persona (CleanName, CleanText)
   internal/idempotency/  reglas de Idempotency-Key (ADR-0013): huella, repetir, en curso u otra petición
-  internal/businessday/  día de operación de una sucursal (zona horaria y hora de inicio)
+  internal/businessday/  día de operación de una sucursal (zona horaria y hora de inicio) y el instante de una hora de ese día (At, con los cambios de horario)
   internal/realtime/     WebSocket y difusión de eventos (sprint 1.5)
   internal/store/        único paquete que habla con PostgreSQL (InCompany declara la empresa; Global, catálogos)
-    migrations/          migraciones SQL de goose, dentro del binario (00001 monedas del SAT … 00007 autenticación y esquema auth, 00008 dispositivos y PIN, 00009 autorizaciones, 00010 ajustes del PIN, 00011 API del menú: llaves de idempotencia y versiones, 00012 invitaciones, 00013 página de pedidos: marca y dirección pública)
+    migrations/          migraciones SQL de goose, dentro del binario (00001 monedas del SAT … 00007 autenticación y esquema auth, 00008 dispositivos y PIN, 00009 autorizaciones, 00010 ajustes del PIN, 00011 API del menú: llaves de idempotencia y versiones, 00012 invitaciones, 00013 página de pedidos: marca y dirección pública, 00014 horarios de pedidos en línea, 00015 órdenes, 00016 correcciones de su revisión)
     queries/ sqlcgen/    consultas SQL y el código Go que genera sqlc (sqlc.yaml; no se edita a mano)
     schema/schema.sql    espejo del esquema real tras todas las migraciones (lo genera TestSchemaSnapshot; no se edita a mano)
     bootstrap/roles.sql  roles umami_owner y umami_app (ADR-0011) y el comentario del esquema public
     storetest/           una base de PostgreSQL desechable por prueba
-  internal/<dominio>/    ordering, kitchen, billing, delivery, channels, invoicing, inventory (por sprint)
+  internal/<dominio>/    kitchen, billing, delivery, channels, invoicing, inventory (por sprint)
   Dockerfile             imagen de producción: compila con golang:1.27.4, corre en distroless nonroot
-contracts/               openapi.yaml (0.7.0), asyncapi.yaml, examples/pricing/ (casos de precio en dos negocios), examples/brand-color/ (cuándo el color del restaurante se lee, para Go y @umami/ui), fixtures/ (respuestas reales del backend, routes.json y pages/: la primera vista que Go y React comparan) y scripts/ (las pruebas del contrato)
+contracts/               openapi.yaml (0.8.0), asyncapi.yaml, examples/pricing/ (casos de precio en dos negocios), examples/ordering/ (casos de horarios de pedidos en línea en dos negocios), examples/brand-color/ (cuándo el color del restaurante se lee, para Go y @umami/ui), fixtures/ (respuestas reales del backend, routes.json y pages/: la primera vista que Go y React comparan) y scripts/ (las pruebas del contrato)
 packages/config          TS — configuración compartida de TypeScript y ESLint (@umami/config): tsconfig base y de React, umamiEslint()
 packages/ui              TS — sistema de diseño Umami UI (@umami/ui): botones, campos (también MoneyField, Select, Switch y TextArea), opciones (Choice con soldOut, ChoiceGroup con isClearable y RepeatChoiceGroup con contador para las que se repiten), Sheet (hoja a pantalla completa), PinPad, ConfirmDialog, insignias de estado y LateBadge; restaurantTheme y los tokens brand, on-brand y brand-stripe; @umami/ui/tokens en hexadecimal; formatMoney viene de @umami/domain
 packages/api-client      TS — cliente de la API (openapi-fetch) y tipos generados desde contracts/openapi.yaml en src/schema.ts (no se edita a mano); withIdempotencyKey, newId (UUIDv7) e isProblem
@@ -311,8 +312,9 @@ go run ./backend/cmd/api              # API en http://localhost:8090/health
 scripts/servicios/probar-go.sh        # TODAS las pruebas de Go, con PostgreSQL (bases desechables umami_test_…)
 go test ./backend/...                 # pruebas de Go (sin UMAMI_TEST_DATABASE_URL se saltan las de base de datos)
 go run ./backend/cmd/migrate up       # aplica migraciones (bootstrap | up | down | status)
-scripts/servicios/semilla.sh          # carga el menú de El Machín en la base de desarrollo (lee .env; crea empresa nueva)
+scripts/servicios/semilla.sh          # carga el menú y los horarios de El Machín en la base de desarrollo (lee .env; crea empresa nueva)
 scripts/servicios/datos-ficticios.sh  # datos ficticios en umami y los flujos de la API; imprime qué quedó en cada tabla
+go run ./backend/cmd/sampledata --only catalogo,ordenes   # solo esas escenas, con las variables de .env exportadas (ordenes necesita catalogo)
 go run ./backend/cmd/admin reset-password --email <correo>   # contraseña nueva por la entrada estándar (servicios.md)
 go test ./backend/internal/httpapi -update   # regenera contracts/fixtures/responses tras cambiar una respuesta a propósito
 (cd backend/internal/store && sqlc generate)   # regenera sqlcgen/ tras cambiar queries/ o migrations/ (sqlc 1.31.1)
@@ -324,6 +326,7 @@ pnpm lint | pnpm test | pnpm build    # tareas de todos los paquetes con Turbo
 pnpm format:check                     # formato con Prettier (pnpm format lo corrige)
 pnpm turbo run lint test build        # lo mismo que corre el CI en TypeScript (lint incluye contraste y tokens al día)
 pnpm --filter @umami/api-client generate   # regenera los tipos de la API tras cambiar contracts/openapi.yaml (pnpm lint falla si no)
+pnpm --filter @umami/contracts test   # casos de precio y de horarios, y que contrato, rutas, permisos y respuestas reales coincidan
 pnpm --filter @umami/domain test      # vista previa de precio contra los casos de contracts/examples/pricing/
 pnpm --filter @umami/ui build         # compila @umami/ui (los bocetos y las apps lo usan ya compilado)
 pnpm --filter @umami/ui preview       # vista previa de componentes en los tres temas: http://localhost:5173
