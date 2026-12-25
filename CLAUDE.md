@@ -244,7 +244,7 @@ paso. Antes de empezar un sprint, léelo y confirma con Benjamín en qué sprint
 
 ## Estructura
 
-Lo que ya existe (sesión 1.3.5). Lo marcado con «(sprint X)» se crea en ese sprint (las carpetas vacías de apps y
+Lo que ya existe (sesión 1.4.1). Lo marcado con «(sprint X)» se crea en ese sprint (las carpetas vacías de apps y
 paquetes ya están, para que el workspace las conozca).
 
 ```
@@ -259,35 +259,36 @@ docker-compose.yml       proyecto "umami": db (PostgreSQL 19.0, 127.0.0.1:5434) 
 backend/                 Go — módulo github.com/bayalad7/umami/backend
   cmd/api/               servidor: API REST (después también WebSocket y trabajos), un binario
   cmd/migrate/           roles (bootstrap) y migraciones (up, down, status) con goose
-  cmd/seed/              carga un catálogo de contracts/examples/pricing/ (el menú de El Machín) en la base
+  cmd/seed/              carga un catálogo de contracts/examples/pricing/ (el menú de El Machín) en la base; con --slug, --logo-url y --brand-color, también su página de pedidos
   cmd/admin/             tareas del superadministrador en el servidor (reset-password)
-  cmd/sampledata/        datos ficticios en la base de desarrollo por escenas (auth, devices, catalogo, invitaciones) y los flujos reales por HTTPS (datos-ficticios.sh)
+  cmd/sampledata/        datos ficticios en la base de desarrollo por escenas (auth, devices, catalogo, invitaciones, pedidos) y los flujos reales por HTTPS (datos-ficticios.sh)
   internal/platform/config/  configuración desde variables de entorno
-  internal/httpapi/      rutas y respuestas HTTP (traduce; no tiene lógica de negocio): routeTable, problem+json, X-Request-Id, CSRF, permisos (de sucursal y de toda la empresa), Idempotency-Key; autenticación, dispositivos, autorizaciones, invitaciones y las 29 rutas del menú
+  internal/httpapi/      rutas y respuestas HTTP (traduce; no tiene lógica de negocio): routeTable, problem+json, X-Request-Id, CSRF, permisos (de sucursal y de toda la empresa), Idempotency-Key; autenticación, dispositivos, autorizaciones, invitaciones, las 29 rutas del menú y la página de pedidos (/v1/storefronts y, con UMAMI_PEDIDOS_DIR, el HTML de /{slug} con la primera vista escrita por Go en storefront_page.tmpl)
   internal/auth/         contraseñas (argon2id), tokens, sesiones, PIN, dispositivos, autorizaciones e invitaciones (ADR-0026); authtest/ para las pruebas
   internal/identity/     roles y permisos por sucursal (Permission, Access.Can y CanEverywhere)
   internal/catalog/      el menú: precio (Quote, OfferedOptions), agotados, validación, menú de la sucursal, plan del editor y el formato umami.menu/1; catalogfile/ lee los catálogos de ejemplo
-  internal/money/        centavos e IVA incluido (ADR-0012)
+  internal/money/        centavos e IVA incluido (ADR-0012); Format escribe «$1 250.00» igual que formatMoney
+  internal/storefront/   la página de pedidos (ADR-0029): reglas de la dirección pública, el logo y el color, y ThemeFor (si el color del restaurante llena el encabezado o solo adorna)
   internal/text/         limpia y revisa los nombres y descripciones que escribe una persona (CleanName, CleanText)
   internal/idempotency/  reglas de Idempotency-Key (ADR-0013): huella, repetir, en curso u otra petición
   internal/businessday/  día de operación de una sucursal (zona horaria y hora de inicio)
   internal/realtime/     WebSocket y difusión de eventos (sprint 1.5)
   internal/store/        único paquete que habla con PostgreSQL (InCompany declara la empresa; Global, catálogos)
-    migrations/          migraciones SQL de goose, dentro del binario (00001 monedas del SAT … 00007 autenticación y esquema auth, 00008 dispositivos y PIN, 00009 autorizaciones, 00010 ajustes del PIN, 00011 API del menú: llaves de idempotencia y versiones, 00012 invitaciones)
+    migrations/          migraciones SQL de goose, dentro del binario (00001 monedas del SAT … 00007 autenticación y esquema auth, 00008 dispositivos y PIN, 00009 autorizaciones, 00010 ajustes del PIN, 00011 API del menú: llaves de idempotencia y versiones, 00012 invitaciones, 00013 página de pedidos: marca y dirección pública)
     queries/ sqlcgen/    consultas SQL y el código Go que genera sqlc (sqlc.yaml; no se edita a mano)
     schema/schema.sql    espejo del esquema real tras todas las migraciones (lo genera TestSchemaSnapshot; no se edita a mano)
     bootstrap/roles.sql  roles umami_owner y umami_app (ADR-0011) y el comentario del esquema public
     storetest/           una base de PostgreSQL desechable por prueba
   internal/<dominio>/    ordering, kitchen, billing, delivery, channels, invoicing, inventory (por sprint)
   Dockerfile             imagen de producción: compila con golang:1.27.4, corre en distroless nonroot
-contracts/               openapi.yaml (0.6.2), asyncapi.yaml, examples/pricing/ (casos de precio en dos negocios), fixtures/ (respuestas reales del backend y routes.json) y scripts/ (las pruebas del contrato)
+contracts/               openapi.yaml (0.7.0), asyncapi.yaml, examples/pricing/ (casos de precio en dos negocios), examples/brand-color/ (cuándo el color del restaurante se lee, para Go y @umami/ui), fixtures/ (respuestas reales del backend, routes.json y pages/: la primera vista que Go y React comparan) y scripts/ (las pruebas del contrato)
 packages/config          TS — configuración compartida de TypeScript y ESLint (@umami/config): tsconfig base y de React, umamiEslint()
-packages/ui              TS — sistema de diseño Umami UI (@umami/ui): botones, campos (también MoneyField, Select, Switch y TextArea), opciones, PinPad, ConfirmDialog, insignias de estado y LateBadge; @umami/ui/tokens en hexadecimal; formatMoney viene de @umami/domain
+packages/ui              TS — sistema de diseño Umami UI (@umami/ui): botones, campos (también MoneyField, Select, Switch y TextArea), opciones, PinPad, ConfirmDialog, insignias de estado y LateBadge; restaurantTheme y los tokens brand, on-brand y brand-stripe; @umami/ui/tokens en hexadecimal; formatMoney viene de @umami/domain
 packages/api-client      TS — cliente de la API (openapi-fetch) y tipos generados desde contracts/openapi.yaml en src/schema.ts (no se edita a mano); withIdempotencyKey, newId (UUIDv7) e isProblem
 packages/domain          TS — lógica sin pantalla: dinero (formatMoney, parseMoney, taxBreakdown), vista previa de precio (priceItem, offeredOptions, fromPublicMenu) con los mismos casos que Go, y la tabla de precios y el resumen de cambios del editor; estados (después)
 apps/bocetos             bocetos de pantallas por rol con @umami/ui (sprint 0.2; capturas en docs/src/ux/bocetos/)
 apps/web                 personal: entrada, empresa y sucursal, guardas por rol, tablet con PIN, invitaciones y PWA (1.3.4, HTTPS en :5180, proxy /v1 a la API; ADR-0027); administración del menú: secciones, editor de productos con tabla de precios y vista previa, historial con «Restaurar», ajustes de la sucursal y estaciones (1.3.5, ADR-0028); las demás áreas llegan por sprint
-apps/pedidos             clientes: menú y pedidos en línea (sprint 1.4)
+apps/pedidos             clientes: la página de pedidos de cada sucursal en /{slug}, con la marca del restaurante, el menú y el «precio desde» (1.4.1, HTTPS en :5181, proxy /v1 a la API; ADR-0029); armar el platillo, el carrito y el pago llegan en el sprint 1.4
 apps/desktop             Wails v3: envuelve apps/web (sprint 2.5)
 apps/mobile              Expo (sprint 3.5)
 scripts/servicios/       levantar (con roles y migraciones), detener, probar-go, semilla, datos-ficticios y certificado-web (mkcert para apps/web) (.sh/.command en macOS/Linux, .ps1 en Windows)
@@ -330,10 +331,13 @@ pnpm --filter @umami/ui tokens        # regenera lo que sale de tokens.css (them
 pnpm --filter @umami/ui design-system # arma el bundle del Design System «Umami UI» en packages/ui/dist/
 pnpm --filter @umami/bocetos dev      # bocetos por rol (5173, o 5174 si otro Vite ya corre); #id = una pantalla
 pnpm --filter @umami/bocetos capturas # rehace las capturas de docs/src/ux/bocetos/ (necesita Firefox)
-scripts/servicios/certificado-web.sh  # una vez: certificado HTTPS de apps/web (antes: brew install mkcert && mkcert -install)
+scripts/servicios/certificado-web.sh  # una vez: certificado HTTPS de apps/web y apps/pedidos (antes: brew install mkcert && mkcert -install)
 pnpm --filter @umami/web dev          # la app del personal en https://localhost:5180 (con la API de levantar.sh; para probar el editor del menú, antes datos-ficticios.sh: apps.md)
 pnpm --filter @umami/web build        # compila apps/web en apps/web/dist/; `preview` lo sirve en el mismo puerto
 pnpm --filter @umami/web iconos       # rehace los íconos de la PWA (necesita Firefox y @umami/ui compilado)
+pnpm --filter @umami/pedidos dev      # la web de pedidos en https://localhost:5181/<dirección> (la dirección sale del reporte de la escena pedidos)
+pnpm --filter @umami/pedidos build    # compila en apps/pedidos/dist/; con UMAMI_PEDIDOS_DIR=apps/pedidos/dist en .env, la API la sirve en :8090/<dirección>
+go test ./backend/internal/httpapi -run TestFirstView -update   # rehace contracts/fixtures/pages/ tras cambiar a propósito la primera vista (y StorefrontPage)
 mdbook serve docs --open              # sitio de documentación (necesita `mdbook-mermaid` en el PATH: ADR-0021, instalacion.md)
 ```
 
