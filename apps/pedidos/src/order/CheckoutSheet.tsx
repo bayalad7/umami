@@ -89,10 +89,6 @@ export interface CheckoutSheetProps {
   readonly onSend: (pending: PendingOrder) => void;
 }
 
-/** Lo que se dice al pagar por transferencia antes. Los datos de la cuenta en la página llegan en la 1.4.6 (P-109). */
-export const TRANSFER_NOTE =
-  'El restaurante te manda los datos para transferir al confirmar tu pedido.';
-
 /** Lo que se dice cuando lo elegido se acaba de pasar mientras el cliente escribía. */
 function lostText(slots: OrderSlots, lost: string): string {
   if (lost === ASAP) return 'Ya no se puede pedir para lo antes posible. Elige una hora.';
@@ -544,7 +540,9 @@ export function CheckoutSheet({ api, page, onClose, onOpenMap, onSend }: Checkou
             ))}
           </ChoiceGroup>
           {choices.payment?.timing === 'prepay' && (
-            <p className="text-sm text-ink-secondary">{TRANSFER_NOTE}</p>
+            <p className="text-sm text-ink-secondary">
+              Al enviar tu pedido te decimos cómo transferir.
+            </p>
           )}
         </FormField>
       )}

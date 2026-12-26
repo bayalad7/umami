@@ -2,7 +2,7 @@
 
 El modelo **lógico** de Umami: qué se guarda, con qué campos, cómo se relaciona y qué pertenece a cada empresa y
 sucursal. **No es SQL**: las migraciones se escriben a partir de este documento, desde la sesión 1.1.1, en
-`backend/internal/store/migrations/` (hoy, de la `00001` a la `00017`: ver «Qué existe hoy en la base»). Si una
+`backend/internal/store/migrations/` (hoy, de la `00001` a la `00018`: ver «Qué existe hoy en la base»). Si una
 migración y este documento no coinciden, se corrige el que esté mal en el mismo cambio. Sale de los casos de
 uso ([Casos de uso](../casos/README.md)), de los estados ([Estados y transiciones](estados.md)), de los ADR 0011, 0012
 y 0013 y del menú real de El Machín.
@@ -94,9 +94,10 @@ y reglas de precio) y [ADR-0023](../adr/0023-convenciones-del-modelo-de-datos.md
 
 ## Qué existe hoy en la base
 
-Desde la sesión 1.4.5 hay 49 tablas en el esquema `public` (44 con RLS forzado; las 5 sin RLS son catálogos del SAT),
-31 funciones en el esquema `auth` y, desde la 1.4.1, dos en `public` (`open_branch_company` y `open_storefront`, las
-puertas que dicen de qué empresa es una sucursal antes de declarar la empresa). Lo demás de este documento es diseño y se
+Desde la sesión 1.4.6 hay 50 tablas en el esquema `public` (45 con RLS forzado; las 5 sin RLS son catálogos del SAT),
+31 funciones en el esquema `auth` y, desde la 1.4.1, tres en `public` (`open_branch_company`,
+`open_storefront` y, desde la 1.4.6, `open_tracking`: las puertas que dicen de qué empresa es una sucursal o un pedido antes de
+declarar la empresa). Lo demás de este documento es diseño y se
 crea en su sprint.
 
 Este documento es el **diseño**. **Cómo está la base hoy**, tabla por tabla y columna por columna (aunque varias
@@ -124,6 +125,7 @@ coinciden con este documento, manda la base y se corrige aquí.
 | `00015_orders` | 1.4.3 | La orden en línea (ADR-0030): `orders`, `deliveries`, `order_items`, `order_item_options`, `order_item_taxes` y `folio_counters` |
 | `00016_ordering_review` | 1.4.3 | Ninguna: `closed_days.updated_by` y la API ya no puede modificar `order_item_taxes` |
 | `00017_delivery_rates` | 1.4.5 | El tarifario de envío (ADR-0032): `delivery_settings`, `delivery_rate_tables` y `delivery_rate_bands`; y en `deliveries`, el punto de entrega y cómo se calculó el envío |
+| `00018_order_tracking` | 1.4.6 | El seguimiento del pedido (ADR-0033): `branch_transfer_accounts`; `orders.tracking_token_hash`, única en todo Umami; `branch_settings.whatsapp_phone`; y la función `open_tracking`, que busca un enlace sin declarar empresa |
 
 El comentario en español del esquema `public` (P-075) no está en una migración sino en `bootstrap/roles.sql`: el
 esquema es del dueño de la base y solo el bootstrap, que corre como superusuario, lo puede comentar.
@@ -206,6 +208,7 @@ erDiagram
 | `devices` | [S] | Tablet, pantalla de cocina o caja registrada |
 | `branch_settings` | [S] | Configuración de la sucursal, una fila |
 | `branch_payment_options` | [S] | Formas de pago de los pedidos en línea, por modalidad |
+| `branch_transfer_accounts` | [S] | La cuenta que se enseña a quien paga por transferencia; una vigente por sucursal |
 | `service_hours` | [S] | Días y horas de pedidos en línea |
 | `closed_days` | [S] | Festivos y cierres |
 
@@ -317,13 +320,18 @@ migración `00003`.
 **`branch_settings`** (una fila por sucursal; **creada en la `00014`**; sin fila valen los valores de fábrica):
 `online_orders_paused bool`, `online_cutoff_time time null` (hasta esa hora del día anterior se puede pedir para un día;
 nula = sin corte), `prep_minutes int = 30` (CU-010), `max_days_ahead int = 14`, `online_version int` (de aquí sale el
-`ETag`) y `updated_by`. Llegan en la 1.5: `unattended_level1_minutes int = 5`, `unattended_level2_minutes int = 10`
+`ETag`), `updated_by` y, desde la `00018`, `whatsapp_phone text null` (con código de país; aparte de `branches.phone`, que puede
+ser fijo). Llegan en la 1.5: `unattended_level1_minutes int = 5`, `unattended_level2_minutes int = 10`
 (CU-027) y `duplicate_window_minutes int` (CU-034). Los umbrales de retraso viven en `stations`.
 
 **`branch_payment_options`** (`00014`): `service_mode`, `method CHECK (cash|transfer)`, `timing CHECK
 (prepay|on_receipt)`, `archived_at`. `PK (branch_id, service_mode, method, timing)`. Reemplaza al
 `accepted_payment_methods text[]` del diseño original, que no decía en qué modalidad ni cuándo se paga; el efectivo
 siempre es `on_receipt` (`CHECK`). La tarjeta llega en la 3.2.
+
+**`branch_transfer_accounts`** (`00018`, ADR-0033): `bank_name text`, `holder_name text`, `clabe char(18)`, `archived_at`,
+`created_by` y `archived_by`. Una vigente por sucursal (índice único parcial). Decide a dónde llega el dinero, así que la API
+puede agregar y archivar, pero no cambiar una ya guardada. El dígito verificador lo revisa Go (`ordering.ValidCLABE`).
 
 **`service_hours`** (`00014`): `weekday smallint` (0–6, 0 es domingo; **día de operación**), `service_mode`, `starts_at
 time`, `ends_at time` (incluida; si es menor que `starts_at`, es del día siguiente del calendario), `slot_minutes int`
@@ -637,8 +645,9 @@ sesión: confirmar y clientes en la 1.5, sala en la 2.2, plataformas en la 3.3):
 | `reason` † | `text null` | Motivo de rechazo o cancelación |
 | `decided_by`, `authorized_by` † | `uuid null → users` | Quién rechazó o canceló, y quién autorizó |
 | `idempotency_key`, `request_hash` | `text null` | `UNIQUE (branch_id, idempotency_key)` (CU-034) y la huella de la petición: la misma llave con otro contenido es un error |
+| `tracking_token_hash` | `char(64) null` | Huella del enlace de seguimiento, única en todo Umami (`00018`, ADR-0033). El enlace lo genera el celular y no se guarda |
 | `source_ref` † | `text null` | Id de origen en una plataforma (Rappi…): ver `external_orders` |
-| `version` | `int` | Control de concurrencia |
+| `version` | `int` | Control de concurrencia, y la `revision` que ve el cliente en su seguimiento |
 
 **`order_tables`:** `order_id`, `table_id → dining_tables`, `PK (order_id, table_id)`. Una mesa solo puede estar en
 **una** orden abierta (índice único parcial sobre `status = 'open'`, CU-007).

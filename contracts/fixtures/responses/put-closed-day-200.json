@@ -36,6 +36,12 @@
         "timing": "on_receipt"
       }
     ],
-    "prep_minutes": 30
+    "prep_minutes": 30,
+    "transfer_account": {
+      "bank_name": "Banco de prueba",
+      "clabe": "000000123456789014",
+      "holder_name": "Titular de prueba"
+    },
+    "whatsapp_phone": "+523120000000"
   }
 }

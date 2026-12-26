@@ -1,0 +1,67 @@
+{
+  "method": "GET",
+  "path": "/v1/tracking/{tracking_token}",
+  "status": 200,
+  "content_type": "application/json; charset=utf-8",
+  "body": {
+    "branch": {
+      "address": null,
+      "name": "Centro",
+      "phone": null,
+      "slug": null,
+      "whatsapp_phone": "+523120000000"
+    },
+    "created_at": "2026-12-02T19:40:00Z",
+    "currency": "MXN",
+    "delivery_date": "2026-12-02",
+    "delivery_fee_cents": null,
+    "folio": "CEN-20261202-001",
+    "items": [
+      {
+        "line_total_cents": 13000,
+        "options": [
+          {
+            "group_name": "Tacos (3)",
+            "option_name": "Pastor",
+            "quantity": 2
+          },
+          {
+            "group_name": "Tacos (3)",
+            "option_name": "Bistec",
+            "quantity": 1
+          },
+          {
+            "group_name": "Bebida",
+            "option_name": "Refresco",
+            "quantity": 1
+          }
+        ],
+        "product_name": "Combo taquero",
+        "quantity": 1,
+        "variant_name": "Combo"
+      }
+    ],
+    "items_total_cents": 13000,
+    "now": "2026-12-02T19:40:00Z",
+    "payment": {
+      "method": "transfer",
+      "timing": "prepay"
+    },
+    "restaurant": {
+      "brand_color": null,
+      "logo_url": null,
+      "name": "Taquería (ficticia)"
+    },
+    "revision": 1,
+    "scheduled_for": "2026-12-02T19:40:00Z",
+    "service_mode": "delivery",
+    "status": "received",
+    "timezone": "America/Mexico_City",
+    "total_cents": 13000,
+    "transfer_account": {
+      "bank_name": "Banco de prueba",
+      "clabe": "000000123456789014",
+      "holder_name": "Titular de prueba"
+    }
+  }
+}

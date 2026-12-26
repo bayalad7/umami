@@ -2,7 +2,7 @@
 -- GENERADO por TestSchemaSnapshot (backend/internal/store/schema_snapshot_test.go). No se edita a mano:
 --   go test ./backend/internal/store -run TestSchemaSnapshot -update
 -- Es para leer y comparar; la base se crea con las migraciones (cmd/migrate), no con este archivo.
--- Última migración: 00017_delivery_rates.sql
+-- Última migración: 00018_order_tracking.sql
 
 -- ==================================================================================================
 -- Esquemas
@@ -270,7 +270,8 @@ CREATE TABLE public.branch_settings (
     online_version integer DEFAULT 0 NOT NULL,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     updated_at timestamp with time zone DEFAULT now() NOT NULL,
-    updated_by uuid
+    updated_by uuid,
+    whatsapp_phone text
 );
 ALTER TABLE public.branch_settings OWNER TO umami_owner;
 ALTER TABLE public.branch_settings ADD CONSTRAINT branch_settings_company_id_branch_id_fkey FOREIGN KEY (company_id, branch_id) REFERENCES branches(company_id, id);
@@ -279,6 +280,7 @@ ALTER TABLE public.branch_settings ADD CONSTRAINT branch_settings_online_version
 ALTER TABLE public.branch_settings ADD CONSTRAINT branch_settings_pkey PRIMARY KEY (branch_id);
 ALTER TABLE public.branch_settings ADD CONSTRAINT branch_settings_prep_minutes_check CHECK (((prep_minutes >= 0) AND (prep_minutes <= 1440)));
 ALTER TABLE public.branch_settings ADD CONSTRAINT branch_settings_updated_by_fkey FOREIGN KEY (updated_by) REFERENCES users(id);
+ALTER TABLE public.branch_settings ADD CONSTRAINT branch_settings_whatsapp_phone_check CHECK ((whatsapp_phone ~ '^\+[1-9][0-9]{9,14}$'::text));
 ALTER TABLE public.branch_settings ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.branch_settings FORCE ROW LEVEL SECURITY;
 CREATE POLICY company_isolation ON public.branch_settings AS PERMISSIVE FOR ALL TO public USING ((company_id = current_company_id())) WITH CHECK ((company_id = current_company_id()));
@@ -294,6 +296,48 @@ COMMENT ON COLUMN public.branch_settings.online_version IS 'Cuántas veces se gu
 COMMENT ON COLUMN public.branch_settings.created_at IS 'Cuándo se creó la fila (UTC).';
 COMMENT ON COLUMN public.branch_settings.updated_at IS 'Última modificación de la fila (UTC).';
 COMMENT ON COLUMN public.branch_settings.updated_by IS 'Quién hizo el último cambio (users.id); nulo si lo hizo la semilla o el sistema.';
+COMMENT ON COLUMN public.branch_settings.whatsapp_phone IS 'WhatsApp de la sucursal para sus clientes, con código de país (+523120000000); nulo si no tiene y no se ofrece escribirle. Es aparte de branches.phone, que puede ser fijo. Cambia con online_version.';
+
+-- public.branch_transfer_accounts
+CREATE TABLE public.branch_transfer_accounts (
+    id uuid DEFAULT uuidv7() NOT NULL,
+    company_id uuid NOT NULL,
+    branch_id uuid NOT NULL,
+    bank_name text NOT NULL,
+    holder_name text NOT NULL,
+    clabe character(18) NOT NULL,
+    archived_at timestamp with time zone,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    created_by uuid,
+    archived_by uuid
+);
+ALTER TABLE public.branch_transfer_accounts OWNER TO umami_owner;
+ALTER TABLE public.branch_transfer_accounts ADD CONSTRAINT branch_transfer_accounts_archived_by_fkey FOREIGN KEY (archived_by) REFERENCES users(id);
+ALTER TABLE public.branch_transfer_accounts ADD CONSTRAINT branch_transfer_accounts_bank_name_check CHECK (((bank_name <> ''::text) AND (char_length(bank_name) <= 60)));
+ALTER TABLE public.branch_transfer_accounts ADD CONSTRAINT branch_transfer_accounts_clabe_check CHECK ((clabe ~ '^[0-9]{18}$'::text));
+ALTER TABLE public.branch_transfer_accounts ADD CONSTRAINT branch_transfer_accounts_company_id_branch_id_fkey FOREIGN KEY (company_id, branch_id) REFERENCES branches(company_id, id);
+ALTER TABLE public.branch_transfer_accounts ADD CONSTRAINT branch_transfer_accounts_created_by_fkey FOREIGN KEY (created_by) REFERENCES users(id);
+ALTER TABLE public.branch_transfer_accounts ADD CONSTRAINT branch_transfer_accounts_holder_name_check CHECK (((holder_name <> ''::text) AND (char_length(holder_name) <= 120)));
+ALTER TABLE public.branch_transfer_accounts ADD CONSTRAINT branch_transfer_accounts_pkey PRIMARY KEY (id);
+CREATE UNIQUE INDEX branch_transfer_accounts_current_key ON public.branch_transfer_accounts USING btree (branch_id) WHERE (archived_at IS NULL);
+ALTER TABLE public.branch_transfer_accounts ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.branch_transfer_accounts FORCE ROW LEVEL SECURITY;
+CREATE POLICY company_isolation ON public.branch_transfer_accounts AS PERMISSIVE FOR ALL TO public USING ((company_id = current_company_id())) WITH CHECK ((company_id = current_company_id()));
+GRANT INSERT, SELECT ON public.branch_transfer_accounts TO umami_app;
+GRANT UPDATE (archived_at, updated_at, archived_by) ON public.branch_transfer_accounts TO umami_app;
+COMMENT ON TABLE public.branch_transfer_accounts IS 'La cuenta que una sucursal enseña a los clientes que pagan por transferencia (ADR-0033). Una vigente por sucursal; al cambiarla, la anterior se archiva y queda quién lo hizo. RLS por empresa.';
+COMMENT ON COLUMN public.branch_transfer_accounts.id IS 'Identificador (UUIDv7).';
+COMMENT ON COLUMN public.branch_transfer_accounts.company_id IS 'Empresa (companies.id).';
+COMMENT ON COLUMN public.branch_transfer_accounts.branch_id IS 'La sucursal (branches.id, de la misma empresa).';
+COMMENT ON COLUMN public.branch_transfer_accounts.bank_name IS 'Banco, como lo busca el cliente en su app; hasta 60 caracteres.';
+COMMENT ON COLUMN public.branch_transfer_accounts.holder_name IS 'Titular, como aparece al transferir; hasta 120 caracteres.';
+COMMENT ON COLUMN public.branch_transfer_accounts.clabe IS 'CLABE interbancaria, 18 dígitos. El último es su dígito verificador y lo revisa Go antes de guardar.';
+COMMENT ON COLUMN public.branch_transfer_accounts.archived_at IS 'Cuándo se cambió por otra o se quitó; nulo si está vigente.';
+COMMENT ON COLUMN public.branch_transfer_accounts.created_at IS 'Cuándo se creó la fila (UTC).';
+COMMENT ON COLUMN public.branch_transfer_accounts.updated_at IS 'Última modificación de la fila (UTC).';
+COMMENT ON COLUMN public.branch_transfer_accounts.created_by IS 'Quién la puso (users.id); nulo si lo hizo la semilla o el sistema.';
+COMMENT ON COLUMN public.branch_transfer_accounts.archived_by IS 'Quién la cambió o la quitó (users.id); nulo si está vigente o si lo hizo la semilla o el sistema.';
 
 -- public.branches
 CREATE TABLE public.branches (
@@ -1270,7 +1314,8 @@ CREATE TABLE public.orders (
     request_hash text,
     version integer DEFAULT 1 NOT NULL,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
-    updated_at timestamp with time zone DEFAULT now() NOT NULL
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    tracking_token_hash character(64)
 );
 ALTER TABLE public.orders OWNER TO umami_owner;
 ALTER TABLE public.orders ADD CONSTRAINT orders_channel_check CHECK ((channel = ANY (ARRAY['floor'::text, 'counter'::text, 'web'::text, 'whatsapp'::text, 'phone'::text, 'rappi'::text, 'uber_eats'::text, 'didi_food'::text])));
@@ -1295,10 +1340,13 @@ ALTER TABLE public.orders ADD CONSTRAINT orders_payment_timing_check CHECK ((pay
 ALTER TABLE public.orders ADD CONSTRAINT orders_pkey PRIMARY KEY (id);
 ALTER TABLE public.orders ADD CONSTRAINT orders_service_mode_check CHECK ((service_mode = ANY (ARRAY['dine_in'::text, 'pickup'::text, 'delivery'::text])));
 ALTER TABLE public.orders ADD CONSTRAINT orders_status_check CHECK ((status = ANY (ARRAY['received'::text, 'open'::text, 'closed'::text, 'rejected'::text, 'cancelled'::text])));
+ALTER TABLE public.orders ADD CONSTRAINT orders_tracking_token_hash_check CHECK ((tracking_token_hash ~ '^[0-9a-f]{64}$'::text));
+ALTER TABLE public.orders ADD CONSTRAINT orders_tracking_token_key UNIQUE (tracking_token_hash);
 ALTER TABLE public.orders ADD CONSTRAINT orders_version_check CHECK ((version > 0));
 ALTER TABLE public.orders ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.orders FORCE ROW LEVEL SECURITY;
 CREATE POLICY company_isolation ON public.orders AS PERMISSIVE FOR ALL TO public USING ((company_id = current_company_id())) WITH CHECK ((company_id = current_company_id()));
+CREATE POLICY definer_functions_read ON public.orders AS PERMISSIVE FOR SELECT TO umami_owner USING (true);
 GRANT INSERT, SELECT, UPDATE ON public.orders TO umami_app;
 COMMENT ON TABLE public.orders IS 'La orden: un servicio completo (una mesa, una venta de mostrador o un pedido). Desde la 1.4.3, los pedidos de la web. Trae datos personales del cliente (nombre y teléfono). RLS por empresa.';
 COMMENT ON COLUMN public.orders.id IS 'Identificador de la orden (UUIDv7).';
@@ -1327,6 +1375,7 @@ COMMENT ON COLUMN public.orders.request_hash IS 'Huella SHA-256 de la petición 
 COMMENT ON COLUMN public.orders.version IS 'Control de concurrencia: sube con cada cambio de la orden.';
 COMMENT ON COLUMN public.orders.created_at IS 'Cuándo se recibió (UTC).';
 COMMENT ON COLUMN public.orders.updated_at IS 'Última modificación de la fila (UTC).';
+COMMENT ON COLUMN public.orders.tracking_token_hash IS 'Huella SHA-256 (hexadecimal) del enlace de seguimiento del cliente (umr_…), única en todo Umami. El enlace no se guarda. Nula si la orden no vino de la web o si es anterior a la sesión 1.4.6. ADR-0033.';
 
 -- public.price_rule_conditions
 CREATE TABLE public.price_rule_conditions (
@@ -2403,6 +2452,16 @@ CREATE OR REPLACE FUNCTION public.open_storefront(p_slug text)
 AS $function$ SELECT b.company_id, b.id FROM public.branches b WHERE b.slug = lower(p_slug) AND b.archived_at IS NULL $function$;
 -- La pueden ejecutar (además de su dueño): umami_app.
 COMMENT ON FUNCTION public.open_storefront(p_slug text) IS 'Empresa y sucursal de una dirección pública (sin importar mayúsculas), si la sucursal no está archivada; ninguna fila si no. Para la página de pedidos (ADR-0029), que no tiene sesión de la que salga la empresa.';
+
+-- public.open_tracking(p_token_hash text)
+CREATE OR REPLACE FUNCTION public.open_tracking(p_token_hash text)
+ RETURNS TABLE(company_id uuid, branch_id uuid, order_id uuid)
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'pg_catalog', 'public', 'pg_temp'
+AS $function$ SELECT o.company_id, o.branch_id, o.id FROM public.orders o WHERE o.tracking_token_hash = p_token_hash::char(64) $function$;
+-- La pueden ejecutar (además de su dueño): umami_app.
+COMMENT ON FUNCTION public.open_tracking(p_token_hash text) IS 'Empresa, sucursal y orden de la huella de un enlace de seguimiento; ninguna fila si no existe. Que el enlace siga vigente lo decide Go. Para la página de seguimiento (ADR-0033), que no tiene sesión de la que salga la empresa.';
 
 -- ==================================================================================================
 -- Vistas

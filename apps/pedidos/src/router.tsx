@@ -15,8 +15,9 @@
  * | `/$slug?paso=pedido` | La misma página con el carrito abierto encima (CU-043, ADR-0031) |
  * | `/$slug?paso=confirmar` | «Confirmar pedido»: cuándo, datos, pago y envío |
  * | `/$slug?paso=mapa` | El mapa para marcar el domicilio, encima del checkout (CU-044, ADR-0032) |
- * | `/$slug?paso=listo` | El folio de la última orden recibida |
+ * | `/$slug?paso=listo` | «Recibimos tu pedido»: la última orden recibida, con su folio, la cuenta y WhatsApp |
  * | `/$slug?producto=<id>&linea=<id>` | La hoja del platillo para cambiar uno que ya está en el pedido |
+ * | `/seguimiento/$token` | Cómo va un pedido, por su enlace privado (CU-003, ADR-0033) |
  *
  * @packageDocumentation
  */
@@ -43,6 +44,7 @@ import {
 import { Button } from '@umami/ui';
 import { useEffect, useRef, useState } from 'react';
 
+import { useAutoRetry } from './order/auto-retry';
 import { findProduct } from './order/cart';
 import { CartSheet } from './order/CartSheet';
 import { CheckoutSheet } from './order/CheckoutSheet';
@@ -59,6 +61,7 @@ import { StorefrontError, storefrontKey, storefrontQuery } from './storefront/ap
 import { readEmbeddedStorefront } from './storefront/embedded';
 import { ProductSheet } from './storefront/ProductSheet';
 import { POWERED_BY, StorefrontPage } from './storefront/StorefrontPage';
+import { TrackingPage } from './tracking/TrackingPage';
 
 /** Lo que el router le pasa a cada ruta: el cliente de la API y la caché de Query. */
 export interface RouterContext {
@@ -81,6 +84,24 @@ const homeRoute = createRoute({
   path: '/',
   component: HomeScreen,
 });
+
+/**
+ * `/seguimiento/$token`: cómo va un pedido. No espera los datos (sin `loader`): el enlace se abre muchas veces con mala señal,
+ * y la página dice «Buscando tu pedido…» y se sigue actualizando. Ninguna sucursal puede llamarse «seguimiento»
+ * (`storefront.go`), así que no choca con `/$slug`.
+ */
+const trackingRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: 'seguimiento/$token',
+  component: TrackingRouteComponent,
+});
+
+/** Pinta el seguimiento. `key`: otro enlace es otro pedido, y empieza de cero. */
+function TrackingRouteComponent() {
+  const { token } = trackingRoute.useParams();
+  const { api } = trackingRoute.useRouteContext();
+  return <TrackingPage key={token} api={api} token={token} />;
+}
 
 /** Los pasos del pedido que puede decir la dirección. */
 const STEPS = ['pedido', 'confirmar', 'mapa', 'listo'] as const;
@@ -225,10 +246,30 @@ function StorefrontRouteComponent() {
   const backToMenu = () => {
     void navigate({ search: {}, replace: true, resetScroll: false });
   };
+  /**
+   * Si el cliente está viendo el envío de esta sucursal **ahora**. Se lee del router y no de esta pintada: la respuesta llega
+   * segundos después, y para entonces pudo cerrar la hoja, abrir un platillo o pasar a otra sucursal. Moverlo de ahí le
+   * quitaría lo que estaba haciendo, o le enseñaría la confirmación de otra sucursal.
+   */
+  const isWatchingTheSend = () => {
+    const { pathname, search } = router.state.location;
+    const { producto: dish, paso: current } = search as StorefrontSearch;
+    return (
+      pathname.toLowerCase() === `/${data.slug.toLowerCase()}` &&
+      current !== undefined &&
+      dish === undefined
+    );
+  };
+  // Con la confirmación abierta, la barra ya no tiene que decir que el pedido llegó.
+  useEffect(() => {
+    if (showReceived && sending.receivedUnseen) sending.markReceivedSeen();
+  });
   /** Lo que sigue cuando el servidor respondió: enseñar el folio, o volver a pedir lo que la página creía saber. */
   const finish = (result: SendResult | null) => {
     if (result?.kind === 'created') {
-      void navigate({ search: { paso: 'listo' }, replace: true, resetScroll: false });
+      // Si está haciendo otra cosa, se lo dice la barra (`receivedUnseen`).
+      if (isWatchingTheSend())
+        void navigate({ search: { paso: 'listo' }, replace: true, resetScroll: false });
       return;
     }
     if (result?.kind !== 'rejected') return;
@@ -254,6 +295,8 @@ function StorefrontRouteComponent() {
     }
     void queryClient.invalidateQueries({ queryKey: storefrontKey(data.slug) });
   };
+  // Un envío sin respuesta se repite solo mientras esta página esté abierta. Lo que sigue es lo mismo que al tocar el botón.
+  const isAutomatic = useAutoRetry(api, sending, finish);
   return (
     <>
       <StorefrontPage
@@ -274,9 +317,16 @@ function StorefrontRouteComponent() {
       {step === 'confirmar' &&
         (expired !== null ? (
           <ExpiredSheet
+            api={api}
             expired={expired}
+            onFound={(tracking, open) => {
+              sending.recover(tracking);
+              if (!open) backToMenu();
+              else void navigate({ search: { paso: 'listo' }, replace: true, resetScroll: false });
+            }}
             phone={data.branch.phone}
-            onDismiss={() => {
+            onClose={backToMenu}
+            onForget={() => {
               sending.dismissExpired();
               backToMenu();
             }}
@@ -285,7 +335,8 @@ function StorefrontRouteComponent() {
           <PendingSheet
             pending={pending}
             phone={data.branch.phone}
-            isSending={sendingFrom === 'retry'}
+            isSending={sendingFrom !== null}
+            isAutomatic={isAutomatic}
             failedRetries={sending.failedRetries}
             onRetry={() => void sending.retry(api).then(finish)}
             onGiveUp={sending.giveUp}
@@ -317,7 +368,17 @@ function StorefrontRouteComponent() {
         />
       )}
       {showReceived && (
-        <ReceivedSheet received={received} onClose={openedInApp ? closeSheet : backToMenu} />
+        <ReceivedSheet
+          api={api}
+          received={received}
+          onClose={openedInApp ? closeSheet : backToMenu}
+          onFollow={() => {
+            void router.navigate({
+              to: '/seguimiento/$token',
+              params: { token: received.trackingToken },
+            });
+          }}
+        />
       )}
       {step === 'pedido' && (
         <CartSheet
@@ -352,7 +413,7 @@ function StorefrontRouteComponent() {
 }
 
 /** El árbol de rutas. */
-const routeTree = rootRoute.addChildren([homeRoute, storefrontRoute]);
+const routeTree = rootRoute.addChildren([homeRoute, trackingRoute, storefrontRoute]);
 
 /** Crea el router. `history` permite a las pruebas usar un historial en memoria. */
 export function createAppRouter({

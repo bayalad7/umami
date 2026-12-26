@@ -110,6 +110,9 @@ type onlineOrderingInput struct {
 	MaxDaysAhead   *int                      `json:"max_days_ahead"`
 	PaymentOptions *[]ordering.PaymentOption `json:"payment_options"`
 	Hours          *[]serviceHoursInput      `json:"hours"`
+	// Los dos son obligatorios y pueden ser null: esta ruta reemplaza todo, y no mandarlos no puede borrar la cuenta.
+	TransferAccount nullable[ordering.TransferAccount] `json:"transfer_account"`
+	WhatsappPhone   patchString                        `json:"whatsapp_phone"`
 }
 
 type closedDayInput struct {
@@ -242,6 +245,9 @@ var orderingMessages = map[ordering.ProblemKind]string{
 	ordering.EndsNextDay:    "El horario tiene que terminar antes de que empiece el siguiente día de operación.",
 	ordering.Overlap:        "Este horario se encima con otro del mismo día. Junta los dos o cambia las horas.",
 	ordering.MissingPayment: "Elige al menos una forma de pago para cada modalidad que tiene horario; sin ella nadie puede pedir.",
+	ordering.BadName:        "Escríbelo completo y sin espacios de más: el banco lleva hasta 60 caracteres y el titular, hasta 120.",
+	ordering.BadCLABE:       "Revisa la CLABE: son 18 dígitos y el último no corresponde con los demás, o falta alguno.",
+	ordering.BadWhatsapp:    "Escribe el WhatsApp con código de país y sin espacios, como +523120000000.",
 	ordering.TooManySlots:   "Son demasiadas horas para elegir. Baja los días de anticipación o separa más las horas.",
 }
 
@@ -281,6 +287,18 @@ func (in onlineOrderingInput) settings() (ordering.Settings, []FieldError) {
 		missing("/max_days_ahead")
 	} else {
 		s.MaxDaysAhead = *in.MaxDaysAhead
+	}
+	if !in.TransferAccount.Set {
+		missing("/transfer_account")
+	} else if a := in.TransferAccount.Value; a != nil {
+		// Los espacios de las orillas llegan al copiar y pegar: se quitan antes de revisar.
+		s.TransferAccount = &ordering.TransferAccount{BankName: strings.TrimSpace(a.BankName), HolderName: strings.TrimSpace(a.HolderName),
+			CLABE: strings.TrimSpace(a.CLABE)}
+	}
+	if !in.WhatsappPhone.Set {
+		missing("/whatsapp_phone")
+	} else if p := in.WhatsappPhone.Value; p != nil {
+		s.WhatsappPhone = new(strings.TrimSpace(*p))
 	}
 	if in.PaymentOptions == nil {
 		missing("/payment_options")
@@ -354,7 +372,7 @@ func (h *handlers) saveOnlineOrdering(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case errors.Is(err, ordering.ErrEditConflict):
 		writeProblem(w, r, h.logger, Problem{Status: http.StatusPreconditionFailed, Code: CodeEditConflict, Title: "Alguien guardó antes que tú",
-			Detail: "Otra persona cambió los horarios después de que los abriste. Vuelve a abrirlos y haz tu cambio otra vez."})
+			Detail: "Otra persona cambió la configuración después de que la abriste. Vuelve a abrirla y haz tu cambio otra vez."})
 	case err != nil:
 		h.internalError(w, r, err)
 	default:

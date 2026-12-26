@@ -166,6 +166,12 @@ Lo que hace la página (ADR-0029):
   necesita ubicación y tarifario: los ponen la escena `envios` y la semilla con `--delivery`. El mapa sale de internet
   (OpenFreeMap) y pide WebGL2; sin él, el pedido sigue con el envío por confirmar. Los domicilios que el cliente pide
   recordar están en `umami.domicilios`.
+- Al enviar, la confirmación enseña el folio, lo que se pidió, la cuenta para transferir y el botón de WhatsApp, y «Seguir mi
+  pedido» abre `/seguimiento/<enlace>` (CU-003, ADR-0033). La cuenta y el WhatsApp los pone la escena `seguimiento`; sin ellos, la
+  página dice que el restaurante manda los datos y no hay botón.
+- **Para ver el reintento automático:** en las herramientas del navegador, pon la red en «Sin conexión», envía un pedido y vuelve a
+  conectarla: llega solo. Para ver un cambio de estado antes de la 1.5.2, cambia la orden en la base de desarrollo
+  (`UPDATE orders SET status = 'cancelled', version = version + 1 WHERE folio = '…'`, con el usuario `POSTGRES_USER` del contenedor, porque los demás viven bajo RLS) y espera 15 segundos.
 - Para usar otro proveedor de mapas, pon la dirección de su estilo en `VITE_MAP_STYLE_URL` en el `.env` de la raíz y vuelve
   a compilar (o reinicia `dev`): Vite la lee al compilar y queda a la vista en el navegador, así que no lleva llaves secretas.
 - «Usar mi ubicación actual» solo sale con HTTPS (o en `localhost`): sin él, el navegador no da la ubicación. Con

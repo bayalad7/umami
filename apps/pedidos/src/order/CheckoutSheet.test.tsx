@@ -5,8 +5,15 @@ import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { productNamed, taqueria } from '../test/fixtures';
-import { created, quote, serveOrdering, thursdaySlots, type FakeOrdering } from '../test/ordering';
+import { productNamed, savedTracking, taqueria, withChanges } from '../test/fixtures';
+import {
+  created,
+  quote,
+  serveOrdering,
+  thursdaySlots,
+  trackingOf,
+  type FakeOrdering,
+} from '../test/ordering';
 import { problem, renderApp, type FakeRequest, type FakeResponse } from '../test/render-app';
 import { PENDING_MS, sendingStorageKey } from './sending';
 import { orderStorageKey } from './store';
@@ -99,7 +106,9 @@ describe('enviar un pedido', () => {
 
     const done = await screen.findByRole('dialog', { name: 'Recibimos tu pedido' });
     expect(within(done).getByText('CEN-20261224-001')).toBeInTheDocument();
-    expect(within(done).getByText('Jueves 24 de diciembre a las 13:30')).toBeInTheDocument();
+    expect(
+      within(done).getByText('Para recoger · Jueves 24 de diciembre a las 13:30'),
+    ).toBeInTheDocument();
     expect(within(done).getByText('Efectivo al recoger')).toBeInTheDocument();
     expect(ordersIn(requests)).toHaveLength(1);
     expect(ordersIn(requests)[0]?.body).toEqual({
@@ -108,6 +117,8 @@ describe('enviar un pedido', () => {
       customer: { name: 'Cliente de prueba', phone: '312 000 0000' },
       payment: { method: 'cash', timing: 'on_receipt' },
       notes: null,
+      // El enlace de seguimiento lo genera el celular (ADR-0033).
+      tracking_token: expect.stringMatching(/^umr_[A-Za-z0-9_-]{43}$/) as string,
       expected_items_total_cents: 7000,
       items: [
         {
@@ -124,9 +135,7 @@ describe('enviar un pedido', () => {
       date: '2026-12-24',
     });
 
-    // La flecha de arriba y el botón de abajo hacen lo mismo.
-    const [back] = within(done).getAllByRole('button', { name: 'Volver al menú' });
-    if (back !== undefined) await userEvent.click(back);
+    await userEvent.click(within(done).getByRole('button', { name: 'Volver al menú' }));
     await waitFor(() => {
       expect(router.state.location.href).toBe(`/${taqueria.slug}`);
     });
@@ -160,9 +169,9 @@ describe('enviar un pedido', () => {
       },
       payment: { method: 'transfer', timing: 'prepay' },
     });
-    expect(screen.getByText('Más el envío, que te confirma el restaurante.')).toBeInTheDocument();
-    // No hay cuenta que enseñar todavía (P-109): se dice quién la manda.
-    expect(screen.getByText(/te manda los datos para transferir/)).toBeInTheDocument();
+    // La cuenta se ve desde la confirmación, pero sin saber el envío todavía no se transfiere.
+    expect(await screen.findByText('Banco de prueba')).toBeInTheDocument();
+    expect(screen.getByText(/Todavía no transfieras: falta sumar el envío/)).toBeInTheDocument();
   });
 
   it('si falta algo, lo dice en cada campo, lleva el foco al primero y no manda nada', async () => {
@@ -198,8 +207,7 @@ describe('después de enviar', () => {
     await fillPickup();
     await send();
     await screen.findByRole('dialog', { name: 'Recibimos tu pedido' });
-    const [back] = screen.getAllByRole('button', { name: 'Volver al menú' });
-    if (back !== undefined) await userEvent.click(back);
+    await userEvent.click(screen.getByRole('button', { name: 'Volver al menú' }));
     const last = await screen.findByRole('button', { name: 'Tu último pedido: CEN-20261224-001' });
     act(() => {
       router.history.back();
@@ -212,7 +220,7 @@ describe('después de enviar', () => {
     expect(await screen.findByRole('dialog', { name: 'Recibimos tu pedido' })).toBeInTheDocument();
   });
 
-  it('cerrar la hoja mientras se envía no pierde el resultado', async () => {
+  it('cerrar la hoja mientras se envía no pierde el resultado: la barra dice que llegó', async () => {
     const slow = slowAnswer(created);
     await openCheckout({ order: slow.order });
     await fillPickup();
@@ -221,7 +229,15 @@ describe('después de enviar', () => {
     // Va en camino: todavía no hay nada que lamentar.
     expect(await screen.findByRole('button', { name: 'Enviando pedido…' })).toBeInTheDocument();
     slow.release();
-    expect(await screen.findByText('CEN-20261224-001')).toBeInTheDocument();
+    const arrived = 'Recibimos tu pedido. Tu folio es CEN-20261224-001.';
+    // Uno se ve; el otro es el que lee el lector de pantalla.
+    expect(await screen.findAllByText(arrived)).toHaveLength(2);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: /^Tu último pedido/ }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Volver al menú' }));
+    await waitFor(() => {
+      expect(screen.queryByText(arrived)).toBeNull(); // Ya lo vio: no se repite.
+    });
   });
 
   it('si lo rechazan con la hoja cerrada, la barra lo dice y el checkout explica por qué', async () => {
@@ -246,6 +262,91 @@ describe('después de enviar', () => {
       expect(screen.queryByRole('dialog')).toBeNull();
     });
     expect(screen.queryByText(/Tu pedido no se envió/)).toBeNull();
+  });
+});
+
+describe('la confirmación', () => {
+  /** Manda un pedido para recoger y espera a que llegue el detalle. */
+  async function confirmed(api: FakeOrdering = {}) {
+    const app = await openCheckout(api);
+    await fillPickup();
+    await send();
+    const sheet = await screen.findByRole('dialog', { name: 'Recibimos tu pedido' });
+    return { ...app, sheet };
+  }
+
+  it('manda el pedido por WhatsApp con su folio y sus platillos', async () => {
+    const { sheet } = await confirmed();
+    const link = await within(sheet).findByRole('link', { name: 'Mandar pedido por WhatsApp' });
+    const url = new URL(link.getAttribute('href') ?? '');
+    expect(url.origin + url.pathname).toBe('https://wa.me/523120000000');
+    const message = url.searchParams.get('text') ?? '';
+    expect(message).toContain('Hola, hice el pedido CEN-20261224-001 en su página.');
+    expect(message).toContain('Para recoger · Jueves 24 de diciembre a las 13:30');
+    expect(message).toContain('1 × Combo taquero');
+    // Quien paga en efectivo no necesita una cuenta.
+    expect(within(sheet).queryByText('Datos para transferir')).toBeNull();
+  });
+
+  it('sin WhatsApp del restaurante no hay botón, y el pedido se puede seguir', async () => {
+    const { sheet, router } = await confirmed({
+      tracking: (placed) =>
+        placed === undefined
+          ? 'offline'
+          : {
+              status: 200,
+              body: trackingOf(placed, {
+                branch: { ...savedTracking.branch, whatsapp_phone: null },
+              }),
+            },
+    });
+    await within(sheet).findByText(/Combo taquero/);
+    expect(within(sheet).queryByRole('link', { name: /WhatsApp/ })).toBeNull();
+    expect(within(sheet).queryByRole('button', { name: /WhatsApp/ })).toBeNull();
+    await userEvent.click(within(sheet).getByRole('button', { name: 'Seguir mi pedido' }));
+    expect(
+      await screen.findByRole('heading', { level: 1, name: /CEN-20261224-001/ }),
+    ).toBeInTheDocument();
+    expect(router.state.location.pathname).toMatch(/^\/seguimiento\/umr_/);
+  });
+
+  it('sin señal enseña el folio y el total guardados; al volver, lo demás', async () => {
+    const api: FakeOrdering = { tracking: () => 'offline' };
+    const { sheet } = await confirmed(api);
+    expect(await within(sheet).findByText(/Tu pedido sí llegó/)).toBeInTheDocument();
+    expect(within(sheet).getByText('CEN-20261224-001')).toBeInTheDocument();
+    expect(within(sheet).getByText('$70.00')).toBeInTheDocument();
+    delete api.tracking;
+    await userEvent.click(within(sheet).getByRole('button', { name: 'Reintentar' }));
+    expect(await within(sheet).findByText(/Combo taquero/)).toBeInTheDocument();
+  });
+
+  it('si el restaurante lo rechaza, lo dice y la cuenta desaparece', async () => {
+    const api: FakeOrdering = {};
+    const { queryClient } = await openCheckout(api);
+    await choose('Paso a recogerlo');
+    await choose('Hoy');
+    await choose('13:30');
+    await write('Tu nombre', 'Cliente de prueba');
+    await write('Teléfono (WhatsApp)', '3120000000');
+    await choose('Transferencia antes de preparar');
+    await send();
+    expect(await screen.findByText('Banco de prueba')).toBeInTheDocument();
+    expect(screen.getByText(/^Transfiere \$70\.00/)).toBeInTheDocument();
+    // La CLABE nunca se guarda en el dispositivo.
+    expect(JSON.stringify(localStorage)).not.toContain('000000123456789014');
+
+    api.tracking = (placed) =>
+      placed === undefined
+        ? 'offline'
+        : {
+            status: 200,
+            body: trackingOf(placed, { status: 'rejected', revision: 2, transfer_account: null }),
+          };
+    await act(() => queryClient.refetchQueries({ queryKey: ['tracking'] }));
+    expect(await screen.findByText('Rechazado')).toBeInTheDocument();
+    expect(screen.queryByText('Banco de prueba')).toBeNull();
+    expect(screen.queryByRole('link', { name: 'Mandar pedido por WhatsApp' })).toBeNull();
   });
 });
 
@@ -461,6 +562,75 @@ describe('el envío se queda sin respuesta (CU-034)', () => {
     expect(localStorage.getItem(orderStorageKey(taqueria.slug))).toBeNull();
   });
 
+  it('se repite solo al volver la señal, con la misma llave, y enseña el folio', async () => {
+    const api: FakeOrdering = { order: () => 'offline' };
+    const { requests } = await openCheckout(api);
+    await fillPickup();
+    await send();
+    expect(await screen.findByText(/Lo volvemos a intentar solos/)).toBeInTheDocument();
+    api.order = created;
+    act(() => {
+      window.dispatchEvent(new Event('online'));
+    });
+    expect(await screen.findByText('CEN-20261224-001')).toBeInTheDocument();
+    const attempts = ordersIn(requests);
+    expect(attempts).toHaveLength(2);
+    expect(attempts[1]?.idempotencyKey).toBe(attempts[0]?.idempotencyKey);
+    expect(attempts[1]?.body).toEqual(attempts[0]?.body);
+  });
+
+  it('si llega solo mientras arma otro platillo, no se lo quita: lo dice la barra', async () => {
+    const api: FakeOrdering = { order: () => 'offline' };
+    await openCheckout(api);
+    await fillPickup();
+    await send();
+    await userEvent.click(await screen.findByRole('button', { name: 'Volver al menú' }));
+    await userEvent.click(await screen.findByRole('link', { name: 'Combo taquero' }));
+    const dish = await screen.findByRole('dialog', { name: 'Combo taquero' });
+    await userEvent.type(
+      within(dish).getByRole('textbox', { name: 'Nota para la cocina' }),
+      'Sin cebolla',
+    );
+    api.order = created;
+    act(() => {
+      window.dispatchEvent(new Event('online'));
+    });
+    await waitFor(() => {
+      expect(localStorage.getItem(sendingStorageKey(taqueria.slug))).toContain('CEN-20261224-001');
+    });
+    expect(within(dish).getByRole('textbox', { name: 'Nota para la cocina' })).toHaveValue(
+      'Sin cebolla',
+    );
+    await userEvent.click(within(dish).getByRole('button', { name: 'Volver al menú' }));
+    expect(await screen.findAllByText(/^Recibimos tu pedido\. Tu folio es CEN/)).toHaveLength(2);
+  });
+
+  it('si llega cuando ya está en otra sucursal, no le abre la confirmación de esa', async () => {
+    const norte = withChanges(taqueria, (copy) => {
+      copy.slug = 'tacos-norte';
+      copy.branch.id = '0193a1b2-0000-7000-8000-000000000001';
+    });
+    const slow = slowAnswer(created);
+    const centro = serveOrdering(taqueria, { order: slow.order });
+    const other = serveOrdering(norte, {});
+    saveOrder();
+    const { router } = renderApp(`/${taqueria.slug}`, (path, request) =>
+      (path.includes(norte.slug) || path.includes(norte.branch.id) ? other : centro)(path, request),
+    );
+    await userEvent.click(await screen.findByRole('button', { name: /^Ver pedido/ }));
+    await userEvent.click(await screen.findByRole('button', { name: /^Continuar/ }));
+    await screen.findByRole('radiogroup', { name: '¿Cómo lo quieres?' });
+    await fillPickup();
+    await send();
+    await act(() => router.navigate({ to: '/$slug', params: { slug: norte.slug } }));
+    slow.release();
+    await waitFor(() => {
+      expect(localStorage.getItem(sendingStorageKey(taqueria.slug))).toContain('CEN-20261224-001');
+    });
+    expect(router.state.location.href).toBe(`/${norte.slug}`);
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
   it('si tras recargar el servidor lo rechaza, recupera lo escrito para corregirlo', async () => {
     const api: FakeOrdering = { order: () => 'offline' };
     const first = await openCheckout(api);
@@ -480,6 +650,24 @@ describe('el envío se queda sin respuesta (CU-034)', () => {
     expect(screen.getByRole('radio', { name: '13:30' })).toBeChecked();
     // Ya no hay envío pendiente: los datos salieron del dispositivo.
     expect(localStorage.getItem(sendingStorageKey(taqueria.slug))).toBeNull();
+  });
+
+  it('una respuesta atrasada no borra el envío que otra pestaña empezó después', async () => {
+    const slow = slowAnswer(() => ({ status: 422, body: problem(422, 'PAYMENT_NOT_ACCEPTED') }));
+    await openCheckout({ order: slow.order });
+    await fillPickup();
+    await send();
+    const storageKey = sendingStorageKey(taqueria.slug);
+    const saved = JSON.parse(localStorage.getItem(storageKey) ?? '') as { pending: object };
+    // La otra pestaña ya resolvió este y mandó uno nuevo, con otra llave.
+    const other = { ...saved, pending: { ...saved.pending, key: 'otra-llave' } };
+    localStorage.setItem(storageKey, JSON.stringify(other));
+    act(() => {
+      window.dispatchEvent(new StorageEvent('storage', { key: storageKey }));
+    });
+    slow.release();
+    expect(await screen.findByText('No sabemos si tu pedido llegó.')).toBeInTheDocument();
+    expect(localStorage.getItem(storageKey)).toContain('otra-llave');
   });
 
   it('se puede volver al menú, y la barra lleva de regreso al envío', async () => {
@@ -534,6 +722,7 @@ describe('el envío se queda sin respuesta (CU-034)', () => {
       await send();
       await screen.findByText('No sabemos si tu pedido llegó.');
       expect(localStorage.getItem(sendingStorageKey(taqueria.slug))).toContain('312 000 0000');
+      const lost = ordersIn(first.requests)[0];
       first.unmount();
 
       // Vuelve más tarde, con otra página: lo caducado se borra aunque no sea la de ese restaurante.
@@ -544,16 +733,70 @@ describe('el envío se queda sin respuesta (CU-034)', () => {
       expect(localStorage.getItem(sendingStorageKey(taqueria.slug))).not.toMatch(/312|prueba/);
       elsewhere.unmount();
 
-      const second = renderApp(`/${taqueria.slug}`, serveOrdering(taqueria, {}));
+      // Sin señal no se puede preguntar por él: se dice que no se sabe.
+      const server: FakeOrdering = { tracking: () => 'offline' };
+      const second = renderApp(`/${taqueria.slug}`, serveOrdering(taqueria, server));
       await userEvent.click(
         await screen.findByRole('button', { name: /No sabemos si tu pedido llegó/ }),
       );
       const sheet = await screen.findByRole('dialog', { name: 'Tu pedido anterior' });
       expect(within(sheet).getByText('Jueves 24 de diciembre a las 13:30')).toBeInTheDocument();
       expect(within(sheet).queryByRole('button', { name: /Reintentar/ })).toBeNull();
-      await userEvent.click(within(sheet).getByRole('button', { name: 'Entendido' }));
+      expect(await within(sheet).findByText(/En cuanto tengas señal/)).toBeInTheDocument();
+
+      // Volver al menú no lo olvida: la barra lo sigue diciendo. Dejar de preguntar pide confirmarlo.
+      const [back] = within(sheet).getAllByRole('button', { name: 'Volver al menú' });
+      if (back !== undefined) await userEvent.click(back);
+      await waitFor(() => {
+        expect(screen.queryByRole('dialog')).toBeNull();
+      });
+      await userEvent.click(screen.getByRole('button', { name: /No sabemos si tu pedido llegó/ }));
+      await userEvent.click(await screen.findByRole('button', { name: 'Dejar de preguntar' }));
+      const ask = await screen.findByRole('alertdialog', { name: '¿Dejar de preguntar?' });
+      await userEvent.click(within(ask).getByRole('button', { name: 'Seguir preguntando' }));
+
+      // El servidor no lo conoce: no llegó, y el carrito sigue como estaba.
+      delete server.tracking;
+      await act(() => second.queryClient.refetchQueries({ queryKey: ['tracking'] }));
+      const again = await screen.findByRole('dialog', { name: 'Tu pedido anterior' });
+      expect(await within(again).findByText('Tu pedido no llegó al restaurante.')).toBeVisible();
+      expect(second.requests.filter((r) => r.path.includes('/tracking/')).at(-1)?.path).toBe(
+        `/v1/tracking/${(lost?.body as { tracking_token: string }).tracking_token}`,
+      );
+      await userEvent.click(within(again).getByRole('button', { name: 'Entendido' }));
       expect(await screen.findByRole('button', { name: /^Ver pedido/ })).toBeInTheDocument();
       expect(ordersIn(second.requests)).toEqual([]);
     });
+
+    it.each([
+      ['«Ver mi pedido»', 'Ver mi pedido', true],
+      ['la flecha', 'Volver al menú', false],
+    ])(
+      'si sí había llegado, con %s queda guardado y vacía el carrito',
+      async (_, button, opens) => {
+        const first = await openCheckout({ order: () => 'offline' });
+        await fillPickup();
+        await send();
+        await screen.findByText('No sabemos si tu pedido llegó.');
+        const [lost] = ordersIn(first.requests);
+        if (lost === undefined) throw new Error('No se mandó nada');
+        first.unmount();
+
+        vi.spyOn(Date, 'now').mockReturnValue(Date.now() + PENDING_MS);
+        const tracking = () => ({ status: 200, body: trackingOf(lost) });
+        renderApp(`/${taqueria.slug}?paso=confirmar`, serveOrdering(taqueria, { tracking }));
+        expect(await screen.findByText('Tu pedido sí llegó.')).toBeInTheDocument();
+        await userEvent.click(screen.getByRole('button', { name: button }));
+        if (opens) {
+          const done = await screen.findByRole('dialog', { name: 'Recibimos tu pedido' });
+          expect(within(done).getByText('CEN-20261224-001')).toBeInTheDocument();
+        } else {
+          expect(
+            await screen.findByRole('button', { name: 'Tu último pedido: CEN-20261224-001' }),
+          ).toBeInTheDocument();
+        }
+        expect(localStorage.getItem(orderStorageKey(taqueria.slug))).toBeNull();
+      },
+    );
   });
 });

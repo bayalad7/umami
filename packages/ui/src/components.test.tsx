@@ -8,7 +8,7 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 
-import { Button, IconButton } from './Button';
+import { Button, IconButton, LinkButton } from './Button';
 import { Icon, appIcons } from './icons';
 import { Logo } from './Logo';
 import { Money } from './Money';
@@ -32,6 +32,12 @@ describe('StatusBadge', () => {
     const svg = container.querySelector('svg');
     expect(svg).not.toBeNull();
     expect(svg).toHaveAttribute('aria-hidden', 'true');
+  });
+
+  it('acepta el texto y el ícono de quien lo lee, con el color del estado', () => {
+    render(<StatusBadge status="ready" label="Listo para recoger" icon="pickup" />);
+    expect(screen.getByText('Listo para recoger')).toHaveClass('bg-status-ready');
+    expect(screen.queryByText('Listo')).toBeNull();
   });
 
   it('statusLabels tiene el mismo texto que la insignia', () => {
@@ -225,5 +231,19 @@ describe('tokens para React Native', () => {
   it('la tinta y la pitaya del tema claro son las de la marca', () => {
     expect(colors.light.ink).toBe('#16213A');
     expect(colors.light.accent).toBe('#D6336C');
+  });
+});
+
+describe('LinkButton', () => {
+  it('es un enlace de verdad, con su dirección y el tamaño táctil de un botón', () => {
+    render(
+      <LinkButton href="https://wa.me/520000000000" target="_blank" size="customer" icon="message">
+        Escribir por WhatsApp
+      </LinkButton>,
+    );
+    const link = screen.getByRole('link', { name: 'Escribir por WhatsApp' });
+    expect(link).toHaveAttribute('href', 'https://wa.me/520000000000');
+    expect(link).toHaveAttribute('target', '_blank');
+    expect(link).toHaveClass('min-h-touch-customer');
   });
 });

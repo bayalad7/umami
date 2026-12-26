@@ -64,7 +64,9 @@ restaurante, sus secciones y el «precio desde» de cada producto ([ADR-0029](..
 Desde la 1.4.2, el cliente arma ahí cada platillo en una hoja (`?producto=<id>`) con el precio en vivo de
 `@umami/domain`, y lo que agrega queda en un pedido con su barra (ADR-0029 §7, CU-042). Desde la 1.4.4, ese pedido se guarda en el
 dispositivo y el cliente lo revisa, elige para cuándo lo quiere y lo envía ([ADR-0031](../adr/0031-carrito-y-envio-del-pedido.md), CU-043). Desde la 1.4.5, marca su domicilio en un mapa y ve
-cuánto cuesta el envío ([ADR-0032](../adr/0032-mapa-y-distancia-del-envio.md), CU-044).
+cuánto cuesta el envío ([ADR-0032](../adr/0032-mapa-y-distancia-del-envio.md), CU-044). Desde la 1.4.6, la confirmación trae la
+cuenta para transferir y el botón de WhatsApp, y cada pedido se sigue en `/seguimiento/{enlace}`
+([ADR-0033](../adr/0033-confirmacion-y-seguimiento-del-pedido.md), CU-003).
 En desarrollo la sirve Vite; con `UMAMI_PEDIDOS_DIR`, la sirve la API ya compilada, con el título, las etiquetas `og:`
 para WhatsApp y los datos dentro del HTML (`httpapi.PedidosApp`, fuera del contrato; ver «La página de pedidos» abajo).
 Lo marcado con línea punteada se diseñó y llega en el sprint indicado.
@@ -101,7 +103,7 @@ flowchart TB
             ID["identity<br/>roles y permisos"]
             CAT["catalog<br/>precio, precio desde, agotados,<br/>menú de la sucursal, validación y plan del editor"]
             SF["storefront<br/>dirección pública y marca"]
-            ORD["ordering<br/>horarios de los pedidos en línea<br/>y creación de la orden"]
+            ORD["ordering<br/>horarios, creación de la orden<br/>y lo que ve el cliente al seguirla"]
             DEL["delivery<br/>distancia, tarifario y lluvia"]
             IDEM["idempotency<br/>Idempotency-Key"]
             BDAY["businessday<br/>día de operación"]
@@ -172,7 +174,7 @@ flowchart TB
     PED -->|"solo al abrir el mapa<br/>(MapLibre, VITE_MAP_STYLE_URL)"| MAPA
     PED -->|"restaurantTheme"| UI
     PED -->|"desarrollo: HTTPS :5181, proxy /v1<br/>(GET /v1/storefronts/…)"| HTTP
-    HTTP -->|"UMAMI_PEDIDOS_DIR: sirve dist/<br/>en /{slug} con og: y los datos"| PED
+    HTTP -->|"UMAMI_PEDIDOS_DIR: sirve dist/<br/>en /{slug} con og: y los datos,<br/>y en /seguimiento/{enlace}"| PED
     RT["realtime, WebSocket (1.5.1)"]:::futuro -.-> AA
     classDef futuro stroke-dasharray: 5 5
 ```
@@ -231,7 +233,9 @@ pruebas comprueban que coinciden.
 Quien pide en la web no tiene sesión y muchas veces tiene mala señal. La llave de idempotencia (`Idempotency-Key`) vive en
 la orden y es única en la sucursal ([ADR-0030](../adr/0030-pedidos-en-linea-horarios-y-orden.md), CU-034). Implementado en
 la API desde la 1.4.3 y en la pantalla desde la 1.4.4: guarda el envío antes de mandarlo y, sin respuesta, solo deja
-repetir ese mismo, también después de recargar ([ADR-0031](../adr/0031-carrito-y-envio-del-pedido.md)).
+repetir ese mismo, también después de recargar ([ADR-0031](../adr/0031-carrito-y-envio-del-pedido.md)). Desde la 1.4.6 lo repite
+solo al volver la señal, y el enlace de seguimiento viaja en el mismo envío: el recorrido completo está en
+[Autenticación](autenticacion.md#seguir-un-pedido-sin-cuenta-cu-003).
 
 ```mermaid
 sequenceDiagram
@@ -373,6 +377,8 @@ se ve antes de llegar al CI (ADR-0024).
 | 3.4–3.5 | `apps/mobile` | Cliente frecuente y repartidor |
 
 ## Tiempo real
+
+Llega en la 1.5.1. Mientras, la página de seguimiento pregunta cada 15 segundos (ADR-0033 §3).
 
 Cada sucursal tiene canales por rol (`branch.{id}.kitchen.{station}`, `branch.{id}.cashier`,
 `branch.{id}.floor`, `branch.{id}.orders` para quien tiene el permiso «Atender pedidos», `user.{id}`) y cada pedido en

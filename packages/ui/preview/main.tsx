@@ -15,6 +15,7 @@ import {
   ConfirmDialog,
   DishTile,
   IconButton,
+  LinkButton,
   LateBadge,
   Logo,
   Money,
@@ -93,6 +94,9 @@ function Panel({ theme, title, use }: { theme: ThemeName; title: string; use: st
           </Button>
           <Button variant="ghost">Ver más</Button>
           <Button isDisabled>Enviar a cocina</Button>
+          <LinkButton href="https://wa.me/520000000000" target="_blank" icon="message">
+            Escribir por WhatsApp
+          </LinkButton>
           <IconButton icon="close" label="Cerrar" />
           <IconButton icon="add" label="Agregar platillo" variant="secondary" />
         </div>

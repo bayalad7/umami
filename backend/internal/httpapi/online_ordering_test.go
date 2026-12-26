@@ -70,7 +70,9 @@ func TestOnlineOrderingOverHTTP(t *testing.T) {
 	const good = `{"cutoff_time":"21:00","prep_minutes":30,"max_days_ahead":7,
 		"payment_options":[{"service_mode":"pickup","method":"cash","timing":"on_receipt"}],
 		"hours":[{"weekday":4,"service_mode":"pickup","starts_at":"13:00","ends_at":"14:00","slot_minutes":30},
-		         {"weekday":5,"service_mode":"pickup","starts_at":"13:00","ends_at":"14:00","slot_minutes":30}]}`
+		         {"weekday":5,"service_mode":"pickup","starts_at":"13:00","ends_at":"14:00","slot_minutes":30}],
+		"transfer_account":{"bank_name":" Banco de prueba ","holder_name":"Titular de prueba","clabe":"000000123456789014"},
+		"whatsapp_phone":"+523120000000"}`
 	if rec := e.write(http.MethodPut, config, good); rec.Code != http.StatusPreconditionRequired {
 		t.Errorf("sin If-Match: %d %s", rec.Code, rec.Body)
 	}
@@ -83,6 +85,13 @@ func TestOnlineOrderingOverHTTP(t *testing.T) {
 		{"efectivo por adelantado", strings.Replace(good, "on_receipt", "prepay", 1), "/payment_options/0/timing", "VALIDATION_FAILED"},
 		{"sin forma de pago", strings.Replace(good, `{"service_mode":"pickup","method":"cash","timing":"on_receipt"}`, "", 1), "/payment_options", "VALIDATION_FAILED"},
 		{"falta el día", strings.Replace(good, `"weekday":4,`, "", 1), "/hours/0/weekday", "VALIDATION_FAILED"},
+		{"una CLABE con un dígito cambiado", strings.Replace(good, "9014", "9015", 1), "/transfer_account/clabe", "VALIDATION_FAILED"},
+		{"cuenta sin titular", strings.Replace(good, "Titular de prueba", "", 1), "/transfer_account/holder_name", "VALIDATION_FAILED"},
+		{"WhatsApp sin código de país", strings.Replace(good, "+52", "", 1), "/whatsapp_phone", "VALIDATION_FAILED"},
+		// No mandarlos no puede borrar la cuenta sin querer: para quitarla se manda null.
+		{"sin la cuenta ni null", strings.Replace(good, `"transfer_account":{"bank_name":" Banco de prueba ","holder_name":"Titular de prueba","clabe":"000000123456789014"},`, "", 1), "/transfer_account", "VALIDATION_FAILED"},
+		{"sin el WhatsApp ni null", strings.Replace(good, `,
+		"whatsapp_phone":"+523120000000"`, "", 1), "/whatsapp_phone", "VALIDATION_FAILED"},
 		{"cuerpo vacío", `{}`, "/cutoff_time", "VALIDATION_FAILED"},
 	}
 	for i, tc := range bad {

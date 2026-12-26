@@ -713,8 +713,8 @@ export interface paths {
         /**
          * Boleto del cliente para seguir su pedido
          * @description Sin sesión: el cliente solo tiene el enlace de su pedido. El boleto abre **solo** el canal
-         *     `tracking.{tracking_token}`. Un enlace que no existe o ya venció (7 días después de entregado) es
-         *     `404 NOT_FOUND`.
+         *     `tracking.{tracking_token}`. Un enlace que no existe o ya venció (7 días después del día de entrega, como en
+         *     `getOrderTracking`) es `404 NOT_FOUND`.
          */
         post: operations["createTrackingRealtimeTicket"];
         delete?: never;
@@ -1585,9 +1585,47 @@ export interface paths {
          *     no marcó su ubicación, la sucursal no tiene tarifario o el punto queda más lejos de lo que lleva. Para recoger,
          *     `delivery` no va.
          *
-         *     La respuesta no trae el id de la orden ni el teléfono; el enlace de seguimiento se agrega en la 1.4.6.
+         *     **El enlace de seguimiento (ADR-0033)** lo genera la app y va en `tracking_token`. El servidor solo guarda su
+         *     huella y no lo devuelve: quien envía ya lo tiene, y un reintento con la misma llave lleva el mismo. Un enlace que
+         *     ya usa otra orden es `400 VALIDATION_FAILED` en `/tracking_token`.
+         *
+         *     La respuesta no trae el id de la orden, el teléfono ni la cuenta para transferir; esa la da `getOrderTracking`.
          */
         post: operations["createOnlineOrder"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/tracking/{tracking_token}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description El token del enlace de seguimiento del pedido (no es el folio). El servidor solo guarda su huella. */
+                tracking_token: components["parameters"]["TrackingToken"];
+            };
+            cookie?: never;
+        };
+        /**
+         * El pedido de un cliente, por su enlace de seguimiento
+         * @description Público (CU-003, ADR-0033). Cómo va el pedido y qué lleva, para la confirmación y la página de seguimiento. La
+         *     pantalla lo pide cada cierto tiempo hasta que exista el tiempo real (1.5).
+         *
+         *     **Qué no trae:** el nombre, el teléfono, el domicilio y las notas del cliente, ni ids internos. El enlace se puede
+         *     reenviar, y quien lo reciba no tiene por qué ver esos datos.
+         *
+         *     **La cuenta para transferir** (`transfer_account`) es la que tiene la sucursal en ese momento, y solo viene si el
+         *     cliente paga por transferencia y todavía le toca pagar: por adelantado, mientras el pedido está `received` o
+         *     `awaiting_transfer`; al recibir, hasta que se entrega. Rechazado o cancelado, no viene.
+         *
+         *     **Vence** 7 días después del día de entrega. Un enlace mal escrito, que no existe o que ya venció es siempre
+         *     `404 NOT_FOUND`. La respuesta no se guarda en caché (`Cache-Control: no-store`).
+         */
+        get: operations["getOrderTracking"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1606,15 +1644,15 @@ export interface paths {
         };
         /**
          * La configuración de los pedidos en línea de la sucursal
-         * @description Permiso `ManageOnlineOrdering` en la sucursal (CU-025). Horarios, hora de corte, formas de pago, si está en pausa
-         *     y los días cerrados de hoy en adelante. Una sucursal que nunca se configuró trae los valores de fábrica y
+         * @description Permiso `ManageOnlineOrdering` en la sucursal (CU-025). Horarios, hora de corte, formas de pago, la cuenta para
+         *     transferir, el WhatsApp, si está en pausa y los días cerrados de hoy en adelante. Una sucursal que nunca se configuró trae los valores de fábrica y
          *     ningún horario: así no recibe pedidos en línea.
          *
          *     El `ETag` es de lo que guarda `saveOnlineOrdering`; pausar o cerrar un día no lo cambia.
          */
         get: operations["getOnlineOrdering"];
         /**
-         * Guardar los horarios, la hora de corte y las formas de pago
+         * Guardar los horarios, las formas de pago, la cuenta para transferir y el WhatsApp
          * @description Permiso `ManageOnlineOrdering` en la sucursal. Reemplaza la configuración completa y aplica de inmediato. No
          *     cancela ni cambia las órdenes ya recibidas.
          *
@@ -1625,6 +1663,10 @@ export interface paths {
          *
          *     **Lo que se podría pedir:** cada modalidad con horarios necesita al menos una forma de pago, y la configuración no
          *     puede ofrecer más de 3000 horas a la vez, sumando días y modalidades. Si no, `400 VALIDATION_FAILED`.
+         *
+         *     **La cuenta para transferir y el WhatsApp** se mandan siempre; `null` los quita. Aplican de inmediato, también a los
+         *     pedidos que ya se están siguiendo. Se puede aceptar transferencia sin cuenta: la pantalla dice entonces que el
+         *     restaurante manda los datos. Una CLABE cuyo dígito verificador no corresponde es `400 VALIDATION_FAILED`.
          *
          *     `If-Match` lleva el `ETag` del `GET`: si alguien guardó después, `412 EDIT_CONFLICT`.
          */
@@ -3059,7 +3101,28 @@ export interface components {
             payment_options: components["schemas"]["PaymentOption"][];
             /** @description Los rangos; vacío si no se reciben pedidos en línea. */
             hours: components["schemas"]["ServiceHours"][];
+            /** @description La cuenta que ven quienes pagan por transferencia; `null` si no se ha puesto. */
+            transfer_account: components["schemas"]["TransferAccount"] | null;
+            /**
+             * @description El WhatsApp de la sucursal para sus clientes; `null` si no tiene, y entonces no se ofrece escribirle. Es aparte
+             *     del teléfono de la sucursal, que puede ser fijo.
+             */
+            whatsapp_phone: components["schemas"]["WhatsappPhone"] | null;
         };
+        /** @description La cuenta de la sucursal para recibir transferencias. La ve cualquier cliente que paga así. */
+        TransferAccount: {
+            /** @description El banco, como lo busca el cliente en su app. Se guarda sin espacios en las orillas. */
+            bank_name: string;
+            /** @description El titular, como aparece al transferir. Se guarda sin espacios en las orillas. */
+            holder_name: string;
+            /** @description La CLABE interbancaria, 18 dígitos sin espacios. El último es su dígito verificador y se comprueba. */
+            clabe: string;
+        };
+        /**
+         * @description Un número de WhatsApp con código de país, sin espacios (E.164).
+         * @example +523120000000
+         */
+        WhatsappPhone: string;
         /** @description La configuración de los pedidos en línea de una sucursal, con la pausa y los días cerrados. */
         OnlineOrdering: {
             /**
@@ -3078,6 +3141,13 @@ export interface components {
             payment_options: components["schemas"]["PaymentOption"][];
             /** @description Los rangos; vacío si no se reciben pedidos en línea. */
             hours: components["schemas"]["ServiceHours"][];
+            /** @description La cuenta que ven quienes pagan por transferencia; `null` si no se ha puesto. */
+            transfer_account: components["schemas"]["TransferAccount"] | null;
+            /**
+             * @description El WhatsApp de la sucursal para sus clientes; `null` si no tiene, y entonces no se ofrece escribirle. Es aparte
+             *     del teléfono de la sucursal, que puede ser fijo.
+             */
+            whatsapp_phone: components["schemas"]["WhatsappPhone"] | null;
             paused: boolean;
             /** @description Los días cerrados de hoy en adelante, en orden. */
             closed_days: components["schemas"]["ClosedDay"][];
@@ -3139,6 +3209,11 @@ export interface components {
             notes?: components["schemas"]["OrderNotes"];
             /** @description El total de los artículos que vio el cliente, sin envío. Si no es el del servidor, `PRICE_CHANGED`. */
             expected_items_total_cents: components["schemas"]["Cents"];
+            /**
+             * @description El enlace de seguimiento de esta orden: `umr_` y 32 bytes al azar en base64url, generados por la app con un
+             *     generador criptográfico. Quien lo tenga puede ver el pedido, así que no se reutiliza ni se registra.
+             */
+            tracking_token: string;
             items: components["schemas"]["OnlineOrderItemInput"][];
         };
         /** @description Una opción elegida, con el nombre que tenía al pedir. */
@@ -3180,6 +3255,62 @@ export interface components {
             total_cents: components["schemas"]["Cents"];
             created_at: components["schemas"]["Timestamp"];
             items: components["schemas"]["OnlineOrderItem"][];
+        };
+        /** @description La sucursal que prepara el pedido, con lo necesario para volver a su página o escribirle. */
+        TrackedBranch: {
+            name: string;
+            /** @description Su dirección pública; `null` si ya no tiene página. */
+            slug: components["schemas"]["StorefrontSlugValue"] | null;
+            address: string | null;
+            phone: string | null;
+            /**
+             * @description El WhatsApp de la sucursal para sus clientes; `null` si no tiene, y entonces no se ofrece escribirle. Es aparte
+             *     del teléfono de la sucursal, que puede ser fijo.
+             */
+            whatsapp_phone: components["schemas"]["WhatsappPhone"] | null;
+        };
+        /** @description Un artículo del pedido, con el nombre y el precio congelados y sin la nota del cliente. */
+        TrackedItem: {
+            product_name: string;
+            variant_name: string;
+            options: components["schemas"]["OnlineOrderOption"][];
+            quantity: number;
+            line_total_cents: components["schemas"]["Cents"];
+        };
+        /**
+         * @description El pedido como lo ve quien tiene su enlace (`getOrderTracking`): sin datos de la persona ni ids internos. La hora
+         *     prometida, lo que falta pagar, el motivo de un rechazo y la hora de cada paso se agregan en la 1.5.2.
+         */
+        OrderTracking: {
+            folio: string;
+            status: components["schemas"]["TrackingStatus"];
+            /**
+             * @description Sube con cada cambio del pedido que ve el cliente. La pantalla descarta una respuesta con una menor a la que ya
+             *     enseña, para no regresar a un estado anterior. No es la `version` de los eventos, que es la de su formato.
+             */
+            revision: number;
+            /** @description La hora del servidor, para decir «hoy» o «mañana» sin usar el reloj del celular. */
+            now: components["schemas"]["Timestamp"];
+            created_at: components["schemas"]["Timestamp"];
+            /** @description La zona horaria de la sucursal (IANA); las horas se enseñan en ella. */
+            timezone: string;
+            /** @description El día de operación en que se entrega. */
+            delivery_date: components["schemas"]["BusinessDate"];
+            /** @description La hora elegida; `null` si es lo antes posible. */
+            scheduled_for: components["schemas"]["Timestamp"] | null;
+            service_mode: components["schemas"]["OnlineServiceMode"];
+            restaurant: components["schemas"]["StorefrontRestaurant"];
+            branch: components["schemas"]["TrackedBranch"];
+            payment: components["schemas"]["PaymentChoice"];
+            /** @description A dónde transferir; `null` si no paga así, si ya no le toca pagar o si la sucursal no ha puesto su cuenta. */
+            transfer_account: components["schemas"]["TransferAccount"] | null;
+            currency: components["schemas"]["Currency"];
+            items_total_cents: components["schemas"]["Cents"];
+            /** @description El envío; `null` a domicilio mientras esté por confirmar y `0` para recoger. */
+            delivery_fee_cents: components["schemas"]["Cents"] | null;
+            /** @description Los artículos más el envío, si ya se conoce. */
+            total_cents: components["schemas"]["Cents"];
+            items: components["schemas"]["TrackedItem"][];
         };
         /**
          * @description Un punto del mapa en grados (WGS 84), como lo dan el GPS y los mapas. Se guarda con 6 decimales (unos 11 cm). El de un
@@ -5902,6 +6033,32 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
+            500: components["responses"]["InternalError"];
+        };
+    };
+    getOrderTracking: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description El token del enlace de seguimiento del pedido (no es el folio). El servidor solo guarda su huella. */
+                tracking_token: components["parameters"]["TrackingToken"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description El pedido, como lo puede ver quien tiene el enlace. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrderTracking"];
+                };
+            };
+            404: components["responses"]["NotFound"];
             500: components["responses"]["InternalError"];
         };
     };

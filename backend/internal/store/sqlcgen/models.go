@@ -225,6 +225,34 @@ type BranchSetting struct {
 	UpdatedAt pgtype.Timestamptz
 	// Quién hizo el último cambio (users.id); nulo si lo hizo la semilla o el sistema.
 	UpdatedBy *uuid.UUID
+	// WhatsApp de la sucursal para sus clientes, con código de país (+523120000000); nulo si no tiene y no se ofrece escribirle. Es aparte de branches.phone, que puede ser fijo. Cambia con online_version.
+	WhatsappPhone pgtype.Text
+}
+
+// La cuenta que una sucursal enseña a los clientes que pagan por transferencia (ADR-0033). Una vigente por sucursal; al cambiarla, la anterior se archiva y queda quién lo hizo. RLS por empresa.
+type BranchTransferAccount struct {
+	// Identificador (UUIDv7).
+	ID uuid.UUID
+	// Empresa (companies.id).
+	CompanyID uuid.UUID
+	// La sucursal (branches.id, de la misma empresa).
+	BranchID uuid.UUID
+	// Banco, como lo busca el cliente en su app; hasta 60 caracteres.
+	BankName string
+	// Titular, como aparece al transferir; hasta 120 caracteres.
+	HolderName string
+	// CLABE interbancaria, 18 dígitos. El último es su dígito verificador y lo revisa Go antes de guardar.
+	Clabe string
+	// Cuándo se cambió por otra o se quitó; nulo si está vigente.
+	ArchivedAt pgtype.Timestamptz
+	// Cuándo se creó la fila (UTC).
+	CreatedAt pgtype.Timestamptz
+	// Última modificación de la fila (UTC).
+	UpdatedAt pgtype.Timestamptz
+	// Quién la puso (users.id); nulo si lo hizo la semilla o el sistema.
+	CreatedBy *uuid.UUID
+	// Quién la cambió o la quitó (users.id); nulo si está vigente o si lo hizo la semilla o el sistema.
+	ArchivedBy *uuid.UUID
 }
 
 // Sección del menú de una empresa (Ceviches, Micheladas, Refrescos). RLS por empresa.
@@ -759,6 +787,8 @@ type Order struct {
 	CreatedAt pgtype.Timestamptz
 	// Última modificación de la fila (UTC).
 	UpdatedAt pgtype.Timestamptz
+	// Huella SHA-256 (hexadecimal) del enlace de seguimiento del cliente (umr_…), única en todo Umami. El enlace no se guarda. Nula si la orden no vino de la web o si es anterior a la sesión 1.4.6. ADR-0033.
+	TrackingTokenHash pgtype.Text
 }
 
 // Un artículo de la orden, con id propio: dos aguachiles con distinto picor son dos filas. Los nombres y el precio son los del momento en que se pidió. RLS por empresa.

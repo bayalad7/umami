@@ -160,40 +160,42 @@ func (q *Queries) CreateDelivery(ctx context.Context, arg CreateDeliveryParams) 
 const createOnlineOrder = `-- name: CreateOnlineOrder :one
 INSERT INTO orders (company_id, branch_id, folio, business_date, delivery_date, channel, service_mode, status, scheduled_for,
   payment_method, payment_timing, customer_name, customer_phone, customer_phone_key, notes, currency, items_total_cents,
-  delivery_fee_cents, total_cents, menu_version, idempotency_key, request_hash, created_at, updated_at)
+  delivery_fee_cents, total_cents, menu_version, idempotency_key, request_hash, tracking_token_hash, created_at, updated_at)
 VALUES ($1, $2, $3, $4, $5, 'web',
   $6, 'received', $7, $8, $9,
   $10, $11, $12, $13, $14,
   $15, $16, $17, $18,
-  $19, $20, $21, $21)
+  $19, $20, $21, $22, $22)
 RETURNING id
 `
 
 type CreateOnlineOrderParams struct {
-	CompanyID        uuid.UUID
-	BranchID         uuid.UUID
-	Folio            string
-	BusinessDate     pgtype.Date
-	DeliveryDate     pgtype.Date
-	ServiceMode      string
-	ScheduledFor     pgtype.Timestamptz
-	PaymentMethod    pgtype.Text
-	PaymentTiming    pgtype.Text
-	CustomerName     pgtype.Text
-	CustomerPhone    pgtype.Text
-	CustomerPhoneKey pgtype.Text
-	Notes            pgtype.Text
-	Currency         string
-	ItemsTotalCents  int64
-	DeliveryFeeCents pgtype.Int8
-	TotalCents       int64
-	MenuVersion      int32
-	IdempotencyKey   pgtype.Text
-	RequestHash      pgtype.Text
-	CreatedAt        pgtype.Timestamptz
+	CompanyID         uuid.UUID
+	BranchID          uuid.UUID
+	Folio             string
+	BusinessDate      pgtype.Date
+	DeliveryDate      pgtype.Date
+	ServiceMode       string
+	ScheduledFor      pgtype.Timestamptz
+	PaymentMethod     pgtype.Text
+	PaymentTiming     pgtype.Text
+	CustomerName      pgtype.Text
+	CustomerPhone     pgtype.Text
+	CustomerPhoneKey  pgtype.Text
+	Notes             pgtype.Text
+	Currency          string
+	ItemsTotalCents   int64
+	DeliveryFeeCents  pgtype.Int8
+	TotalCents        int64
+	MenuVersion       int32
+	IdempotencyKey    pgtype.Text
+	RequestHash       pgtype.Text
+	TrackingTokenHash pgtype.Text
+	CreatedAt         pgtype.Timestamptz
 }
 
-// Una orden de la web, recién recibida. Si la llave ya se usó en la sucursal, falla con 23505 en orders_idempotency_key.
+// Una orden de la web, recién recibida. Si la llave ya se usó en la sucursal, falla con 23505 en orders_idempotency_key; si el
+// enlace de seguimiento ya es de otra orden, en orders_tracking_token_key.
 func (q *Queries) CreateOnlineOrder(ctx context.Context, arg CreateOnlineOrderParams) (uuid.UUID, error) {
 	row := q.db.QueryRow(ctx, createOnlineOrder,
 		arg.CompanyID,
@@ -216,6 +218,7 @@ func (q *Queries) CreateOnlineOrder(ctx context.Context, arg CreateOnlineOrderPa
 		arg.MenuVersion,
 		arg.IdempotencyKey,
 		arg.RequestHash,
+		arg.TrackingTokenHash,
 		arg.CreatedAt,
 	)
 	var id uuid.UUID

@@ -59,7 +59,14 @@ export function renderApp(path: string, handler: FakeHandler) {
         idempotencyKey: request.headers.get('Idempotency-Key'),
       };
       requests.push(received);
-      const answer = await handler(requested, received);
+      // Como el `fetch` de verdad: si la app cancela la petición (se tardó demasiado), falla aunque el servidor no conteste.
+      const { signal } = request;
+      const cancelled = new Promise<never>((_, reject) => {
+        signal.addEventListener('abort', () => {
+          reject(signal.reason as Error);
+        });
+      });
+      const answer = await Promise.race([handler(requested, received), cancelled]);
       if (answer === 'offline') throw new TypeError('Failed to fetch');
       return new Response(answer.body === undefined ? null : JSON.stringify(answer.body), {
         status: answer.status,

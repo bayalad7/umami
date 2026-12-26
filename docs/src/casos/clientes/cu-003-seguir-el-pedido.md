@@ -1,6 +1,7 @@
 # CU-003 · Seguir el pedido y recibir avisos
 
-- **Rol:** Cliente · **Canal / modalidad:** web y WhatsApp / recoger y domicilio · **Sprint:** 1.4 y 1.5 · **Estado:** Validado con El Machín
+- **Rol:** Cliente · **Canal / modalidad:** web y WhatsApp / recoger y domicilio · **Sprint:** 1.4 y 1.5 · **Estado:** Validado con El
+  Machín; la página, implementada en la 1.4.6 (los estados de cocina y reparto, en la 1.5.2)
 
 ## Situación
 
@@ -21,7 +22,8 @@ recoger o cuando se va a tardar. Con Umami, la página de seguimiento y los mens
      avisamos.»
    - Domicilio, ya en camino: «Tu pedido #132 va en camino. Llega entre 14:00 y 14:10.»
 5. Si se retrasa: «Tu pedido #132 va a tardar un poco más. Llega entre 14:30 y 14:40.» (CU-030).
-6. Desde la página puede escribir por WhatsApp o pedir factura (CU-019).
+6. Desde la página puede escribir por WhatsApp o, desde la 3.1, pedir factura (CU-019).
+7. Si paga por transferencia, ve ahí mismo el banco, el titular y la CLABE, con «Copiar CLABE», y el total.
 
 ## Reglas
 
@@ -29,13 +31,26 @@ recoger o cuando se va a tardar. Con Umami, la página de seguimiento y los mens
   Benjamín.
 - En la fase 1 los avisos se mandan con un enlace de WhatsApp preparado que el personal toca para enviar; la
   WhatsApp Business Cloud API para mandarlos solos se decide después.
-- El seguimiento se abre con un enlace que no se puede adivinar (no basta el folio).
+- El seguimiento se abre con un enlace que no se puede adivinar (no basta el folio). Vence 7 días después del día de entrega
+  (ADR-0033).
+- **El enlace se puede reenviar:** la página no enseña nombre, teléfono, domicilio ni notas.
+- **La cuenta solo se ve mientras toca pagar.** Con el envío por confirmar, la página pide no transferir todavía. Si el pedido se
+  rechaza o se cancela, la cuenta desaparece y dice que, si ya transfirió, le escriba al restaurante.
+- La página se actualiza sola cada 15 segundos mientras está a la vista, o cada minuto si el pedido es para otro día.
+- **Hoy** el paso «Recibido» es el único con hora, y no hay hora estimada (P-114).
 
 ## Qué puede salir mal
 
-- Se pierde la conexión: la página se actualiza sola al volver; nunca muestra un estado anterior al real.
+- Se pierde la conexión: la página dice de qué hora es lo que se ve y se actualiza sola al volver; nunca muestra un estado
+  anterior al que ya enseñó.
+- El enlace está incompleto o ya venció: «No encontramos este pedido». Si vence con la página abierta, la página lo dice y deja lo
+  último que supo.
+- El restaurante no ha puesto su cuenta: la página dice que le manda los datos al confirmar.
 
 ## Resultado esperado (lo que la prueba comprueba)
 
 - Cada cambio de estado de la orden produce el evento y el texto correcto para el cliente según la modalidad.
 - El enlace de seguimiento no expone datos de otra orden ni de otra sucursal.
+- `httpapi/tracking_test.go` y `store/tracking_test.go`: el enlace con PostgreSQL real, qué no trae, cuándo sale la cuenta y
+  cuándo vence.
+- `TrackingPage.test.tsx` y `describe.test.ts`: cada estado en palabras, en las dos modalidades, y la respuesta atrasada.

@@ -86,6 +86,8 @@ mano) y su **única acción principal** (el único botón `primary`).
 - **Tamaño:** celular, 390 × 844.
 - **A un metro:** folio grande, estado actual con ícono y texto, hora estimada y lo que falta pagar.
 - **Acción principal:** ninguna (el pedido ya va); acciones secundarias: escribir por WhatsApp y pedir factura.
+- **Cómo quedó (1.4.6):** igual al boceto, con lo que se pidió y los datos para transferir. El botón dice «Escribir por WhatsApp»
+  para caber en 360 px. La hora estimada llega en la 1.5.2 y «Pedir factura», en la 3.1.
 
 ## Mesero (tablet)
 

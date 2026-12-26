@@ -10,6 +10,7 @@ import (
 
 	"uuid" // Ids.
 
+	"github.com/bayalad7/umami/backend/internal/auth"
 	"github.com/bayalad7/umami/backend/internal/businessday"
 	"github.com/bayalad7/umami/backend/internal/catalog"
 	"github.com/bayalad7/umami/backend/internal/idempotency"
@@ -18,7 +19,7 @@ import (
 	"github.com/bayalad7/umami/backend/internal/text"
 )
 
-// POST /v1/branches/{branch_id}/orders (contrato 0.10.0, sesiones 1.4.3 y 1.4.5; CU-001, CU-002, CU-034 y CU-035): el pedido que
+// POST /v1/branches/{branch_id}/orders (contrato 0.11.0, sesiones 1.4.3, 1.4.5 y 1.4.6; CU-001, CU-002, CU-034 y CU-035): el pedido que
 // envía el cliente, sin sesión. Aquí se lee y se responde; si se acepta lo decide ordering.Service.
 
 // withOrders devuelve el handler solo si hay servicio de órdenes y MenuStore (de ahí sale la sucursal); si no, nil.
@@ -52,10 +53,12 @@ type onlineOrderInput struct {
 		Location    nullable[geoPointInput] `json:"location"`
 		ExpectedFee nullable[int64]         `json:"expected_fee_cents"`
 	} `json:"delivery"`
-	Payment            ordering.Payment       `json:"payment"`
-	Notes              *string                `json:"notes"`
-	ExpectedItemsTotal *int64                 `json:"expected_items_total_cents"`
-	Items              []onlineOrderItemInput `json:"items"`
+	Payment            ordering.Payment `json:"payment"`
+	Notes              *string          `json:"notes"`
+	ExpectedItemsTotal *int64           `json:"expected_items_total_cents"`
+	// TrackingToken es el enlace de seguimiento que generó el celular. Aquí se cambia por su huella y no se guarda.
+	TrackingToken string                 `json:"tracking_token"`
+	Items         []onlineOrderItemInput `json:"items"`
 }
 
 type onlineOrderOptionJSON struct {
@@ -185,6 +188,10 @@ func (in onlineOrderInput) request() (ordering.PlaceRequest, []FieldError) {
 	} else {
 		req.ExpectedTotalCents = *in.ExpectedItemsTotal
 	}
+	if !auth.WellFormed(auth.PrefixTracking, in.TrackingToken) {
+		bad("/tracking_token", "Manda el enlace de seguimiento: umr_ y 32 bytes al azar en base64url.")
+	}
+	req.TrackingHash = auth.HashToken(in.TrackingToken)
 	if len(in.Items) == 0 || len(in.Items) > ordering.MaxItems {
 		bad("/items", "El pedido lleva de 1 a 100 artículos.")
 		return req, errs
@@ -251,6 +258,9 @@ func (h *handlers) orderError(w http.ResponseWriter, r *http.Request, branch cat
 	switch {
 	case errors.Is(err, ordering.ErrKeyReused):
 		p.Code, p.Title, p.Detail = CodeIdempotencyKeyReused, "Llave usada con otro pedido", "Esta Idempotency-Key ya se usó con otro pedido: genera una nueva para este."
+	case errors.Is(err, ordering.ErrTrackingTaken):
+		h.badRequest(w, r, FieldError{Pointer: "/tracking_token", Code: CodeValidationFailed, Message: "Ese enlace de seguimiento ya es de otro pedido: genera uno nuevo."})
+		return
 	case errors.Is(err, ordering.ErrPaused):
 		p.Code, p.Title, p.Detail = CodeOnlineOrdersPaused, "Por ahora no recibimos pedidos", "El restaurante pausó los pedidos en línea. Intenta más tarde."
 	case errors.Is(err, ordering.ErrPaymentNotAccepted):

@@ -14,6 +14,9 @@ const (
 	PrefixSession = "ums_"
 	// PrefixInvitation es el del enlace de una invitación por correo (CU-040, sesión 1.3.4).
 	PrefixInvitation = "umi_"
+	// PrefixTracking es el del enlace de seguimiento de un pedido. Es el único que no crea el servidor: lo genera el
+	// celular del cliente y lo manda con el pedido (ADR-0033, sesión 1.4.6).
+	PrefixTracking = "umr_"
 )
 
 // tokenBytes son los bytes al azar de un token: 256 bits, el doble de lo que pide OWASP para un token propio.

@@ -8,6 +8,8 @@
  * - `elMachin`: el menú de El Machín (16 productos en 9 secciones), con un amarillo de poco contraste (`#facc15`) y la
  *   tostiaguachile agotada. La guarda `TestStorefrontPageWithTheElMachinMenu`.
  *
+ * El pedido de `savedTracking` también es una respuesta real.
+ *
  * @packageDocumentation
  */
 
@@ -15,25 +17,29 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 import type { Storefront } from '../storefront/api';
+import type { Tracking } from '../tracking/api';
 
 /**
  * Lee el cuerpo de una respuesta guardada. `import.meta.dirname` es la carpeta de este archivo en el disco (con jsdom,
  * `import.meta.url` no es una dirección `file:` y no sirve para leer archivos).
  */
-function fixture(name: string): Storefront {
+function fixture(name: string): unknown {
   const path = resolve(
     import.meta.dirname,
     `../../../../contracts/fixtures/responses/${name}.json`,
   );
-  // El archivo trae método, ruta, código y cuerpo; la página es el cuerpo.
-  return (JSON.parse(readFileSync(path, 'utf8')) as { body: Storefront }).body;
+  // El archivo trae método, ruta, código y cuerpo; aquí solo importa el cuerpo.
+  return (JSON.parse(readFileSync(path, 'utf8')) as { body: unknown }).body;
 }
 
 /** La página de la taquería (sucursal Centro, dirección `tacos-del-centro`). */
-export const taqueria: Storefront = fixture('get-storefront-page-200');
+export const taqueria: Storefront = fixture('get-storefront-page-200') as Storefront;
 
 /** La página de El Machín (sucursal Matriz, dirección `mariscos-ficticios`). */
-export const elMachin: Storefront = fixture('get-storefront-page-el-machin-200');
+export const elMachin: Storefront = fixture('get-storefront-page-el-machin-200') as Storefront;
+
+/** Un pedido por su enlace: a domicilio, por transferencia y con el envío por confirmar (`TestTracking…` en httpapi). */
+export const savedTracking: Tracking = fixture('get-tracking-200') as Tracking;
 
 /**
  * La página inventada que trae todo lo que las respuestas guardadas no: logo, domicilio, teléfono, fotos, descripciones,

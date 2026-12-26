@@ -225,8 +225,9 @@ tacto y el lector de pantalla; desde la sesión 1.3.4 también son las piezas de
 | Componente | Para qué | Reglas |
 |---|---|---|
 | `Button` | La acción con texto (verbo + objeto) | Una sola `primary` por pantalla; `isPending` ignora más toques (evita cobros dobles); `size="staff"` 48 px, `"customer"` 44 px |
+| `LinkButton` | Un enlace con aspecto de botón, para salir de la app o abrir otra (WhatsApp) (1.4.6) | `href` obligatorio; para hacer algo en la misma pantalla se usa `Button`: el celular y el lector de pantalla los tratan distinto |
 | `IconButton` | Acción de solo ícono | `label` obligatorio (lector de pantalla y pruebas) |
-| `StatusBadge` | Uno de los cinco estados de operación | Color + ícono + texto, siempre; `size="lg"` en cocina |
+| `StatusBadge` | Uno de los cinco estados de operación | Color + ícono + texto, siempre; `size="lg"` en cocina; `label` e `icon` cambian el texto cuando el cliente lo llama distinto («Listo para recoger», «En camino»), nunca el color (1.4.6) |
 | `LateBadge` | La condición «retrasado» | Va junto a la insignia del estado, nunca en su lugar; `minutes` se lee «Retrasado · +8 min» |
 | `TextField` | Campo de texto | Etiqueta obligatoria (el marcador no la sustituye); `errorMessage` marca el campo inválido, con ícono y texto; `size` como en `Button` |
 | `ChoiceGroup` y `Choice` | Opciones elegibles, de una (`single`) o de varias (`multiple`) | La elección siempre es una lista; elegida lleva palomita y negritas, no solo color; `extraCents` llega calculado y con 0 no se escribe; deshabilitada se ve con fondo hundido y tinta secundaria, nunca con transparencia; `soldOut` dice «Agotado» con ícono; `isClearable` deja quitar la elegida en `single` (casillas que se reemplazan), para las preguntas opcionales (1.4.2) |

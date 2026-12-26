@@ -27,7 +27,7 @@ bartender, `REP` repartidor.
 | `ManageMenu` | ✔ | — | — | — | — | — | Editar el menú de la empresa y sus ajustes en la sucursal: qué vende, sus precios propios y sus estaciones (CU-022; desde la 1.3.2) |
 | `MarkUnavailable` | ✔ | ✔ | — | ✔ | ✔ | — | Marcar productos u opciones agotados y volver a ofrecerlos (CU-011; desde la 1.3.2) |
 | `ManageStorefront` | ✔ | — | — | — | — | — | La página de pedidos: la marca del restaurante (logo y color) y la dirección pública de la sucursal (ADR-0029; desde la 1.4.1) |
-| `ManageOnlineOrdering` | ✔ | — | — | — | — | — | Los pedidos en línea de la sucursal: horarios, hora de corte, formas de pago, días cerrados y pausa (CU-025, ADR-0030; desde la 1.4.3) |
+| `ManageOnlineOrdering` | ✔ | — | — | — | — | — | Los pedidos en línea de la sucursal: horarios, hora de corte, formas de pago, días cerrados y pausa (CU-025, ADR-0030; desde la 1.4.3), y la cuenta para transferir y el WhatsApp (ADR-0033; desde la 1.4.6) |
 | `ManageDelivery` | ✔ | — | — | — | — | — | El tarifario de envío de la sucursal y su punto de partida (CU-017, ADR-0032; desde la 1.4.5) |
 | `SetRainRate` | ✔ | ✔ | — | — | — | — | Ver, encender y apagar la tarifa de lluvia del envío (CU-017; desde la 1.4.5) |
 
@@ -37,7 +37,8 @@ Toda operación de `contracts/openapi.yaml` declara qué pide, también las que 
 decide junto con el contrato. La tabla completa, generada por la prueba de Go `TestRouteTableIsExported`, está en
 `contracts/fixtures/routes.json`; el router registra las rutas **desde esa misma tabla** (`backend/internal/httpapi/
 routes.go`), así que no puede existir una ruta sin permiso declarado. La única excepción son las páginas de la web de
-pedidos que sirve la API con `UMAMI_PEDIDOS_DIR` (`GET /`, `GET /{slug}` y `GET /assets/…`, desde la 1.4.1): no son
+pedidos que sirve la API con `UMAMI_PEDIDOS_DIR` (`GET /`, `GET /{slug}` y `GET /assets/…`, desde la 1.4.1, y
+`GET /seguimiento/{enlace}`, desde la 1.4.6): no son
 operaciones de la API sino HTML y archivos, públicos y de solo lectura, con los mismos datos que la ruta pública
 `GET /v1/storefronts/{slug}` (ADR-0029 §4, [Arquitectura](arquitectura.md)).
 

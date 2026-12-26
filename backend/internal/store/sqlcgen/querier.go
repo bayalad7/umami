@@ -29,6 +29,8 @@ type Querier interface {
 	// Agrega un impuesto trasladado a un perfil: impuesto (c_Impuesto), tipo de factor (c_TipoFactor) y, si no es Exento,
 	// el renglón de c_TasaOCuota y su valor en millonésimas. Antes de guardar se revisa con catalog.ValidateTaxProfile.
 	AddTaxProfileLine(ctx context.Context, arg AddTaxProfileLineParams) (uuid.UUID, error)
+	// Pone la cuenta de la sucursal. Si la vigente ya es esta (ArchiveOtherTransferAccount no la archivó), no hace nada.
+	AddTransferAccount(ctx context.Context, arg AddTransferAccountParams) error
 	// Hace que un grupo se pregunte en una presentación (si un grupo no tiene ninguna, aplica a todas). Si ya se había
 	// quitado, lo reactiva.
 	ApplyGroupToVariant(ctx context.Context, arg ApplyGroupToVariantParams) error
@@ -48,6 +50,8 @@ type Querier interface {
 	ArchiveOptionGroups(ctx context.Context, arg ArchiveOptionGroupsParams) error
 	// Archiva opciones de la empresa por id.
 	ArchiveOptions(ctx context.Context, arg ArchiveOptionsParams) error
+	// Archiva la cuenta vigente de la sucursal si no es exactamente esta (con valores nulos, siempre: se quita).
+	ArchiveOtherTransferAccount(ctx context.Context, arg ArchiveOtherTransferAccountParams) error
 	// Archiva todas las formas de pago de una sucursal; después se reactivan las que se siguen aceptando.
 	ArchivePaymentOptions(ctx context.Context, arg ArchivePaymentOptionsParams) error
 	// Quita todas las presentaciones a las que aplican los grupos de un producto (el guardado las vuelve a poner con
@@ -115,7 +119,8 @@ type Querier interface {
 	// Guarda una versión del menú completo. version es la siguiente de la empresa: quien llama tiene que haber tomado antes
 	// el candado del menú de la empresa (LockCompanyMenu), o dos guardados a la vez tomarían el mismo número (P-059).
 	CreateMenuSnapshot(ctx context.Context, arg CreateMenuSnapshotParams) (CreateMenuSnapshotRow, error)
-	// Una orden de la web, recién recibida. Si la llave ya se usó en la sucursal, falla con 23505 en orders_idempotency_key.
+	// Una orden de la web, recién recibida. Si la llave ya se usó en la sucursal, falla con 23505 en orders_idempotency_key; si el
+	// enlace de seguimiento ya es de otra orden, en orders_tracking_token_key.
 	CreateOnlineOrder(ctx context.Context, arg CreateOnlineOrderParams) (uuid.UUID, error)
 	// Agrega una respuesta a un grupo, con su recargo (0 si no cambia el precio).
 	CreateOption(ctx context.Context, arg CreateOptionParams) (uuid.UUID, error)
@@ -161,7 +166,8 @@ type Querier interface {
 	GetBranchDevice(ctx context.Context, arg GetBranchDeviceParams) (GetBranchDeviceRow, error)
 	// La configuración de los pedidos en línea de una sucursal (CU-025, ADR-0030, sesión 1.4.3). Todas filtran por
 	// company_id además de RLS (ADR-0011: doble candado).
-	// La configuración de una sucursal; pgx.ErrNoRows si nunca se guardó (valen los valores de fábrica).
+	// La configuración de una sucursal, con su cuenta vigente para transferir; pgx.ErrNoRows si nunca se guardó (valen los
+	// valores de fábrica).
 	GetBranchOrderingSettings(ctx context.Context, arg GetBranchOrderingSettingsParams) (GetBranchOrderingSettingsRow, error)
 	// La empresa por su id; pgx.ErrNoRows si no existe o no es la declarada en la transacción.
 	GetCompany(ctx context.Context, id uuid.UUID) (GetCompanyRow, error)
@@ -194,6 +200,11 @@ type Querier interface {
 	GetOrderByKey(ctx context.Context, arg GetOrderByKeyParams) (GetOrderByKeyRow, error)
 	// Una estación de la sucursal; pgx.ErrNoRows si no existe o es de otra sucursal o empresa.
 	GetStation(ctx context.Context, arg GetStationParams) (GetStationRow, error)
+	// La sucursal que prepara la orden: su marca, cómo escribirle, su reloj y su cuenta vigente para transferir. Una sucursal
+	// archivada también sale: el cliente todavía puede tener un pedido ahí.
+	GetTrackedBranch(ctx context.Context, arg GetTrackedBranchParams) (GetTrackedBranchRow, error)
+	// La orden sin los datos de la persona: nombre, teléfono, domicilio y notas no se leen.
+	GetTrackedOrder(ctx context.Context, arg GetTrackedOrderParams) (GetTrackedOrderRow, error)
 	// Una persona por su id; pgx.ErrNoRows si no existe o no tiene asignación en la empresa declarada.
 	GetUser(ctx context.Context, id uuid.UUID) (User, error)
 	// Da un rol a una asignación. Si ya lo tuvo y se le quitó, lo reactiva (no crea otra fila).
@@ -356,6 +367,11 @@ type Querier interface {
 	// La empresa y la sucursal de una dirección pública (función SECURITY DEFINER de la migración 00013); sin fila
 	// (pgx.ErrNoRows) si ninguna sucursal abierta la tiene. La usa la página pública, que no tiene sesión.
 	OpenStorefront(ctx context.Context, slug string) (OpenStorefrontRow, error)
+	// El seguimiento del pedido por su enlace (CU-003, ADR-0033, sesión 1.4.6). Todas filtran por company_id además de RLS
+	// (ADR-0011: doble candado), salvo OpenTracking, que es la puerta antes de saber la empresa.
+	// La empresa, la sucursal y la orden de la huella de un enlace (función SECURITY DEFINER de la migración 00018); sin fila
+	// (pgx.ErrNoRows) si no existe. La usa la página de seguimiento, que no tiene sesión.
+	OpenTracking(ctx context.Context, tokenHash string) (OpenTrackingRow, error)
 	// Si la opción existe en la empresa y no está archivada.
 	OptionExists(ctx context.Context, arg OptionExistsParams) (bool, error)
 	// Vuelve a dar de alta a quien se fue y regresa: reactiva su misma asignación (UNIQUE (user_id,
@@ -386,7 +402,7 @@ type Querier interface {
 	RevokeRole(ctx context.Context, arg RevokeRoleParams) (int64, error)
 	// Si la regla existe en la empresa y está activa.
 	RuleIsActive(ctx context.Context, arg RuleIsActiveParams) (bool, error)
-	// Guarda corte, minutos y días si nadie guardó después de la versión que leyó la pantalla; 0 filas si alguien lo hizo.
+	// Guarda corte, minutos, días y WhatsApp si nadie guardó después de la versión que leyó la pantalla; 0 filas si alguien lo hizo.
 	// La fila queda con candado hasta el final de la transacción: otro guardado espera y después ve la versión nueva.
 	SaveBranchOrderingSettings(ctx context.Context, arg SaveBranchOrderingSettingsParams) (int64, error)
 	// Guarda la configuración si nadie guardó después de la versión que leyó la pantalla; 0 filas si alguien lo hizo. Sin

@@ -5,7 +5,7 @@ decisión y sus alternativas están en el [ADR-0026](../adr/0026-autenticacion-s
 exactas, en `contracts/openapi.yaml` (etiquetas Autenticación, Invitaciones, Dispositivos, Autorizaciones y Tiempo
 real).
 
-## Qué está implementado (sprints 1.2 y 1.3)
+## Qué está implementado (sprints 1.2 a 1.4)
 
 | Parte | Estado | Dónde |
 |---|---|---|
@@ -16,6 +16,7 @@ real).
 | Autorización en modo **remoto** (`grant`, `deny`, `claim`, avisos en tiempo real) | Diseñado; hoy responde `400` en `/mode` | Sesión 2.2.3 (P-066) |
 | Invitaciones por correo: invitar, ver la invitación y aceptarla con la cuenta que ya existe o creando la contraseña | Implementado (1.3.4, CU-040) | `internal/auth/invitations.go`, `/v1/invitations/*`, migración `00012`; pantalla `/invitacion` de `apps/web` |
 | Pantallas de entrada en `apps/web`: correo y contraseña, elegir empresa y sucursal, la tablet (emparejar, «¿Quién eres?», PIN y cambio del PIN temporal) y las guardas por rol | Implementado (1.3.4) | `apps/web/src/screens/`, `access.ts`, `router.tsx`; `PinPad` de `@umami/ui` ([ADR-0027](../adr/0027-apps-web-base.md)) |
+| El enlace de seguimiento del cliente | Implementado (1.4.6, CU-003) | `internal/httpapi/tracking.go`, `/v1/tracking/*`, migración `00018`; página `/seguimiento/{enlace}` de `apps/pedidos` ([ADR-0033](../adr/0033-confirmacion-y-seguimiento-del-pedido.md)) |
 | Boletos del WebSocket | Diseñado | Sesión 1.5.1 |
 | Código del cliente por WhatsApp o SMS, segundo factor | Diseñado o pendiente | «Lo que todavía no existe», abajo |
 
@@ -34,15 +35,17 @@ Las duraciones son las de fábrica y se confirman con la operación real (P-035)
 
 Todo token es un texto al azar de 256 bits con un prefijo que dice qué es: `ums_` sesión, `umd_` dispositivo, `uma_`
 autorización, `umt_` boleto del WebSocket, `umi_` invitación y `umr_` seguimiento. **El servidor nunca guarda el token**,
-solo su huella SHA-256: con una copia robada de la base no se puede entrar.
+solo su huella SHA-256: con una copia robada de la base no se puede entrar. Los genera el servidor, menos el de seguimiento, que
+lo genera el celular del cliente.
 
 | App | Dónde guarda la sesión | Por qué |
 |---|---|---|
 | `apps/web` y escritorio | Cookie `__Host-umami_session` (`HttpOnly`, `Secure`, `SameSite=Strict`) | JavaScript no la puede leer: un error de XSS no se lleva la sesión |
 | Dispositivo emparejado (web) | Además, la cookie `__Host-umami_device` | Se queda aunque la persona cambie |
 | Expo | `expo-secure-store` (llavero del sistema) y `Authorization: Bearer` | Las apps nativas no usan cookies del navegador |
+| Cliente (`apps/pedidos`) | El enlace de seguimiento, en `localStorage`, con su último pedido | No es una sesión: solo abre ese pedido, sin datos de la persona, y vence. Así el cliente lo encuentra al volver |
 
-Ningún token se guarda en `localStorage`.
+Ningún otro token se guarda en `localStorage`.
 
 ## Iniciar sesión con correo
 
@@ -255,6 +258,39 @@ Si el administrador no está, la tablet pide la autorización en modo `remote`: 
 aprueba desde su dispositivo con su PIN o su contraseña, a la tablet le llega `approval.granted` y recoge el token con
 `…/claim`. Esa variante llega en la 2.2.3 (P-066); mientras, `mode: remote` responde `400 VALIDATION_FAILED`.
 
+## Seguir un pedido sin cuenta (CU-003)
+
+Implementado en la 1.4.6 ([ADR-0033](../adr/0033-confirmacion-y-seguimiento-del-pedido.md)). El enlace lo genera el celular
+**antes** de mandar el pedido. Por eso no importa si la respuesta se pierde: el cliente ya lo tiene.
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant C as Celular del cliente
+    participant API as API (Go)
+    participant DB as PostgreSQL
+
+    Note over C: genera la llave y el enlace umr_…<br/>y los guarda con el pedido
+    C->>API: POST …/orders con la llave y el enlace
+    API->>DB: guarda la orden con la huella del enlace
+    API--xC: 201, pero la respuesta se pierde
+    Note over C: vuelve la señal: repite solo, con la misma llave y el mismo enlace
+    C->>API: el mismo POST …/orders
+    API-->>C: 201 con la misma orden
+    loop cada 15 s mientras la página está a la vista
+        C->>API: GET /v1/tracking/umr_…
+        API->>DB: open_tracking(huella): empresa, sucursal y orden
+        API->>DB: con la empresa declarada, lee el pedido (RLS)
+        alt existe y no han pasado 7 días del día de entrega
+            API-->>C: estado, revisión, artículos y, si toca pagar, la cuenta
+        else mal escrito, no existe o ya venció
+            API-->>C: 404, siempre igual
+        end
+    end
+```
+
+Si el envío caduca sin respuesta, la página hace la misma pregunta una vez: si el servidor encuentra el pedido, sí había llegado.
+
 ## Abrir el WebSocket
 
 Los navegadores no dejan poner `Authorization` en un WebSocket, y un token en la URL podría quedar en el registro de
@@ -270,7 +306,8 @@ de su enlace y solo puede abrir el canal de su pedido.
   `SameSite=Strict`. Una petición con la cookie **y** `Authorization` a la vez se rechaza.
 - **Límites de intentos:** por correo (en la base, exista o no la cuenta), por persona y dispositivo (PIN) y por IP (en
   memoria, solo en las rutas que revisan una contraseña o un código: iniciar sesión, cambiar la contraseña, emparejar,
-  ver y aceptar una invitación y, cuando llegue, el seguimiento). Responden `429` con `Retry-After`.
+  ver y aceptar una invitación). El seguimiento no lo tiene todavía: su enlace no se puede adivinar, pero sí cargar el servidor
+  (P-079). Responden `429` con `Retry-After`.
 - **Registro de accesos** (`auth_events`): cada inicio, cierre, fallo, bloqueo, emparejamiento, autorización e
   invitación (creada y aceptada), con persona, empresa, dispositivo, IP y fecha. Nunca contraseñas, PIN ni tokens. Se
   guarda 12 meses. El registro del servidor tampoco guarda tokens: un error anota el patrón de la ruta

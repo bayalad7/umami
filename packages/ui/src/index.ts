@@ -8,7 +8,8 @@
  *   {@link BottomBar} y {@link DishTile} (sesión 1.3.4, P-028); el teclado del PIN, {@link PinPad} (1.3.4); y lo que pide
  *   el editor del menú (1.3.5): {@link ConfirmDialog}, {@link Select}, {@link Switch}, {@link TextArea} y
  *   {@link MoneyField}; y el color del restaurante en su página de pedidos, {@link restaurantTheme} (1.4.1); y {@link RepeatChoiceGroup} con {@link RepeatChoice}, las opciones
- *   que se pueden repetir, y {@link Sheet}, la hoja a pantalla completa (1.4.2); y {@link Notice}, el aviso dentro de una pantalla (1.4.4). No hablan con la API ni guardan estado global
+ *   que se pueden repetir, y {@link Sheet}, la hoja a pantalla completa (1.4.2); y {@link Notice}, el aviso dentro de una pantalla (1.4.4); y {@link LinkButton}, un
+ *   enlace con aspecto de botón (1.4.6). No hablan con la API ni guardan estado global
  *   (CLAUDE.md, reglas de diseño).
  * - {@link formatMoney}: el formato de dinero de Umami.
  * - Los tokens como datos de TypeScript (`colors`, `text`, `space`…) para React Native.
@@ -18,8 +19,14 @@
  * importen todo de un solo lugar: `import { Button, Money } from '@umami/ui'`.
  */
 
-export { Button, IconButton } from './Button';
-export type { ButtonProps, ButtonSize, ButtonVariant, IconButtonProps } from './Button';
+export { Button, IconButton, LinkButton } from './Button';
+export type {
+  ButtonProps,
+  ButtonSize,
+  ButtonVariant,
+  IconButtonProps,
+  LinkButtonProps,
+} from './Button';
 export { Icon, appIcons } from './icons';
 export type { AppIconName, IconProps } from './icons';
 export { Logo } from './Logo';

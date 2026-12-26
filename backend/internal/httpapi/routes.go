@@ -186,6 +186,10 @@ func routeTable() []routeSpec {
 		{Method: "PUT", Path: "/v1/branches/{branch_id}/online-ordering/closed-days/{date}", Access: accessPermission, Permission: identity.PermManageOnlineOrdering, Idempotent: true, handler: withOnlineOrdering(func(h *handlers) http.HandlerFunc { return h.setClosedDay })},
 		{Method: "DELETE", Path: "/v1/branches/{branch_id}/online-ordering/closed-days/{date}", Access: accessPermission, Permission: identity.PermManageOnlineOrdering, Idempotent: true, handler: withOnlineOrdering(func(h *handlers) http.HandlerFunc { return h.removeClosedDay })},
 
+		// Seguimiento del pedido (contrato 0.11.0, ADR-0033, CU-003): público para quien tiene el enlace. Sin límite por IP,
+		// como las demás rutas públicas que no revisan una credencial (P-079): el enlace tiene 256 bits.
+		{Method: "GET", Path: "/v1/tracking/{tracking_token}", Access: accessPublic, handler: withTracking(func(h *handlers) http.HandlerFunc { return h.getOrderTracking })},
+
 		// Envío a domicilio (contrato 0.10.0, ADR-0032): la cotización es pública; el tarifario pide ManageDelivery y la
 		// tarifa de lluvia, SetRainRate, los dos en la sucursal.
 		{Method: "POST", Path: "/v1/branches/{branch_id}/delivery-quotes", Access: accessPublic, handler: withDelivery(func(h *handlers) http.HandlerFunc { return h.createDeliveryQuote })},

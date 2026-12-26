@@ -53,6 +53,7 @@ type handlers struct {
 	ordering    OnlineOrderingStore // Los pedidos en línea de cada sucursal (1.4.3, ADR-0030).
 	delivery    DeliveryStore       // El envío de cada sucursal (1.4.5, ADR-0032).
 	orders      *ordering.Service   // Crea las órdenes en línea (1.4.3).
+	tracking    TrackingStore       // El seguimiento de un pedido por su enlace (1.4.6, ADR-0033).
 	pedidos     *PedidosApp         // La web de pedidos compilada que sirve la API (1.4.1, ADR-0029 §4); nil sin UMAMI_PEDIDOS_DIR.
 	now         func() time.Time
 }

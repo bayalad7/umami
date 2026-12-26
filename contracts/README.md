@@ -40,6 +40,10 @@ La `0.10.0` (sesión 1.4.5) agrega el costo del envío (ADR-0032): la cotizació
 tarifario de la sucursal (`…/delivery-settings`, permiso `ManageDelivery`), la tarifa de lluvia (`…/rain-rate`, permiso
 `SetRainRate`) y la ubicación de la sucursal en su página. **Rompe** `createOnlineOrder` a domicilio: `delivery` pide
 `location` y `expected_fee_cents`, que pueden ser `null`.
+La `0.11.0` (sesión 1.4.6) agrega el seguimiento del pedido (ADR-0033): el cliente lo ve con su enlace
+(`GET /v1/tracking/{tracking_token}`), y la sucursal configura su cuenta para transferir y su WhatsApp. **Rompe**
+`createOnlineOrder`, que pide `tracking_token`, y `saveOnlineOrdering`, que pide `transfer_account` y `whatsapp_phone` (los dos
+pueden ser `null`).
 Los demás endpoints se agregan en sus sesiones (atender pedidos en la 1.5…). La versión del contrato es `0.x`; mientras sea `0.x`, un cambio que
 rompe compatibilidad sube la versión menor, y uno que solo agrega, también.
 
@@ -180,6 +184,11 @@ crea nada. Una hora que ya no está disponible es `422 OUTSIDE_SERVICE_HOURS`, c
 (`delivery.expected_fee_cents`); si cambió, `409 DELIVERY_FEE_CHANGED` con la cotización nueva en `delivery_quote`. Un envío
 que no se puede calcular es `null` («por confirmar»), nunca `0`, y no impide enviar el pedido. La ubicación del cliente es
 un dato personal: viaja en el cuerpo, nunca en la dirección.
+
+**El seguimiento (sesión 1.4.6).** El enlace (`umr_…`) lo genera la app y lo manda al crear la orden; el servidor solo guarda
+su huella. Así un reintento con la misma llave lleva el mismo enlace y no hay que devolverlo ni recuperarlo. Quien lo tenga
+ve el pedido, pero no el nombre, el teléfono, el domicilio ni las notas del cliente. La cuenta para transferir solo sale en
+esa ruta, y solo mientras al cliente le toca pagar. El token nunca se escribe en un registro.
 
 **Listas y paginación.** Por cursor: `?limit=` (1 a 100, 25 por omisión) y `?cursor=` (opaco, se devuelve tal cual). La
 respuesta es `{ "data": [ … ], "page": { "next_cursor": "…" | null, "has_more": true } }`. El orden es estable

@@ -47,7 +47,7 @@ definen en [Estados y transiciones](../conceptos/estados.md); si un caso usa otr
 |---|---|---|---|---|
 | [CU-001 · Pedir a domicilio por la web](clientes/cu-001-pedir-a-domicilio-por-la-web.md) | Cliente | 1.4 | Flujo feliz | Validado con El Machín |
 | [CU-002 · Pedir para recoger, programado](clientes/cu-002-pedir-para-recoger-programado.md) | Cliente | 1.4 | Flujo feliz | Validado con El Machín |
-| [CU-003 · Seguir el pedido y recibir avisos](clientes/cu-003-seguir-el-pedido.md) | Cliente | 1.4 y 1.5 | Flujo feliz | Validado con El Machín |
+| [CU-003 · Seguir el pedido y recibir avisos](clientes/cu-003-seguir-el-pedido.md) | Cliente | 1.4 y 1.5 | Flujo feliz | La página, implementada en la 1.4.6 |
 | [CU-034 · Pedido duplicado por reintento](clientes/cu-034-pedido-duplicado-por-reintento.md) | Cliente | 1.4 | Error | Validado con El Machín |
 | [CU-035 · Pedir fuera de horario](clientes/cu-035-pedir-fuera-de-horario.md) | Cliente | 1.4 | Error | Validado con El Machín |
 | [CU-041 · Ver el menú y compartirlo](clientes/cu-041-ver-el-menu-y-compartirlo.md) | Cliente | 1.4 | Flujo feliz | Implementado en la 1.4.1 |

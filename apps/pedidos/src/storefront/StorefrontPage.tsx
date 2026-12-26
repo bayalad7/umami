@@ -127,7 +127,7 @@ export function StorefrontPage({
  * parece un error de la página (situación 9, CU-041). `useState` guarda ese «no cargó» entre un dibujo y otro; el
  * evento `onError` del `<img>` lo cambia y React vuelve a dibujar sin la caja.
  */
-function RestaurantLogo({ src }: { src: string }) {
+export function RestaurantLogo({ src }: { src: string }) {
   const [failed, setFailed] = useState(false);
   if (failed) return null;
   return (
@@ -381,7 +381,9 @@ function OrderBar({
   /** Volver a ver el folio de la última orden. */
   onOpenReceived: () => void;
 }) {
-  const { pending, expired, received, sendingFrom, rejection } = useSending(page.slug);
+  const { pending, expired, received, sendingFrom, rejection, receivedUnseen } = useSending(
+    page.slug,
+  );
   // Un envío del que no se sabe va antes que todo: hasta resolverlo, el pedido no se puede cambiar.
   const isUnresolved = pending !== null || expired !== null;
   const wasRejected = rejection?.seen === false;
@@ -394,10 +396,17 @@ function OrderBar({
       ? ''
       : `${added.quantity > 1 ? `${String(added.quantity)} × ` : ''}${added.productName}`;
   const dishes = `${String(count)} ${count === 1 ? 'platillo' : 'platillos'}`;
+  // Un pedido que llegó mientras el cliente hacía otra cosa importa más que lo último que agregó.
+  const arrivedText =
+    receivedUnseen && received !== null
+      ? `Recibimos tu pedido. Tu folio es ${received.folio}.`
+      : '';
   const message =
-    added === null
-      ? ''
-      : `Agregaste ${addedText}. Tu pedido: ${dishes}, ${formatMoney(totalCents)}.`;
+    arrivedText !== ''
+      ? arrivedText
+      : added === null
+        ? ''
+        : `Agregaste ${addedText}. Tu pedido: ${dishes}, ${formatMoney(totalCents)}.`;
   // El aviso se escribe directo en el DOM, desde un efecto: es un anuncio para el lector de pantalla, algo de afuera
   // de lo que React pinta (como el título de la pestaña). React no toca el texto de ese `<p>` porque no le da hijos.
   const statusRef = useRef<HTMLParagraphElement>(null);
@@ -415,6 +424,12 @@ function OrderBar({
       {(lines.length > 0 || notice !== null || isUnresolved || received !== null) && (
         <BottomBar>
           <div className="mx-auto grid w-full max-w-3xl gap-2">
+            {arrivedText !== '' && (
+              <p className="flex items-start gap-1 text-sm font-semibold text-success-text">
+                <Icon name="success" size={16} className="mt-0.5 shrink-0" />
+                {arrivedText}
+              </p>
+            )}
             {addedText !== '' && (
               <p className="text-sm text-ink-secondary">Agregaste {addedText}</p>
             )}

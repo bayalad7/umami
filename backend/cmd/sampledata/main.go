@@ -95,13 +95,14 @@ var scenes = []struct {
 	{"pedidos", "marca, direcciones públicas y la página de pedidos sin sesión (1.4.1)", (*flows).sceneStorefront},
 	{"ordenes", "horarios de los pedidos en línea y órdenes de clientes sin sesión (1.4.3)", (*flows).sceneOrders},
 	{"envios", "tarifario de envío, tarifa de lluvia y pedidos a domicilio con su costo (1.4.5)", (*flows).sceneDelivery},
+	{"seguimiento", "cuenta para transferir, WhatsApp y seguimiento del pedido por su enlace (1.4.6)", (*flows).sceneTracking},
 }
 
 // run hace todo. Recibe los argumentos, las variables de entorno y la salida como parámetros para que la prueba los
 // dé a mano.
 func run(args []string, lookup config.LookupFunc, out io.Writer) error {
 	fs := flag.NewFlagSet("sampledata", flag.ContinueOnError)
-	only := fs.String("only", "", "escenas a correr, separadas por comas (auth,devices,catalogo,invitaciones,pedidos,ordenes,envios); vacío = todas")
+	only := fs.String("only", "", "escenas a correr, separadas por comas (auth,devices,catalogo,invitaciones,pedidos,ordenes,envios,seguimiento); vacío = todas")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
@@ -117,7 +118,7 @@ func run(args []string, lookup config.LookupFunc, out io.Writer) error {
 			known = known || sc.name == name
 		}
 		if !known {
-			return fmt.Errorf("--only: no existe la escena %q (hay: auth, devices, catalogo, invitaciones, pedidos, ordenes, envios)", name)
+			return fmt.Errorf("--only: no existe la escena %q (hay: auth, devices, catalogo, invitaciones, pedidos, ordenes, envios, seguimiento)", name)
 		}
 	}
 	// Se revisa aquí, antes de crear nada: la escena ordenes pide platillos del menú que carga la escena catalogo.
@@ -127,6 +128,9 @@ func run(args []string, lookup config.LookupFunc, out io.Writer) error {
 	// Y la escena envios manda sus pedidos con el platillo y el horario que dejó la escena ordenes.
 	if selected["envios"] && !selected["ordenes"] {
 		return errors.New("--only: la escena envios necesita los horarios de la escena ordenes; corre --only catalogo,ordenes,envios")
+	}
+	if selected["seguimiento"] && !selected["ordenes"] {
+		return errors.New("--only: la escena seguimiento necesita los horarios de la escena ordenes; corre --only catalogo,ordenes,seguimiento")
 	}
 	cfg, err := config.Load(lookup)
 	if err != nil {
@@ -182,7 +186,7 @@ func run(args []string, lookup config.LookupFunc, out io.Writer) error {
 	srv := httptest.NewTLSServer(httpapi.NewRouter(httpapi.Deps{
 		Version: "datos-ficticios", Logger: slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelWarn})),
 		DB: pool, Auth: svc, Devices: devices, Approvals: auth.NewApprovalService(devices, st), Access: st,
-		Menu: st, MenuEditor: st, BranchMenu: st, Storefront: st, Ordering: st, Delivery: st, Orders: ordering.NewService(st), Pedidos: pedidos, Idempotency: st,
+		Menu: st, MenuEditor: st, BranchMenu: st, Storefront: st, Ordering: st, Delivery: st, Orders: ordering.NewService(st), Tracking: st, Pedidos: pedidos, Idempotency: st,
 		Invitations: auth.NewInvitationService(svc, st), WebURL: cfg.WebURL,
 		// 120 y no 30 como cmd/api: aquí todas las personas ficticias salen de la misma IP (127.0.0.1) y las escenas
 		// juntas pasan de 30 peticiones con límite por IP. El 429 de la escena auth viene del bloqueo por correo.
@@ -340,6 +344,10 @@ type flows struct {
 	orderTotal                   int64
 	// deliveryRan dice si corrió la escena envios (para el resumen).
 	deliveryRan bool
+	// orderSettings es la configuración que Ana guardó en la escena ordenes, para completarla en la escena seguimiento.
+	orderSettings string
+	// trackingRan dice si corrió la escena seguimiento (para el resumen).
+	trackingRan bool
 }
 
 // browser es un «navegador»: un cliente que confía en el certificado del servidor local y guarda cookies.
@@ -543,6 +551,11 @@ func summary(ctx context.Context, owner *pgxpool.Pool, f *flows, out io.Writer) 
 	}
 	if f.deliveryRan {
 		if err := deliverySummary(ctx, owner, f, out); err != nil {
+			return err
+		}
+	}
+	if f.trackingRan {
+		if err := trackingSummary(ctx, owner, f, out); err != nil {
 			return err
 		}
 	}

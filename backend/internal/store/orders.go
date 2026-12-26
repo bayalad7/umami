@@ -55,25 +55,34 @@ func orderByKey(ctx context.Context, q *sqlcgen.Queries, companyID, branchID uui
 	if row.DeliveryFeeCents.Valid {
 		out.DeliveryFeeCents = &row.DeliveryFeeCents.Int64
 	}
-	items, err := q.ListOrderItems(ctx, sqlcgen.ListOrderItemsParams{CompanyID: companyID, BranchID: branchID, OrderID: row.ID})
-	if err != nil {
+	if out.Items, err = orderItems(ctx, q, companyID, branchID, row.ID); err != nil {
 		return ordering.Order{}, "", err
-	}
-	at := map[uuid.UUID]int{} // La posición de cada artículo, para colgarle sus opciones.
-	for _, it := range items {
-		at[it.ID] = len(out.Items)
-		out.Items = append(out.Items, ordering.OrderItem{ProductName: it.ProductName, VariantName: it.VariantName, Quantity: int(it.Quantity),
-			UnitPriceCents: it.UnitPriceCents, LineTotalCents: it.LineTotalCents, Notes: textPtr(it.Notes)})
-	}
-	options, err := q.ListOrderItemOptions(ctx, sqlcgen.ListOrderItemOptionsParams{CompanyID: companyID, BranchID: branchID, OrderID: row.ID})
-	if err != nil {
-		return ordering.Order{}, "", err
-	}
-	for _, o := range options {
-		item := &out.Items[at[o.OrderItemID]]
-		item.Options = append(item.Options, ordering.OrderOption{GroupName: o.GroupName, OptionName: o.OptionName, Quantity: int(o.Quantity)})
 	}
 	return out, row.RequestHash.String, nil
+}
+
+// orderItems lee los artículos de una orden con sus opciones, en su orden.
+func orderItems(ctx context.Context, q *sqlcgen.Queries, companyID, branchID, orderID uuid.UUID) ([]ordering.OrderItem, error) {
+	items, err := q.ListOrderItems(ctx, sqlcgen.ListOrderItemsParams{CompanyID: companyID, BranchID: branchID, OrderID: orderID})
+	if err != nil {
+		return nil, err
+	}
+	out := make([]ordering.OrderItem, 0, len(items))
+	at := map[uuid.UUID]int{} // La posición de cada artículo, para colgarle sus opciones.
+	for _, it := range items {
+		at[it.ID] = len(out)
+		out = append(out, ordering.OrderItem{ProductName: it.ProductName, VariantName: it.VariantName, Quantity: int(it.Quantity),
+			UnitPriceCents: it.UnitPriceCents, LineTotalCents: it.LineTotalCents, Notes: textPtr(it.Notes)})
+	}
+	options, err := q.ListOrderItemOptions(ctx, sqlcgen.ListOrderItemOptionsParams{CompanyID: companyID, BranchID: branchID, OrderID: orderID})
+	if err != nil {
+		return nil, err
+	}
+	for _, o := range options {
+		item := &out[at[o.OrderItemID]]
+		item.Options = append(item.Options, ordering.OrderOption{GroupName: o.GroupName, OptionName: o.OptionName, Quantity: int(o.Quantity)})
+	}
+	return out, nil
 }
 
 // CreateOnlineOrder guarda una orden de la web ya revisada (O1 de estados.md): toma el folio del día y escribe la orden,
@@ -81,7 +90,8 @@ func orderByKey(ctx context.Context, q *sqlcgen.Queries, companyID, branchID uui
 //
 // Si otra petición ya usó la llave en la sucursal, devuelve ordering.ErrKeyTaken. Cómo se da cuenta: las dos piden folio
 // y la segunda espera a la primera en el candado del contador; cuando le toca, el índice único de la llave la rechaza,
-// la transacción se deshace y su número de folio no se gasta.
+// la transacción se deshace y su número de folio no se gasta. Si lo repetido es el enlace de seguimiento, devuelve
+// ordering.ErrTrackingTaken.
 func (s *Store) CreateOnlineOrder(ctx context.Context, o ordering.NewOrder) (ordering.Order, error) {
 	var out ordering.Order
 	err := s.InCompany(ctx, o.CompanyID, func(q *sqlcgen.Queries) error {
@@ -100,7 +110,7 @@ func (s *Store) CreateOnlineOrder(ctx context.Context, o ordering.NewOrder) (ord
 			PaymentMethod: requiredText(string(o.Payment.Method)), PaymentTiming: requiredText(string(o.Payment.Timing)),
 			CustomerName: requiredText(o.CustomerName), CustomerPhone: requiredText(o.Phone.Text), CustomerPhoneKey: requiredText(o.Phone.Key),
 			Notes: nullableText(o.Notes), Currency: o.Currency, ItemsTotalCents: o.ItemsTotalCents, TotalCents: o.TotalCents(),
-			MenuVersion: int32(o.MenuVersion), IdempotencyKey: requiredText(o.Key), RequestHash: requiredText(o.Hash), CreatedAt: ts(o.CreatedAt)}
+			MenuVersion: int32(o.MenuVersion), IdempotencyKey: requiredText(o.Key), RequestHash: requiredText(o.Hash), TrackingTokenHash: requiredText(o.TrackingHash), CreatedAt: ts(o.CreatedAt)}
 		if o.ScheduledFor != nil {
 			params.ScheduledFor = ts(*o.ScheduledFor)
 		}
@@ -148,8 +158,13 @@ func (s *Store) CreateOnlineOrder(ctx context.Context, o ordering.NewOrder) (ord
 		out, _, err = orderByKey(ctx, q, o.CompanyID, o.BranchID, o.Key)
 		return err
 	})
-	if code, constraint := pgError(err); code == "23505" && constraint == "orders_idempotency_key" {
-		return ordering.Order{}, ordering.ErrKeyTaken
+	if code, constraint := pgError(err); code == "23505" {
+		switch constraint {
+		case "orders_idempotency_key":
+			return ordering.Order{}, ordering.ErrKeyTaken
+		case "orders_tracking_token_key":
+			return ordering.Order{}, ordering.ErrTrackingTaken
+		}
 	}
 	if err != nil {
 		return ordering.Order{}, fmt.Errorf("store: guardar la orden: %w", err)

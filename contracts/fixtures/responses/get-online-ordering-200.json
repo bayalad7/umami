@@ -10,6 +10,8 @@
     "max_days_ahead": 14,
     "paused": false,
     "payment_options": [],
-    "prep_minutes": 30
+    "prep_minutes": 30,
+    "transfer_account": null,
+    "whatsapp_phone": null
   }
 }

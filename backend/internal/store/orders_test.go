@@ -8,6 +8,7 @@ import (
 
 	"uuid"
 
+	"github.com/bayalad7/umami/backend/internal/auth"
 	"github.com/bayalad7/umami/backend/internal/catalog"
 	"github.com/bayalad7/umami/backend/internal/catalog/catalogfile"
 	"github.com/bayalad7/umami/backend/internal/ordering"
@@ -48,7 +49,7 @@ func TestOrdersAreSeparatedByCompany(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		return ordering.NewOrder{PlaceRequest: ordering.PlaceRequest{Key: key, Hash: "huella-" + key, Mode: ordering.Pickup, CustomerName: "Cliente de prueba",
+		return ordering.NewOrder{PlaceRequest: ordering.PlaceRequest{Key: key, Hash: "huella-" + key, TrackingHash: auth.HashToken(key), Mode: ordering.Pickup, CustomerName: "Cliente de prueba",
 			Phone: ordering.Phone{Text: "3120000000", Key: "3120000000"}, Payment: ordering.Payment{Method: ordering.Cash, Timing: ordering.OnReceipt},
 			Items: []ordering.PlaceItem{{}}}, CompanyID: r.CompanyID, BranchID: r.Branches["centro"], Currency: "MXN", BusinessDate: day, DeliveryDate: day,
 			Lines: []catalog.Line{line}, ItemsTotalCents: line.LineTotalCents, DeliveryFeeCents: new(int64), CreatedAt: day.Add(20 * time.Hour)}

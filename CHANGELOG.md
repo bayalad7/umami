@@ -7,6 +7,12 @@ Todos los cambios importantes del proyecto se anotan aquí. Formato basado en
 
 ### Agregado
 
+- Cierre del sprint 1.4 (web de pedidos para clientes): el cliente ve el menú, arma su pedido, lo envía y lo sigue. `cross-spawn` y
+  `minimatch` al día: `pnpm audit` sin avisos. Pendiente P-118.
+- Sesión 1.4.6: confirmación y seguimiento del pedido (CU-003, ADR-0033): folio con lo que se pidió, cuenta para transferir,
+  mensaje de WhatsApp y página `/seguimiento/<enlace>` sin datos de la persona; el envío sin respuesta se repite solo al
+  volver la señal. Cuenta y WhatsApp por sucursal. Contrato 0.11.0, migración `00018`, `LinkButton` en `@umami/ui` y escena
+  `seguimiento`. Pendientes P-114 a P-117.
 - Sesión 1.4.5: envío a domicilio (CU-044, ADR-0032): tarifario por sucursal con tarifa de lluvia que se apaga sola, costo
   calculado en el servidor y domicilio marcado en un mapa o con el GPS; recordar domicilios si el cliente lo pide.
   Contrato 0.10.0, migración `00017`, permisos `ManageDelivery` y `SetRainRate`, `--delivery` y `--origin` en la semilla y

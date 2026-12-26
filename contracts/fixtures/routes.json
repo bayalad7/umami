@@ -666,6 +666,11 @@
     "access": "public"
   },
   {
+    "method": "GET",
+    "path": "/v1/tracking/{tracking_token}",
+    "access": "public"
+  },
+  {
     "method": "POST",
     "path": "/v1/tracking/{tracking_token}/realtime-tickets",
     "access": "public",

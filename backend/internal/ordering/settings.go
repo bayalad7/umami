@@ -138,6 +138,10 @@ type Settings struct {
 	MaxDaysAhead   int             `json:"max_days_ahead"`
 	PaymentOptions []PaymentOption `json:"payment_options"`
 	Hours          []Hours         `json:"hours"`
+	// TransferAccount es la cuenta para quien paga por transferencia; nil si no se ha puesto (ADR-0033).
+	TransferAccount *TransferAccount `json:"transfer_account"`
+	// WhatsappPhone es el WhatsApp para los clientes, con código de país; nil si no hay.
+	WhatsappPhone *string `json:"whatsapp_phone"`
 }
 
 // DefaultSettings son los valores de fábrica de una sucursal que nunca se configuró. No traen horarios: así una sucursal
@@ -185,6 +189,12 @@ const (
 	MissingPayment
 	// TooManySlots: con esos días de anticipación se ofrecerían más de MaxOfferedSlots horas.
 	TooManySlots
+	// BadName: el banco o el titular está vacío, es muy largo o trae espacios en las orillas.
+	BadName
+	// BadCLABE: la CLABE no tiene 18 dígitos o su dígito verificador no corresponde.
+	BadCLABE
+	// BadWhatsapp: el WhatsApp no trae código de país o no es un número.
+	BadWhatsapp
 )
 
 // Problem es algo que hay que corregir en una configuración.
@@ -225,6 +235,13 @@ func (s Settings) Validate(clock Clock) []Problem {
 		case slices.Contains(s.PaymentOptions[:i], p):
 			add(Repeated, "/payment_options/%d", i)
 		}
+	}
+
+	if s.TransferAccount != nil {
+		s.TransferAccount.validate(add)
+	}
+	if s.WhatsappPhone != nil && !whatsappPattern.MatchString(*s.WhatsappPhone) {
+		add(BadWhatsapp, "/whatsapp_phone")
 	}
 
 	if len(s.Hours) > MaxHours {

@@ -17,6 +17,8 @@ import type { OrderLine } from './store';
 
 /** El pedido como lo recibe el servidor. */
 export type OrderInput = Schemas['OnlineOrderInput'];
+/** El pedido ya armado, todavía sin su enlace de seguimiento: lo pone `newPending` (`sending.ts`), igual que la llave. */
+export type OrderDraft = Omit<OrderInput, 'tracking_token'>;
 /** Una forma de pago de la sucursal en una modalidad. */
 export type PaymentOption = OrderSlots['payment_options'][number];
 
@@ -181,7 +183,7 @@ export function orderInput(
   lines: readonly OrderLine[],
   totalCents: number,
   feeCents: number | null,
-): OrderInput {
+): OrderDraft {
   const items = quoteItems(lines);
   const optional = (text: string) => (text.trim() === '' ? null : text.trim());
   return {

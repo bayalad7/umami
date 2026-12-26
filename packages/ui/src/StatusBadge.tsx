@@ -66,6 +66,13 @@ export interface StatusBadgeProps {
   status: OperationStatus;
   /** `md` para listas y tarjetas; `lg` para la pantalla de cocina, que se lee a un metro. Por omisión, `md`. */
   size?: 'md' | 'lg';
+  /**
+   * Otro texto para el mismo estado, cuando quien lo lee lo llama distinto: para la cocina un pedido está «Listo»; para el
+   * cliente, «Listo para recoger». Por omisión, el del vocabulario ({@link statusLabels}).
+   */
+  label?: string;
+  /** Otro ícono, si el texto dice algo más preciso («En camino», con la bicicleta). */
+  icon?: AppIconName;
   /** Clases extra. */
   className?: string;
 }
@@ -81,12 +88,12 @@ export interface StatusBadgeProps {
  *
  * @example <StatusBadge status="ready" />
  */
-export function StatusBadge({ status, size = 'md', className }: StatusBadgeProps) {
+export function StatusBadge({ status, size = 'md', label, icon, className }: StatusBadgeProps) {
   const s = STATUS[status];
   return (
     <span className={cx(PILL, PILL_SIZE[size], s.className, className)}>
-      <Icon name={s.icon} size={PILL_ICON[size]} />
-      {s.label}
+      <Icon name={icon ?? s.icon} size={PILL_ICON[size]} />
+      {label ?? s.label}
     </span>
   );
 }

@@ -26,7 +26,7 @@ código (ADR-0016). Si un término nuevo aparece en una sesión, se agrega aquí
 | Guarda | `beforeLoad` / `canEnter` | Revisión que hace `apps/web` antes de mostrar una pantalla: decide si se entra o a dónde se lleva a la persona; no da permisos (los da la API) |
 | Autorización (del administrador) | `approval` | Permiso de un solo uso para una acción delicada (CU-024); va en `X-Approval-Token` |
 | Boleto | `ticket` (WebSocket) | Pase de 30 segundos para abrir el WebSocket. No confundir con la comanda (`ticket` de cocina) |
-| Enlace de seguimiento | `tracking_token` | El enlace con el que el cliente sigue su pedido, sin cuenta |
+| Enlace de seguimiento | `tracking_token` | El enlace con el que el cliente sigue su pedido, sin cuenta. Lo genera su celular y vence 7 días después del día de entrega (ADR-0033) |
 | Zona | `area` | Parte del local (terraza, salón) |
 | Mesa | `table` | Mesa física con número |
 | Categoría | `category` | Sección del menú (Ceviches, Aguachiles, Bebidas) |
@@ -102,6 +102,9 @@ código (ADR-0016). Si un término nuevo aparece en una sesión, se agrega aquí
 | Extra sugerido | `suggestedExtras` | Producto de un solo precio y sin preguntas que se agrega con un toque al revisar el pedido |
 | Confirmar pedido (checkout) | `CheckoutSheet`, `?paso=confirmar` | Donde el cliente dice cómo, para cuándo y a nombre de quién, y envía |
 | Envío pendiente | `PendingOrder` | Pedido que se mandó y del que no hubo respuesta: solo se puede repetir igual, con la misma llave, y caduca a las 3 horas o a la hora elegida |
+| Envío caducado | `ExpiredOrder` | Envío pendiente que ya no se puede repetir. Con su enlace de seguimiento se averigua si el pedido llegó |
+| Revisión (del pedido) | `revision` | Número que sube con cada cambio que ve el cliente; la página descarta una respuesta con uno menor |
+| Cuenta para transferir | `transfer_account` | Banco, titular y CLABE de la sucursal. Se enseña solo a quien paga por transferencia y todavía le toca pagar |
 | Día no disponible | `unavailable_days` | Día con horario que ahora no se puede elegir, con su motivo: cerrado, pasó el corte o ya no quedan horas |
 | Pausar los pedidos en línea | `pause` / `paused` | Dejar de recibir pedidos de la web hasta reanudar, sin tocar los que ya llegaron |
 | Pedido (antes de enviarlo) | `order` (`OrderLine`) | Lo que el cliente va agregando en la página de pedidos; cada platillo armado es una línea. En la pantalla se dice «Tu pedido», no «carrito» |

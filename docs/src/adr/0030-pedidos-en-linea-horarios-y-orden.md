@@ -50,6 +50,9 @@ configuración de la sucursal ni órdenes (P-090). Había que decidir:
 buscar la llave: el primer envío pudo terminar mientras tanto, y decirle «ya no hay» a quien ya tiene su orden sería
 falso. El folio se toma dentro de la misma transacción, así que un intento que falla no deja huecos.
 
+*Actualización (1.4.6):* el pedido lleva además su enlace de seguimiento, que genera el celular. Como la llave, se repite igual
+en cada reintento ([ADR-0033](0033-confirmacion-y-seguimiento-del-pedido.md)).
+
 **Un solo cálculo de precio.** La cotización y la orden usan la misma función (`catalog.Menu.QuoteLine`).
 
 ## Alternativas consideradas

@@ -109,7 +109,7 @@ func run(logger *slog.Logger) error {
 		Addr: cfg.Addr(),
 		Handler: httpapi.NewRouter(httpapi.Deps{
 			Version: version, Logger: logger, DB: pool, Auth: authService, Devices: devices,
-			Approvals: auth.NewApprovalService(devices, st), Access: st, Limiter: limiter, Menu: st, MenuEditor: st, BranchMenu: st, Storefront: st, Ordering: st, Delivery: st, Orders: ordering.NewService(st), Pedidos: pedidos, Idempotency: st,
+			Approvals: auth.NewApprovalService(devices, st), Access: st, Limiter: limiter, Menu: st, MenuEditor: st, BranchMenu: st, Storefront: st, Ordering: st, Delivery: st, Orders: ordering.NewService(st), Tracking: st, Pedidos: pedidos, Idempotency: st,
 			// Las invitaciones por correo (1.3.4) arman su enlace con la dirección de apps/web (UMAMI_WEB_URL).
 			Invitations: auth.NewInvitationService(authService, st), WebURL: cfg.WebURL,
 		}),

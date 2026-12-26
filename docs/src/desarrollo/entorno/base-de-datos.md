@@ -345,14 +345,14 @@ go test ./backend/internal/store -run TestSchemaSnapshot -update
 El SQL completo, con el código de cada función, está en `backend/internal/store/schema/schema.sql`. El **diseño**
 (lo que se quiere, también lo que falta) vive en [Modelo de datos](../../conceptos/modelo-de-datos.md).
 
-**Última migración aplicada:** `00017_delivery_rates.sql`. **Extensiones:** `plpgsql` 1.0.
+**Última migración aplicada:** `00018_order_tracking.sql`. **Extensiones:** `plpgsql` 1.0.
 
 ### Resumen por esquema
 
 | Esquema | Dueño | Tablas | Funciones | Procedimientos | Para qué |
 |---|---|---|---|---|---|
 | `auth` | `umami_owner` | 0 | 31 | 0 | Funciones SECURITY DEFINER de la autenticación: la única puerta para leer credenciales y sesiones antes de saber la empresa (ADR-0026, ADR-0011). Cada función hace una sola cosa; la lógica está en Go. |
-| `public` | `pg_database_owner` | 49 | 3 | 0 | Las tablas de negocio de Umami (empresas, sucursales, personal, catálogo…) con Row Level Security por empresa, y los catálogos del SAT. Las funciones de la autenticación viven en el esquema auth. |
+| `public` | `pg_database_owner` | 50 | 4 | 0 | Las tablas de negocio de Umami (empresas, sucursales, personal, catálogo…) con Row Level Security por empresa, y los catálogos del SAT. Las funciones de la autenticación viven en el esquema auth. |
 
 Vistas: ninguna. Triggers: ninguno. Tipos propios (enumerados o dominios): 0. Secuencias: 1 (los ids son UUIDv7).
 
@@ -407,6 +407,7 @@ Sin tablas.
 | `branch_price_overrides` | forzado | Otro precio para una regla en una sucursal. Cambia solo el importe: las condiciones son las de la regla, así que sigue coincidiendo exactamente una regla. RLS por empresa. |
 | `branch_products` | forzado | Ajuste de un producto en una sucursal: si lo vende y en qué estación se prepara. Sin fila, la sucursal vende el producto en su estación del tipo products.station_kind. RLS por empresa. |
 | `branch_settings` | forzado | Configuración de una sucursal, una fila por sucursal; sin fila, valen los valores de fábrica. Hoy, la de los pedidos en línea (CU-025, ADR-0030); los avisos de pedido sin atender llegan en la 1.5. RLS por empresa. |
+| `branch_transfer_accounts` | forzado | La cuenta que una sucursal enseña a los clientes que pagan por transferencia (ADR-0033). Una vigente por sucursal; al cambiarla, la anterior se archiva y queda quién lo hizo. RLS por empresa. |
 | `branches` | forzado | Sucursal de una empresa: donde se opera (pedidos, caja, cocina). RLS por empresa; la sucursal la filtran las consultas (ADR-0011). |
 | `categories` | forzado | Sección del menú de una empresa (Ceviches, Micheladas, Refrescos). RLS por empresa. |
 | `closed_days` | forzado | Días en que una sucursal no recibe pedidos en línea (festivos y cierres). No cancela las órdenes ya recibidas para ese día. RLS por empresa. |
@@ -684,6 +685,7 @@ Configuración de una sucursal, una fila por sucursal; sin fila, valen los valor
 | `created_at` | `timestamp with time zone` | no | `now()` | Cuándo se creó la fila (UTC). |
 | `updated_at` | `timestamp with time zone` | no | `now()` | Última modificación de la fila (UTC). |
 | `updated_by` | `uuid` | sí | — | Quién hizo el último cambio (users.id); nulo si lo hizo la semilla o el sistema. |
+| `whatsapp_phone` | `text` | sí | — | WhatsApp de la sucursal para sus clientes, con código de país (+523120000000); nulo si no tiene y no se ofrece escribirle. Es aparte de branches.phone, que puede ser fijo. Cambia con online_version. |
 
 **Restricciones:**
 
@@ -693,12 +695,51 @@ Configuración de una sucursal, una fila por sucursal; sin fila, valen los valor
 - `branch_settings_pkey`: `PRIMARY KEY (branch_id)`
 - `branch_settings_prep_minutes_check`: `CHECK (((prep_minutes >= 0) AND (prep_minutes <= 1440)))`
 - `branch_settings_updated_by_fkey`: `FOREIGN KEY (updated_by) REFERENCES users(id)`
+- `branch_settings_whatsapp_phone_check`: `CHECK ((whatsapp_phone ~ '^\+[1-9][0-9]{9,14}$'::text))`
 
 **Políticas de RLS:**
 
 - `company_isolation` (permissive, ALL, para public): usa `(company_id = current_company_id())`; al escribir, `(company_id = current_company_id())`
 
 **Dueño:** `umami_owner`. **Permisos:** `umami_app`: INSERT, SELECT, UPDATE.
+
+#### `public.branch_transfer_accounts`
+
+La cuenta que una sucursal enseña a los clientes que pagan por transferencia (ADR-0033). Una vigente por sucursal; al cambiarla, la anterior se archiva y queda quién lo hizo. RLS por empresa.
+
+| Columna | Tipo | Nula | Por omisión | Qué guarda |
+|---|---|---|---|---|
+| `id` | `uuid` | no | `uuidv7()` | Identificador (UUIDv7). |
+| `company_id` | `uuid` | no | — | Empresa (companies.id). |
+| `branch_id` | `uuid` | no | — | La sucursal (branches.id, de la misma empresa). |
+| `bank_name` | `text` | no | — | Banco, como lo busca el cliente en su app; hasta 60 caracteres. |
+| `holder_name` | `text` | no | — | Titular, como aparece al transferir; hasta 120 caracteres. |
+| `clabe` | `character(18)` | no | — | CLABE interbancaria, 18 dígitos. El último es su dígito verificador y lo revisa Go antes de guardar. |
+| `archived_at` | `timestamp with time zone` | sí | — | Cuándo se cambió por otra o se quitó; nulo si está vigente. |
+| `created_at` | `timestamp with time zone` | no | `now()` | Cuándo se creó la fila (UTC). |
+| `updated_at` | `timestamp with time zone` | no | `now()` | Última modificación de la fila (UTC). |
+| `created_by` | `uuid` | sí | — | Quién la puso (users.id); nulo si lo hizo la semilla o el sistema. |
+| `archived_by` | `uuid` | sí | — | Quién la cambió o la quitó (users.id); nulo si está vigente o si lo hizo la semilla o el sistema. |
+
+**Restricciones:**
+
+- `branch_transfer_accounts_archived_by_fkey`: `FOREIGN KEY (archived_by) REFERENCES users(id)`
+- `branch_transfer_accounts_bank_name_check`: `CHECK (((bank_name <> ''::text) AND (char_length(bank_name) <= 60)))`
+- `branch_transfer_accounts_clabe_check`: `CHECK ((clabe ~ '^[0-9]{18}$'::text))`
+- `branch_transfer_accounts_company_id_branch_id_fkey`: `FOREIGN KEY (company_id, branch_id) REFERENCES branches(company_id, id)`
+- `branch_transfer_accounts_created_by_fkey`: `FOREIGN KEY (created_by) REFERENCES users(id)`
+- `branch_transfer_accounts_holder_name_check`: `CHECK (((holder_name <> ''::text) AND (char_length(holder_name) <= 120)))`
+- `branch_transfer_accounts_pkey`: `PRIMARY KEY (id)`
+
+**Índices:**
+
+- `CREATE UNIQUE INDEX branch_transfer_accounts_current_key ON public.branch_transfer_accounts USING btree (branch_id) WHERE (archived_at IS NULL)`
+
+**Políticas de RLS:**
+
+- `company_isolation` (permissive, ALL, para public): usa `(company_id = current_company_id())`; al escribir, `(company_id = current_company_id())`
+
+**Dueño:** `umami_owner`. **Permisos:** `umami_app`: INSERT, SELECT. `umami_app`: UPDATE solo en (archived_at, updated_at, archived_by).
 
 #### `public.branches`
 
@@ -1603,6 +1644,7 @@ La orden: un servicio completo (una mesa, una venta de mostrador o un pedido). D
 | `version` | `integer` | no | `1` | Control de concurrencia: sube con cada cambio de la orden. |
 | `created_at` | `timestamp with time zone` | no | `now()` | Cuándo se recibió (UTC). |
 | `updated_at` | `timestamp with time zone` | no | `now()` | Última modificación de la fila (UTC). |
+| `tracking_token_hash` | `character(64)` | sí | — | Huella SHA-256 (hexadecimal) del enlace de seguimiento del cliente (umr_…), única en todo Umami. El enlace no se guarda. Nula si la orden no vino de la web o si es anterior a la sesión 1.4.6. ADR-0033. |
 
 **Restricciones:**
 
@@ -1628,11 +1670,14 @@ La orden: un servicio completo (una mesa, una venta de mostrador o un pedido). D
 - `orders_pkey`: `PRIMARY KEY (id)`
 - `orders_service_mode_check`: `CHECK ((service_mode = ANY (ARRAY['dine_in'::text, 'pickup'::text, 'delivery'::text])))`
 - `orders_status_check`: `CHECK ((status = ANY (ARRAY['received'::text, 'open'::text, 'closed'::text, 'rejected'::text, 'cancelled'::text])))`
+- `orders_tracking_token_hash_check`: `CHECK ((tracking_token_hash ~ '^[0-9a-f]{64}$'::text))`
+- `orders_tracking_token_key`: `UNIQUE (tracking_token_hash)`
 - `orders_version_check`: `CHECK ((version > 0))`
 
 **Políticas de RLS:**
 
 - `company_isolation` (permissive, ALL, para public): usa `(company_id = current_company_id())`; al escribir, `(company_id = current_company_id())`
+- `definer_functions_read` (permissive, SELECT, para umami_owner): usa `true`
 
 **Dueño:** `umami_owner`. **Permisos:** `umami_app`: INSERT, SELECT, UPDATE.
 
@@ -2176,6 +2221,7 @@ Presentación de un producto con nombre propio (½ litro, litro, kilo, pieza, ti
 | `current_company_id` | — | `uuid` | invoker | `PUBLIC` | Empresa declarada en la transacción actual (app.company_id, con set_config local). Nula si no se declaró: las políticas de RLS no devuelven filas. ADR-0011. |
 | `open_branch_company` | `p_branch_id uuid` | `uuid` | definer, `search_path=pg_catalog, public, pg_temp` | `umami_app` | Empresa de una sucursal que existe y no está archivada; nulo si no. Para las rutas públicas del menú (sesión 1.3.2), que no tienen sesión de la que salga la empresa. |
 | `open_storefront` | `p_slug text` | `TABLE(company_id uuid, branch_id uuid)` | definer, `search_path=pg_catalog, public, pg_temp` | `umami_app` | Empresa y sucursal de una dirección pública (sin importar mayúsculas), si la sucursal no está archivada; ninguna fila si no. Para la página de pedidos (ADR-0029), que no tiene sesión de la que salga la empresa. |
+| `open_tracking` | `p_token_hash text` | `TABLE(company_id uuid, branch_id uuid, order_id uuid)` | definer, `search_path=pg_catalog, public, pg_temp` | `umami_app` | Empresa, sucursal y orden de la huella de un enlace de seguimiento; ninguna fila si no existe. Que el enlace siga vigente lo decide Go. Para la página de seguimiento (ADR-0033), que no tiene sesión de la que salga la empresa. |
 
 ### Vistas, triggers, tipos y secuencias
 

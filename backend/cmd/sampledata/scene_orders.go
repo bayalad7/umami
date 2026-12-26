@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool" // El pool del dueño para el resumen.
 	"uuid"
 
+	"github.com/bayalad7/umami/backend/internal/auth"
 	"github.com/bayalad7/umami/backend/internal/money"
 )
 
@@ -61,7 +62,8 @@ func (f *flows) sceneOrders() error {
 	}
 	settings := `{"cutoff_time":"21:00","prep_minutes":30,"max_days_ahead":7,"payment_options":[
 		{"service_mode":"pickup","method":"cash","timing":"on_receipt"},{"service_mode":"delivery","method":"transfer","timing":"prepay"}],
-		"hours":` + string(allJSON) + `}`
+		"hours":` + string(allJSON) + `,"transfer_account":null,"whatsapp_phone":null}`
+	f.orderSettings = settings // La escena seguimiento le agrega la cuenta y el WhatsApp.
 	if _, err := f.step("ana-ord", "Ana pone el horario: diario de 13:00 a 17:00", "PUT", config, settings, 200, append(key(), "If-Match", `"ordering-0"`)...); err != nil {
 		return err
 	}
@@ -128,16 +130,17 @@ func (f *flows) sceneOrders() error {
 	order := f.orderBody
 	const cash = `{"method":"cash","timing":"on_receipt"}`
 	const pickup = `"pickup"`
-	delivery := deliveryMode("null", "null") // Centro todavía no tiene tarifario: el cliente no vio ningún costo.
-	first := key()                           // La misma llave en los tres intentos: el rechazado no la gasta.
+	link, _ := auth.NewToken(auth.PrefixTracking) // El enlace del primer cliente: el mismo cada vez que lo manda.
+	delivery := deliveryMode("null", "null")      // Centro todavía no tiene tarifario: el cliente no vio ningún costo.
+	first := key()                                // La misma llave en los tres intentos: el rechazado no la gasta.
 	steps := []struct {
 		who, label, method, path, body string
 		want                           int
 		headers                        []string
 	}{
 		{"cliente-ord", "Lo manda con el total de ayer: el precio cambió", "POST", orders, order(pickup, cash, at, quote.Subtotal-1000), 409, first},
-		{"cliente-ord", "Lo manda con el total nuevo, para recoger", "POST", orders, order(pickup, cash, at, quote.Subtotal), 201, first},
-		{"cliente-ord", "No le llega la respuesta y lo repite: es la misma orden", "POST", orders, order(pickup, cash, at, quote.Subtotal), 201, first},
+		{"cliente-ord", "Lo manda con el total nuevo, para recoger", "POST", orders, f.orderBodyWithLink(pickup, cash, at, quote.Subtotal, link), 201, first},
+		{"cliente-ord", "No le llega la respuesta y lo repite: es la misma orden", "POST", orders, f.orderBodyWithLink(pickup, cash, at, quote.Subtotal, link), 201, first},
 		{"cliente-ord", "Otro cliente pide a domicilio, con transferencia", "POST", orders, order(delivery, transfer, at, quote.Subtotal), 201, key()},
 		{"cliente-ord", "Alguien pide para una hora que ya pasó", "POST", orders, order(pickup, cash, "2026-12-01T19:00:00Z", quote.Subtotal), 422, key()},
 		{"ana-ord", "Ana pausa los pedidos en línea", "POST", config + "/pause", "", 200, key()},
@@ -155,11 +158,18 @@ func (f *flows) sceneOrders() error {
 // transfer es la única forma de pago a domicilio que Ana ofrece en Centro.
 const transfer = `{"method":"transfer","timing":"prepay"}`
 
-// orderBody arma un pedido con el artículo de la escena; los datos del cliente son inventados. mode es la modalidad y,
-// si es a domicilio, a dónde (deliveryMode).
+// orderBody arma un pedido con un enlace de seguimiento nuevo. Para repetir un envío, orderBodyWithLink: con otro enlace ya
+// no es el mismo pedido.
 func (f *flows) orderBody(mode, payment, scheduled string, total int64) string {
+	link, _ := auth.NewToken(auth.PrefixTracking)
+	return f.orderBodyWithLink(mode, payment, scheduled, total, link)
+}
+
+// orderBodyWithLink arma un pedido con el artículo de la escena; los datos del cliente son inventados. mode es la modalidad
+// y, si es a domicilio, a dónde (deliveryMode). link es el enlace de seguimiento que genera el celular (ADR-0033).
+func (f *flows) orderBodyWithLink(mode, payment, scheduled string, total int64, link string) string {
 	return fmt.Sprintf(`{"service_mode":%s,"scheduled_for":%q,"customer":{"name":"Cliente Ficticio","phone":"3120000000"},"payment":%s,
-		"notes":null,"expected_items_total_cents":%d,"items":[%s,"notes":"Sin cebolla"}]}`, mode, scheduled, payment, total, f.orderItem)
+		"notes":null,"expected_items_total_cents":%d,"tracking_token":%q,"items":[%s,"notes":"Sin cebolla"}]}`, mode, scheduled, payment, total, link, f.orderItem)
 }
 
 // deliveryMode es la modalidad a domicilio con la ubicación (JSON o null) y el envío que vio el cliente (centavos o null).
@@ -234,7 +244,7 @@ func ordersSummary(ctx context.Context, owner *pgxpool.Pool, f *flows, out io.Wr
 	}
 	fmt.Fprintf(out, "  service_hours:    %d horarios de pedidos en línea en Centro y %d día cerrado (closed_days)\n", hours, closed)
 	rows, err := tx.Query(ctx, `SELECT o.folio, o.status, o.service_mode, o.total_cents, o.service_mode = 'delivery' AND o.delivery_fee_cents IS NULL, coalesce(d.address_text, '')
-		FROM orders o LEFT JOIN deliveries d ON d.order_id = o.id ORDER BY o.folio`)
+		FROM orders o LEFT JOIN deliveries d ON d.order_id = o.id WHERE o.company_id = $1 ORDER BY o.folio`, f.w.ola) // El dueño lee las órdenes de todas (00018).
 	if err != nil {
 		return err
 	}

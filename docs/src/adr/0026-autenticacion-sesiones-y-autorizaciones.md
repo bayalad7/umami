@@ -176,6 +176,8 @@ controladas** (`SECURITY DEFINER`) en un esquema `auth`, nunca con un rol que se
 - **Para pedir no hay cuenta.** El teléfono identifica el pedido y el cliente lo sigue con un **enlace de seguimiento**
   (`umami.…/seguimiento/<token>`, 256 bits, guardado como huella), que caduca 7 días después de entregado. Ese enlace
   es lo que el contrato ya llama `tracking_token`.
+  *Actualización (1.4.6, [ADR-0033](0033-confirmacion-y-seguimiento-del-pedido.md)):* lo genera **el celular**, no el
+  servidor, para que un reintento lo conserve; y los 7 días cuentan desde el **día de entrega**.
 - **Después, para ver su historial y pedir facturas:**
   - un **código de 6 dígitos** por WhatsApp (plantilla de autenticación) o SMS, que dura 10 minutos y acepta 5
     intentos;

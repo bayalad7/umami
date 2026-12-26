@@ -9,15 +9,16 @@ ON CONFLICT (branch_id, business_date, kind) DO UPDATE SET last_value = folio_co
 RETURNING last_value;
 
 -- name: CreateOnlineOrder :one
--- Una orden de la web, recién recibida. Si la llave ya se usó en la sucursal, falla con 23505 en orders_idempotency_key.
+-- Una orden de la web, recién recibida. Si la llave ya se usó en la sucursal, falla con 23505 en orders_idempotency_key; si el
+-- enlace de seguimiento ya es de otra orden, en orders_tracking_token_key.
 INSERT INTO orders (company_id, branch_id, folio, business_date, delivery_date, channel, service_mode, status, scheduled_for,
   payment_method, payment_timing, customer_name, customer_phone, customer_phone_key, notes, currency, items_total_cents,
-  delivery_fee_cents, total_cents, menu_version, idempotency_key, request_hash, created_at, updated_at)
+  delivery_fee_cents, total_cents, menu_version, idempotency_key, request_hash, tracking_token_hash, created_at, updated_at)
 VALUES (sqlc.arg(company_id), sqlc.arg(branch_id), sqlc.arg(folio), sqlc.arg(business_date), sqlc.arg(delivery_date), 'web',
   sqlc.arg(service_mode), 'received', sqlc.narg(scheduled_for), sqlc.arg(payment_method), sqlc.arg(payment_timing),
   sqlc.arg(customer_name), sqlc.arg(customer_phone), sqlc.arg(customer_phone_key), sqlc.narg(notes), sqlc.arg(currency),
   sqlc.arg(items_total_cents), sqlc.narg(delivery_fee_cents), sqlc.arg(total_cents), sqlc.arg(menu_version),
-  sqlc.arg(idempotency_key), sqlc.arg(request_hash), sqlc.arg(created_at), sqlc.arg(created_at))
+  sqlc.arg(idempotency_key), sqlc.arg(request_hash), sqlc.arg(tracking_token_hash), sqlc.arg(created_at), sqlc.arg(created_at))
 RETURNING id;
 
 -- name: CreateDelivery :exec

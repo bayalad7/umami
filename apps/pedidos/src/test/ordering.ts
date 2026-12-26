@@ -8,6 +8,8 @@
 import type { DeliveryQuote } from '../order/delivery-quote';
 import type { OrderSlots } from '../order/slots';
 import type { Storefront } from '../storefront/api';
+import type { Tracking } from '../tracking/api';
+import { savedTracking } from './fixtures';
 import {
   problem,
   type FakeAnswer,
@@ -108,21 +110,69 @@ export function created(request: FakeRequest, folio = 'CEN-20261224-001'): FakeR
   };
 }
 
+/** Lo que respondería el seguimiento de una orden que se acaba de crear con {@link created}. */
+export function trackingOf(request: FakeRequest, change: Partial<Tracking> = {}): Tracking {
+  const order = created(request).body as Pick<
+    Tracking,
+    | 'folio'
+    | 'service_mode'
+    | 'scheduled_for'
+    | 'payment'
+    | 'items_total_cents'
+    | 'delivery_fee_cents'
+    | 'total_cents'
+  >;
+  return {
+    ...savedTracking,
+    folio: order.folio,
+    service_mode: order.service_mode,
+    scheduled_for: order.scheduled_for,
+    payment: order.payment,
+    items_total_cents: order.items_total_cents,
+    delivery_fee_cents: order.delivery_fee_cents,
+    total_cents: order.total_cents,
+    now: '2026-12-24T16:00:00Z',
+    created_at: '2026-12-24T16:00:00Z',
+    delivery_date: '2026-12-24',
+    // Como el servidor: la cuenta solo viene si paga así.
+    transfer_account: order.payment.method === 'transfer' ? savedTracking.transfer_account : null,
+    ...change,
+  };
+}
+
 /** Las partes de la API que cada prueba cambia. */
 export interface FakeOrdering {
   slots?: OrderSlots;
   quote?: (request: FakeRequest) => FakeAnswer;
   fee?: (request: FakeRequest) => FakeAnswer;
   order?: (request: FakeRequest) => FakeAnswer | Promise<FakeAnswer>;
+  /** El seguimiento de un pedido. `placed` es la petición que lo creó; `undefined` si nadie lo ha creado. */
+  tracking?: (placed: FakeRequest | undefined, token: string) => FakeAnswer;
 }
 
 /**
- * Una API falsa con la página, los horarios, la cotización y el envío. `api` se lee en cada petición: una prueba puede
+ * Una API falsa con la página, los horarios, la cotización, el envío y el seguimiento de lo que se haya creado. `api` se lee en cada petición: una prueba puede
  * cambiarlo a la mitad (el servidor vuelve a responder, el precio sube).
  */
 export function serveOrdering(page: Storefront, api: FakeOrdering): FakeHandler {
   const branch = `/v1/branches/${page.branch.id}`;
+  // Los pedidos creados, por su enlace: preguntar por otro es 404, como en el servidor.
+  const placed = new Map<string, FakeRequest>();
+  const place = async (request: FakeRequest) => {
+    const answer = await (api.order?.(request) ?? created(request));
+    if (answer !== 'offline' && answer.status === 201)
+      placed.set((request.body as { tracking_token: string }).tracking_token, request);
+    return answer;
+  };
   return (path, request) => {
+    const token = /^\/v1\/tracking\/(.+)$/.exec(path)?.[1];
+    if (token !== undefined) {
+      const order = placed.get(token);
+      if (api.tracking !== undefined) return api.tracking(order, token);
+      return order === undefined
+        ? { status: 404, body: problem(404, 'NOT_FOUND') }
+        : { status: 200, body: trackingOf(order) };
+    }
     switch (path) {
       case `/v1/storefronts/${page.slug}`:
         return { status: 200, body: page };
@@ -133,7 +183,7 @@ export function serveOrdering(page: Storefront, api: FakeOrdering): FakeHandler 
       case `${branch}/delivery-quotes`:
         return api.fee?.(request) ?? { status: 200, body: deliveryQuote(6900) };
       case `${branch}/orders`:
-        return api.order?.(request) ?? created(request);
+        return place(request);
       default:
         return { status: 404, body: problem(404, 'NOT_FOUND') };
     }

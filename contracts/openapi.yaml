@@ -8,12 +8,13 @@ openapi: 3.1.0
 # (público, cotización, administración, ajustes por sucursal y agotados). La 1.4.1 agregó la página de pedidos: la
 # dirección pública de cada sucursal, la marca del restaurante y el «precio desde» (ADR-0029). La 1.4.3 agregó los
 # horarios de los pedidos en línea y la orden que envía el cliente (ADR-0030), y la 1.4.4, por qué falta un día. La 1.4.5
-# agregó el costo del envío: el tarifario de la sucursal, la tarifa de lluvia y la cotización por ubicación (ADR-0032). Los
-# demás endpoints se agregan en sus sesiones (atender pedidos en la 1.5…).
+# agregó el costo del envío: el tarifario de la sucursal, la tarifa de lluvia y la cotización por ubicación (ADR-0032). La
+# 1.4.6 agregó el seguimiento del pedido por su enlace, la cuenta para transferir y el WhatsApp de la sucursal (ADR-0033).
+# Los demás endpoints se agregan en sus sesiones (atender pedidos en la 1.5…).
 
 info:
   title: API de Umami
-  version: 0.10.0
+  version: 0.11.0
   summary: Sistema de operación para restaurantes (punto de venta, pedidos en línea, cocina, caja y reparto).
   description: |
     API REST de Umami. Todo viaja en JSON (`application/json`) y los errores en *Problem Details*
@@ -1274,8 +1275,8 @@ paths:
       summary: Boleto del cliente para seguir su pedido
       description: |
         Sin sesión: el cliente solo tiene el enlace de su pedido. El boleto abre **solo** el canal
-        `tracking.{tracking_token}`. Un enlace que no existe o ya venció (7 días después de entregado) es
-        `404 NOT_FOUND`.
+        `tracking.{tracking_token}`. Un enlace que no existe o ya venció (7 días después del día de entrega, como en
+        `getOrderTracking`) es `404 NOT_FOUND`.
       security: []
       responses:
         '201':
@@ -2989,7 +2990,11 @@ paths:
         no marcó su ubicación, la sucursal no tiene tarifario o el punto queda más lejos de lo que lleva. Para recoger,
         `delivery` no va.
 
-        La respuesta no trae el id de la orden ni el teléfono; el enlace de seguimiento se agrega en la 1.4.6.
+        **El enlace de seguimiento (ADR-0033)** lo genera la app y va en `tracking_token`. El servidor solo guarda su
+        huella y no lo devuelve: quien envía ya lo tiene, y un reintento con la misma llave lleva el mismo. Un enlace que
+        ya usa otra orden es `400 VALIDATION_FAILED` en `/tracking_token`.
+
+        La respuesta no trae el id de la orden, el teléfono ni la cuenta para transferir; esa la da `getOrderTracking`.
       security: []
       parameters:
         - $ref: '#/components/parameters/IdempotencyKey'
@@ -3020,6 +3025,7 @@ paths:
                     timing: prepay
                   notes: null
                   expected_items_total_cents: 64000
+                  tracking_token: umr_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
                   items:
                     - product_id: 019350a4-7000-7000-8000-0000000000b1
                       variant_id: 019350a4-7000-7000-8000-0000000000e1
@@ -3150,6 +3156,88 @@ paths:
         '500':
           $ref: '#/components/responses/InternalError'
 
+  /v1/tracking/{tracking_token}:
+    parameters:
+      - $ref: '#/components/parameters/TrackingToken'
+    get:
+      tags: [Pedidos en línea]
+      operationId: getOrderTracking
+      summary: El pedido de un cliente, por su enlace de seguimiento
+      description: |
+        Público (CU-003, ADR-0033). Cómo va el pedido y qué lleva, para la confirmación y la página de seguimiento. La
+        pantalla lo pide cada cierto tiempo hasta que exista el tiempo real (1.5).
+
+        **Qué no trae:** el nombre, el teléfono, el domicilio y las notas del cliente, ni ids internos. El enlace se puede
+        reenviar, y quien lo reciba no tiene por qué ver esos datos.
+
+        **La cuenta para transferir** (`transfer_account`) es la que tiene la sucursal en ese momento, y solo viene si el
+        cliente paga por transferencia y todavía le toca pagar: por adelantado, mientras el pedido está `received` o
+        `awaiting_transfer`; al recibir, hasta que se entrega. Rechazado o cancelado, no viene.
+
+        **Vence** 7 días después del día de entrega. Un enlace mal escrito, que no existe o que ya venció es siempre
+        `404 NOT_FOUND`. La respuesta no se guarda en caché (`Cache-Control: no-store`).
+      security: []
+      responses:
+        '200':
+          description: El pedido, como lo puede ver quien tiene el enlace.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrderTracking'
+              examples:
+                transferencia:
+                  summary: Un pedido recibido que se paga por transferencia
+                  value:
+                    folio: MACH-20261223-001
+                    status: received
+                    revision: 1
+                    now: '2026-12-23T18:00:05Z'
+                    created_at: '2026-12-23T18:00:00Z'
+                    timezone: America/Mexico_City
+                    delivery_date: '2026-12-24'
+                    scheduled_for: '2026-12-24T20:00:00Z'
+                    service_mode: delivery
+                    restaurant:
+                      name: Mariscos El Machín
+                      logo_url: null
+                      brand_color: '#0e7490'
+                    branch:
+                      name: Centro
+                      slug: el-machin
+                      address: null
+                      phone: null
+                      whatsapp_phone: '+523120000000'
+                    payment:
+                      method: transfer
+                      timing: prepay
+                    transfer_account:
+                      bank_name: Banco de prueba
+                      holder_name: Titular de prueba
+                      clabe: '000000123456789014'
+                    currency: MXN
+                    items_total_cents: 64000
+                    delivery_fee_cents: 6000
+                    total_cents: 70000
+                    items:
+                      - product_name: Ceviche
+                        variant_name: Litro
+                        options:
+                          - group_name: Marisco
+                            option_name: Pescado
+                            quantity: 1
+                          - group_name: Marisco
+                            option_name: Camarón
+                            quantity: 1
+                        quantity: 2
+                        line_total_cents: 64000
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
   /v1/branches/{branch_id}/online-ordering:
     parameters:
       - $ref: '#/components/parameters/BranchId'
@@ -3158,8 +3246,8 @@ paths:
       operationId: getOnlineOrdering
       summary: La configuración de los pedidos en línea de la sucursal
       description: |
-        Permiso `ManageOnlineOrdering` en la sucursal (CU-025). Horarios, hora de corte, formas de pago, si está en pausa
-        y los días cerrados de hoy en adelante. Una sucursal que nunca se configuró trae los valores de fábrica y
+        Permiso `ManageOnlineOrdering` en la sucursal (CU-025). Horarios, hora de corte, formas de pago, la cuenta para
+        transferir, el WhatsApp, si está en pausa y los días cerrados de hoy en adelante. Una sucursal que nunca se configuró trae los valores de fábrica y
         ningún horario: así no recibe pedidos en línea.
 
         El `ETag` es de lo que guarda `saveOnlineOrdering`; pausar o cerrar un día no lo cambia.
@@ -3188,7 +3276,7 @@ paths:
     put:
       tags: [Pedidos en línea]
       operationId: saveOnlineOrdering
-      summary: Guardar los horarios, la hora de corte y las formas de pago
+      summary: Guardar los horarios, las formas de pago, la cuenta para transferir y el WhatsApp
       description: |
         Permiso `ManageOnlineOrdering` en la sucursal. Reemplaza la configuración completa y aplica de inmediato. No
         cancela ni cambia las órdenes ya recibidas.
@@ -3200,6 +3288,10 @@ paths:
 
         **Lo que se podría pedir:** cada modalidad con horarios necesita al menos una forma de pago, y la configuración no
         puede ofrecer más de 3000 horas a la vez, sumando días y modalidades. Si no, `400 VALIDATION_FAILED`.
+
+        **La cuenta para transferir y el WhatsApp** se mandan siempre; `null` los quita. Aplican de inmediato, también a los
+        pedidos que ya se están siguiendo. Se puede aceptar transferencia sin cuenta: la pantalla dice entonces que el
+        restaurante manda los datos. Una CLABE cuyo dígito verificador no corresponde es `400 VALIDATION_FAILED`.
 
         `If-Match` lleva el `ETag` del `GET`: si alguien guardó después, `412 EDIT_CONFLICT`.
       parameters:
@@ -3228,6 +3320,11 @@ paths:
                       starts_at: '13:00'
                       ends_at: '17:00'
                       slot_minutes: 30
+                  transfer_account:
+                    bank_name: Banco de prueba
+                    holder_name: Titular de prueba
+                    clabe: '000000123456789014'
+                  whatsapp_phone: '+523120000000'
       responses:
         '200':
           description: Configuración guardada.
@@ -6589,7 +6686,14 @@ components:
     OnlineOrderingInput:
       type: object
       description: La configuración que edita el administrador, completa.
-      required: [cutoff_time, prep_minutes, max_days_ahead, payment_options, hours]
+      required:
+        - cutoff_time
+        - prep_minutes
+        - max_days_ahead
+        - payment_options
+        - hours
+        - transfer_account
+        - whatsapp_phone
       additionalProperties: false
       properties:
         cutoff_time: &cutoffTime
@@ -6624,11 +6728,56 @@ components:
           maxItems: 100
           items:
             $ref: '#/components/schemas/ServiceHours'
+        transfer_account: &transferAccount
+          description: La cuenta que ven quienes pagan por transferencia; `null` si no se ha puesto.
+          oneOf:
+            - $ref: '#/components/schemas/TransferAccount'
+            - type: 'null'
+        whatsapp_phone: &whatsappPhone
+          description: |
+            El WhatsApp de la sucursal para sus clientes; `null` si no tiene, y entonces no se ofrece escribirle. Es aparte
+            del teléfono de la sucursal, que puede ser fijo.
+          oneOf:
+            - $ref: '#/components/schemas/WhatsappPhone'
+            - type: 'null'
+    TransferAccount:
+      type: object
+      description: La cuenta de la sucursal para recibir transferencias. La ve cualquier cliente que paga así.
+      required: [bank_name, holder_name, clabe]
+      additionalProperties: false
+      properties:
+        bank_name:
+          type: string
+          minLength: 1
+          maxLength: 60
+          description: El banco, como lo busca el cliente en su app. Se guarda sin espacios en las orillas.
+        holder_name:
+          type: string
+          minLength: 1
+          maxLength: 120
+          description: El titular, como aparece al transferir. Se guarda sin espacios en las orillas.
+        clabe:
+          type: string
+          pattern: '^[0-9]{18}$'
+          description: La CLABE interbancaria, 18 dígitos sin espacios. El último es su dígito verificador y se comprueba.
+    WhatsappPhone:
+      type: string
+      pattern: '^\+[1-9][0-9]{9,14}$'
+      description: Un número de WhatsApp con código de país, sin espacios (E.164).
+      examples: ['+523120000000']
     OnlineOrdering:
       type: object
       description: La configuración de los pedidos en línea de una sucursal, con la pausa y los días cerrados.
       required:
-        [cutoff_time, prep_minutes, max_days_ahead, payment_options, hours, paused, closed_days]
+        - cutoff_time
+        - prep_minutes
+        - max_days_ahead
+        - payment_options
+        - hours
+        - transfer_account
+        - whatsapp_phone
+        - paused
+        - closed_days
       additionalProperties: false
       properties:
         cutoff_time: *cutoffTime
@@ -6636,6 +6785,8 @@ components:
         max_days_ahead: *maxDaysAhead
         payment_options: *paymentOptions
         hours: *serviceHours
+        transfer_account: *transferAccount
+        whatsapp_phone: *whatsappPhone
         paused:
           type: boolean
         closed_days:
@@ -6703,7 +6854,14 @@ components:
     OnlineOrderInput:
       type: object
       description: Un pedido de la web (`POST /v1/branches/{branch_id}/orders`).
-      required: [service_mode, scheduled_for, customer, payment, expected_items_total_cents, items]
+      required:
+        - service_mode
+        - scheduled_for
+        - customer
+        - payment
+        - expected_items_total_cents
+        - tracking_token
+        - items
       additionalProperties: false
       properties:
         service_mode:
@@ -6766,6 +6924,12 @@ components:
         expected_items_total_cents:
           $ref: '#/components/schemas/Cents'
           description: El total de los artículos que vio el cliente, sin envío. Si no es el del servidor, `PRICE_CHANGED`.
+        tracking_token:
+          type: string
+          pattern: '^umr_[A-Za-z0-9_-]{43}$'
+          description: |
+            El enlace de seguimiento de esta orden: `umr_` y 32 bytes al azar en base64url, generados por la app con un
+            generador criptográfico. Quien lo tenga puede ver el pedido, así que no se reutiliza ni se registra.
         items:
           type: array
           minItems: 1
@@ -6866,6 +7030,129 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/OnlineOrderItem'
+    TrackedBranch:
+      type: object
+      description: La sucursal que prepara el pedido, con lo necesario para volver a su página o escribirle.
+      required: [name, slug, address, phone, whatsapp_phone]
+      additionalProperties: false
+      properties:
+        name:
+          type: string
+        slug:
+          description: Su dirección pública; `null` si ya no tiene página.
+          oneOf:
+            - $ref: '#/components/schemas/StorefrontSlugValue'
+            - type: 'null'
+        address:
+          type:
+            - string
+            - 'null'
+        phone:
+          type:
+            - string
+            - 'null'
+        whatsapp_phone: *whatsappPhone
+    TrackedItem:
+      type: object
+      description: Un artículo del pedido, con el nombre y el precio congelados y sin la nota del cliente.
+      required: [product_name, variant_name, options, quantity, line_total_cents]
+      additionalProperties: false
+      properties:
+        product_name:
+          type: string
+        variant_name:
+          type: string
+        options:
+          type: array
+          items:
+            $ref: '#/components/schemas/OnlineOrderOption'
+        quantity:
+          type: integer
+          minimum: 1
+          maximum: 999
+        line_total_cents:
+          $ref: '#/components/schemas/Cents'
+    OrderTracking:
+      type: object
+      description: |
+        El pedido como lo ve quien tiene su enlace (`getOrderTracking`): sin datos de la persona ni ids internos. La hora
+        prometida, lo que falta pagar, el motivo de un rechazo y la hora de cada paso se agregan en la 1.5.2.
+      required:
+        - folio
+        - status
+        - revision
+        - now
+        - created_at
+        - timezone
+        - delivery_date
+        - scheduled_for
+        - service_mode
+        - restaurant
+        - branch
+        - payment
+        - transfer_account
+        - currency
+        - items_total_cents
+        - delivery_fee_cents
+        - total_cents
+        - items
+      additionalProperties: false
+      properties:
+        folio:
+          type: string
+        status:
+          $ref: '#/components/schemas/TrackingStatus'
+        revision:
+          type: integer
+          minimum: 1
+          description: |
+            Sube con cada cambio del pedido que ve el cliente. La pantalla descarta una respuesta con una menor a la que ya
+            enseña, para no regresar a un estado anterior. No es la `version` de los eventos, que es la de su formato.
+        now:
+          $ref: '#/components/schemas/Timestamp'
+          description: La hora del servidor, para decir «hoy» o «mañana» sin usar el reloj del celular.
+        created_at:
+          $ref: '#/components/schemas/Timestamp'
+        timezone:
+          type: string
+          description: La zona horaria de la sucursal (IANA); las horas se enseñan en ella.
+        delivery_date:
+          $ref: '#/components/schemas/BusinessDate'
+          description: El día de operación en que se entrega.
+        scheduled_for:
+          description: La hora elegida; `null` si es lo antes posible.
+          oneOf:
+            - $ref: '#/components/schemas/Timestamp'
+            - type: 'null'
+        service_mode:
+          $ref: '#/components/schemas/OnlineServiceMode'
+        restaurant:
+          $ref: '#/components/schemas/StorefrontRestaurant'
+        branch:
+          $ref: '#/components/schemas/TrackedBranch'
+        payment:
+          $ref: '#/components/schemas/PaymentChoice'
+        transfer_account:
+          description: A dónde transferir; `null` si no paga así, si ya no le toca pagar o si la sucursal no ha puesto su cuenta.
+          oneOf:
+            - $ref: '#/components/schemas/TransferAccount'
+            - type: 'null'
+        currency:
+          $ref: '#/components/schemas/Currency'
+        items_total_cents:
+          $ref: '#/components/schemas/Cents'
+        delivery_fee_cents:
+          description: El envío; `null` a domicilio mientras esté por confirmar y `0` para recoger.
+          oneOf:
+            - $ref: '#/components/schemas/Cents'
+            - type: 'null'
+        total_cents:
+          $ref: '#/components/schemas/Cents'
+          description: Los artículos más el envío, si ya se conoce.
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/TrackedItem'
 
     GeoPoint:
       type: object

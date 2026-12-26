@@ -11,9 +11,11 @@
  * otra llave podrían quedar dos órdenes. Sobrevive a recargar la página, que es lo que hace la gente cuando algo no
  * responde.
  *
+ * Mientras la página está abierta se repite solo (`auto-retry.ts`), hasta {@link PendingOrder.automaticUntil}.
+ *
  * Un envío pendiente **caduca** ({@link expiryOf}): repetir a los dos días un «lo antes posible» que nunca llegó crearía una
- * orden para hoy. Al caducar ya no se puede repetir; queda solo qué era ({@link ExpiredOrder}), para que el cliente llame al
- * restaurante.
+ * orden para hoy. Al caducar ya no se puede repetir; queda solo qué era y su enlace de seguimiento ({@link ExpiredOrder}),
+ * con el que se le pregunta al servidor si el pedido sí llegó (ADR-0033).
  *
  * Datos personales: el nombre, el teléfono, la dirección y su punto en el mapa están aquí solo mientras el envío está
  * pendiente. Al caducar se borran, aunque el cliente no vuelva a esa página: se revisa al abrir la de cualquier restaurante
@@ -32,7 +34,8 @@ import {
   type UmamiClient,
 } from '@umami/api-client';
 
-import { inputTotal, type OrderInput } from './checkout';
+import { newTrackingToken } from '../tracking/api';
+import { inputTotal, type OrderDraft, type OrderInput } from './checkout';
 import { createPersistedStore, isRecord, parseJson, type PersistedStore } from './persisted';
 import type { SentLine } from './store';
 
@@ -41,7 +44,7 @@ export interface PendingOrder {
   /** La llave de idempotencia: la misma en cada reintento. */
   readonly key: string;
   readonly branchId: string;
-  /** Lo que se mandó, tal cual. */
+  /** Lo que se mandó, tal cual, con su enlace de seguimiento (`tracking_token`): el mismo en cada reintento. */
   readonly input: OrderInput;
   /** Los platillos que iban, para quitarlos del carrito cuando se confirme. */
   readonly lines: readonly SentLine[];
@@ -51,12 +54,20 @@ export interface PendingOrder {
   readonly rememberAddress: boolean;
   /** Hasta cuándo se puede repetir, en el reloj del celular (milisegundos). */
   readonly expiresAt: number;
+  /** Hasta cuándo se repite solo; después hace falta que el cliente lo toque. Nunca pasa de `expiresAt`. */
+  readonly automaticUntil: number;
 }
 
 /** Un envío que caducó sin respuesta: lo que era, sin datos del cliente. */
 export interface ExpiredOrder {
   readonly when: string;
   readonly totalCents: number;
+  /** Con él se pregunta si el pedido sí llegó. */
+  readonly trackingToken: string;
+  /** Los platillos que iban, para quitarlos del carrito si resulta que sí llegó. */
+  readonly lines: readonly SentLine[];
+  /** Hasta cuándo se recuerda (milisegundos): mientras el enlace sirve para saber si llegó. */
+  readonly expiresAt: number;
 }
 
 /** Lo que se enseña de la última orden recibida. No lleva datos del cliente. */
@@ -64,6 +75,8 @@ export type ReceivedOrder = Pick<
   Schemas['OnlineOrder'],
   'folio' | 'service_mode' | 'payment' | 'items_total_cents' | 'delivery_fee_cents' | 'total_cents'
 > & {
+  /** El enlace de seguimiento: de ahí salen los artículos, la cuenta para transferir y el estado. */
+  readonly trackingToken: string;
   /** Para cuándo es, en palabras («hoy, lo antes posible»). Se guarda escrito: después ya no se sabe qué era «hoy». */
   readonly when: string;
   /** Hasta cuándo se recuerda en el dispositivo (milisegundos). */
@@ -79,16 +92,38 @@ export interface SendingState {
 
 /** Cuánto se puede repetir un envío sin respuesta (decisión de Benjamín, revisión de la 1.4.4). */
 export const PENDING_MS = 3 * 60 * 60 * 1000;
+/**
+ * Cuánto se repite solo un pedido para «lo antes posible» (decisión de Benjamín, plan de la 1.4.6). Más tarde el cliente ya
+ * pudo haber comido en otro lado: que aparezca una orden nueva sin que nadie la toque sería una sorpresa.
+ */
+export const AUTOMATIC_ASAP_MS = 30 * 60 * 1000;
+/**
+ * Cuánto se recuerda un envío caducado. El enlace vence 7 días después del día de entrega; con 6, «no existe» siempre
+ * quiere decir que el pedido no llegó, y nunca que el enlace venció.
+ */
+export const EXPIRED_MS = 6 * 24 * 60 * 60 * 1000;
 /** Cuánto se recuerda la última orden recibida: lo que suele poder programarse, más un día. */
 export const RECEIVED_MS = 15 * 24 * 60 * 60 * 1000;
 
-const VERSION = 1;
+/**
+ * La versión de lo guardado: la 2 agregó el enlace de seguimiento (1.4.6). Lo de la 1 se descarta: sin enlace, el servidor ya
+ * no acepta el envío, y la página todavía no tenía clientes.
+ */
+const VERSION = 2;
 const NOTHING: SendingState = { pending: null, expired: null, received: null };
 const KEY_PREFIX = 'umami.envio.';
 
 /** Dónde se guarda el envío de una sucursal. */
 export function sendingStorageKey(slug: string): string {
   return `${KEY_PREFIX}${slug.toLowerCase()}`;
+}
+
+/** Si un valor guardado es una lista de platillos enviados. */
+function isSentLines(value: unknown): value is SentLine[] {
+  return (
+    Array.isArray(value) &&
+    value.every((l) => isRecord(l) && typeof l.id === 'string' && typeof l.quantity === 'number')
+  );
 }
 
 /** Si un valor guardado es un envío pendiente. Lo de adentro del pedido lo revisa el servidor, como en cualquier envío. */
@@ -100,17 +135,23 @@ function isPending(value: unknown): value is PendingOrder {
     typeof value.when === 'string' &&
     typeof value.rememberAddress === 'boolean' &&
     typeof value.expiresAt === 'number' &&
+    typeof value.automaticUntil === 'number' &&
     isRecord(value.input) &&
-    Array.isArray(value.lines) &&
-    value.lines.every(
-      (l) => isRecord(l) && typeof l.id === 'string' && typeof l.quantity === 'number',
-    )
+    typeof value.input.tracking_token === 'string' &&
+    isSentLines(value.lines)
   );
 }
 
 /** Si un valor guardado es un envío que caducó. */
 function isExpired(value: unknown): value is ExpiredOrder {
-  return isRecord(value) && typeof value.when === 'string' && typeof value.totalCents === 'number';
+  return (
+    isRecord(value) &&
+    typeof value.when === 'string' &&
+    typeof value.totalCents === 'number' &&
+    typeof value.trackingToken === 'string' &&
+    typeof value.expiresAt === 'number' &&
+    isSentLines(value.lines)
+  );
 }
 
 /** Si un valor guardado es la última orden recibida. */
@@ -118,6 +159,7 @@ function isReceived(value: unknown): value is ReceivedOrder {
   return (
     isRecord(value) &&
     typeof value.folio === 'string' &&
+    typeof value.trackingToken === 'string' &&
     (value.service_mode === 'pickup' || value.service_mode === 'delivery') &&
     typeof value.when === 'string' &&
     typeof value.expiresAt === 'number' &&
@@ -151,12 +193,20 @@ export function expire(state: SendingState, now: number): SendingState {
   const { pending, received } = state;
   const pendingIsOver = pending !== null && pending.expiresAt <= now;
   const receivedIsOver = received !== null && received.expiresAt <= now;
-  if (!pendingIsOver && !receivedIsOver) return state;
+  const expired: ExpiredOrder | null = pendingIsOver
+    ? {
+        when: pending.when,
+        totalCents: inputTotal(pending.input),
+        trackingToken: pending.input.tracking_token,
+        lines: pending.lines,
+        expiresAt: pending.expiresAt + EXPIRED_MS,
+      }
+    : state.expired;
+  const expiredIsOver = expired !== null && expired.expiresAt <= now;
+  if (!pendingIsOver && !receivedIsOver && !expiredIsOver) return state;
   return {
     pending: pendingIsOver ? null : pending,
-    expired: pendingIsOver
-      ? { when: pending.when, totalCents: inputTotal(pending.input) }
-      : state.expired,
+    expired: expiredIsOver ? null : expired,
     received: receivedIsOver ? null : received,
   };
 }
@@ -206,16 +256,44 @@ export function expiryOf(
   return deviceNow + Math.max(0, Math.min(PENDING_MS, untilSlot));
 }
 
-/** Arma un envío nuevo, con su llave y hasta cuándo se puede repetir. `serverNow` es la hora del servidor. */
+/**
+ * Arma un envío nuevo, con su llave, su enlace de seguimiento, hasta cuándo se puede repetir y hasta cuándo se repite solo.
+ * `serverNow` es la hora del servidor.
+ */
 export function newPending(
-  details: Omit<PendingOrder, 'key' | 'expiresAt'>,
+  details: Omit<PendingOrder, 'key' | 'input' | 'expiresAt' | 'automaticUntil'> & {
+    readonly input: OrderDraft;
+  },
   serverNow: string,
 ): PendingOrder {
+  const now = Date.now();
+  const expiresAt = expiryOf(details.input.scheduled_for, serverNow, now);
   return {
     ...details,
     key: newId(),
-    expiresAt: expiryOf(details.input.scheduled_for, serverNow, Date.now()),
+    input: { ...details.input, tracking_token: newTrackingToken() },
+    expiresAt,
+    automaticUntil: details.input.scheduled_for === null ? now + AUTOMATIC_ASAP_MS : expiresAt,
     lines: details.lines.map(({ id, quantity }) => ({ id, quantity })),
+  };
+}
+
+/** Lo que se recuerda de una orden que existe, venga de la respuesta al envío o de su enlace de seguimiento. */
+export function receivedFrom(
+  order: Omit<ReceivedOrder, 'trackingToken' | 'when' | 'expiresAt'>,
+  trackingToken: string,
+  when: string,
+): ReceivedOrder {
+  return {
+    folio: order.folio,
+    service_mode: order.service_mode,
+    payment: order.payment,
+    items_total_cents: order.items_total_cents,
+    delivery_fee_cents: order.delivery_fee_cents,
+    total_cents: order.total_cents,
+    trackingToken,
+    when,
+    expiresAt: Date.now() + RECEIVED_MS,
   };
 }
 

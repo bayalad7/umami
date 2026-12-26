@@ -1,7 +1,7 @@
 # CU-043 · Revisar y enviar el pedido
 
 - **Rol:** Cliente · **Canal / modalidad:** web / recoger y domicilio · **Sprint:** 1.4 · **Estado:** Implementado en la
-  1.4.4; el envío a domicilio, en la 1.4.5
+  1.4.4; el envío a domicilio, en la 1.4.5; la confirmación completa, en la 1.4.6
 
 ## Situación
 
@@ -15,7 +15,9 @@ los últimos pasos de CU-001 y CU-002. Muchas veces tiene mala señal o deja el 
 3. Si quiere, agrega un extra con un toque (tostadas, un refresco).
 4. Toca «Continuar». Elige recoger o a domicilio, el día y la hora, y cómo paga; escribe su nombre, su teléfono y, a
    domicilio, su dirección y, si quiere, el punto en el mapa (CU-044).
-5. Toca «Enviar pedido · $660.00». Ve su folio.
+5. Toca «Enviar pedido · $660.00». Ve su folio, lo que pidió, el total y, si paga por transferencia, a dónde hacerlo.
+6. Toca «Mandar pedido por WhatsApp» para avisarle al restaurante, con el folio y sus platillos ya escritos, o «Seguir mi
+   pedido» (CU-003).
 
 ## Reglas
 
@@ -37,13 +39,13 @@ los últimos pasos de CU-001 y CU-002. Muchas veces tiene mala señal o deja el 
   sin borrar lo demás.
 - **No hay respuesta al enviar:** «No sabemos si tu pedido llegó». Puede reintentar sin duplicarlo, también después de
   recargar, durante 3 horas o hasta la hora que eligió. Mientras tanto no puede cambiar el pedido (CU-034). Después ya no se
-  puede repetir: se le dice qué era y que llame al restaurante. Si se cansa, «Dejar de intentar» le advierte que el
+  puede repetir: la página averigua si llegó (CU-034). Si se cansa, «Dejar de intentar» le advierte que el
   restaurante pudo haberlo recibido.
 
-- **Cierra la hoja mientras se envía:** la barra dice «Enviando pedido…» y después el resultado, también si lo rechazan.
+- **Cierra la hoja mientras se envía:** la barra dice «Enviando pedido…» y después el resultado: su folio, o que lo rechazaron.
 - **Cierra la hoja del folio:** lo vuelve a ver en «Tu último pedido», durante 15 días.
-- **Paga por transferencia:** la página todavía no enseña la cuenta; dice que el restaurante manda los datos al confirmar
-  (P-109).
+- **Paga por transferencia y todavía no se sabe el envío:** la cuenta se ve, con el aviso «Todavía no transfieras».
+- **Se queda sin señal en la confirmación:** el folio y el total siguen ahí; los platillos y la cuenta, al volver.
 
 ## Resultado esperado (lo que la prueba comprueba)
 

@@ -1,7 +1,11 @@
-// Button.tsx — botones de Umami: `Button` (con texto) e `IconButton` (solo ícono).
+// Button.tsx — botones de Umami: `Button` (con texto), `IconButton` (solo ícono) y `LinkButton` (un enlace con aspecto de
+// botón).
 
-import { Button as AriaButton } from 'react-aria-components';
-import type { ButtonProps as AriaButtonProps } from 'react-aria-components';
+import { Button as AriaButton, Link as AriaLink } from 'react-aria-components';
+import type {
+  ButtonProps as AriaButtonProps,
+  LinkProps as AriaLinkProps,
+} from 'react-aria-components';
 import type { ReactNode } from 'react';
 
 import { cx } from './cx';
@@ -172,5 +176,47 @@ export function IconButton({
     >
       <Icon name={icon} size={22} />
     </AriaButton>
+  );
+}
+
+/** Props de {@link LinkButton}. */
+export interface LinkButtonProps extends Omit<AriaLinkProps, 'className' | 'children' | 'href'> {
+  /** A dónde lleva. OBLIGATORIO: sin dirección no es un enlace, es un {@link Button}. */
+  href: string;
+  /** Papel del botón. Por omisión, `primary`. */
+  variant?: ButtonVariant;
+  /** Para quién es. Por omisión, `staff` (48 px). */
+  size?: ButtonSize;
+  /** Ícono opcional antes del texto. */
+  icon?: AppIconName;
+  /** El texto: verbo + objeto («Escribir por WhatsApp»). */
+  children: ReactNode;
+  /** Clases extra. */
+  className?: string;
+}
+
+/**
+ * Un enlace (`<a>`) con el aspecto de un {@link Button}: para salir de la app o abrir otra (WhatsApp, el mapa del
+ * celular).
+ *
+ * Por qué no un botón que abre la dirección: el celular reconoce un enlace y abre la app instalada, deja copiar la
+ * dirección al mantenerlo presionado, y el lector de pantalla avisa que se va a otro lado. Para hacer algo en esta misma
+ * pantalla se usa {@link Button}.
+ *
+ * @example <LinkButton href="https://wa.me/520000000000" target="_blank" icon="message">Escribir por WhatsApp</LinkButton>
+ */
+export function LinkButton({
+  variant = 'primary',
+  size = 'staff',
+  icon,
+  children,
+  className,
+  ...rest
+}: LinkButtonProps) {
+  return (
+    <AriaLink {...rest} className={cx(BASE, VARIANT[variant], SIZE[size], className)}>
+      {icon !== undefined && <Icon name={icon} />}
+      {children}
+    </AriaLink>
   );
 }

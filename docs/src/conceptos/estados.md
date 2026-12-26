@@ -106,6 +106,13 @@ comandas y de la entrega:
 | Entregado | `closed`, o la entrega `delivered` | — |
 | Cancelado | `cancelled` | El motivo |
 
+**Qué está implementado (sesión 1.4.6, ADR-0033):** la página de seguimiento conoce los diez estados y sus textos
+(`apps/pedidos/src/tracking/describe.ts`). El servidor (`ordering.Tracking.CustomerStatus`) hoy manda seis: recibido,
+rechazado, esperando transferencia, confirmado, entregado y cancelado. Toda orden `open` que se paga por adelantado dice
+«esperando tu transferencia», porque todavía no hay forma de registrar el pago. Los de cocina y entrega, la hora estimada y los
+motivos llegan en la 1.5.2 (P-114). Cada cambio que ve el cliente tiene que subir `orders.version`: es la `revision` con la que
+la página descarta una respuesta atrasada.
+
 ## Artículo de la orden
 
 Un artículo es un platillo con sus opciones, cantidad, notas y precio congelado. **La unidad de verdad de la cocina es

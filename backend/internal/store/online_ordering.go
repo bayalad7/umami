@@ -57,6 +57,8 @@ func loadOnlineOrdering(ctx context.Context, q *sqlcgen.Queries, companyID, bran
 			cutoff := localTime(row.OnlineCutoffTime)
 			out.Cutoff = &cutoff
 		}
+		out.WhatsappPhone = textPtr(row.WhatsappPhone)
+		out.TransferAccount = transferAccount(row.BankName, row.HolderName, row.Clabe)
 	}
 	options, err := q.ListPaymentOptions(ctx, sqlcgen.ListPaymentOptionsParams{CompanyID: companyID, BranchID: branchID})
 	if err != nil {
@@ -102,13 +104,16 @@ func (s *Store) SaveOnlineOrdering(ctx context.Context, companyID, actor, branch
 			cutoff = pgTime(*settings.Cutoff)
 		}
 		n, err := q.SaveBranchOrderingSettings(ctx, sqlcgen.SaveBranchOrderingSettingsParams{OnlineCutoffTime: cutoff,
-			PrepMinutes: int32(settings.PrepMinutes), MaxDaysAhead: int32(settings.MaxDaysAhead), UpdatedBy: idPtr(actor),
+			PrepMinutes: int32(settings.PrepMinutes), MaxDaysAhead: int32(settings.MaxDaysAhead), WhatsappPhone: nullableText(settings.WhatsappPhone), UpdatedBy: idPtr(actor),
 			CompanyID: companyID, BranchID: branchID, ReadVersion: int32(readVersion)})
 		if err != nil {
 			return err
 		}
 		if n == 0 {
 			return ordering.ErrEditConflict
+		}
+		if err := saveTransferAccount(ctx, q, companyID, branchID, idPtr(actor), settings.TransferAccount); err != nil {
+			return err
 		}
 		if err := q.ArchivePaymentOptions(ctx, sqlcgen.ArchivePaymentOptionsParams{CompanyID: companyID, BranchID: branchID}); err != nil {
 			return err
@@ -138,6 +143,20 @@ func (s *Store) SaveOnlineOrdering(ctx context.Context, companyID, actor, branch
 		return fmt.Errorf("store: guardar los pedidos en línea de la sucursal: %w", err)
 	}
 	return nil
+}
+
+// saveTransferAccount deja a como la cuenta vigente de la sucursal; nil la quita. Una distinta archiva la anterior, con
+// quién lo hizo; guardar la misma no cambia nada. No hacen falta más candados: quien llama ya tiene el de branch_settings.
+func saveTransferAccount(ctx context.Context, q *sqlcgen.Queries, companyID, branchID uuid.UUID, actor *uuid.UUID, a *ordering.TransferAccount) error {
+	other := sqlcgen.ArchiveOtherTransferAccountParams{Actor: actor, CompanyID: companyID, BranchID: branchID}
+	if a != nil {
+		other.BankName, other.HolderName, other.Clabe = requiredText(a.BankName), requiredText(a.HolderName), requiredText(a.CLABE)
+	}
+	if err := q.ArchiveOtherTransferAccount(ctx, other); err != nil || a == nil {
+		return err
+	}
+	return q.AddTransferAccount(ctx, sqlcgen.AddTransferAccountParams{CompanyID: companyID, BranchID: branchID,
+		BankName: a.BankName, HolderName: a.HolderName, Clabe: a.CLABE, CreatedBy: actor})
 }
 
 // SetOnlineOrdersPaused pausa (true) o reanuda (false) los pedidos en línea de una sucursal. Repetirlo no cambia nada.

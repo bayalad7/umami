@@ -54,7 +54,7 @@ function addDays(date: string, days: number): string {
  * Concepto — `Intl.DateTimeFormat`: el navegador sabe escribir fechas en cualquier idioma y zona horaria. El formato de
  * Suecia (`sv-SE`) es justo «2026-12-24», y con `timeZone` no importa en qué zona esté el celular.
  */
-function calendarDate(instant: string, timeZone: string): string {
+export function calendarDate(instant: string, timeZone: string): string {
   return new Intl.DateTimeFormat('sv-SE', {
     timeZone,
     year: 'numeric',
@@ -163,7 +163,7 @@ export function localTime(instant: string, timeZone: string): string {
 }
 
 /** Una hora elegida en palabras: «jueves 24 de diciembre a las 13:30»; `null` es «lo antes posible». */
-export function whenText(slots: OrderSlots, scheduledFor: string | null): string {
+export function whenText(slots: Pick<OrderSlots, 'timezone'>, scheduledFor: string | null): string {
   if (scheduledFor === null) return 'Lo antes posible';
   const day = capitalize(longDate(calendarDate(scheduledFor, slots.timezone)));
   return `${day} a las ${localTime(scheduledFor, slots.timezone)}`;

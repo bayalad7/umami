@@ -115,7 +115,9 @@ type PlaceItem struct {
 type PlaceRequest struct {
 	// Key es la llave de idempotencia y Hash, la huella de la petición: la misma llave con otra huella es un error.
 	Key, Hash string
-	Mode      Mode
+	// TrackingHash es la huella del enlace de seguimiento que generó el celular (ADR-0033). El enlace no llega hasta aquí.
+	TrackingHash string
+	Mode         Mode
 	// ScheduledFor es la hora elegida; nil = lo antes posible.
 	ScheduledFor *time.Time
 	CustomerName string
@@ -236,7 +238,8 @@ type Repository interface {
 	LoadOnlineOrdering(ctx context.Context, companyID, branchID uuid.UUID, from time.Time) (Config, error)
 	LoadMenuOn(ctx context.Context, companyID, branchID uuid.UUID, day time.Time) (catalog.Menu, error)
 	LoadDelivery(ctx context.Context, companyID, branchID uuid.UUID) (delivery.Config, error)
-	// CreateOnlineOrder guarda la orden completa y le da su folio; ErrKeyTaken si la llave ya se usó.
+	// CreateOnlineOrder guarda la orden completa y le da su folio; ErrKeyTaken si la llave ya se usó y ErrTrackingTaken si
+	// el enlace de seguimiento ya es de otra orden.
 	CreateOnlineOrder(ctx context.Context, o NewOrder) (Order, error)
 }
 
@@ -269,7 +272,8 @@ func (s *Service) Place(ctx context.Context, branch catalog.Branch, req PlaceReq
 			return order, false, nil
 		}
 	}
-	// err es ErrKeyTaken, un rechazo o una falla. En los tres casos puede haber ya una orden con esta llave.
+	// err es ErrKeyTaken, ErrTrackingTaken, un rechazo o una falla. En todos puede haber ya una orden con esta llave: dos
+	// envíos iguales a la vez llevan el mismo enlace, y la base puede rechazar al segundo por cualquiera de los dos.
 	if order, again := s.existing(ctx, branch, req); !errors.Is(again, ErrNoOrder) {
 		return order, again == nil, again
 	}

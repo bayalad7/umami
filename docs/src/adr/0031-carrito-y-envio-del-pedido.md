@@ -27,6 +27,8 @@ mañana con otro menú, o el servidor crea la orden y la respuesta se pierde en 
    después de recargar; el carrito queda cerrado hasta saber qué pasó. La pantalla dice qué era y para cuándo.
    - **Caduca a las 3 horas**, o a la hora elegida si llega antes (decisión de Benjamín). Repetir dos días después un «lo
      antes posible» que nunca llegó crearía una orden para hoy. Al caducar solo queda qué era, y se sugiere llamar.
+     *Actualización (1.4.6):* queda también su enlace de seguimiento, con el que se pregunta si el pedido llegó
+     ([ADR-0033](0033-confirmacion-y-seguimiento-del-pedido.md) §1).
    - **Mandar vive por encima de las hojas** (`useSending`): si el cliente cierra el checkout mientras se envía, la barra dice
      «Enviando pedido…» y, si lo rechazan, que no se envió y dónde ver por qué.
 7. **Los datos del cliente no se guardan en el dispositivo**, salvo dentro de un envío pendiente. Con la respuesta, o al
@@ -53,5 +55,5 @@ mañana con otro menú, o el servidor crea la orden y la respuesta se pierde en 
   orden. Chrome repite por su cuenta un envío cuando se corta la conexión, así que la llave hace falta aunque la app no
   reintente.
 - **Negativas:** quien arma su pedido en un celular no lo ve en otro. El JavaScript creció de 163 a 174 kB comprimido.
-- **Reintentar solo al volver la señal** llega en la 1.4.6; hoy el cliente toca «Reintentar envío».
+- **Reintentar solo al volver la señal:** desde la 1.4.6 (ADR-0033 §4).
 - **Para revertirla:** el carrito y el envío viven en `apps/pedidos/src/order/`; el servidor no depende de ellos.

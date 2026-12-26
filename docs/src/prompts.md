@@ -1129,7 +1129,9 @@ Cliente en packages/api-client con reconexión y reenvío. Explica
 goroutines, canales y select en la guía de Go con este código.
 La orden en línea de la 1.4.3 todavía no escribe su evento: agrega
 order.received en la transacción que la crea (store.CreateOnlineOrder,
-regla 2 de estados.md).
+regla 2 de estados.md). El evento tracking.updated lleva la revisión del
+pedido, igual que GET /v1/tracking (P-115), y la página de seguimiento
+deja de preguntar cada 15 segundos cuando está conectada (ADR-0033).
 ```
 
 - **Terminada cuando:** `go test -race` pasa y un cliente desconectado recupera los eventos perdidos.
@@ -1148,6 +1150,10 @@ con tiempo estimado, rechazado con motivo, en preparación, listo, en
 camino, entregado, cancelado). Cada transición: permiso, auditoría,
 evento en la misma transacción. Pruebas de tabla de todas las
 transiciones permitidas y prohibidas. Contrato primero.
+Lo que ve el cliente (P-114, ADR-0033): toda transición sube
+orders.version; el seguimiento agrega la hora estimada, lo que falta
+pagar, el motivo de un rechazo o cancelación y la hora de cada paso, y
+el servidor manda los estados de cocina y entrega.
 ```
 
 - **Terminada cuando:** todas las transiciones tienen prueba y evento.
@@ -1244,7 +1250,9 @@ argon2id en el VPS (ADR-0026 §2: muy por debajo de un segundo) y que la
 API y apps/web salgan del mismo origen (cookie __Host-). La IP del cliente
 detrás de Caddy: leer X-Forwarded-For solo del proxy de confianza para el
 límite por IP y el registro de accesos, X-Request-Id solo del proxy, IPv6
-por /64 y tope de entradas en el limitador (P-067). Guía paso a paso en
+por /64 y tope de entradas en el limitador (P-067). Los registros de Caddy no
+guardan los enlaces secretos que van en la dirección: /seguimiento/…,
+/v1/tracking/… y /v1/invitations/… (P-117). Guía paso a paso en
 docs/src/desarrollo/despliegue.md con verificación. Revisa el VPS:
 recursos, firewall, actualizaciones automáticas de seguridad, acceso SSH
 solo con llave. No ejecutes nada en el servidor: dame los comandos.

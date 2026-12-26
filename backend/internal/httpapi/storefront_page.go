@@ -274,7 +274,8 @@ func (h *handlers) writePage(w http.ResponseWriter, r *http.Request, status int,
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.WriteHeader(status)
 	if _, err := w.Write(body); err != nil {
-		h.logger.Warn("no se pudo escribir la página", "error", err, "path", r.URL.Path)
+		// r.Pattern y no la dirección: la de seguimiento lleva el enlace del cliente (ADR-0033).
+		h.logger.Warn("no se pudo escribir la página", "error", err, "route", r.Pattern)
 	}
 }
 

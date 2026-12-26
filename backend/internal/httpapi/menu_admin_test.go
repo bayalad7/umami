@@ -85,7 +85,7 @@ func newEditorEnv(t *testing.T) *editorEnv {
 		}
 	}
 	e := &editorEnv{db: db, report: report, authEnv: &authEnv{clock: clock, router: NewRouter(Deps{Version: "test", Logger: discardLogger(),
-		DB: db.App, Auth: svc, Access: db.Store, Menu: db.Store, MenuEditor: db.Store, BranchMenu: db.Store, Storefront: db.Store, Ordering: db.Store, Delivery: db.Store, Orders: ordering.NewService(db.Store), Idempotency: db.Store,
+		DB: db.App, Auth: svc, Access: db.Store, Menu: db.Store, MenuEditor: db.Store, BranchMenu: db.Store, Storefront: db.Store, Ordering: db.Store, Delivery: db.Store, Orders: ordering.NewService(db.Store), Tracking: db.Store, Idempotency: db.Store,
 		Limiter: auth.NewIPLimiter(1000, time.Minute, clock.Now), Now: clock.Now})}}
 	e.owner = e.login(t, "duena@taqueria.example")
 	return e

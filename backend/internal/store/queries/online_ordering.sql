@@ -2,10 +2,13 @@
 -- company_id además de RLS (ADR-0011: doble candado).
 
 -- name: GetBranchOrderingSettings :one
--- La configuración de una sucursal; pgx.ErrNoRows si nunca se guardó (valen los valores de fábrica).
-SELECT online_orders_paused, online_cutoff_time, prep_minutes, max_days_ahead, online_version
-FROM branch_settings
-WHERE company_id = $1 AND branch_id = $2;
+-- La configuración de una sucursal, con su cuenta vigente para transferir; pgx.ErrNoRows si nunca se guardó (valen los
+-- valores de fábrica).
+SELECT s.online_orders_paused, s.online_cutoff_time, s.prep_minutes, s.max_days_ahead, s.online_version, s.whatsapp_phone,
+  a.bank_name, a.holder_name, a.clabe
+FROM branch_settings s
+LEFT JOIN branch_transfer_accounts a ON a.company_id = s.company_id AND a.branch_id = s.branch_id AND a.archived_at IS NULL
+WHERE s.company_id = $1 AND s.branch_id = $2;
 
 -- name: EnsureBranchSettings :exec
 -- Crea la fila de la sucursal con los valores de fábrica si todavía no existe. Así los cambios de abajo son siempre un
@@ -15,13 +18,27 @@ VALUES ($1, $2, $3)
 ON CONFLICT (branch_id) DO NOTHING;
 
 -- name: SaveBranchOrderingSettings :execrows
--- Guarda corte, minutos y días si nadie guardó después de la versión que leyó la pantalla; 0 filas si alguien lo hizo.
+-- Guarda corte, minutos, días y WhatsApp si nadie guardó después de la versión que leyó la pantalla; 0 filas si alguien lo hizo.
 -- La fila queda con candado hasta el final de la transacción: otro guardado espera y después ve la versión nueva.
 UPDATE branch_settings
 SET online_cutoff_time = sqlc.narg(online_cutoff_time), prep_minutes = sqlc.arg(prep_minutes),
-    max_days_ahead = sqlc.arg(max_days_ahead), online_version = online_version + 1,
+    max_days_ahead = sqlc.arg(max_days_ahead), whatsapp_phone = sqlc.narg(whatsapp_phone), online_version = online_version + 1,
     updated_at = now(), updated_by = sqlc.narg(updated_by)
 WHERE company_id = sqlc.arg(company_id) AND branch_id = sqlc.arg(branch_id) AND online_version = sqlc.arg(read_version);
+
+-- name: ArchiveOtherTransferAccount :exec
+-- Archiva la cuenta vigente de la sucursal si no es exactamente esta (con valores nulos, siempre: se quita).
+UPDATE branch_transfer_accounts
+SET archived_at = now(), updated_at = now(), archived_by = sqlc.narg(actor)
+WHERE company_id = sqlc.arg(company_id) AND branch_id = sqlc.arg(branch_id) AND archived_at IS NULL
+  AND (bank_name, holder_name, clabe::text)
+    IS DISTINCT FROM (sqlc.narg(bank_name)::text, sqlc.narg(holder_name)::text, sqlc.narg(clabe)::text);
+
+-- name: AddTransferAccount :exec
+-- Pone la cuenta de la sucursal. Si la vigente ya es esta (ArchiveOtherTransferAccount no la archivó), no hace nada.
+INSERT INTO branch_transfer_accounts (company_id, branch_id, bank_name, holder_name, clabe, created_by)
+VALUES ($1, $2, $3, $4, $5, $6)
+ON CONFLICT (branch_id) WHERE archived_at IS NULL DO NOTHING;
 
 -- name: SetOnlineOrdersPaused :exec
 -- Pausa o reanuda los pedidos en línea. No cambia la versión de la configuración.

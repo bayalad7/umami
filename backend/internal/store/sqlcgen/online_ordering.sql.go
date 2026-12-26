@@ -70,6 +70,64 @@ func (q *Queries) AddServiceHours(ctx context.Context, arg AddServiceHoursParams
 	return err
 }
 
+const addTransferAccount = `-- name: AddTransferAccount :exec
+INSERT INTO branch_transfer_accounts (company_id, branch_id, bank_name, holder_name, clabe, created_by)
+VALUES ($1, $2, $3, $4, $5, $6)
+ON CONFLICT (branch_id) WHERE archived_at IS NULL DO NOTHING
+`
+
+type AddTransferAccountParams struct {
+	CompanyID  uuid.UUID
+	BranchID   uuid.UUID
+	BankName   string
+	HolderName string
+	Clabe      string
+	CreatedBy  *uuid.UUID
+}
+
+// Pone la cuenta de la sucursal. Si la vigente ya es esta (ArchiveOtherTransferAccount no la archivó), no hace nada.
+func (q *Queries) AddTransferAccount(ctx context.Context, arg AddTransferAccountParams) error {
+	_, err := q.db.Exec(ctx, addTransferAccount,
+		arg.CompanyID,
+		arg.BranchID,
+		arg.BankName,
+		arg.HolderName,
+		arg.Clabe,
+		arg.CreatedBy,
+	)
+	return err
+}
+
+const archiveOtherTransferAccount = `-- name: ArchiveOtherTransferAccount :exec
+UPDATE branch_transfer_accounts
+SET archived_at = now(), updated_at = now(), archived_by = $1
+WHERE company_id = $2 AND branch_id = $3 AND archived_at IS NULL
+  AND (bank_name, holder_name, clabe::text)
+    IS DISTINCT FROM ($4::text, $5::text, $6::text)
+`
+
+type ArchiveOtherTransferAccountParams struct {
+	Actor      *uuid.UUID
+	CompanyID  uuid.UUID
+	BranchID   uuid.UUID
+	BankName   pgtype.Text
+	HolderName pgtype.Text
+	Clabe      pgtype.Text
+}
+
+// Archiva la cuenta vigente de la sucursal si no es exactamente esta (con valores nulos, siempre: se quita).
+func (q *Queries) ArchiveOtherTransferAccount(ctx context.Context, arg ArchiveOtherTransferAccountParams) error {
+	_, err := q.db.Exec(ctx, archiveOtherTransferAccount,
+		arg.Actor,
+		arg.CompanyID,
+		arg.BranchID,
+		arg.BankName,
+		arg.HolderName,
+		arg.Clabe,
+	)
+	return err
+}
+
 const archivePaymentOptions = `-- name: ArchivePaymentOptions :exec
 UPDATE branch_payment_options SET archived_at = now(), updated_at = now()
 WHERE company_id = $1 AND branch_id = $2 AND archived_at IS NULL
@@ -150,9 +208,11 @@ func (q *Queries) EnsureBranchSettings(ctx context.Context, arg EnsureBranchSett
 
 const getBranchOrderingSettings = `-- name: GetBranchOrderingSettings :one
 
-SELECT online_orders_paused, online_cutoff_time, prep_minutes, max_days_ahead, online_version
-FROM branch_settings
-WHERE company_id = $1 AND branch_id = $2
+SELECT s.online_orders_paused, s.online_cutoff_time, s.prep_minutes, s.max_days_ahead, s.online_version, s.whatsapp_phone,
+  a.bank_name, a.holder_name, a.clabe
+FROM branch_settings s
+LEFT JOIN branch_transfer_accounts a ON a.company_id = s.company_id AND a.branch_id = s.branch_id AND a.archived_at IS NULL
+WHERE s.company_id = $1 AND s.branch_id = $2
 `
 
 type GetBranchOrderingSettingsParams struct {
@@ -166,11 +226,16 @@ type GetBranchOrderingSettingsRow struct {
 	PrepMinutes        int32
 	MaxDaysAhead       int32
 	OnlineVersion      int32
+	WhatsappPhone      pgtype.Text
+	BankName           pgtype.Text
+	HolderName         pgtype.Text
+	Clabe              pgtype.Text
 }
 
 // La configuración de los pedidos en línea de una sucursal (CU-025, ADR-0030, sesión 1.4.3). Todas filtran por
 // company_id además de RLS (ADR-0011: doble candado).
-// La configuración de una sucursal; pgx.ErrNoRows si nunca se guardó (valen los valores de fábrica).
+// La configuración de una sucursal, con su cuenta vigente para transferir; pgx.ErrNoRows si nunca se guardó (valen los
+// valores de fábrica).
 func (q *Queries) GetBranchOrderingSettings(ctx context.Context, arg GetBranchOrderingSettingsParams) (GetBranchOrderingSettingsRow, error) {
 	row := q.db.QueryRow(ctx, getBranchOrderingSettings, arg.CompanyID, arg.BranchID)
 	var i GetBranchOrderingSettingsRow
@@ -180,6 +245,10 @@ func (q *Queries) GetBranchOrderingSettings(ctx context.Context, arg GetBranchOr
 		&i.PrepMinutes,
 		&i.MaxDaysAhead,
 		&i.OnlineVersion,
+		&i.WhatsappPhone,
+		&i.BankName,
+		&i.HolderName,
+		&i.Clabe,
 	)
 	return i, err
 }
@@ -339,28 +408,30 @@ func (q *Queries) ReopenDay(ctx context.Context, arg ReopenDayParams) (int64, er
 const saveBranchOrderingSettings = `-- name: SaveBranchOrderingSettings :execrows
 UPDATE branch_settings
 SET online_cutoff_time = $1, prep_minutes = $2,
-    max_days_ahead = $3, online_version = online_version + 1,
-    updated_at = now(), updated_by = $4
-WHERE company_id = $5 AND branch_id = $6 AND online_version = $7
+    max_days_ahead = $3, whatsapp_phone = $4, online_version = online_version + 1,
+    updated_at = now(), updated_by = $5
+WHERE company_id = $6 AND branch_id = $7 AND online_version = $8
 `
 
 type SaveBranchOrderingSettingsParams struct {
 	OnlineCutoffTime pgtype.Time
 	PrepMinutes      int32
 	MaxDaysAhead     int32
+	WhatsappPhone    pgtype.Text
 	UpdatedBy        *uuid.UUID
 	CompanyID        uuid.UUID
 	BranchID         uuid.UUID
 	ReadVersion      int32
 }
 
-// Guarda corte, minutos y días si nadie guardó después de la versión que leyó la pantalla; 0 filas si alguien lo hizo.
+// Guarda corte, minutos, días y WhatsApp si nadie guardó después de la versión que leyó la pantalla; 0 filas si alguien lo hizo.
 // La fila queda con candado hasta el final de la transacción: otro guardado espera y después ve la versión nueva.
 func (q *Queries) SaveBranchOrderingSettings(ctx context.Context, arg SaveBranchOrderingSettingsParams) (int64, error) {
 	result, err := q.db.Exec(ctx, saveBranchOrderingSettings,
 		arg.OnlineCutoffTime,
 		arg.PrepMinutes,
 		arg.MaxDaysAhead,
+		arg.WhatsappPhone,
 		arg.UpdatedBy,
 		arg.CompanyID,
 		arg.BranchID,

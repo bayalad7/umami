@@ -141,11 +141,14 @@
 - [ADR-0030 · Pedidos en línea: horarios, hora de corte y creación de la orden](adr/0030-pedidos-en-linea-horarios-y-orden.md)
 - [ADR-0031 · Carrito en el dispositivo y envío del pedido sin duplicarlo](adr/0031-carrito-y-envio-del-pedido.md)
 - [ADR-0032 · Mapa y distancia del envío](adr/0032-mapa-y-distancia-del-envio.md)
+- [ADR-0033 · Confirmación y seguimiento del pedido](adr/0033-confirmacion-y-seguimiento-del-pedido.md)
 
 # Bitácora
 
 - [Bitácora](bitacora/README.md)
   - [Diciembre 2026]()
+    - [25 · Cierre del sprint 1.4](bitacora/2026-12-25-cierre-sprint-1-4.md)
+    - [25 · Confirmación y seguimiento](bitacora/2026-12-25-confirmacion-y-seguimiento.md)
     - [25 · Envío a domicilio](bitacora/2026-12-25-envio-a-domicilio.md)
     - [25 · Carrito y checkout](bitacora/2026-12-25-carrito-y-checkout.md)
     - [25 · La orden en línea en el servidor](bitacora/2026-12-25-orden-en-linea-servidor.md)

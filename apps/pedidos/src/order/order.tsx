@@ -19,11 +19,12 @@ import {
   type Field,
   type Rejection,
 } from './checkout';
+import type { Tracking } from '../tracking/api';
 import { browserStorage, type PersistedStore } from './persisted';
 import {
-  RECEIVED_MS,
   createSendingStore,
   expire,
+  receivedFrom,
   sendOrder,
   sweepStorage,
   type PendingOrder,
@@ -34,19 +35,24 @@ import { createOrderStore, type NewOrderLine, type OrderState, type OrderStore }
 
 export type { NewOrderLine, OrderLine } from './store';
 
+/** Quién manda un envío: el formulario, el cliente que toca «Reintentar envío» o la página sola (`auto-retry.ts`). */
+type SendingFrom = 'form' | 'retry' | 'auto';
+
 /**
  * Qué está pasando con el envío de una sucursal. Vive en memoria y por encima de las hojas: si el cliente cierra el checkout
  * mientras se envía, el resultado no se pierde.
  */
 interface Activity {
-  /** Desde dónde se está mandando: el formulario o el reintento; `null` si no se está mandando nada. */
-  readonly sendingFrom: 'form' | 'retry' | null;
-  /** Cuántas veces se repitió un envío sin tener respuesta. */
+  /** Desde dónde se está mandando: ver {@link SendingFrom}; `null` si no se está mandando nada. */
+  readonly sendingFrom: SendingFrom | null;
+  /** Cuántas veces lo repitió el cliente sin tener respuesta. Las que se repiten solas no cuentan. */
   readonly failedRetries: number;
   /** Por qué el servidor no aceptó el último envío; `null` si no lo rechazó. */
   readonly rejection: Rejection | null;
   /** Si se acaba de recibir una orden y el cliente no ha vuelto a abrir el carrito. */
   readonly justReceived: boolean;
+  /** Si llegó una orden y el cliente todavía no abre su confirmación: no estaba viendo el envío, y la barra se lo dice. */
+  readonly receivedUnseen: boolean;
 }
 
 const QUIET: Activity = {
@@ -54,6 +60,7 @@ const QUIET: Activity = {
   failedRetries: 0,
   rejection: null,
   justReceived: false,
+  receivedUnseen: false,
 };
 
 /** Lo que comparte {@link OrderProvider}. */
@@ -154,18 +161,25 @@ export function useOrder(slug: string): Order {
 export interface Sending extends SendingState, Activity {
   /** Guarda un envío nuevo y lo manda. */
   readonly send: (api: UmamiClient, pending: PendingOrder) => Promise<SendResult>;
-  /** Repite el envío pendiente, con su misma llave. Si ya caducó, no lo manda. */
-  readonly retry: (api: UmamiClient) => Promise<SendResult | null>;
+  /**
+   * Repite el envío pendiente, con su misma llave. Si ya caducó, no lo manda. `from` dice si lo pidió el cliente (`retry`,
+   * por omisión) o si la página lo repite sola (`auto`).
+   */
+  readonly retry: (api: UmamiClient, from?: 'retry' | 'auto') => Promise<SendResult | null>;
+  /** El envío que caducó sí había llegado: lo dice su enlace de seguimiento. Pasa a ser la última orden recibida. */
+  readonly recover: (tracking: Tracking) => void;
   /** Deja de intentar: borra el envío pendiente y los datos del cliente. */
   readonly giveUp: () => void;
   /** Quita lo que ya caducó. */
   readonly expireNow: () => void;
-  /** El cliente ya leyó que su envío caducó. */
+  /** Olvida el envío que caducó, con su enlace: no llegó, o el cliente ya no quiere saber. */
   readonly dismissExpired: () => void;
   /** Quita del rechazo lo de unos campos, porque el cliente los cambió. */
   readonly clearRejection: (fields: ReadonlySet<Field>) => void;
   /** El cliente ya vio por qué se rechazó. */
   readonly markRejectionSeen: () => void;
+  /** El cliente ya vio la confirmación de su última orden. */
+  readonly markReceivedSeen: () => void;
   /** El cliente volvió a abrir el carrito: la última orden ya no es «la que acaba de hacer». */
   readonly startOver: () => void;
 }
@@ -185,27 +199,21 @@ export function useSending(address: string): Sending {
   const deliver = async (
     api: UmamiClient,
     pending: PendingOrder,
-    from: 'form' | 'retry',
+    from: SendingFrom,
   ): Promise<SendResult> => {
     setActivity(slug, { sendingFrom: from, rejection: null });
     const result = await sendOrder(api, pending);
-    const { received } = sending.get(slug);
+    // Mientras se esperaba la respuesta, otra pestaña pudo resolver este envío y hasta empezar otro. Ese otro no se toca: es
+    // el único registro de que hay algo sin respuesta.
+    const current = sending.get(slug);
+    const another =
+      current.pending !== null && current.pending.key !== pending.key ? current.pending : null;
     switch (result.kind) {
       case 'created': {
-        const { order } = result;
         sending.set(slug, {
-          pending: null,
+          pending: another,
           expired: null,
-          received: {
-            folio: order.folio,
-            service_mode: order.service_mode,
-            payment: order.payment,
-            items_total_cents: order.items_total_cents,
-            delivery_fee_cents: order.delivery_fee_cents,
-            total_cents: order.total_cents,
-            when: pending.when,
-            expiresAt: Date.now() + RECEIVED_MS,
-          },
+          received: receivedFrom(result.order, pending.input.tracking_token, pending.when),
         });
         orders.removeSent(slug, pending.lines);
         // Hasta que la orden existe: un domicilio que el restaurante rechazó no se recuerda.
@@ -216,11 +224,20 @@ export function useSending(address: string): Sending {
           if (next !== saved) addresses.set(ALL_BRANCHES, next);
         }
         setForm(slug, () => EMPTY_FORM); // Los datos del cliente no se quedan.
-        setActivity(slug, { sendingFrom: null, failedRetries: 0, justReceived: true });
+        setActivity(slug, {
+          sendingFrom: null,
+          failedRetries: 0,
+          justReceived: true,
+          receivedUnseen: true,
+        });
         break;
       }
       case 'rejected':
-        sending.set(slug, { pending: null, expired: null, received });
+        if (another !== null) {
+          setActivity(slug, { sendingFrom: null });
+          break;
+        }
+        sending.set(slug, { pending: null, expired: null, received: current.received });
         // Tras recargar la página el formulario está vacío: se recupera de lo que se mandó.
         setForm(slug, (form) =>
           form === EMPTY_FORM ? formOfInput(pending.input, pending.rememberAddress) : form,
@@ -232,10 +249,12 @@ export function useSending(address: string): Sending {
         });
         break;
       case 'unknown':
-        // El envío sigue guardado: la única opción es repetirlo.
+        // El envío sigue guardado: la única opción es repetirlo. Uno automático no cambia la cuenta: el cliente no lo tocó, y
+        // el lector de pantalla repetiría el aviso cada vez.
         setActivity(slug, {
           sendingFrom: null,
-          failedRetries: from === 'retry' ? activity.failedRetries + 1 : 0,
+          ...(from === 'form' && { failedRetries: 0 }),
+          ...(from === 'retry' && { failedRetries: activity.failedRetries + 1 }),
         });
     }
     return result;
@@ -255,10 +274,21 @@ export function useSending(address: string): Sending {
       sending.set(slug, { ...sending.get(slug), pending, expired: null });
       return deliver(api, pending, 'form');
     },
-    retry: async (api) => {
+    retry: async (api, from = 'retry') => {
       expireNow();
       const { pending } = sending.get(slug);
-      return pending === null ? null : deliver(api, pending, 'retry');
+      return pending === null ? null : deliver(api, pending, from);
+    },
+    recover: (tracking) => {
+      const { expired, pending } = sending.get(slug);
+      if (expired === null) return;
+      sending.set(slug, {
+        pending,
+        expired: null,
+        received: receivedFrom(tracking, expired.trackingToken, expired.when),
+      });
+      orders.removeSent(slug, expired.lines);
+      setActivity(slug, { justReceived: true });
     },
     giveUp: () => {
       sending.set(slug, { ...sending.get(slug), pending: null });
@@ -282,6 +312,9 @@ export function useSending(address: string): Sending {
     markRejectionSeen: () => {
       const { rejection } = activity;
       if (rejection?.seen === false) setActivity(slug, { rejection: { ...rejection, seen: true } });
+    },
+    markReceivedSeen: () => {
+      setActivity(slug, { receivedUnseen: false });
     },
     startOver: () => {
       setActivity(slug, { justReceived: false });

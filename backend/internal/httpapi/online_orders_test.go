@@ -1,15 +1,18 @@
 package httpapi
 
 import (
-	"encoding/json" // Leer las respuestas.
-	"fmt"           // Armar los pedidos.
-	"net/http"      // Métodos y códigos.
+	"crypto/sha256"   // Un enlace de seguimiento distinto por llave.
+	"encoding/base64" // Su forma en texto.
+	"encoding/json"   // Leer las respuestas.
+	"fmt"             // Armar los pedidos.
+	"net/http"        // Métodos y códigos.
 	"net/http/httptest"
 	"strings" // Cambiar un dato del cuerpo.
 	"sync"    // Envíos simultáneos.
 	"testing" // Pruebas de Go.
 	"time"    // Las horas elegidas.
 
+	"github.com/bayalad7/umami/backend/internal/auth"
 	"github.com/bayalad7/umami/backend/internal/catalog/catalogfile"
 )
 
@@ -30,7 +33,8 @@ func newOrderEnv(t *testing.T) *orderEnv {
 	const config = `{"cutoff_time":"21:00","prep_minutes":30,"max_days_ahead":7,"payment_options":[
 		{"service_mode":"pickup","method":"cash","timing":"on_receipt"},{"service_mode":"delivery","method":"transfer","timing":"prepay"}],
 		"hours":[{"weekday":4,"service_mode":"pickup","starts_at":"13:00","ends_at":"14:00","slot_minutes":30},
-		         {"weekday":4,"service_mode":"delivery","starts_at":"13:00","ends_at":"14:00","slot_minutes":30}]}`
+		         {"weekday":4,"service_mode":"delivery","starts_at":"13:00","ends_at":"14:00","slot_minutes":30}],
+		"transfer_account":{"bank_name":"Banco de prueba","holder_name":"Titular de prueba","clabe":"000000123456789014"},"whatsapp_phone":"+523120000000"}`
 	for _, branch := range []string{e.centro, e.norte} {
 		if rec := e.write(http.MethodPut, branch+"/online-ordering", config, "If-Match", `"ordering-0"`); rec.Code != http.StatusOK {
 			t.Fatalf("poner los horarios: %d %s", rec.Code, rec.Body)
@@ -63,8 +67,18 @@ func (e *orderEnv) pickup(total int, items ...string) string {
 		e.thursday.Format(time.RFC3339), total, strings.Join(items, ","))
 }
 
-// send manda un pedido sin sesión, con su llave.
+// trackingTokenOf es el enlace de seguimiento de un envío: siempre el mismo para la misma sucursal y llave, como el celular,
+// que lo guarda junto con el pedido y lo repite igual.
+func trackingTokenOf(branch, key string) string {
+	sum := sha256.Sum256([]byte(branch + key))
+	return auth.PrefixTracking + base64.RawURLEncoding.EncodeToString(sum[:])
+}
+
+// send manda un pedido sin sesión, con su llave y su enlace de seguimiento (si el cuerpo no trae uno).
 func (e *orderEnv) send(branch, key, body string) *httptest.ResponseRecorder {
+	if !strings.Contains(body, `"tracking_token"`) {
+		body = strings.Replace(body, "{", fmt.Sprintf(`{"tracking_token":%q,`, trackingTokenOf(branch, key)), 1)
+	}
 	return e.call(http.MethodPost, branch+"/orders", body, "Idempotency-Key", "0193a1b2-pedido-"+key)
 }
 
@@ -272,6 +286,8 @@ func TestOnlineOrderRejectsBadData(t *testing.T) {
 		{"sin el total que vio", `"expected_items_total_cents":5000,`, "", "/expected_items_total_cents"},
 		{"un id que no es", `[{"product_id"`, `[{"options":{"x":[]},"quantity":1},{"product_id"`, "/items/0/options/x"},
 		{"sin artículos", e.tacos("pastor", 2), "", "/items"},
+		{"sin enlace de seguimiento", `{"service_mode"`, `{"tracking_token":"","service_mode"`, "/tracking_token"},
+		{"un enlace de otro tipo", `{"service_mode"`, `{"tracking_token":"ums_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA","service_mode"`, "/tracking_token"},
 		{"un campo que no existe", `"notes":null`, `"notes":null,"total":1`, "/total"},
 	}
 	for _, tc := range cases {
