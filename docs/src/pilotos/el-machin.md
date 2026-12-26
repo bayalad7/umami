@@ -88,7 +88,9 @@ negocio nuevo tendría que **configurar** a su manera (ver [Alta de un negocio n
 
 - Lo hace un **proveedor externo**; se le pasa el pedido por WhatsApp con su plantilla (CU-017).
 - El tarifario de la app provisional sigue igual: tabla normal y de lluvia, km extra, línea recta × 1.3, **sin
-  distancia máxima**. La tarifa de lluvia aplica **cuando el proveedor la pide**.
+  distancia máxima**. La tarifa de lluvia aplica **cuando el proveedor la pide**. Está en
+  `contracts/examples/delivery/el-machin.json` y la carga la semilla (`--delivery`, 1.4.5). La ubicación real del
+  restaurante vive fuera de git, en `docs/datos/`; el archivo de ejemplo usa un punto inventado.
 - **Efectivo al recibir:** el repartidor le paga el pedido al negocio al recogerlo y le cobra al cliente pedido +
   envío. **Transferencia:** el cliente transfiere pedido + envío y el negocio le paga el envío al repartidor
   (CU-018).

@@ -238,7 +238,7 @@ func TestOnlineOrderIsRejectedWithWhatTheCustomerNeeds(t *testing.T) {
 func TestOnlineOrderForDelivery(t *testing.T) {
 	e := newOrderEnv(t)
 	body := strings.Replace(e.pickup(5000, e.tacos("pastor", 2)), `"service_mode":"pickup"`,
-		`"service_mode":"delivery","delivery":{"address":" Calle Inventada 123 ","references":"  "}`, 1)
+		`"service_mode":"delivery","delivery":{"address":" Calle Inventada 123 ","references":"  ","location":null,"expected_fee_cents":null}`, 1)
 	body = strings.Replace(strings.Replace(body, `"cash"`, `"transfer"`, 1), "on_receipt", "prepay", 1)
 	rec := e.send(e.centro, "domicilio", body)
 	folio := folioOf(t, rec)
@@ -263,7 +263,7 @@ func TestOnlineOrderRejectsBadData(t *testing.T) {
 		{"sin nombre", " Cliente de prueba ", "  ", "/customer/name"},
 		{"teléfono corto", "+52 312 000 0000", "312 000", "/customer/phone"},
 		{"teléfono con letras", "+52 312 000 0000", "312 000 0000 ext", "/customer/phone"},
-		{"domicilio en un pedido para recoger", `"notes":null`, `"notes":null,"delivery":{"address":"Calle 1"}`, "/delivery"},
+		{"domicilio en un pedido para recoger", `"notes":null`, `"notes":null,"delivery":{"address":"Calle 1","references":null,"location":null,"expected_fee_cents":null}`, "/delivery"},
 		{"a domicilio sin domicilio", `"pickup"`, `"delivery"`, "/delivery"},
 		{"forma de pago", `"cash"`, `"card"`, "/payment/method"},
 		{"cuándo paga", `"on_receipt"`, `"later"`, "/payment/timing"},

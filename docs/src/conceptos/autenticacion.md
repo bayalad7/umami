@@ -342,9 +342,9 @@ sequenceDiagram
             P->>W: toca «Aceptar invitación»
         end
         W->>API: POST /v1/invitations/{token}/accept {} con su cookie
-        Note over API: La sesión tiene que ser con contraseña<br/>y del correo de la invitación; si no, 403.
+        Note over API: La sesión tiene que ser con contraseña<br/>y del correo de la invitación. Si no, 403.
         API->>DB: en UNA transacción: aceptar, crear o reactivar la asignación, roles exactos
-        API->>DB: sesión nueva en la empresa que invitó; cerrar la anterior
+        API->>DB: sesión nueva en la empresa que invitó y cerrar la anterior
         API-->>W: 200 Session + Set-Cookie
     end
 ```

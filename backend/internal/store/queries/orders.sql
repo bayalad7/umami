@@ -21,8 +21,12 @@ VALUES (sqlc.arg(company_id), sqlc.arg(branch_id), sqlc.arg(folio), sqlc.arg(bus
 RETURNING id;
 
 -- name: CreateDelivery :exec
-INSERT INTO deliveries (company_id, branch_id, order_id, address_text, address_references)
-VALUES ($1, $2, $3, $4, $5);
+-- A dónde va, y de dónde salió su envío si se pudo calcular.
+INSERT INTO deliveries (company_id, branch_id, order_id, address_text, address_references, address_lat, address_lng,
+  distance_m, charged_km, rate_kind)
+VALUES (sqlc.arg(company_id), sqlc.arg(branch_id), sqlc.arg(order_id), sqlc.arg(address_text), sqlc.narg(address_references),
+  sqlc.narg(address_lat)::float8, sqlc.narg(address_lng)::float8, sqlc.narg(distance_m), sqlc.narg(charged_km),
+  sqlc.narg(rate_kind));
 
 -- name: AddOrderItem :one
 -- Un artículo sin enviar a cocina (draft), con los datos fiscales que tiene hoy el perfil de su producto.

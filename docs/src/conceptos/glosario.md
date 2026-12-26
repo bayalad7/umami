@@ -48,7 +48,11 @@ código (ADR-0016). Si un término nuevo aparece en una sesión, se agrega aquí
 | Corte | `cash_count` | Arqueo parcial (X) o final (Z) de un turno |
 | Cliente | `customer` | Quien pide en línea o se registra; se identifica por teléfono |
 | Domicilio | `address` | Dirección de entrega de un cliente, con coordenadas |
-| Zona de reparto / tarifa | `delivery_zone` / `delivery_rate` | Precio del envío por distancia (normal y con lluvia) |
+| Tarifario de envío | `delivery_rate_table` y sus renglones (`band`) | Precio del envío según los kilómetros cobrados: una tabla normal y una de lluvia por sucursal |
+| Factor de calles | `street_factor_permille` | Por cuánto se multiplica la línea recta para acercarse a la distancia por calle (1300 = 1.3) |
+| Kilómetros cobrados | `charged_km` | La distancia por calle en kilómetros enteros: desde medio kilómetro se cobra el siguiente, y al menos uno |
+| Distancia máxima | `max_km` | Hasta dónde calcula el envío la sucursal; más lejos queda por confirmar. Nula = sin límite |
+| Punto de entrega | `location` (`address_lat`, `address_lng`) | El punto que el cliente marca en el mapa; con él se calcula el envío. No sustituye a la dirección escrita |
 | Entrega | `delivery` | El viaje de una orden a domicilio, con su repartidor |
 | Repartidor | `courier` | Propio o de un proveedor externo |
 | Factura | `invoice` | CFDI 4.0 timbrado por el PAC |
@@ -80,7 +84,7 @@ código (ADR-0016). Si un término nuevo aparece en una sesión, se agrega aquí
 | Secuencia de eventos | `event.seq` | Número creciente por empresa en cada evento (puede tener huecos; el servidor no publica el N antes que los menores); una pantalla que se reconecta pide solo lo posterior al último que procesó |
 | Autorización del administrador | `approval_token` | Permiso de un solo uso que da el administrador con su PIN para una acción delicada (CU-024) |
 | Boleto de conexión | `realtime ticket` | Llave de un solo uso y vida corta con la que una pantalla abre el WebSocket |
-| Tarifa de lluvia | `delivery_rate` (`rain`) | Tabla de envío que aplica cuando el proveedor la pide |
+| Tarifa de lluvia | `rain_rate` (`rain`) | Tabla de envío que aplica cuando el proveedor la pide. Se enciende por un tiempo y se apaga sola (`rain_until`); solo cuenta para entregas del día en curso |
 | Página de pedidos | `storefront` | La página pública de una sucursal donde el cliente ve el menú y pide (`apps/pedidos`, ADR-0029) |
 | Dirección (de la página de pedidos) | `slug` | La parte del enlace que identifica a la sucursal (`/la-ola-centro`): única en todo Umami. No es el **domicilio** de entrega |
 | Marca (del restaurante) | `brand` (`logo_url`, `brand_color`) | El logo y el color de la empresa que lleva su página de pedidos |
@@ -92,7 +96,8 @@ código (ADR-0016). Si un término nuevo aparece en una sesión, se agrega aquí
 | Lo antes posible | `asap` | Pedido sin hora elegida; solo mientras corre un horario de hoy |
 | Día cerrado | `closed_day` | Día en que la sucursal no recibe pedidos en línea |
 | Día de entrega | `delivery_date` | El día de operación en que se entrega una orden; con su menú y lo agotado de ese día se revisa. No es el del folio, que es el día en que se recibió |
-| Envío por confirmar | `delivery_fee_cents: null` | Pedido a domicilio cuyo costo de envío todavía no se calcula |
+| Envío por confirmar | `delivery_fee_cents: null` | Pedido a domicilio sin costo de envío: el cliente no marcó su punto, la sucursal no tiene tarifario o está más lejos que su distancia máxima. Lo dice el restaurante |
+| Domicilio recordado | `SavedAddress` | Domicilio que el cliente pidió guardar en su dispositivo (hasta 3, apagado de fábrica) |
 | Tu pedido (el carrito) | `CartSheet`, `?paso=pedido` | Donde el cliente revisa lo que agregó antes de enviarlo; se guarda en su dispositivo (ADR-0031) |
 | Extra sugerido | `suggestedExtras` | Producto de un solo precio y sin preguntas que se agrega con un toque al revisar el pedido |
 | Confirmar pedido (checkout) | `CheckoutSheet`, `?paso=confirmar` | Donde el cliente dice cómo, para cuándo y a nombre de quién, y envía |

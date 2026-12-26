@@ -120,8 +120,11 @@ func (q *Queries) CopyOrderItemTaxes(ctx context.Context, arg CopyOrderItemTaxes
 }
 
 const createDelivery = `-- name: CreateDelivery :exec
-INSERT INTO deliveries (company_id, branch_id, order_id, address_text, address_references)
-VALUES ($1, $2, $3, $4, $5)
+INSERT INTO deliveries (company_id, branch_id, order_id, address_text, address_references, address_lat, address_lng,
+  distance_m, charged_km, rate_kind)
+VALUES ($1, $2, $3, $4, $5,
+  $6::float8, $7::float8, $8, $9,
+  $10)
 `
 
 type CreateDeliveryParams struct {
@@ -130,8 +133,14 @@ type CreateDeliveryParams struct {
 	OrderID           uuid.UUID
 	AddressText       string
 	AddressReferences pgtype.Text
+	AddressLat        pgtype.Float8
+	AddressLng        pgtype.Float8
+	DistanceM         pgtype.Int4
+	ChargedKm         pgtype.Int4
+	RateKind          pgtype.Text
 }
 
+// A dónde va, y de dónde salió su envío si se pudo calcular.
 func (q *Queries) CreateDelivery(ctx context.Context, arg CreateDeliveryParams) error {
 	_, err := q.db.Exec(ctx, createDelivery,
 		arg.CompanyID,
@@ -139,6 +148,11 @@ func (q *Queries) CreateDelivery(ctx context.Context, arg CreateDeliveryParams) 
 		arg.OrderID,
 		arg.AddressText,
 		arg.AddressReferences,
+		arg.AddressLat,
+		arg.AddressLng,
+		arg.DistanceM,
+		arg.ChargedKm,
+		arg.RateKind,
 	)
 	return err
 }

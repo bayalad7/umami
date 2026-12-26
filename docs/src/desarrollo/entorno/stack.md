@@ -141,6 +141,7 @@ existen como carpetas vacías.
 | `@vitejs/plugin-react` | **6.3.0** | `@umami/ui`, bocetos, `apps/web` | React en Vite | 0007 |
 | Tailwind CSS / `@tailwindcss/vite` | **4.3.5** / **4.3.5** | `@umami/ui` (`peer ^4.3.0`), bocetos, `apps/web` | Estilos a partir de los tokens | 0010, 0019 |
 | React Aria Components | **1.22.1** | `@umami/ui` | Componentes accesibles | 0010 |
+| `maplibre-gl` | **6.23.1** | `apps/pedidos` | El mapa donde el cliente marca su domicilio; se descarga al abrirlo. Los mapas son de OpenFreeMap (datos de OpenStreetMap), un servicio externo sin llave | 0032 |
 | `lucide-react` | **1.77.0** | `@umami/ui` | Íconos | 0010, 0020 |
 | Vitest | **5.1.2** | `@umami/ui`, `@umami/api-client`, `@umami/domain`, `apps/web` | Pruebas | 0020 |
 | `openapi-typescript` | **7.13.0** | `@umami/api-client` (dev; peer `typescript ^5.x` aceptado para la 6) | Genera los tipos de la API desde el contrato | 0024 |

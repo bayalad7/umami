@@ -39,11 +39,19 @@ cobra con su tarifario: una tabla normal y una de lluvia, que aplica cuando el p
 
 - La tabla normal empieza en 5 km (hasta 5 km cuesta $40.00); la de lluvia tiene un renglón de 2 km.
 - Distancia = línea recta × factor de calles (1.3). A partir de medio km se cobra el siguiente: 5.4 km → 5 km,
-  5.5 km → 6 km. Sin distancia máxima.
+  5.5 km → 6 km. Se cobra al menos 1 km. El Machín no tiene distancia máxima; otra sucursal puede ponerla y, más lejos, el
+  envío queda por confirmar.
 - La **tarifa de lluvia** la encienden el cajero o el administrador cuando el proveedor la pide; aplica a los pedidos
-  nuevos desde ese momento. Se apaga a mano o sola, al pasar el tiempo configurado en la sucursal (el valor de fábrica
-  se propone en la 1.4.5).
+  nuevos desde ese momento. Se apaga a mano o sola, al pasar el tiempo configurado en la sucursal: 2 horas de
+  fábrica, entre 15 minutos y 12 horas. Volver a encenderla empieza a contar otra vez. Solo aplica a entregas del día de
+  operación en curso: un pedido para mañana paga la normal.
 - El repartidor del proveedor no usa Umami: solo recibe el mensaje (después se puede mandar un enlace).
+
+## Qué existe hoy
+
+Desde la 1.4.5, la API guarda el tarifario de cada sucursal (`ManageDelivery`, administrador), enciende y apaga la lluvia
+(`SetRainRate`, administrador y cajero) y calcula el envío de los pedidos de la web
+([ADR-0032](../../adr/0032-mapa-y-distancia-del-envio.md)). Faltan sus pantallas (P-102) y el mensaje al repartidor (1.5).
 
 ## Qué puede salir mal
 

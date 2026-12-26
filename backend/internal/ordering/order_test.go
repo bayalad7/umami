@@ -10,6 +10,7 @@ import (
 	"uuid"
 
 	"github.com/bayalad7/umami/backend/internal/catalog"
+	"github.com/bayalad7/umami/backend/internal/delivery"
 )
 
 // raceRepo es un repositorio en memoria en el que otro envío con la misma llave termina justo después de la primera
@@ -39,6 +40,10 @@ func (r *raceRepo) LoadOnlineOrdering(context.Context, uuid.UUID, uuid.UUID, tim
 
 func (r *raceRepo) LoadMenuOn(context.Context, uuid.UUID, uuid.UUID, time.Time) (catalog.Menu, error) {
 	return catalog.Menu{}, nil
+}
+
+func (r *raceRepo) LoadDelivery(context.Context, uuid.UUID, uuid.UUID) (delivery.Config, error) {
+	return delivery.Config{}, nil
 }
 
 func (r *raceRepo) CreateOnlineOrder(context.Context, NewOrder) (Order, error) {

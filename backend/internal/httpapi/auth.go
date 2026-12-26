@@ -23,12 +23,12 @@ const (
 	sessionCookie = "__Host-umami_session"
 )
 
-// delivery dice cómo entregar el token: en una cookie (web y escritorio) o en el cuerpo (Expo).
-type delivery string
+// tokenDelivery dice cómo entregar el token: en una cookie (web y escritorio) o en el cuerpo (Expo).
+type tokenDelivery string
 
 const (
-	deliveryCookie delivery = "cookie"
-	deliveryBearer delivery = "bearer"
+	deliveryCookie tokenDelivery = "cookie"
+	deliveryBearer tokenDelivery = "bearer"
 )
 
 // handlers son las rutas de autenticación con lo que necesitan.
@@ -51,6 +51,7 @@ type handlers struct {
 	branchMenu  BranchMenuStore
 	storefront  StorefrontStore     // La página de pedidos (1.4.1, ADR-0029).
 	ordering    OnlineOrderingStore // Los pedidos en línea de cada sucursal (1.4.3, ADR-0030).
+	delivery    DeliveryStore       // El envío de cada sucursal (1.4.5, ADR-0032).
 	orders      *ordering.Service   // Crea las órdenes en línea (1.4.3).
 	pedidos     *PedidosApp         // La web de pedidos compilada que sirve la API (1.4.1, ADR-0029 §4); nil sin UMAMI_PEDIDOS_DIR.
 	now         func() time.Time
@@ -238,20 +239,20 @@ func clearSessionCookie(w http.ResponseWriter) {
 // ---------------------------------------------------------------------------------------------------------------
 
 type loginRequest struct {
-	Email    string   `json:"email"`
-	Password string   `json:"password"`
-	Delivery delivery `json:"delivery"`
+	Email    string        `json:"email"`
+	Password string        `json:"password"`
+	Delivery tokenDelivery `json:"delivery"`
 }
 
 type companySelectionRequest struct {
-	CompanyID uuid.UUID `json:"company_id"`
-	Delivery  delivery  `json:"delivery"`
+	CompanyID uuid.UUID     `json:"company_id"`
+	Delivery  tokenDelivery `json:"delivery"`
 }
 
 type passwordChangeRequest struct {
-	CurrentPassword string   `json:"current_password"`
-	NewPassword     string   `json:"new_password"`
-	Delivery        delivery `json:"delivery"`
+	CurrentPassword string        `json:"current_password"`
+	NewPassword     string        `json:"new_password"`
+	Delivery        tokenDelivery `json:"delivery"`
 }
 
 type userJSON struct {
@@ -318,7 +319,7 @@ func toSessionJSON(v auth.SessionView) sessionJSON {
 }
 
 // validDelivery revisa el campo delivery; vacío es cookie (el valor por omisión del contrato).
-func (h *handlers) validDelivery(w http.ResponseWriter, r *http.Request, d *delivery) bool {
+func (h *handlers) validDelivery(w http.ResponseWriter, r *http.Request, d *tokenDelivery) bool {
 	switch *d {
 	case "":
 		*d = deliveryCookie
@@ -331,7 +332,7 @@ func (h *handlers) validDelivery(w http.ResponseWriter, r *http.Request, d *deli
 }
 
 // respondIssued responde una sesión recién emitida: la vista completa y el token por donde se pidió.
-func (h *handlers) respondIssued(w http.ResponseWriter, r *http.Request, issued auth.Issued, d delivery) {
+func (h *handlers) respondIssued(w http.ResponseWriter, r *http.Request, issued auth.Issued, d tokenDelivery) {
 	view, err := h.auth.Session(r.Context(), issued.Principal)
 	if err != nil {
 		// La sesión ya se creó pero no se puede entregar: se cierra para que no quede una sesión abierta que

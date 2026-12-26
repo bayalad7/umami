@@ -50,6 +50,9 @@ export default defineConfig(({ command }) => {
   const proxy = { '/v1': { target: apiTarget, changeOrigin: false } };
   return {
     plugins: [react(), tailwindcss()],
+    // El `.env` de la raíz, el mismo de la API. Vite solo pone en la página las variables que empiezan con `VITE_`: las
+    // demás (contraseñas, conexiones) no salen de aquí.
+    envDir: resolve(import.meta.dirname, '../..'),
     server: { port, strictPort: true, https, proxy },
     preview: { port, strictPort: true, https, proxy },
     build: {

@@ -142,16 +142,18 @@ func toOrderSlotsJSON(b catalog.Branch, c ordering.Config, a ordering.Availabili
 // El ETag de la configuración
 // ---------------------------------------------------------------------------------------------------------------
 
-// orderingETagPrefix distingue este ETag de los demás de la API.
+// orderingETagPrefix distingue este ETag de los demás de la API: "ordering-3".
 const orderingETagPrefix = "ordering-"
 
-// orderingETag es el ETag de una versión de la configuración: "ordering-3", con sus comillas.
-func orderingETag(version int) string { return `"` + orderingETagPrefix + strconv.Itoa(version) + `"` }
+// versionETag es el ETag de una versión de una configuración, con sus comillas: "ordering-3".
+func versionETag(prefix string, version int) string {
+	return `"` + prefix + strconv.Itoa(version) + `"`
+}
 
-// parseOrderingETag lee la versión de un If-Match; false si no es un ETag nuestro.
-func parseOrderingETag(s string) (int, bool) {
+// parseVersionETag lee la versión de un If-Match; false si no es un ETag nuestro con ese prefijo.
+func parseVersionETag(prefix, s string) (int, bool) {
 	// CutPrefix quita el prefijo y dice si estaba; CutSuffix, lo mismo con el final.
-	s, ok := strings.CutPrefix(s, `"`+orderingETagPrefix)
+	s, ok := strings.CutPrefix(s, `"`+prefix)
 	if !ok {
 		return 0, false
 	}
@@ -220,7 +222,7 @@ func (h *handlers) writeOnlineOrdering(w http.ResponseWriter, r *http.Request, b
 	for _, d := range config.ClosedDays {
 		out.ClosedDays = append(out.ClosedDays, closedDayJSON{Date: d.Day.Format(businessday.Layout), Reason: d.Reason})
 	}
-	w.Header().Set("ETag", orderingETag(config.Version))
+	w.Header().Set("ETag", versionETag(orderingETagPrefix, config.Version))
 	writeJSON(w, h.logger, http.StatusOK, out)
 }
 
@@ -343,7 +345,7 @@ func (h *handlers) saveOnlineOrdering(w http.ResponseWriter, r *http.Request) {
 		h.badRequest(w, r, errs...)
 		return
 	}
-	version, valid := parseOrderingETag(match)
+	version, valid := parseVersionETag(orderingETagPrefix, match)
 	err := ordering.ErrEditConflict // Un ETag que no es nuestro nunca coincide.
 	if valid {
 		_, actor := companyAndActor(r)

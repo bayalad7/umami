@@ -2,7 +2,7 @@
 -- GENERADO por TestSchemaSnapshot (backend/internal/store/schema_snapshot_test.go). No se edita a mano:
 --   go test ./backend/internal/store -run TestSchemaSnapshot -update
 -- Es para leer y comparar; la base se crea con las migraciones (cmd/migrate), no con este archivo.
--- Última migración: 00016_ordering_review.sql
+-- Última migración: 00017_delivery_rates.sql
 
 -- ==================================================================================================
 -- Esquemas
@@ -495,20 +495,32 @@ CREATE TABLE public.deliveries (
     address_text text NOT NULL,
     address_references text,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
-    updated_at timestamp with time zone DEFAULT now() NOT NULL
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    address_lat numeric(9,6),
+    address_lng numeric(9,6),
+    distance_m integer,
+    charged_km integer,
+    rate_kind text
 );
 ALTER TABLE public.deliveries OWNER TO umami_owner;
+ALTER TABLE public.deliveries ADD CONSTRAINT deliveries_address_lat_check CHECK (((address_lat >= ('-90'::integer)::numeric) AND (address_lat <= (90)::numeric)));
+ALTER TABLE public.deliveries ADD CONSTRAINT deliveries_address_lng_check CHECK (((address_lng >= ('-180'::integer)::numeric) AND (address_lng <= (180)::numeric)));
 ALTER TABLE public.deliveries ADD CONSTRAINT deliveries_address_references_check CHECK (((address_references <> ''::text) AND (char_length(address_references) <= 200)));
 ALTER TABLE public.deliveries ADD CONSTRAINT deliveries_address_text_check CHECK (((address_text <> ''::text) AND (char_length(address_text) <= 300)));
+ALTER TABLE public.deliveries ADD CONSTRAINT deliveries_charged_km_check CHECK ((charged_km >= 1));
 ALTER TABLE public.deliveries ADD CONSTRAINT deliveries_company_id_branch_id_order_id_fkey FOREIGN KEY (company_id, branch_id, order_id) REFERENCES orders(company_id, branch_id, id);
+ALTER TABLE public.deliveries ADD CONSTRAINT deliveries_distance_m_check CHECK ((distance_m >= 0));
+ALTER TABLE public.deliveries ADD CONSTRAINT deliveries_location_check CHECK (((address_lat IS NULL) = (address_lng IS NULL)));
 ALTER TABLE public.deliveries ADD CONSTRAINT deliveries_order_id_key UNIQUE (order_id);
 ALTER TABLE public.deliveries ADD CONSTRAINT deliveries_pkey PRIMARY KEY (id);
+ALTER TABLE public.deliveries ADD CONSTRAINT deliveries_quote_check CHECK ((((distance_m IS NULL) = (charged_km IS NULL)) AND ((distance_m IS NULL) = (rate_kind IS NULL)) AND ((distance_m IS NULL) OR (address_lat IS NOT NULL))));
+ALTER TABLE public.deliveries ADD CONSTRAINT deliveries_rate_kind_check CHECK ((rate_kind = ANY (ARRAY['normal'::text, 'rain'::text])));
 ALTER TABLE public.deliveries ADD CONSTRAINT deliveries_status_check CHECK ((status = ANY (ARRAY['pending'::text, 'requested'::text, 'out'::text, 'delivered'::text, 'failed'::text, 'cancelled'::text])));
 ALTER TABLE public.deliveries ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.deliveries FORCE ROW LEVEL SECURITY;
 CREATE POLICY company_isolation ON public.deliveries AS PERMISSIVE FOR ALL TO public USING ((company_id = current_company_id())) WITH CHECK ((company_id = current_company_id()));
 GRANT INSERT, SELECT, UPDATE ON public.deliveries TO umami_app;
-COMMENT ON TABLE public.deliveries IS 'La entrega de una orden a domicilio, una por orden. Hoy guarda a dónde va; la ubicación, la distancia y la tarifa llegan en la 1.4.5 y el repartidor en la 3.4. Trae datos personales (domicilio). RLS por empresa.';
+COMMENT ON TABLE public.deliveries IS 'La entrega de una orden a domicilio, una por orden: a dónde va y cómo se calculó su envío (el importe es orders.delivery_fee_cents). El repartidor llega en la 3.4. Trae datos personales (domicilio y ubicación). RLS por empresa.';
 COMMENT ON COLUMN public.deliveries.id IS 'Identificador de la entrega (UUIDv7).';
 COMMENT ON COLUMN public.deliveries.company_id IS 'Empresa (companies.id).';
 COMMENT ON COLUMN public.deliveries.branch_id IS 'La sucursal (branches.id, de la misma empresa).';
@@ -518,6 +530,110 @@ COMMENT ON COLUMN public.deliveries.address_text IS 'Domicilio como lo escribió
 COMMENT ON COLUMN public.deliveries.address_references IS 'Señas para encontrarlo («portón azul»), hasta 200 caracteres; nulas si no hay. Dato personal.';
 COMMENT ON COLUMN public.deliveries.created_at IS 'Cuándo se creó la fila (UTC).';
 COMMENT ON COLUMN public.deliveries.updated_at IS 'Última modificación de la fila (UTC).';
+COMMENT ON COLUMN public.deliveries.address_lat IS 'Latitud que marcó el cliente en el mapa (WGS 84, grados); nula junto con address_lng si no la marcó. Dato personal.';
+COMMENT ON COLUMN public.deliveries.address_lng IS 'Longitud que marcó el cliente en el mapa (WGS 84, grados). Dato personal.';
+COMMENT ON COLUMN public.deliveries.distance_m IS 'Metros por calle con que se calculó el envío: la línea recta por el factor de calles. Nulo si no se pudo calcular.';
+COMMENT ON COLUMN public.deliveries.charged_km IS 'Kilómetros cobrados. Nulo si no se pudo calcular.';
+COMMENT ON COLUMN public.deliveries.rate_kind IS 'Tarifa que aplicó al pedir: normal o rain (lluvia). Nula si no se pudo calcular.';
+
+-- public.delivery_rate_bands
+CREATE TABLE public.delivery_rate_bands (
+    company_id uuid NOT NULL,
+    branch_id uuid NOT NULL,
+    table_id uuid NOT NULL,
+    up_to_km integer NOT NULL,
+    price_cents bigint NOT NULL
+);
+ALTER TABLE public.delivery_rate_bands OWNER TO umami_owner;
+ALTER TABLE public.delivery_rate_bands ADD CONSTRAINT delivery_rate_bands_company_id_branch_id_table_id_fkey FOREIGN KEY (company_id, branch_id, table_id) REFERENCES delivery_rate_tables(company_id, branch_id, id);
+ALTER TABLE public.delivery_rate_bands ADD CONSTRAINT delivery_rate_bands_pkey PRIMARY KEY (table_id, up_to_km);
+ALTER TABLE public.delivery_rate_bands ADD CONSTRAINT delivery_rate_bands_price_cents_check CHECK (((price_cents >= 0) AND (price_cents <= 1000000)));
+ALTER TABLE public.delivery_rate_bands ADD CONSTRAINT delivery_rate_bands_up_to_km_check CHECK (((up_to_km >= 1) AND (up_to_km <= 200)));
+ALTER TABLE public.delivery_rate_bands ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.delivery_rate_bands FORCE ROW LEVEL SECURITY;
+CREATE POLICY company_isolation ON public.delivery_rate_bands AS PERMISSIVE FOR ALL TO public USING ((company_id = current_company_id())) WITH CHECK ((company_id = current_company_id()));
+GRANT INSERT, SELECT ON public.delivery_rate_bands TO umami_app;
+COMMENT ON TABLE public.delivery_rate_bands IS 'Un renglón del tarifario: hasta tantos kilómetros, tanto. No cambia: cambiar un precio guarda otra tabla. RLS por empresa.';
+COMMENT ON COLUMN public.delivery_rate_bands.company_id IS 'Empresa (companies.id).';
+COMMENT ON COLUMN public.delivery_rate_bands.branch_id IS 'La sucursal (branches.id, de la misma empresa).';
+COMMENT ON COLUMN public.delivery_rate_bands.table_id IS 'La tabla a la que pertenece (delivery_rate_tables.id).';
+COMMENT ON COLUMN public.delivery_rate_bands.up_to_km IS 'Hasta cuántos kilómetros cobrados aplica; empieza donde termina el renglón anterior.';
+COMMENT ON COLUMN public.delivery_rate_bands.price_cents IS 'Precio del envío en centavos.';
+
+-- public.delivery_rate_tables
+CREATE TABLE public.delivery_rate_tables (
+    id uuid DEFAULT uuidv7() NOT NULL,
+    company_id uuid NOT NULL,
+    branch_id uuid NOT NULL,
+    kind text NOT NULL,
+    extra_km_cents bigint NOT NULL,
+    archived_at timestamp with time zone,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    created_by uuid
+);
+ALTER TABLE public.delivery_rate_tables OWNER TO umami_owner;
+ALTER TABLE public.delivery_rate_tables ADD CONSTRAINT delivery_rate_tables_company_id_branch_id_fkey FOREIGN KEY (company_id, branch_id) REFERENCES branches(company_id, id);
+ALTER TABLE public.delivery_rate_tables ADD CONSTRAINT delivery_rate_tables_company_id_branch_id_id_key UNIQUE (company_id, branch_id, id);
+ALTER TABLE public.delivery_rate_tables ADD CONSTRAINT delivery_rate_tables_created_by_fkey FOREIGN KEY (created_by) REFERENCES users(id);
+ALTER TABLE public.delivery_rate_tables ADD CONSTRAINT delivery_rate_tables_extra_km_cents_check CHECK (((extra_km_cents >= 0) AND (extra_km_cents <= 1000000)));
+ALTER TABLE public.delivery_rate_tables ADD CONSTRAINT delivery_rate_tables_kind_check CHECK ((kind = ANY (ARRAY['normal'::text, 'rain'::text])));
+ALTER TABLE public.delivery_rate_tables ADD CONSTRAINT delivery_rate_tables_pkey PRIMARY KEY (id);
+CREATE UNIQUE INDEX delivery_rate_tables_current_key ON public.delivery_rate_tables USING btree (branch_id, kind) WHERE (archived_at IS NULL);
+ALTER TABLE public.delivery_rate_tables ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.delivery_rate_tables FORCE ROW LEVEL SECURITY;
+CREATE POLICY company_isolation ON public.delivery_rate_tables AS PERMISSIVE FOR ALL TO public USING ((company_id = current_company_id())) WITH CHECK ((company_id = current_company_id()));
+GRANT INSERT, SELECT, UPDATE ON public.delivery_rate_tables TO umami_app;
+COMMENT ON TABLE public.delivery_rate_tables IS 'Una tabla del tarifario de envío de una sucursal: la normal o la de lluvia. Al guardar otra, la anterior se archiva con sus renglones. RLS por empresa.';
+COMMENT ON COLUMN public.delivery_rate_tables.id IS 'Identificador de la tabla (UUIDv7).';
+COMMENT ON COLUMN public.delivery_rate_tables.company_id IS 'Empresa (companies.id).';
+COMMENT ON COLUMN public.delivery_rate_tables.branch_id IS 'La sucursal (branches.id, de la misma empresa).';
+COMMENT ON COLUMN public.delivery_rate_tables.kind IS 'Tarifa: normal o rain (la de lluvia, que se enciende cuando el proveedor la pide, CU-017).';
+COMMENT ON COLUMN public.delivery_rate_tables.extra_km_cents IS 'Centavos que se suman por cada kilómetro después del último renglón.';
+COMMENT ON COLUMN public.delivery_rate_tables.archived_at IS 'Cuándo se reemplazó por otra; nulo si está vigente.';
+COMMENT ON COLUMN public.delivery_rate_tables.created_at IS 'Cuándo se creó la fila (UTC).';
+COMMENT ON COLUMN public.delivery_rate_tables.created_by IS 'Quién la guardó (users.id); nulo si lo hizo la semilla o el sistema.';
+
+-- public.delivery_settings
+CREATE TABLE public.delivery_settings (
+    company_id uuid NOT NULL,
+    branch_id uuid NOT NULL,
+    street_factor_permille integer DEFAULT 1300 NOT NULL,
+    max_km integer,
+    rain_minutes integer DEFAULT 120 NOT NULL,
+    rain_until timestamp with time zone,
+    rain_changed_at timestamp with time zone,
+    rain_changed_by uuid,
+    version integer DEFAULT 0 NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_by uuid
+);
+ALTER TABLE public.delivery_settings OWNER TO umami_owner;
+ALTER TABLE public.delivery_settings ADD CONSTRAINT delivery_settings_company_id_branch_id_fkey FOREIGN KEY (company_id, branch_id) REFERENCES branches(company_id, id);
+ALTER TABLE public.delivery_settings ADD CONSTRAINT delivery_settings_max_km_check CHECK (((max_km >= 1) AND (max_km <= 200)));
+ALTER TABLE public.delivery_settings ADD CONSTRAINT delivery_settings_pkey PRIMARY KEY (branch_id);
+ALTER TABLE public.delivery_settings ADD CONSTRAINT delivery_settings_rain_changed_by_fkey FOREIGN KEY (rain_changed_by) REFERENCES users(id);
+ALTER TABLE public.delivery_settings ADD CONSTRAINT delivery_settings_rain_minutes_check CHECK (((rain_minutes >= 15) AND (rain_minutes <= 720)));
+ALTER TABLE public.delivery_settings ADD CONSTRAINT delivery_settings_street_factor_permille_check CHECK (((street_factor_permille >= 1000) AND (street_factor_permille <= 3000)));
+ALTER TABLE public.delivery_settings ADD CONSTRAINT delivery_settings_updated_by_fkey FOREIGN KEY (updated_by) REFERENCES users(id);
+ALTER TABLE public.delivery_settings ADD CONSTRAINT delivery_settings_version_check CHECK ((version >= 0));
+ALTER TABLE public.delivery_settings ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.delivery_settings FORCE ROW LEVEL SECURITY;
+CREATE POLICY company_isolation ON public.delivery_settings AS PERMISSIVE FOR ALL TO public USING ((company_id = current_company_id())) WITH CHECK ((company_id = current_company_id()));
+GRANT INSERT, SELECT, UPDATE ON public.delivery_settings TO umami_app;
+COMMENT ON TABLE public.delivery_settings IS 'Cómo cobra el envío una sucursal, una fila por sucursal; sin fila, valen los valores de fábrica y todo envío queda por confirmar (ADR-0032). Los precios están en delivery_rate_tables y el punto de partida, en branches.lat y lng. RLS por empresa.';
+COMMENT ON COLUMN public.delivery_settings.company_id IS 'Empresa de la sucursal (companies.id).';
+COMMENT ON COLUMN public.delivery_settings.branch_id IS 'La sucursal (branches.id, de la misma empresa).';
+COMMENT ON COLUMN public.delivery_settings.street_factor_permille IS 'Por cuánto se multiplica la línea recta para estimar la distancia por calle, en milésimos (de fábrica, 1300 = 1.3).';
+COMMENT ON COLUMN public.delivery_settings.max_km IS 'Hasta cuántos kilómetros cobrados tiene precio el envío; más lejos queda por confirmar. Nulo = sin distancia máxima propia (nunca más de 200 km).';
+COMMENT ON COLUMN public.delivery_settings.rain_minutes IS 'Minutos que dura encendida la tarifa de lluvia si nadie la apaga (de fábrica, 120).';
+COMMENT ON COLUMN public.delivery_settings.rain_until IS 'A qué hora deja de aplicar la tarifa de lluvia (UTC); nulo si está apagada. Una hora que ya pasó también es apagada.';
+COMMENT ON COLUMN public.delivery_settings.rain_changed_at IS 'Cuándo se encendió o apagó la lluvia por última vez (UTC); nulo si nunca.';
+COMMENT ON COLUMN public.delivery_settings.rain_changed_by IS 'Quién la encendió o apagó por última vez (users.id); nulo si nunca o si fue el sistema.';
+COMMENT ON COLUMN public.delivery_settings.version IS 'Cuántas veces se guardó el tarifario. Es el ETag con que dos personas no se pisan; encender o apagar la lluvia no la cambia.';
+COMMENT ON COLUMN public.delivery_settings.created_at IS 'Cuándo se creó la fila (UTC).';
+COMMENT ON COLUMN public.delivery_settings.updated_at IS 'Última vez que se guardó el tarifario (UTC).';
+COMMENT ON COLUMN public.delivery_settings.updated_by IS 'Quién lo guardó (users.id); nulo si lo hizo la semilla o el sistema.';
 
 -- public.device_pairing_codes
 CREATE TABLE public.device_pairing_codes (

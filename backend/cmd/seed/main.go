@@ -27,6 +27,11 @@
 // contracts/examples/ordering/ (su campo settings). Se guardan al final, igual que la página; sin --ordering, la
 // sucursal no recibe pedidos en línea hasta que alguien ponga sus horarios.
 //
+// Con --delivery, cada sucursal queda con su tarifario de envío (ADR-0032), leído del campo settings de un archivo de
+// contracts/examples/delivery/. El punto de donde sale el reparto se da con --origin, un JSON con lat y lng: la ubicación
+// de un negocio real se guarda en docs/datos/, que no se sube a git, y nunca en los ejemplos. Sin --origin se usa el punto
+// inventado del ejemplo y el reporte lo avisa, porque con él los envíos de una dirección real salen mal.
+//
 // Cada corrida crea una empresa NUEVA: correrla dos veces deja dos empresas con el mismo menú (así se cargan el piloto
 // y la taquería de prueba por separado). Para empezar de cero en desarrollo, ver base-de-datos.md §Desde cero.
 //
@@ -52,6 +57,7 @@ import (
 
 	"github.com/bayalad7/umami/backend/internal/businessday"
 	"github.com/bayalad7/umami/backend/internal/catalog/catalogfile"
+	"github.com/bayalad7/umami/backend/internal/delivery"
 	"github.com/bayalad7/umami/backend/internal/ordering"
 	"github.com/bayalad7/umami/backend/internal/platform/config"
 	"github.com/bayalad7/umami/backend/internal/store"
@@ -72,6 +78,9 @@ type options struct {
 	slug, logoURL, brandColor string
 	// ordering es el archivo con los horarios de pedidos en línea (vacío: sin horarios).
 	ordering string
+	// delivery es el archivo con el tarifario de envío (vacío: sin tarifario) y origin, el del punto de partida (vacío: el
+	// punto inventado que trae el tarifario).
+	delivery, origin string
 }
 
 // parse lee los argumentos. flag.NewFlagSet crea un lector propio (y no el global del programa), para que las
@@ -90,11 +99,16 @@ func parse(args []string) (options, error) {
 	fs.StringVar(&o.logoURL, "logo-url", "", "dirección https del logo de la empresa")
 	fs.StringVar(&o.brandColor, "brand-color", "", "color de la marca, como #0e7490")
 	fs.StringVar(&o.ordering, "ordering", "", "ruta de un archivo de contracts/examples/ordering/ con los horarios de pedidos en línea")
+	fs.StringVar(&o.delivery, "delivery", "", "ruta de un archivo de contracts/examples/delivery/ con el tarifario de envío")
+	fs.StringVar(&o.origin, "origin", "", "ruta de un JSON con lat y lng: de dónde sale el reparto (sin él, el punto inventado de --delivery)")
 	if err := fs.Parse(args); err != nil {
 		return o, err
 	}
 	if o.catalog == "" || o.company == "" {
 		return o, errors.New("faltan --catalog y --company")
+	}
+	if o.origin != "" && o.delivery == "" {
+		return o, errors.New("--origin va junto con --delivery: el punto de partida se guarda con el tarifario")
 	}
 	// La marca se revisa aquí, con las mismas reglas que la API, para no conectarse a la base si viene mal.
 	if o.logoURL != "" && !storefront.ValidLogoURL(o.logoURL) {
@@ -154,6 +168,56 @@ func readOrdering(path, timezone string, dayStart time.Duration) (ordering.Setti
 		return ordering.Settings{}, fmt.Errorf("los horarios de %s tienen problemas; el primero, en settings%s", path, problems[0].Pointer)
 	}
 	return *f.Settings, nil
+}
+
+// readDelivery lee el tarifario de un archivo de contracts/examples/delivery/ y el punto de partida de originPath (o, si
+// viene vacío, el inventado del mismo archivo), y los revisa con las mismas reglas que la API.
+func readDelivery(path, originPath string) (delivery.Settings, delivery.Point, error) {
+	fail := func(err error) (delivery.Settings, delivery.Point, error) {
+		return delivery.Settings{}, delivery.Point{}, err
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return fail(err)
+	}
+	// Los punteros distinguen «no viene» de «viene en cero»: 0 es una latitud válida.
+	type point struct {
+		Lat *float64 `json:"lat"`
+		Lng *float64 `json:"lng"`
+	}
+	var f struct {
+		Origin   point              `json:"origin"`
+		Settings *delivery.Settings `json:"settings"`
+	}
+	if err := json.Unmarshal(data, &f); err != nil {
+		return fail(fmt.Errorf("leer %s: %w", path, err))
+	}
+	if f.Settings == nil {
+		return fail(fmt.Errorf("%s no trae settings", path))
+	}
+	if problems := f.Settings.Validate(); len(problems) > 0 {
+		return fail(fmt.Errorf("el tarifario de %s tiene problemas; el primero, en settings%s", path, problems[0].Pointer))
+	}
+	from, at := path, f.Origin
+	if originPath != "" {
+		from, at = originPath, point{}
+		data, err := os.ReadFile(originPath)
+		if err != nil {
+			return fail(err)
+		}
+		if err := json.Unmarshal(data, &at); err != nil {
+			return fail(fmt.Errorf("leer %s: %w", originPath, err))
+		}
+	}
+	// El error dice en qué archivo está, sin escribir el punto: puede ser el de un negocio real.
+	if at.Lat == nil || at.Lng == nil {
+		return fail(fmt.Errorf("%s no trae el punto de partida (lat y lng)", from))
+	}
+	origin, ok := delivery.NewPoint(*at.Lat, *at.Lng)
+	if !ok {
+		return fail(fmt.Errorf("el punto de partida de %s no es una ubicación", from))
+	}
+	return *f.Settings, origin, nil
 }
 
 // folioFor arma el prefijo de folios de una sucursal a partir de su llave: hasta tres letras o dígitos en mayúsculas
@@ -237,6 +301,15 @@ func run(args []string, lookup config.LookupFunc, out io.Writer) error {
 		hours = &settings
 	}
 
+	// Y el tarifario de envío con su punto de partida.
+	var rates delivery.Settings
+	var origin delivery.Point
+	if o.delivery != "" {
+		if rates, origin, err = readDelivery(o.delivery, o.origin); err != nil {
+			return err
+		}
+	}
+
 	cfg, err := config.Load(lookup)
 	if err != nil {
 		return err
@@ -266,6 +339,13 @@ func run(args []string, lookup config.LookupFunc, out io.Writer) error {
 			}
 		}
 	}
+	if o.delivery != "" {
+		for _, b := range opts.Branches {
+			if err := st.SaveDelivery(ctx, report.CompanyID, uuid.Nil(), report.Branches[b.Key], 0, origin, rates); err != nil {
+				return fmt.Errorf("el menú quedó cargado en la empresa %s, pero no su tarifario de envío: %w", report.CompanyID, err)
+			}
+		}
+	}
 	fmt.Fprintf(out, "Empresa %q: %s\n", o.company, report.CompanyID)
 	for _, b := range opts.Branches {
 		fmt.Fprintf(out, "  Sucursal %q (folio %s): %s\n", b.Name, b.FolioPrefix, report.Branches[b.Key])
@@ -275,6 +355,13 @@ func run(args []string, lookup config.LookupFunc, out io.Writer) error {
 	}
 	if hours != nil {
 		fmt.Fprintf(out, "Pedidos en línea: %d horarios y %d formas de pago por sucursal.\n", len(hours.Hours), len(hours.PaymentOptions))
+	}
+	if o.delivery != "" {
+		from := "el de " + o.origin
+		if o.origin == "" {
+			from = "INVENTADO (el del ejemplo): los envíos a una dirección real saldrán mal; usa --origin"
+		}
+		fmt.Fprintf(out, "Envío: %d renglones en el tarifario por sucursal; punto de partida %s.\n", len(rates.Normal.Bands), from)
 	}
 	if o.logoURL != "" || o.brandColor != "" {
 		fmt.Fprintf(out, "Marca: logo %q, color %q.\n", o.logoURL, o.brandColor)

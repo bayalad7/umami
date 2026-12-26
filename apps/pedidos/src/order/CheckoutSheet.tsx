@@ -7,6 +7,8 @@
  *   mientras el cliente escribe, deja de estar elegida ({@link settle}).
  * - El total lo calcula el servidor para el día elegido (`quote.ts`). Si no es el que decía el carrito, o si cambia al
  *   enviar, se avisa y el cliente vuelve a confirmar.
+ * - El envío lo calcula el servidor con el punto que el cliente marca en el mapa (`delivery-quote.ts`). Marcarlo es opcional:
+ *   sin él, sin tarifario o demasiado lejos, el pedido se manda con el envío por confirmar.
  * - Si falta algo, el botón no se apaga: dice qué falta en cada campo y lleva el foco al primero.
  * - Mandar no es de esta hoja (`useSending`, `order.tsx`): si el cliente la cierra mientras se envía, el resultado no se
  *   pierde. Sin respuesta, en su lugar se abre `PendingSheet.tsx`.
@@ -28,12 +30,14 @@ import {
   Notice,
   Sheet,
   SumRow,
+  Switch,
   TextArea,
   TextField,
 } from '@umami/ui';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 
 import type { Storefront } from '../storefront/api';
+import { MAX_ADDRESSES, sameAddress } from './addresses';
 import { buildCart } from './cart';
 import {
   ASAP,
@@ -41,6 +45,7 @@ import {
   MAX_NAME,
   MAX_NOTES,
   MAX_REFERENCES,
+  addressOf,
   deliveryDate,
   itemIssuesOf,
   orderInput,
@@ -53,7 +58,10 @@ import {
   type FieldErrors,
 } from './checkout';
 import { FormField, Issues, MissingDays, RetryButton } from './checkout-parts';
-import { useCheckoutForm, useOrder, useSending } from './order';
+import { deliveryQuoteQuery, feeLabel } from './delivery-quote';
+import { DeliveryPoint } from './DeliveryPoint';
+import type { MapStart } from './MapSheet';
+import { useAddresses, useCheckoutForm, useOrder, useSending } from './order';
 import { QuoteError, quoteQuery } from './quote';
 import { newPending, type PendingOrder } from './sending';
 import {
@@ -75,6 +83,8 @@ export interface CheckoutSheetProps {
   readonly page: Storefront;
   /** Volver al carrito (o cerrar): la flecha, Esc o el botón «Atrás» del celular. */
   readonly onClose: () => void;
+  /** Abrir el mapa para marcar el domicilio. El punto elegido queda en lo escrito (`useCheckoutForm`). */
+  readonly onOpenMap: (start: MapStart) => void;
   /** Mandar el pedido ya revisado. */
   readonly onSend: (pending: PendingOrder) => void;
 }
@@ -89,11 +99,23 @@ function lostText(slots: OrderSlots, lost: string): string {
   return `Las ${localTime(lost, slots.timezone)} ya no están disponibles. Elige otra hora.`;
 }
 
+/** Un envío en palabras: «$45.00» o «por confirmar». */
+function feeText(cents: number | null): string {
+  return cents === null ? 'por confirmar' : formatMoney(cents);
+}
+
+/** La opción de escribir un domicilio que no está entre los recordados. */
+const OTHER_ADDRESS = 'otro';
+
 /** La hoja «Confirmar pedido». */
-export function CheckoutSheet({ api, page, onClose, onSend }: CheckoutSheetProps) {
+export function CheckoutSheet({ api, page, onClose, onOpenMap, onSend }: CheckoutSheetProps) {
   const order = useOrder(page.slug);
   const sending = useSending(page.slug);
   const [form, setForm] = useCheckoutForm(page.slug);
+  const { addresses, forget } = useAddresses();
+  // Sube al elegir un domicilio guardado y al enviar. Concepto — `key`: cuando cambia, React quita `DeliveryPoint` y pone
+  // uno nuevo; si el celular todavía buscaba la ubicación, su respuesta ya no llega a nadie.
+  const [pointKey, setPointKey] = useState(0);
   const branchId = page.branch.id;
   const slotsResult = useQuery({
     ...slotsQuery(api, branchId),
@@ -116,10 +138,18 @@ export function CheckoutSheet({ api, page, onClose, onSend }: CheckoutSheetProps
   const date =
     settled === undefined || slots === undefined ? undefined : deliveryDate(settled.form, slots);
   const quote = useQuery(quoteQuery(api, branchId, date, order.lines));
+  // El envío: solo a domicilio y con un punto marcado. Si no se pudo calcular, queda por confirmar y el pedido sigue: al
+  // enviarlo, el servidor dice cuánto es si ya puede (`DELIVERY_FEE_CHANGED`).
+  const isDelivery = settled?.form.mode === 'delivery';
+  const point = isDelivery ? settled.form.location : null;
+  const deliveryQuote = useQuery(deliveryQuoteQuery(api, branchId, date, point));
+  const feeCents = (point === null ? undefined : deliveryQuote.data?.fee_cents) ?? null;
   const issues = quote.data?.ok === false ? itemIssuesOf(quote.data.problem, order.lines) : [];
   // `null` mientras no se sabe: antes de elegir el día, con todo agotado hoy. «$0.00» sería falso.
   const total =
     quote.data?.ok === true ? quote.data.totalCents : cart.count > 0 ? cart.totalCents : null;
+
+  const totalWithFee = total === null ? null : total + (feeCents ?? 0);
 
   // De menos a más importante: lo que falta, lo que se acaba de pasar y lo que dijo el servidor. «Las 13:00 ya no están
   // disponibles» explica más que «Elige una hora».
@@ -180,9 +210,11 @@ export function CheckoutSheet({ api, page, onClose, onSend }: CheckoutSheetProps
       setAttempts((n) => n + 1);
       return;
     }
-    const input = orderInput(settled.form, payment, order.lines, quote.data.totalCents);
+    const input = orderInput(settled.form, payment, order.lines, quote.data.totalCents, feeCents);
     const when = whenText(slots, input.scheduled_for);
-    onSend(newPending({ branchId, input, lines: order.lines, when }, slots.now));
+    const { remember: rememberAddress } = settled.form;
+    setPointKey((n) => n + 1);
+    onSend(newPending({ branchId, input, lines: order.lines, when, rememberAddress }, slots.now));
   };
 
   const isSending = sending.sendingFrom !== null;
@@ -239,8 +271,23 @@ export function CheckoutSheet({ api, page, onClose, onSend }: CheckoutSheetProps
   const priceChanged =
     quote.data?.ok === true && !quote.isFetching && before !== null && before !== total;
 
+  const previousFee = rejection?.previousFee ?? null;
+  const feeChanged =
+    previousFee !== null && !deliveryQuote.isFetching && previousFee.cents !== feeCents;
+
+  // Los domicilios recordados y cuál es el que está escrito, si es uno de ellos.
+  const written = addressOf(current);
+  const savedIndex = addresses.findIndex((a) => sameAddress(a, written));
+
   const footer = (
     <>
+      {feeChanged && (
+        <Notice tone="warning" isLive>
+          El envío cambió: era {previousFee.cents === null ? '' : 'de '}
+          {feeText(previousFee.cents)} y ahora es {feeCents === null ? '' : 'de '}
+          {feeText(feeCents)}. Revísalo antes de enviar tu pedido.
+        </Notice>
+      )}
       {priceChanged && (
         <Notice tone="warning" isLive>
           El precio cambió: tu pedido era de {formatMoney(before)} y ahora es de{' '}
@@ -268,16 +315,16 @@ export function CheckoutSheet({ api, page, onClose, onSend }: CheckoutSheetProps
         icon="send"
         className="w-full"
         // Mientras envía o calcula el total, el botón espera e ignora más toques (CU-034).
-        isPending={isSending || quote.isFetching}
+        isPending={isSending || quote.isFetching || deliveryQuote.isFetching}
         onPress={submit}
       >
         {isSending ? (
           'Enviando pedido…'
-        ) : total === null ? (
+        ) : totalWithFee === null ? (
           'Enviar pedido'
         ) : (
           <>
-            Enviar pedido · <Money cents={total} />
+            Enviar pedido · <Money cents={totalWithFee} />
           </>
         )}
       </Button>
@@ -403,6 +450,30 @@ export function CheckoutSheet({ api, page, onClose, onSend }: CheckoutSheetProps
       </FormField>
       {current.mode === 'delivery' && (
         <>
+          {addresses.length > 0 && (
+            <div className="grid justify-items-start gap-2">
+              <ChoiceGroup
+                label="¿A dónde lo llevamos?"
+                size="customer"
+                value={[savedIndex === -1 ? OTHER_ADDRESS : String(savedIndex)]}
+                onChange={([choice]) => {
+                  const saved = addresses[Number(choice)]; // «otro» no es un número: `undefined`.
+                  setPointKey((n) => n + 1);
+                  change(saved ?? { address: '', references: '', location: null });
+                }}
+              >
+                {[
+                  ...addresses.map((a, i) => (
+                    <Choice key={a.address} value={String(i)} label={a.address} />
+                  )),
+                  <Choice key={OTHER_ADDRESS} value={OTHER_ADDRESS} label="Otro domicilio" />,
+                ]}
+              </ChoiceGroup>
+              <Button variant="ghost" size="customer" icon="delete" onPress={forget}>
+                Borrar domicilios guardados
+              </Button>
+            </div>
+          )}
           <FormField error={errors.address}>
             <TextField
               label="Dirección"
@@ -431,6 +502,30 @@ export function CheckoutSheet({ api, page, onClose, onSend }: CheckoutSheetProps
               errorMessage={errors.references}
             />
           </FormField>
+          {/* Sin la ubicación del restaurante no hay mapa que abrir ni envío que calcular. */}
+          {page.branch.location !== null && (
+            <FormField error={errors.location} showError>
+              <DeliveryPoint
+                key={pointKey}
+                value={current.location}
+                restaurant={page.branch.location}
+                onChange={(location) => {
+                  change({ location });
+                }}
+                onOpenMap={onOpenMap}
+              />
+            </FormField>
+          )}
+          {savedIndex === -1 && (
+            <Switch
+              label="Recordar este domicilio en este dispositivo"
+              description={`Para tu próximo pedido. Guardamos hasta ${String(MAX_ADDRESSES)}, solo aquí; actívalo si el dispositivo es tuyo.`}
+              isSelected={current.remember}
+              onChange={(remember) => {
+                change({ remember });
+              }}
+            />
+          )}
         </>
       )}
 
@@ -467,22 +562,36 @@ export function CheckoutSheet({ api, page, onClose, onSend }: CheckoutSheetProps
         />
       </FormField>
 
-      {total !== null && (
+      {total !== null && totalWithFee !== null && (
         <Card className="grid gap-2">
-          {current.mode === 'delivery' && (
+          {isDelivery && (
             <>
               <SumRow label="Subtotal" cents={total} />
-              <div className="flex justify-between gap-3 text-base">
-                <span>Envío</span>
-                <span>Por confirmar</span>
-              </div>
+              {deliveryQuote.data !== undefined && feeCents !== null ? (
+                <SumRow label={feeLabel(deliveryQuote.data)} cents={feeCents} />
+              ) : (
+                <div className="flex justify-between gap-3 text-base">
+                  <span>Envío</span>
+                  <span>{deliveryQuote.isFetching ? 'Calculando…' : 'Por confirmar'}</span>
+                </div>
+              )}
             </>
           )}
-          <SumRow label="Total" cents={total} strong />
-          {current.mode === 'delivery' && (
+          <SumRow label="Total" cents={totalWithFee} strong />
+          {isDelivery && feeCents === null && !deliveryQuote.isFetching && (
             <p className="text-sm text-ink-secondary">
-              Falta sumar el envío: el restaurante te dice cuánto es al confirmar tu pedido.
+              {point !== null && deliveryQuote.data?.pending_reason === 'beyond_max_distance'
+                ? 'Tu domicilio está más lejos de lo que normalmente llevamos: el restaurante te dice si puede y cuánto cuesta el envío.'
+                : point !== null && date === undefined
+                  ? 'Elige para cuándo lo quieres y te decimos cuánto cuesta el envío.'
+                  : 'Falta sumar el envío: el restaurante te dice cuánto es al confirmar tu pedido.'}
             </p>
+          )}
+          {point !== null && deliveryQuote.isError && !deliveryQuote.isFetching && (
+            <Notice tone="warning" isLive>
+              <p>No pudimos calcular el envío. Puedes pedir así o volver a intentarlo.</p>
+              <RetryButton onPress={() => void deliveryQuote.refetch()} />
+            </Notice>
           )}
         </Card>
       )}

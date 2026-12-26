@@ -65,9 +65,9 @@ type invitationPreviewJSON struct {
 // invitationAcceptRequest es InvitationAccept. Name y Password son punteros para distinguir «no vino» de «vino
 // vacío»: el contrato pide los dos o ninguno (dependentRequired).
 type invitationAcceptRequest struct {
-	Name     *string  `json:"name"`
-	Password *string  `json:"password"`
-	Delivery delivery `json:"delivery"`
+	Name     *string       `json:"name"`
+	Password *string       `json:"password"`
+	Delivery tokenDelivery `json:"delivery"`
 }
 
 // ---------------------------------------------------------------------------------------------------------------

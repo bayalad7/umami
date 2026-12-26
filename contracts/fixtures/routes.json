@@ -139,6 +139,30 @@
     "idempotent": true
   },
   {
+    "method": "POST",
+    "path": "/v1/branches/{branch_id}/delivery-quotes",
+    "access": "public"
+  },
+  {
+    "method": "GET",
+    "path": "/v1/branches/{branch_id}/delivery-settings",
+    "access": "permission",
+    "permission": "ManageDelivery",
+    "roles": [
+      "ADM"
+    ]
+  },
+  {
+    "method": "PUT",
+    "path": "/v1/branches/{branch_id}/delivery-settings",
+    "access": "permission",
+    "permission": "ManageDelivery",
+    "roles": [
+      "ADM"
+    ],
+    "idempotent": true
+  },
+  {
     "method": "GET",
     "path": "/v1/branches/{branch_id}/devices",
     "access": "permission",
@@ -301,6 +325,38 @@
     "method": "POST",
     "path": "/v1/branches/{branch_id}/quotes",
     "access": "public"
+  },
+  {
+    "method": "GET",
+    "path": "/v1/branches/{branch_id}/rain-rate",
+    "access": "permission",
+    "permission": "SetRainRate",
+    "roles": [
+      "ADM",
+      "CAJ"
+    ]
+  },
+  {
+    "method": "POST",
+    "path": "/v1/branches/{branch_id}/rain-rate/activate",
+    "access": "permission",
+    "permission": "SetRainRate",
+    "roles": [
+      "ADM",
+      "CAJ"
+    ],
+    "idempotent": true
+  },
+  {
+    "method": "POST",
+    "path": "/v1/branches/{branch_id}/rain-rate/deactivate",
+    "access": "permission",
+    "permission": "SetRainRate",
+    "roles": [
+      "ADM",
+      "CAJ"
+    ],
+    "idempotent": true
   },
   {
     "method": "POST",

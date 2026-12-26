@@ -13,6 +13,7 @@ import (
 
 	"github.com/bayalad7/umami/backend/internal/businessday"
 	"github.com/bayalad7/umami/backend/internal/catalog"
+	"github.com/bayalad7/umami/backend/internal/delivery"
 )
 
 // Límites de lo que escribe el cliente, los mismos del contrato y de los CHECK de la base.
@@ -72,9 +73,19 @@ type PriceChangedError struct {
 	MenuVersion  int
 	TotalCents   int64
 	Lines        []catalog.Line
+	// Delivery es la cotización nueva del envío si también cambió; nil si no. Así el cliente acepta una sola vez.
+	Delivery *delivery.Quote
 }
 
 func (e *PriceChangedError) Error() string { return "ordering: el total cambió" }
+
+// DeliveryFeeChangedError: el envío no es el que vio el cliente (DELIVERY_FEE_CHANGED). Trae la cotización nueva.
+type DeliveryFeeChangedError struct {
+	DeliveryDate time.Time
+	Quote        delivery.Quote
+}
+
+func (e *DeliveryFeeChangedError) Error() string { return "ordering: el envío cambió" }
 
 // Payment es cómo y cuándo paga el cliente.
 type Payment struct {
@@ -87,6 +98,10 @@ type Address struct {
 	Text string
 	// References son las señas para encontrarlo; nil si no hay.
 	References *string
+	// Location es lo que marcó en el mapa; nil si no lo marcó, y entonces el envío queda por confirmar (ADR-0032).
+	Location *delivery.Point
+	// ExpectedFeeCents es el envío que vio el cliente; nil si vio «Por confirmar».
+	ExpectedFeeCents *int64
 }
 
 // PlaceItem es un artículo del pedido como lo manda el cliente. Quote.BranchID lo pone el servicio.
@@ -167,9 +182,11 @@ type NewOrder struct {
 	MenuVersion                int
 	Lines                      []catalog.Line // Uno por cada artículo de Items, en el mismo orden.
 	ItemsTotalCents            int64
-	// DeliveryFeeCents es el envío: 0 para recoger y nil mientras esté por confirmar (a domicilio, hasta la 1.4.5).
+	// DeliveryFeeCents es el envío: 0 para recoger y nil mientras esté por confirmar.
 	DeliveryFeeCents *int64
-	CreatedAt        time.Time
+	// Delivery es de dónde salió el envío: distancia, kilómetros y tarifa. nil para recoger o sin ubicación.
+	Delivery  *delivery.Quote
+	CreatedAt time.Time
 }
 
 // TotalCents es el consumo más el envío, si ya se conoce.
@@ -218,6 +235,7 @@ type Repository interface {
 	OrderByKey(ctx context.Context, companyID, branchID uuid.UUID, key string) (Order, string, error)
 	LoadOnlineOrdering(ctx context.Context, companyID, branchID uuid.UUID, from time.Time) (Config, error)
 	LoadMenuOn(ctx context.Context, companyID, branchID uuid.UUID, day time.Time) (catalog.Menu, error)
+	LoadDelivery(ctx context.Context, companyID, branchID uuid.UUID) (delivery.Config, error)
 	// CreateOnlineOrder guarda la orden completa y le da su folio; ErrKeyTaken si la llave ya se usó.
 	CreateOnlineOrder(ctx context.Context, o NewOrder) (Order, error)
 }
@@ -270,8 +288,8 @@ func (s *Service) existing(ctx context.Context, branch catalog.Branch, req Place
 	return order, nil
 }
 
-// review decide si el pedido se puede aceptar ahora y lo cotiza, en este orden: pausa, hora, forma de pago, artículos y
-// total. No guarda nada.
+// review decide si el pedido se puede aceptar ahora y lo cotiza, en este orden: pausa, hora, forma de pago, artículos,
+// total y envío. No guarda nada.
 func (s *Service) review(ctx context.Context, branch catalog.Branch, req PlaceRequest, now time.Time) (NewOrder, error) {
 	clock, err := businessday.NewClock(branch.Timezone, branch.DayStart)
 	if err != nil {
@@ -318,11 +336,38 @@ func (s *Service) review(ctx context.Context, branch catalog.Branch, req PlaceRe
 	if len(problems) > 0 {
 		return NewOrder{}, &ItemsError{Problems: problems}
 	}
-	if out.ItemsTotalCents != req.ExpectedTotalCents {
-		return NewOrder{}, &PriceChangedError{DeliveryDate: day, MenuVersion: menu.Version, TotalCents: out.ItemsTotalCents, Lines: out.Lines}
-	}
-	if req.Mode == Pickup {
+	// El envío se calcula antes de comparar totales: si cambiaron los dos, se dicen juntos.
+	feeChanged := false
+	switch {
+	case req.Mode == Pickup:
 		out.DeliveryFeeCents = new(int64) // new(int64) es un puntero a un 0: para recoger, el envío es cero y no «por confirmar».
+	case req.Address.Location != nil:
+		config, err := s.repo.LoadDelivery(ctx, branch.CompanyID, branch.ID)
+		if err != nil {
+			return NewOrder{}, err
+		}
+		quote := config.QuoteTo(clock, now, day, *req.Address.Location)
+		out.Delivery, out.DeliveryFeeCents = &quote, quote.FeeCents
+		feeChanged = !sameCents(quote.FeeCents, req.Address.ExpectedFeeCents)
+	}
+	if out.ItemsTotalCents != req.ExpectedTotalCents {
+		changed := &PriceChangedError{DeliveryDate: day, MenuVersion: menu.Version, TotalCents: out.ItemsTotalCents, Lines: out.Lines}
+		if feeChanged {
+			changed.Delivery = out.Delivery
+		}
+		return NewOrder{}, changed
+	}
+	if feeChanged {
+		return NewOrder{}, &DeliveryFeeChangedError{DeliveryDate: day, Quote: *out.Delivery}
 	}
 	return out, nil
+}
+
+// sameCents dice si dos importes que pueden faltar son el mismo. Con == se compararían los punteros, es decir, si los dos
+// viven en el mismo lugar de la memoria, y no los centavos.
+func sameCents(a, b *int64) bool {
+	if a == nil || b == nil {
+		return a == b // Iguales solo si faltan los dos.
+	}
+	return *a == *b
 }

@@ -146,11 +146,18 @@ describe('enviar un pedido', () => {
     await write('Teléfono (WhatsApp)', '3120000000');
     await write('Dirección', 'Calle Inventada 123');
     expect(screen.getByText('Por confirmar')).toBeInTheDocument();
+    // Este restaurante no ha puesto su ubicación: no hay mapa que abrir.
+    expect(screen.queryByRole('button', { name: /mapa/ })).toBeNull();
     await send();
     await screen.findByRole('dialog', { name: 'Recibimos tu pedido' });
     expect(ordersIn(requests)[0]?.body).toMatchObject({
       scheduled_for: null,
-      delivery: { address: 'Calle Inventada 123', references: null },
+      delivery: {
+        address: 'Calle Inventada 123',
+        references: null,
+        location: null,
+        expected_fee_cents: null,
+      },
       payment: { method: 'transfer', timing: 'prepay' },
     });
     expect(screen.getByText('Más el envío, que te confirma el restaurante.')).toBeInTheDocument();

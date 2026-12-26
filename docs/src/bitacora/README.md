@@ -10,6 +10,7 @@ detalle vive en [Pendientes](../pendientes.md)).
 
 | Fecha | Tema | Sesión | Área | Pendientes |
 |---|---|---|---|---|
+| 2026-12-25 | [Envío a domicilio](2026-12-25-envio-a-domicilio.md) | 1.4.5 | pedidos, api, dominio, bd, contratos, docs, infra | P-111 (agendado), P-112 y P-113 |
 | 2026-12-25 | [Carrito y checkout](2026-12-25-carrito-y-checkout.md) | 1.4.4 | pedidos, api, dominio, contratos, ui, docs | P-106 a P-110 |
 | 2026-12-25 | [La orden en línea en el servidor](2026-12-25-orden-en-linea-servidor.md) | 1.4.3 | api, dominio, bd, contratos, docs, infra | P-102 a P-105; P-031, P-090 y P-098 (cerrados) |
 | 2026-12-24 | [Armar un platillo](2026-12-24-armar-un-platillo.md) | 1.4.2 | pedidos, ui, web, api, contratos, docs | P-098 (agendado), P-099 y P-101; P-088, P-096 y P-100 (cerrados) |

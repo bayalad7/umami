@@ -15,9 +15,10 @@
  * orden para hoy. Al caducar ya no se puede repetir; queda solo qué era ({@link ExpiredOrder}), para que el cliente llame al
  * restaurante.
  *
- * Datos personales: el nombre, el teléfono y la dirección están aquí solo mientras el envío está pendiente. Es el único
- * lugar del dispositivo donde se guardan, y al caducar se borran, aunque el cliente no vuelva a esa página: se revisa al
- * abrir la de cualquier restaurante ({@link sweepStorage}).
+ * Datos personales: el nombre, el teléfono, la dirección y su punto en el mapa están aquí solo mientras el envío está
+ * pendiente. Al caducar se borran, aunque el cliente no vuelva a esa página: se revisa al abrir la de cualquier restaurante
+ * ({@link sweepStorage}). Lo único que se guarda por más tiempo es el domicilio, y solo si el cliente lo pide
+ * (`addresses.ts`).
  *
  * @packageDocumentation
  */
@@ -31,7 +32,7 @@ import {
   type UmamiClient,
 } from '@umami/api-client';
 
-import type { OrderInput } from './checkout';
+import { inputTotal, type OrderInput } from './checkout';
 import { createPersistedStore, isRecord, parseJson, type PersistedStore } from './persisted';
 import type { SentLine } from './store';
 
@@ -46,6 +47,8 @@ export interface PendingOrder {
   readonly lines: readonly SentLine[];
   /** Para cuándo era, en palabras. */
   readonly when: string;
+  /** Si, al recibirse, su domicilio se recuerda en el dispositivo (`addresses.ts`). */
+  readonly rememberAddress: boolean;
   /** Hasta cuándo se puede repetir, en el reloj del celular (milisegundos). */
   readonly expiresAt: number;
 }
@@ -95,6 +98,7 @@ function isPending(value: unknown): value is PendingOrder {
     typeof value.key === 'string' &&
     typeof value.branchId === 'string' &&
     typeof value.when === 'string' &&
+    typeof value.rememberAddress === 'boolean' &&
     typeof value.expiresAt === 'number' &&
     isRecord(value.input) &&
     Array.isArray(value.lines) &&
@@ -151,7 +155,7 @@ export function expire(state: SendingState, now: number): SendingState {
   return {
     pending: pendingIsOver ? null : pending,
     expired: pendingIsOver
-      ? { when: pending.when, totalCents: pending.input.expected_items_total_cents }
+      ? { when: pending.when, totalCents: inputTotal(pending.input) }
       : state.expired,
     received: receivedIsOver ? null : received,
   };

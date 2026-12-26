@@ -311,7 +311,7 @@ type Currency struct {
 	ValidTo pgtype.Date
 }
 
-// La entrega de una orden a domicilio, una por orden. Hoy guarda a dónde va; la ubicación, la distancia y la tarifa llegan en la 1.4.5 y el repartidor en la 3.4. Trae datos personales (domicilio). RLS por empresa.
+// La entrega de una orden a domicilio, una por orden: a dónde va y cómo se calculó su envío (el importe es orders.delivery_fee_cents). El repartidor llega en la 3.4. Trae datos personales (domicilio y ubicación). RLS por empresa.
 type Delivery struct {
 	// Identificador de la entrega (UUIDv7).
 	ID uuid.UUID
@@ -331,6 +331,78 @@ type Delivery struct {
 	CreatedAt pgtype.Timestamptz
 	// Última modificación de la fila (UTC).
 	UpdatedAt pgtype.Timestamptz
+	// Latitud que marcó el cliente en el mapa (WGS 84, grados); nula junto con address_lng si no la marcó. Dato personal.
+	AddressLat pgtype.Numeric
+	// Longitud que marcó el cliente en el mapa (WGS 84, grados). Dato personal.
+	AddressLng pgtype.Numeric
+	// Metros por calle con que se calculó el envío: la línea recta por el factor de calles. Nulo si no se pudo calcular.
+	DistanceM pgtype.Int4
+	// Kilómetros cobrados. Nulo si no se pudo calcular.
+	ChargedKm pgtype.Int4
+	// Tarifa que aplicó al pedir: normal o rain (lluvia). Nula si no se pudo calcular.
+	RateKind pgtype.Text
+}
+
+// Un renglón del tarifario: hasta tantos kilómetros, tanto. No cambia: cambiar un precio guarda otra tabla. RLS por empresa.
+type DeliveryRateBand struct {
+	// Empresa (companies.id).
+	CompanyID uuid.UUID
+	// La sucursal (branches.id, de la misma empresa).
+	BranchID uuid.UUID
+	// La tabla a la que pertenece (delivery_rate_tables.id).
+	TableID uuid.UUID
+	// Hasta cuántos kilómetros cobrados aplica; empieza donde termina el renglón anterior.
+	UpToKm int32
+	// Precio del envío en centavos.
+	PriceCents int64
+}
+
+// Una tabla del tarifario de envío de una sucursal: la normal o la de lluvia. Al guardar otra, la anterior se archiva con sus renglones. RLS por empresa.
+type DeliveryRateTable struct {
+	// Identificador de la tabla (UUIDv7).
+	ID uuid.UUID
+	// Empresa (companies.id).
+	CompanyID uuid.UUID
+	// La sucursal (branches.id, de la misma empresa).
+	BranchID uuid.UUID
+	// Tarifa: normal o rain (la de lluvia, que se enciende cuando el proveedor la pide, CU-017).
+	Kind string
+	// Centavos que se suman por cada kilómetro después del último renglón.
+	ExtraKmCents int64
+	// Cuándo se reemplazó por otra; nulo si está vigente.
+	ArchivedAt pgtype.Timestamptz
+	// Cuándo se creó la fila (UTC).
+	CreatedAt pgtype.Timestamptz
+	// Quién la guardó (users.id); nulo si lo hizo la semilla o el sistema.
+	CreatedBy *uuid.UUID
+}
+
+// Cómo cobra el envío una sucursal, una fila por sucursal; sin fila, valen los valores de fábrica y todo envío queda por confirmar (ADR-0032). Los precios están en delivery_rate_tables y el punto de partida, en branches.lat y lng. RLS por empresa.
+type DeliverySetting struct {
+	// Empresa de la sucursal (companies.id).
+	CompanyID uuid.UUID
+	// La sucursal (branches.id, de la misma empresa).
+	BranchID uuid.UUID
+	// Por cuánto se multiplica la línea recta para estimar la distancia por calle, en milésimos (de fábrica, 1300 = 1.3).
+	StreetFactorPermille int32
+	// Hasta cuántos kilómetros cobrados tiene precio el envío; más lejos queda por confirmar. Nulo = sin distancia máxima propia (nunca más de 200 km).
+	MaxKm pgtype.Int4
+	// Minutos que dura encendida la tarifa de lluvia si nadie la apaga (de fábrica, 120).
+	RainMinutes int32
+	// A qué hora deja de aplicar la tarifa de lluvia (UTC); nulo si está apagada. Una hora que ya pasó también es apagada.
+	RainUntil pgtype.Timestamptz
+	// Cuándo se encendió o apagó la lluvia por última vez (UTC); nulo si nunca.
+	RainChangedAt pgtype.Timestamptz
+	// Quién la encendió o apagó por última vez (users.id); nulo si nunca o si fue el sistema.
+	RainChangedBy *uuid.UUID
+	// Cuántas veces se guardó el tarifario. Es el ETag con que dos personas no se pisan; encender o apagar la lluvia no la cambia.
+	Version int32
+	// Cuándo se creó la fila (UTC).
+	CreatedAt pgtype.Timestamptz
+	// Última vez que se guardó el tarifario (UTC).
+	UpdatedAt pgtype.Timestamptz
+	// Quién lo guardó (users.id); nulo si lo hizo la semilla o el sistema.
+	UpdatedBy *uuid.UUID
 }
 
 // Dispositivo registrado en una sucursal (tablet, pantalla de cocina, caja, celular). El personal entra en él con su PIN (CU-023). RLS por empresa.

@@ -5,6 +5,7 @@
  * @packageDocumentation
  */
 
+import type { DeliveryQuote } from '../order/delivery-quote';
 import type { OrderSlots } from '../order/slots';
 import type { Storefront } from '../storefront/api';
 import {
@@ -61,6 +62,23 @@ export function quote(totalCents: number) {
   };
 }
 
+/** El envío a un punto: 8 km con la tarifa normal, si no se dice otra cosa. */
+export function deliveryQuote(
+  feeCents: number | null,
+  change: Partial<DeliveryQuote> = {},
+): DeliveryQuote {
+  return {
+    currency: 'MXN',
+    business_date: '2026-12-24',
+    distance_m: 7784,
+    charged_km: 8,
+    rate: 'normal',
+    fee_cents: feeCents,
+    pending_reason: feeCents === null ? 'beyond_max_distance' : null,
+    ...change,
+  };
+}
+
 /** La orden que crearía el servidor con lo que se le mandó. */
 export function created(request: FakeRequest, folio = 'CEN-20261224-001'): FakeResponse {
   const input = request.body as {
@@ -68,7 +86,9 @@ export function created(request: FakeRequest, folio = 'CEN-20261224-001'): FakeR
     scheduled_for: string | null;
     payment: unknown;
     expected_items_total_cents: number;
+    delivery?: { expected_fee_cents: number | null };
   };
+  const fee = input.delivery === undefined ? 0 : input.delivery.expected_fee_cents;
   return {
     status: 201,
     body: {
@@ -80,8 +100,8 @@ export function created(request: FakeRequest, folio = 'CEN-20261224-001'): FakeR
       notes: null,
       currency: 'MXN',
       items_total_cents: input.expected_items_total_cents,
-      delivery_fee_cents: input.service_mode === 'pickup' ? 0 : null,
-      total_cents: input.expected_items_total_cents,
+      delivery_fee_cents: fee,
+      total_cents: input.expected_items_total_cents + (fee ?? 0),
       created_at: '2026-12-24T16:00:00Z',
       items: [],
     },
@@ -92,6 +112,7 @@ export function created(request: FakeRequest, folio = 'CEN-20261224-001'): FakeR
 export interface FakeOrdering {
   slots?: OrderSlots;
   quote?: (request: FakeRequest) => FakeAnswer;
+  fee?: (request: FakeRequest) => FakeAnswer;
   order?: (request: FakeRequest) => FakeAnswer | Promise<FakeAnswer>;
 }
 
@@ -109,6 +130,8 @@ export function serveOrdering(page: Storefront, api: FakeOrdering): FakeHandler 
         return { status: 200, body: api.slots ?? thursdaySlots(page.branch.id) };
       case `${branch}/quotes`:
         return api.quote?.(request) ?? { status: 200, body: quote(7000) };
+      case `${branch}/delivery-quotes`:
+        return api.fee?.(request) ?? { status: 200, body: deliveryQuote(6900) };
       case `${branch}/orders`:
         return api.order?.(request) ?? created(request);
       default:

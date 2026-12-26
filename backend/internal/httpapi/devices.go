@@ -112,20 +112,20 @@ type deviceRequest struct {
 }
 
 type pairRequest struct {
-	PairingCode string   `json:"pairing_code"`
-	Delivery    delivery `json:"delivery"`
+	PairingCode string        `json:"pairing_code"`
+	Delivery    tokenDelivery `json:"delivery"`
 }
 
 type pinLoginRequest struct {
-	UserID   uuid.UUID `json:"user_id"`
-	PIN      string    `json:"pin"`
-	Delivery delivery  `json:"delivery"`
+	UserID   uuid.UUID     `json:"user_id"`
+	PIN      string        `json:"pin"`
+	Delivery tokenDelivery `json:"delivery"`
 }
 
 type pinChangeRequest struct {
-	CurrentPIN string   `json:"current_pin"`
-	NewPIN     string   `json:"new_pin"`
-	Delivery   delivery `json:"delivery"`
+	CurrentPIN string        `json:"current_pin"`
+	NewPIN     string        `json:"new_pin"`
+	Delivery   tokenDelivery `json:"delivery"`
 }
 
 type staffRequest struct {

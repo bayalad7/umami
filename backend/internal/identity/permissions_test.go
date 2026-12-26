@@ -21,6 +21,8 @@ func TestEveryRoleAgainstEveryPermission(t *testing.T) {
 		PermMarkUnavailable:      {RoleAdmin, RoleCashier, RoleCook, RoleBartender},
 		PermManageStorefront:     {RoleAdmin},
 		PermManageOnlineOrdering: {RoleAdmin},
+		PermManageDelivery:       {RoleAdmin},
+		PermSetRainRate:          {RoleAdmin, RoleCashier},
 	}
 	if len(want) != len(AllPermissions) {
 		t.Fatalf("la prueba revisa %d permisos y hay %d: agrega el nuevo aquí", len(want), len(AllPermissions))

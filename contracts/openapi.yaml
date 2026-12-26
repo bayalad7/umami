@@ -7,12 +7,13 @@ openapi: 3.1.0
 # dispositivos, las autorizaciones del administrador y los boletos del WebSocket (ADR-0026). La 1.3.1 agregó el menú
 # (público, cotización, administración, ajustes por sucursal y agotados). La 1.4.1 agregó la página de pedidos: la
 # dirección pública de cada sucursal, la marca del restaurante y el «precio desde» (ADR-0029). La 1.4.3 agregó los
-# horarios de los pedidos en línea y la orden que envía el cliente (ADR-0030), y la 1.4.4, por qué falta un día. Los
+# horarios de los pedidos en línea y la orden que envía el cliente (ADR-0030), y la 1.4.4, por qué falta un día. La 1.4.5
+# agregó el costo del envío: el tarifario de la sucursal, la tarifa de lluvia y la cotización por ubicación (ADR-0032). Los
 # demás endpoints se agregan en sus sesiones (atender pedidos en la 1.5…).
 
 info:
   title: API de Umami
-  version: 0.9.0
+  version: 0.10.0
   summary: Sistema de operación para restaurantes (punto de venta, pedidos en línea, cocina, caja y reparto).
   description: |
     API REST de Umami. Todo viaja en JSON (`application/json`) y los errores en *Problem Details*
@@ -74,6 +75,10 @@ tags:
     description: |
       Los días y horas en que una sucursal recibe pedidos por la web, su pausa y sus días cerrados (CU-025), y el pedido
       que envía el cliente (CU-001, CU-002).
+  - name: Envío a domicilio
+    description: |
+      Cuánto cuesta llevar un pedido: el tarifario de cada sucursal, la tarifa de lluvia y la cotización que ve el cliente
+      (CU-017, ADR-0032).
   - name: Tiempo real
     description: Boletos para abrir el WebSocket de `asyncapi.yaml` (ADR-0026 §12).
 
@@ -2733,6 +2738,9 @@ paths:
                       name: Centro
                       address: null
                       phone: null
+                      location:
+                        lat: 20
+                        lng: -104
                     other_branches:
                       - slug: la-ola-playa
                         name: Playa
@@ -2958,22 +2966,28 @@ paths:
       description: |
         Público. Crea la orden con canal `web` y estado `received` (O1 de `estados.md`), sus artículos en `draft` con el
         precio congelado y su folio. El servidor revisa, en este orden: la llave de idempotencia, que los pedidos no
-        estén en pausa, la hora, la forma de pago, cada artículo (el menú del **día de entrega**) y el total.
+        estén en pausa, la hora, la forma de pago, cada artículo (el menú del **día de entrega**), el total y el envío.
 
         **El precio (ADR-0004):** lo calcula el servidor. `expected_items_total_cents` es el total que vio el cliente; si
         no es el mismo, `409 PRICE_CHANGED` con la cotización nueva en `quote` y **no se crea nada**: la pantalla enseña el
         total nuevo y, si el cliente acepta, lo vuelve a mandar.
 
+        **El envío (ADR-0032):** también lo calcula el servidor, con la ubicación y la tarifa de ese momento. Si no es el
+        que vio el cliente (`delivery.expected_fee_cents`), `409 DELIVERY_FEE_CHANGED` con la cotización nueva en
+        `delivery_quote`, y no se crea nada. Si cambiaron las dos cosas, el código es `PRICE_CHANGED` y vienen las dos
+        cotizaciones, para que el cliente acepte una sola vez.
+
         **La llave de idempotencia (CU-034)** es de la orden y de la sucursal, porque quien pide no tiene sesión:
 
         - la misma llave con el mismo cuerpo devuelve la **misma orden**, con el mismo folio y su estado actual, y
-          `Idempotency-Replayed: true`; no caduca a las 24 horas;
+          `Idempotency-Replayed: true`; no caduca a las 24 horas ni vuelve a calcular el envío;
         - con otro cuerpo, `422 IDEMPOTENCY_KEY_REUSED`;
         - una petición rechazada no gasta la llave;
         - la misma llave en otra sucursal es otra orden.
 
-        **A domicilio:** `delivery` es obligatorio y el envío queda por confirmar (`delivery_fee_cents: null`) hasta que
-        exista el tarifario (1.4.5). Para recoger, `delivery` no va.
+        **A domicilio:** `delivery` es obligatorio. El envío queda por confirmar (`delivery_fee_cents: null`) si el cliente
+        no marcó su ubicación, la sucursal no tiene tarifario o el punto queda más lejos de lo que lleva. Para recoger,
+        `delivery` no va.
 
         La respuesta no trae el id de la orden ni el teléfono; el enlace de seguimiento se agrega en la 1.4.6.
       security: []
@@ -2997,6 +3011,10 @@ paths:
                   delivery:
                     address: Calle Inventada 123, Centro
                     references: Portón azul
+                    location:
+                      lat: 19.95
+                      lng: -104
+                    expected_fee_cents: 6000
                   payment:
                     method: transfer
                     timing: prepay
@@ -3025,7 +3043,7 @@ paths:
                 $ref: '#/components/schemas/OnlineOrder'
               examples:
                 domicilio:
-                  summary: La orden recibida, con el envío por confirmar
+                  summary: La orden recibida, con su envío
                   value:
                     folio: MACH-20261223-001
                     status: received
@@ -3037,8 +3055,8 @@ paths:
                     notes: null
                     currency: MXN
                     items_total_cents: 64000
-                    delivery_fee_cents: null
-                    total_cents: 64000
+                    delivery_fee_cents: 6000
+                    total_cents: 70000
                     created_at: '2026-12-23T18:00:00Z'
                     items:
                       - product_name: Ceviche
@@ -3059,7 +3077,9 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
-          description: El total cambió (`PRICE_CHANGED`); no se creó nada y `quote` trae la cotización nueva.
+          description: |
+            El total de los artículos cambió (`PRICE_CHANGED`, con la cotización nueva en `quote`) o cambió el envío
+            (`DELIVERY_FEE_CHANGED`, con la nueva en `delivery_quote`). No se creó nada.
           headers:
             X-Request-Id:
               $ref: '#/components/headers/RequestId'
@@ -3086,6 +3106,23 @@ paths:
                         - unit_price_cents: 34000
                           line_total_cents: 68000
                           price_rule_id: 019350a4-7000-7000-8000-000000000b02
+                envio:
+                  summary: Encendieron la tarifa de lluvia mientras confirmaba
+                  value:
+                    type: /problems/delivery-fee-changed
+                    title: El envío cambió
+                    status: 409
+                    detail: El envío ahora cuesta $80.00. Revísalo antes de enviar tu pedido.
+                    code: DELIVERY_FEE_CHANGED
+                    request_id: req_01HZ
+                    delivery_quote:
+                      currency: MXN
+                      business_date: '2026-12-24'
+                      distance_m: 7228
+                      charged_km: 7
+                      rate: rain
+                      fee_cents: 8000
+                      pending_reason: null
         '422':
           description: |
             La sucursal no puede recibir esta orden: pedidos en pausa (`ONLINE_ORDERS_PAUSED`), hora no disponible
@@ -3370,6 +3407,375 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/OnlineOrdering'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  # ---------------------------------------------------------------------------------------------------------------
+  # Envío a domicilio (CU-017; sesión 1.4.5, ADR-0032). La cotización es pública; el tarifario pide `ManageDelivery` y la
+  # tarifa de lluvia, `SetRainRate`.
+  # ---------------------------------------------------------------------------------------------------------------
+  /v1/branches/{branch_id}/delivery-quotes:
+    parameters:
+      - $ref: '#/components/parameters/BranchId'
+    post:
+      tags: [Envío a domicilio]
+      operationId: createDeliveryQuote
+      summary: Cuánto cuesta el envío a un punto del mapa
+      description: |
+        Público. Calcula el envío a una ubicación con el tarifario de la sucursal, **sin guardar nada** (casos compartidos
+        en `examples/delivery/`):
+
+        - la distancia es la línea recta desde la sucursal por su factor de calles;
+        - a partir de medio kilómetro se cobra el siguiente, y al menos uno;
+        - la tarifa de lluvia aplica mientras está encendida y solo a entregas del día de operación en curso.
+
+        **Envío por confirmar:** si la sucursal no tiene tarifario o el punto queda más lejos de lo que lleva, responde `200`
+        con `fee_cents: null` y el motivo en `pending_reason`. El pedido se puede enviar igual y el restaurante confirma el
+        envío. Nunca hay precio a más de 200 km, aunque la sucursal no tenga distancia máxima: es un punto mal marcado.
+
+        **Sin `Idempotency-Key`:** no escribe nada. Es `POST` para que la ubicación del cliente, que es un dato personal,
+        no quede en la dirección ni en los registros. Puede responder `429 RATE_LIMITED` si una misma IP manda demasiadas
+        cotizaciones (P-079).
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DeliveryQuoteRequest'
+            examples:
+              cerca:
+                summary: Un punto a 7.8 km por calle
+                value:
+                  location:
+                    lat: 32.55
+                    lng: -117
+                  date: '2026-12-25'
+      responses:
+        '200':
+          description: El costo del envío, o por qué queda por confirmar.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeliveryQuote'
+              examples:
+                normal:
+                  summary: Ocho kilómetros con la tarifa normal
+                  value: &deliveryQuoteExample
+                    currency: MXN
+                    business_date: '2026-12-25'
+                    distance_m: 7784
+                    charged_km: 8
+                    rate: normal
+                    fee_cents: 6900
+                    pending_reason: null
+                lejos:
+                  summary: Más lejos de lo que lleva la sucursal
+                  value:
+                    currency: MXN
+                    business_date: '2026-12-25'
+                    distance_m: 9341
+                    charged_km: 9
+                    rate: normal
+                    fee_cents: null
+                    pending_reason: beyond_max_distance
+                sinTarifario:
+                  summary: La sucursal no tiene tarifario
+                  value:
+                    currency: MXN
+                    business_date: '2026-12-25'
+                    distance_m: null
+                    charged_km: null
+                    rate: null
+                    fee_cents: null
+                    pending_reason: not_configured
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /v1/branches/{branch_id}/delivery-settings:
+    parameters:
+      - $ref: '#/components/parameters/BranchId'
+    get:
+      tags: [Envío a domicilio]
+      operationId: getDeliverySettings
+      summary: El tarifario de envío de la sucursal
+      description: |
+        Permiso `ManageDelivery` en la sucursal. Una sucursal que nunca se configuró trae los valores de fábrica (factor de
+        calles 1.3 y 120 minutos de lluvia), ningún renglón y, si no tiene ubicación, `origin: null`: así todo envío queda
+        por confirmar. El `ETag` es de lo que guarda `saveDeliverySettings`; encender la lluvia no lo cambia.
+      responses:
+        '200':
+          description: El tarifario.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            ETag:
+              $ref: '#/components/headers/ETag'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeliverySettings'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    put:
+      tags: [Envío a domicilio]
+      operationId: saveDeliverySettings
+      summary: Guardar el tarifario de envío
+      description: |
+        Permiso `ManageDelivery` en la sucursal. Reemplaza la configuración completa y aplica de inmediato a los pedidos
+        nuevos; no cambia los ya recibidos. `origin` es la ubicación de la sucursal, la misma que abre el mapa en su página
+        de pedidos.
+
+        **Los renglones** van de menor a mayor y no tienen que ir de uno en uno: con el primero en 5 km, de 1 a 5 km cuestan
+        lo mismo. Uno que no llega más lejos que el anterior es `400 VALIDATION_FAILED` con `BANDS_NOT_ASCENDING` en
+        `errors`. Sin `rain`, la sucursal no tiene tarifa de lluvia; si estaba encendida, se apaga.
+
+        `If-Match` lleva el `ETag` del `GET`: si alguien guardó después, `412 EDIT_CONFLICT`.
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DeliverySettingsInput'
+            examples:
+              taqueria:
+                summary: Hasta 8 km, con tarifa de lluvia
+                value:
+                  origin:
+                    lat: 32.5
+                    lng: -117
+                  street_factor_permille: 1400
+                  max_km: 8
+                  rain_minutes: 60
+                  normal:
+                    bands:
+                      - up_to_km: 3
+                        price_cents: 2500
+                      - up_to_km: 6
+                        price_cents: 4500
+                    extra_km_cents: 1200
+                  rain:
+                    bands:
+                      - up_to_km: 4
+                        price_cents: 4000
+                      - up_to_km: 6
+                        price_cents: 6000
+                    extra_km_cents: 1800
+      responses:
+        '200':
+          description: Tarifario guardado.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Idempotency-Replayed:
+              $ref: '#/components/headers/IdempotencyReplayed'
+            ETag:
+              $ref: '#/components/headers/ETag'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeliverySettings'
+              examples:
+                taqueria:
+                  summary: Hasta 8 km, con tarifa de lluvia
+                  value:
+                    origin:
+                      lat: 32.5
+                      lng: -117
+                    street_factor_permille: 1400
+                    max_km: 8
+                    rain_minutes: 60
+                    normal:
+                      bands:
+                        - up_to_km: 3
+                          price_cents: 2500
+                        - up_to_km: 6
+                          price_cents: 4500
+                      extra_km_cents: 1200
+                    rain:
+                      bands:
+                        - up_to_km: 4
+                          price_cents: 4000
+                        - up_to_km: 6
+                          price_cents: 6000
+                      extra_km_cents: 1800
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '412':
+          $ref: '#/components/responses/PreconditionFailed'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '428':
+          $ref: '#/components/responses/PreconditionRequired'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /v1/branches/{branch_id}/rain-rate:
+    parameters:
+      - $ref: '#/components/parameters/BranchId'
+    get:
+      tags: [Envío a domicilio]
+      operationId: getRainRate
+      summary: Si la tarifa de lluvia está encendida
+      description: |
+        Permiso `SetRainRate` en la sucursal (CU-017): el cajero ve si está encendida sin poder ver ni cambiar el
+        tarifario. Se apaga sola a la hora de `rain_until`; desde ese instante responde `active: false`.
+      responses:
+        '200':
+          description: La tarifa de lluvia.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RainRate'
+              examples:
+                encendida:
+                  summary: Encendida hasta las 21:00 UTC
+                  value: &rainRateExample
+                    available: true
+                    active: true
+                    rain_until: '2026-12-25T21:00:00Z'
+                    rain_minutes: 120
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /v1/branches/{branch_id}/rain-rate/activate:
+    parameters:
+      - $ref: '#/components/parameters/BranchId'
+    post:
+      tags: [Envío a domicilio]
+      operationId: activateRainRate
+      summary: Encender la tarifa de lluvia
+      description: |
+        Permiso `SetRainRate` en la sucursal (CU-017), cuando el proveedor de reparto la pide. Dura los minutos de la
+        configuración (`rain_minutes`) y se apaga sola. Encenderla otra vez vuelve a contar desde ahora. Solo aplica a los
+        pedidos nuevos para el día de operación en curso: los ya recibidos conservan su envío.
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '200':
+          description: Tarifa de lluvia encendida.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Idempotency-Replayed:
+              $ref: '#/components/headers/IdempotencyReplayed'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RainRate'
+              examples:
+                encendida:
+                  summary: Encendida por dos horas
+                  value: *rainRateExample
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          description: |
+            La sucursal no tiene tabla de lluvia (`RAIN_RATE_NOT_CONFIGURED`) o la llave se usó con otra petición
+            (`IDEMPOTENCY_KEY_REUSED`).
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+              examples:
+                sinTabla:
+                  summary: El tarifario no tiene tabla de lluvia
+                  value:
+                    type: /problems/rain-rate-not-configured
+                    title: No hay tarifa de lluvia
+                    status: 422
+                    detail: Esta sucursal no tiene tarifa de lluvia. El administrador la agrega en el tarifario.
+                    code: RAIN_RATE_NOT_CONFIGURED
+                    request_id: req_01HZ
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /v1/branches/{branch_id}/rain-rate/deactivate:
+    parameters:
+      - $ref: '#/components/parameters/BranchId'
+    post:
+      tags: [Envío a domicilio]
+      operationId: deactivateRainRate
+      summary: Apagar la tarifa de lluvia
+      description: |
+        Permiso `SetRainRate` en la sucursal (CU-017). Los pedidos nuevos vuelven a pagar la tarifa normal. Apagar lo que ya
+        está apagado responde `200` sin cambiar nada.
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '200':
+          description: Tarifa de lluvia apagada.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Idempotency-Replayed:
+              $ref: '#/components/headers/IdempotencyReplayed'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RainRate'
         '400':
           $ref: '#/components/responses/BadRequest'
         '401':
@@ -5880,7 +6286,7 @@ components:
     StorefrontBranch:
       type: object
       description: La sucursal de la página.
-      required: [id, name, address, phone]
+      required: [id, name, address, phone, location]
       additionalProperties: false
       properties:
         id:
@@ -5895,6 +6301,13 @@ components:
           type:
             - string
             - 'null'
+        location:
+          description: |
+            Dónde está la sucursal: ahí se abre el mapa para elegir a dónde se lleva el pedido. Es pública, como la
+            dirección. Nula si no se ha capturado.
+          oneOf:
+            - $ref: '#/components/schemas/GeoPoint'
+            - type: 'null'
     StorefrontLink:
       type: object
       description: Otra sucursal del mismo restaurante que tiene página.
@@ -6320,8 +6733,8 @@ components:
                 los contactos se limpian al guardar; ya limpio, hasta 20 caracteres.
         delivery:
           type: object
-          description: A dónde se lleva. Obligatorio a domicilio; para recoger no va. La ubicación en el mapa llega en la 1.4.5.
-          required: [address]
+          description: A dónde se lleva. Obligatorio a domicilio; para recoger no va.
+          required: [address, location, expected_fee_cents]
           additionalProperties: false
           properties:
             address:
@@ -6334,6 +6747,18 @@ components:
                 - string
                 - 'null'
               maxLength: 200
+            location:
+              description: Lo que el cliente marcó en el mapa; `null` si no lo marcó, y entonces el envío queda por confirmar.
+              oneOf:
+                - $ref: '#/components/schemas/GeoPoint'
+                - type: 'null'
+            expected_fee_cents:
+              description: |
+                El envío que vio el cliente (`createDeliveryQuote`); `null` si vio «Por confirmar». Si no es el del
+                servidor, `DELIVERY_FEE_CHANGED`. Es obligatorio para que nadie envíe sin saber qué se le va a cobrar.
+              oneOf:
+                - $ref: '#/components/schemas/Cents'
+                - type: 'null'
         payment:
           $ref: '#/components/schemas/PaymentChoice'
         notes:
@@ -6428,7 +6853,7 @@ components:
           $ref: '#/components/schemas/Cents'
           description: La suma de los artículos.
         delivery_fee_cents:
-          description: El envío; `null` a domicilio mientras esté por confirmar y `0` para recoger.
+          description: El envío; `null` a domicilio mientras esté por confirmar (`createOnlineOrder`) y `0` para recoger.
           oneOf:
             - $ref: '#/components/schemas/Cents'
             - type: 'null'
@@ -6441,6 +6866,194 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/OnlineOrderItem'
+
+    GeoPoint:
+      type: object
+      description: |
+        Un punto del mapa en grados (WGS 84), como lo dan el GPS y los mapas. Se guarda con 6 decimales (unos 11 cm). El de un
+        cliente es un dato personal.
+      required: [lat, lng]
+      additionalProperties: false
+      properties:
+        lat:
+          type: number
+          minimum: -90
+          maximum: 90
+        lng:
+          type: number
+          minimum: -180
+          maximum: 180
+    DeliveryRateKind:
+      type: string
+      enum: [normal, rain]
+      description: Tarifa de envío, la normal o la de lluvia.
+    DeliveryQuoteRequest:
+      type: object
+      description: A dónde y para qué día (`POST /v1/branches/{branch_id}/delivery-quotes`).
+      required: [location]
+      additionalProperties: false
+      properties:
+        location:
+          $ref: '#/components/schemas/GeoPoint'
+        date:
+          $ref: '#/components/schemas/BusinessDate'
+          description: Día de operación de la entrega; hoy si se omite. No puede ser anterior al de hoy.
+    DeliveryQuote:
+      type: object
+      description: |
+        El costo del envío a un punto. `pending_reason` es nulo cuando hay precio; con `not_configured` no hay distancia,
+        kilómetros ni tarifa.
+      required: [currency, business_date, distance_m, charged_km, rate, fee_cents, pending_reason]
+      additionalProperties: false
+      properties:
+        currency:
+          $ref: '#/components/schemas/Currency'
+        business_date:
+          $ref: '#/components/schemas/BusinessDate'
+          description: El día de operación de la entrega.
+        distance_m:
+          type:
+            - integer
+            - 'null'
+          minimum: 0
+          description: Metros por calle, estimados con la línea recta y el factor de calles.
+        charged_km:
+          type:
+            - integer
+            - 'null'
+          minimum: 1
+          description: Kilómetros que se cobran.
+        rate:
+          oneOf:
+            - $ref: '#/components/schemas/DeliveryRateKind'
+            - type: 'null'
+        fee_cents:
+          description: El envío; `null` si queda por confirmar. `0` es envío gratis.
+          oneOf:
+            - $ref: '#/components/schemas/Cents'
+            - type: 'null'
+        pending_reason:
+          type:
+            - string
+            - 'null'
+          enum: [beyond_max_distance, not_configured, null]
+          description: |
+            Por qué queda por confirmar. `beyond_max_distance`: más lejos que `max_km`, o a más de 200 km. `not_configured`: la
+            sucursal no tiene ubicación o tarifario.
+    DeliveryRateBand:
+      type: object
+      description: Un renglón del tarifario.
+      required: [up_to_km, price_cents]
+      additionalProperties: false
+      properties:
+        up_to_km:
+          type: integer
+          minimum: 1
+          maximum: 200
+          description: Hasta cuántos kilómetros cobrados.
+        price_cents: &deliveryPrice
+          type: integer
+          minimum: 0
+          maximum: 1000000
+          description: En centavos, hasta $10 000.00.
+    DeliveryRateTableInput:
+      type: object
+      description: Una tabla del tarifario.
+      required: [bands, extra_km_cents]
+      additionalProperties: false
+      properties:
+        bands:
+          type: array
+          description: Los renglones, de menor a mayor.
+          minItems: 1
+          maxItems: 50
+          items:
+            $ref: '#/components/schemas/DeliveryRateBand'
+        extra_km_cents: *deliveryPrice
+    DeliveryRateTable:
+      type: object
+      description: Una tabla del tarifario guardada; sin renglones si la sucursal nunca se configuró.
+      required: [bands, extra_km_cents]
+      additionalProperties: false
+      properties:
+        bands:
+          type: array
+          maxItems: 50
+          items:
+            $ref: '#/components/schemas/DeliveryRateBand'
+        extra_km_cents: *deliveryPrice
+    DeliverySettingsInput:
+      type: object
+      description: El tarifario que edita el administrador, completo.
+      required: [origin, street_factor_permille, max_km, rain_minutes, normal, rain]
+      additionalProperties: false
+      properties:
+        origin:
+          $ref: '#/components/schemas/GeoPoint'
+          description: De dónde salen los pedidos. Es la ubicación de la sucursal y se ve en su página pública.
+        street_factor_permille: &streetFactor
+          type: integer
+          minimum: 1000
+          maximum: 3000
+          description: Por cuánto se multiplica la línea recta para estimar la calle, en milésimos (1300 = 1.3, de fábrica).
+        max_km: &maxKm
+          type:
+            - integer
+            - 'null'
+          minimum: 1
+          maximum: 200
+          description: |
+            Hasta cuántos kilómetros cobrados tiene precio el envío; más lejos queda por confirmar. `null` = sin distancia
+            máxima.
+        rain_minutes: &rainMinutes
+          type: integer
+          minimum: 15
+          maximum: 720
+          description: Cuánto dura encendida la tarifa de lluvia si nadie la apaga (120 de fábrica).
+        normal:
+          $ref: '#/components/schemas/DeliveryRateTableInput'
+        rain:
+          description: La tabla de lluvia; `null` si la sucursal cobra siempre lo mismo.
+          oneOf:
+            - $ref: '#/components/schemas/DeliveryRateTableInput'
+            - type: 'null'
+    DeliverySettings:
+      type: object
+      description: El tarifario de envío de una sucursal.
+      required: [origin, street_factor_permille, max_km, rain_minutes, normal, rain]
+      additionalProperties: false
+      properties:
+        origin:
+          description: De dónde salen los pedidos; nulo si no se ha capturado.
+          oneOf:
+            - $ref: '#/components/schemas/GeoPoint'
+            - type: 'null'
+        street_factor_permille: *streetFactor
+        max_km: *maxKm
+        rain_minutes: *rainMinutes
+        normal:
+          $ref: '#/components/schemas/DeliveryRateTable'
+        rain:
+          oneOf:
+            - $ref: '#/components/schemas/DeliveryRateTable'
+            - type: 'null'
+    RainRate:
+      type: object
+      description: La tarifa de lluvia de una sucursal en este momento (CU-017).
+      required: [available, active, rain_until, rain_minutes]
+      additionalProperties: false
+      properties:
+        available:
+          type: boolean
+          description: Si la sucursal tiene tabla de lluvia; sin ella no se puede encender.
+        active:
+          type: boolean
+        rain_until:
+          description: A qué hora se apaga sola; nulo si está apagada.
+          oneOf:
+            - $ref: '#/components/schemas/Timestamp'
+            - type: 'null'
+        rain_minutes: *rainMinutes
 
     ErrorCode:
       type: string
@@ -6501,6 +7114,11 @@ components:
         - PAYMENT_NOT_ACCEPTED
         # Horarios inválidos (va en `errors` de VALIDATION_FAILED; CU-025)
         - HOURS_OVERLAP
+        # Envío a domicilio (CU-017, ADR-0032)
+        - DELIVERY_FEE_CHANGED
+        - RAIN_RATE_NOT_CONFIGURED
+        # Tarifario inválido (va en `errors` de VALIDATION_FAILED)
+        - BANDS_NOT_ASCENDING
         # Menú (sesión 1.3.1)
         - MENU_INVALID
         - MENU_VERSION_NOT_RESTORABLE
@@ -6600,6 +7218,9 @@ components:
         quote:
           $ref: '#/components/schemas/Quote'
           description: Con `PRICE_CHANGED`, la cotización nueva del pedido.
+        delivery_quote:
+          $ref: '#/components/schemas/DeliveryQuote'
+          description: Con `DELIVERY_FEE_CHANGED` (o con `PRICE_CHANGED`, si también cambió), la cotización nueva del envío.
         order_slots:
           $ref: '#/components/schemas/OrderSlots'
           description: Con `OUTSIDE_SERVICE_HOURS`, los días y horas que sí están disponibles.

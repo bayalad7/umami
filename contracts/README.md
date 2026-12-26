@@ -11,6 +11,7 @@ cambia el código; la skill `/cambiar-contrato` guía el cambio.
 | [`examples/pricing/`](examples/pricing/README.md) | Casos de precio que Go y TypeScript tienen que pasar, en dos negocios de ejemplo |
 | [`examples/brand-color/`](examples/brand-color/README.md) | Casos del color del restaurante en su página de pedidos (llenar el encabezado o solo adornar), que pasan Go y `@umami/ui` |
 | [`examples/ordering/`](examples/ordering/README.md) | Casos de días y horas de los pedidos en línea, en dos negocios de ejemplo |
+| [`examples/delivery/`](examples/delivery/README.md) | Casos del costo del envío a domicilio (distancia, tarifario y lluvia), en dos negocios de ejemplo |
 | `fixtures/responses/` | Respuestas reales del backend que guardan las pruebas de Go y que `check-responses.mjs` revisa contra `openapi.yaml` |
 | `fixtures/pages/` | La primera vista de la página de pedidos que escribe Go (`<nombre>.html`) para tres páginas, y la página inventada `storefront-completa.json`; `apps/pedidos` comprueba que React pinta lo mismo (ADR-0029 §4) |
 | `redocly.yaml` | Reglas de estilo de `openapi.yaml` |
@@ -35,6 +36,10 @@ La `0.8.0` (sesión 1.4.3) agrega los pedidos en línea (ADR-0030): los días y 
 pausa y sus días cerrados (`…/online-ordering`, permiso `ManageOnlineOrdering`).
 La `0.9.0` (sesión 1.4.4) agrega a los horarios la hora de corte (`cutoff_time`) y, de cada día que tiene horario y no se
 puede elegir, el motivo (`unavailable_days`).
+La `0.10.0` (sesión 1.4.5) agrega el costo del envío (ADR-0032): la cotización por ubicación (`POST …/delivery-quotes`), el
+tarifario de la sucursal (`…/delivery-settings`, permiso `ManageDelivery`), la tarifa de lluvia (`…/rain-rate`, permiso
+`SetRainRate`) y la ubicación de la sucursal en su página. **Rompe** `createOnlineOrder` a domicilio: `delivery` pide
+`location` y `expected_fee_cents`, que pueden ser `null`.
 Los demás endpoints se agregan en sus sesiones (atender pedidos en la 1.5…). La versión del contrato es `0.x`; mientras sea `0.x`, un cambio que
 rompe compatibilidad sube la versión menor, y uno que solo agrega, también.
 
@@ -46,7 +51,8 @@ pnpm --filter @umami/contracts lint         # openapi.yaml (Redocly) y asyncapi.
 pnpm --filter @umami/contracts test         # casos de precio, coherencia con la documentación y ejemplos de eventos
 ```
 
-`test` comprueba los casos de precio y los de horarios (`examples/ordering/verify.mjs`) y que **los contratos y la
+`test` comprueba los casos de precio, los de horarios (`examples/ordering/verify.mjs`) y los del envío
+(`examples/delivery/verify.mjs`), y que **los contratos y la
 documentación dicen lo mismo**: cada evento de `docs/src/conceptos/estados.md` está en `asyncapi.yaml` (y no sobra
 ninguno), los estados y catálogos de `openapi.yaml` son los de `docs/src/conceptos/modelo-de-datos.md`, y todo código de
 error de los casos de precio existe en `ErrorCode`.
@@ -169,6 +175,11 @@ la empresa. `GET /v1/storefronts/{slug}` es público y trae todo lo de la págin
 calculan ni usan el reloj del dispositivo. Al enviar el pedido, el cliente manda el total que vio
 (`expected_items_total_cents`): si el del servidor es otro, `409 PRICE_CHANGED` con la cotización nueva en `quote` y no se
 crea nada. Una hora que ya no está disponible es `422 OUTSIDE_SERVICE_HOURS`, con las que sí están en `order_slots`.
+
+**El envío (sesión 1.4.5).** Igual que el precio, lo calcula solo el servidor y el cliente manda el que vio
+(`delivery.expected_fee_cents`); si cambió, `409 DELIVERY_FEE_CHANGED` con la cotización nueva en `delivery_quote`. Un envío
+que no se puede calcular es `null` («por confirmar»), nunca `0`, y no impide enviar el pedido. La ubicación del cliente es
+un dato personal: viaja en el cuerpo, nunca en la dirección.
 
 **Listas y paginación.** Por cursor: `?limit=` (1 a 100, 25 por omisión) y `?cursor=` (opaco, se devuelve tal cual). La
 respuesta es `{ "data": [ … ], "page": { "next_cursor": "…" | null, "has_more": true } }`. El orden es estable

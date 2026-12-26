@@ -42,6 +42,11 @@ const (
 	// PermManageOnlineOrdering: los pedidos en línea de la sucursal (CU-025): días y horas, hora de corte, formas de
 	// pago, días cerrados y la pausa. Es de cada sucursal; llega en la 1.4.3 (ADR-0030).
 	PermManageOnlineOrdering Permission = "ManageOnlineOrdering"
+	// PermManageDelivery: el tarifario de envío de la sucursal y su punto de partida (ADR-0032, 1.4.5).
+	PermManageDelivery Permission = "ManageDelivery"
+	// PermSetRainRate: ver, encender y apagar la tarifa de lluvia (CU-017). Va aparte de ManageDelivery porque la enciende
+	// quien atiende cuando el proveedor la pide, y no por eso puede cambiar los precios.
+	PermSetRainRate Permission = "SetRainRate"
 )
 
 // permissionInfo es la tabla: qué roles dan cada permiso y qué significa. Es la única fuente en Go.
@@ -58,11 +63,13 @@ var permissionInfo = map[Permission]struct {
 	PermMarkUnavailable:      {[]Role{RoleAdmin, RoleCashier, RoleCook, RoleBartender}, "Marcar productos u opciones agotados y volver a ofrecerlos (CU-011)"},
 	PermManageStorefront:     {[]Role{RoleAdmin}, "La página de pedidos: la marca del restaurante (logo y color) y la dirección pública de la sucursal (ADR-0029)"},
 	PermManageOnlineOrdering: {[]Role{RoleAdmin}, "Los pedidos en línea de la sucursal: horarios, hora de corte, formas de pago, días cerrados y pausa (CU-025)"},
+	PermManageDelivery:       {[]Role{RoleAdmin}, "El tarifario de envío de la sucursal y su punto de partida (CU-017)"},
+	PermSetRainRate:          {[]Role{RoleAdmin, RoleCashier}, "Ver, encender y apagar la tarifa de lluvia del envío (CU-017)"},
 }
 
 // AllPermissions son todos los permisos, en un orden fijo (el de la documentación).
 var AllPermissions = []Permission{PermManageStaff, PermManageDevices, PermRequestApproval, PermDecideApprovals, PermInvite,
-	PermManageMenu, PermMarkUnavailable, PermManageStorefront, PermManageOnlineOrdering}
+	PermManageMenu, PermMarkUnavailable, PermManageStorefront, PermManageOnlineOrdering, PermManageDelivery, PermSetRainRate}
 
 // RolesFor devuelve los roles que dan un permiso (una copia: quien la reciba no cambia la tabla). Un permiso que
 // no existe no lo da ningún rol.

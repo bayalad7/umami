@@ -9,8 +9,10 @@
 import { newId, type UmamiClient } from '@umami/api-client';
 import { createContext, useContext, useState, useSyncExternalStore, type ReactNode } from 'react';
 
+import { afterOrder, createAddressBook, type SavedAddress } from './addresses';
 import {
   EMPTY_FORM,
+  addressOf,
   formOfInput,
   rejectionOf,
   type CheckoutForm,
@@ -58,6 +60,8 @@ const QUIET: Activity = {
 interface OrderContextValue {
   readonly orders: OrderStore;
   readonly sending: PersistedStore<SendingState>;
+  /** Los domicilios que el cliente pidió recordar. */
+  readonly addresses: PersistedStore<readonly SavedAddress[]>;
   /** Lo escrito en el checkout de cada sucursal. Solo en memoria: son datos personales. */
   readonly forms: Readonly<Record<string, CheckoutForm>>;
   readonly setForm: (slug: string, change: (form: CheckoutForm) => CheckoutForm) => void;
@@ -73,7 +77,11 @@ export function OrderProvider({ children }: { children: ReactNode }) {
   const [stores] = useState(() => {
     const storage = browserStorage();
     sweepStorage(storage, Date.now()); // Antes de leer nada: lo caducado ya no se debe ver.
-    return { orders: createOrderStore(storage), sending: createSendingStore(storage) };
+    return {
+      orders: createOrderStore(storage),
+      sending: createSendingStore(storage),
+      addresses: createAddressBook(storage),
+    };
   });
   const [forms, setForms] = useState<Readonly<Record<string, CheckoutForm>>>({});
   const [activities, setActivities] = useState<Readonly<Record<string, Activity>>>({});
@@ -170,7 +178,7 @@ export interface Sending extends SendingState, Activity {
  */
 export function useSending(address: string): Sending {
   const slug = address.toLowerCase();
-  const { orders, sending, setForm, activities, setActivity } = useOrderContext();
+  const { orders, sending, addresses, setForm, activities, setActivity } = useOrderContext();
   const state = useSyncExternalStore(sending.subscribe, () => sending.get(slug));
   const activity = activities[slug] ?? QUIET;
 
@@ -200,6 +208,13 @@ export function useSending(address: string): Sending {
           },
         });
         orders.removeSent(slug, pending.lines);
+        // Hasta que la orden existe: un domicilio que el restaurante rechazó no se recuerda.
+        if (pending.input.delivery !== undefined) {
+          const saved = addresses.get(ALL_BRANCHES);
+          const used = addressOf(formOfInput(pending.input, pending.rememberAddress));
+          const next = afterOrder(saved, used, pending.rememberAddress);
+          if (next !== saved) addresses.set(ALL_BRANCHES, next);
+        }
         setForm(slug, () => EMPTY_FORM); // Los datos del cliente no se quedan.
         setActivity(slug, { sendingFrom: null, failedRetries: 0, justReceived: true });
         break;
@@ -207,11 +222,13 @@ export function useSending(address: string): Sending {
       case 'rejected':
         sending.set(slug, { pending: null, expired: null, received });
         // Tras recargar la página el formulario está vacío: se recupera de lo que se mandó.
-        setForm(slug, (form) => (form === EMPTY_FORM ? formOfInput(pending.input) : form));
+        setForm(slug, (form) =>
+          form === EMPTY_FORM ? formOfInput(pending.input, pending.rememberAddress) : form,
+        );
         setActivity(slug, {
           sendingFrom: null,
           failedRetries: 0,
-          rejection: rejectionOf(newId(), result.problem, pending.input.expected_items_total_cents),
+          rejection: rejectionOf(newId(), result.problem, pending.input),
         });
         break;
       case 'unknown':
@@ -257,7 +274,10 @@ export function useSending(address: string): Sending {
       const errors = Object.fromEntries(
         Object.entries(rejection.errors).filter(([field]) => !fields.has(field as Field)),
       );
-      setActivity(slug, { rejection: { ...rejection, errors, failure: null } });
+      // El envío de antes ya no se compara si ahora es otro domicilio u otro día: no «cambió», lo cambió él.
+      const isOtherDelivery = (['mode', 'day', 'location'] as const).some((f) => fields.has(f));
+      const previousFee = isOtherDelivery ? null : rejection.previousFee;
+      setActivity(slug, { rejection: { ...rejection, errors, failure: null, previousFee } });
     },
     markRejectionSeen: () => {
       const { rejection } = activity;
@@ -265,6 +285,23 @@ export function useSending(address: string): Sending {
     },
     startOver: () => {
       setActivity(slug, { justReceived: false });
+    },
+  };
+}
+
+/** Los domicilios recordados son del dispositivo: el almacén pide una sucursal y siempre es la misma. */
+const ALL_BRANCHES = '';
+
+/** Los domicilios que el cliente pidió recordar, y cómo borrarlos. */
+export function useAddresses(): {
+  readonly addresses: readonly SavedAddress[];
+  readonly forget: () => void;
+} {
+  const { addresses } = useOrderContext();
+  return {
+    addresses: useSyncExternalStore(addresses.subscribe, () => addresses.get(ALL_BRANCHES)),
+    forget: () => {
+      addresses.set(ALL_BRANCHES, []);
     },
   };
 }

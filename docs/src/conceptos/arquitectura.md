@@ -63,7 +63,8 @@ también `apps/pedidos`, la web de los clientes: la página de cada sucursal por
 restaurante, sus secciones y el «precio desde» de cada producto ([ADR-0029](../adr/0029-pagina-de-pedidos-direccion-marca-y-prerender.md)).
 Desde la 1.4.2, el cliente arma ahí cada platillo en una hoja (`?producto=<id>`) con el precio en vivo de
 `@umami/domain`, y lo que agrega queda en un pedido con su barra (ADR-0029 §7, CU-042). Desde la 1.4.4, ese pedido se guarda en el
-dispositivo y el cliente lo revisa, elige para cuándo lo quiere y lo envía ([ADR-0031](../adr/0031-carrito-y-envio-del-pedido.md), CU-043).
+dispositivo y el cliente lo revisa, elige para cuándo lo quiere y lo envía ([ADR-0031](../adr/0031-carrito-y-envio-del-pedido.md), CU-043). Desde la 1.4.5, marca su domicilio en un mapa y ve
+cuánto cuesta el envío ([ADR-0032](../adr/0032-mapa-y-distancia-del-envio.md), CU-044).
 En desarrollo la sirve Vite; con `UMAMI_PEDIDOS_DIR`, la sirve la API ya compilada, con el título, las etiquetas `og:`
 para WhatsApp y los datos dentro del HTML (`httpapi.PedidosApp`, fuera del contrato; ver «La página de pedidos» abajo).
 Lo marcado con línea punteada se diseñó y llega en el sprint indicado.
@@ -71,11 +72,12 @@ Lo marcado con línea punteada se diseñó y llega en el sprint indicado.
 ```mermaid
 flowchart TB
     subgraph contracts["contracts/"]
-        OA["openapi.yaml 0.9.0<br/>70 operaciones, 65 implementadas"]
+        OA["openapi.yaml 0.10.0<br/>76 operaciones, 71 implementadas"]
         AA["asyncapi.yaml"]
         FX["fixtures/<br/>responses/ y routes.json"]
         EX["examples/pricing<br/>107 casos de precio"]
         EXO["examples/ordering<br/>24 casos de horarios"]
+        EXD["examples/delivery<br/>48 casos de envío"]
     end
 
     subgraph ts["packages/ (TypeScript)"]
@@ -100,6 +102,7 @@ flowchart TB
             CAT["catalog<br/>precio, precio desde, agotados,<br/>menú de la sucursal, validación y plan del editor"]
             SF["storefront<br/>dirección pública y marca"]
             ORD["ordering<br/>horarios de los pedidos en línea<br/>y creación de la orden"]
+            DEL["delivery<br/>distancia, tarifario y lluvia"]
             IDEM["idempotency<br/>Idempotency-Key"]
             BDAY["businessday<br/>día de operación"]
             MONEY["money<br/>centavos e IVA"]
@@ -109,7 +112,7 @@ flowchart TB
     end
 
     subgraph pg["PostgreSQL 19 (umami-db-1)"]
-        PUB["esquema public<br/>46 tablas, RLS en las de negocio"]
+        PUB["esquema public<br/>49 tablas, RLS en las de negocio"]
         AUTHS["esquema auth<br/>31 funciones SECURITY DEFINER"]
     end
 
@@ -125,6 +128,10 @@ flowchart TB
     SEED --> SF
     HTTP --> ORD
     SEED --> ORD
+    HTTP --> DEL
+    SEED --> DEL
+    ORD --> DEL
+    DEL --> BDAY
     ORD --> BDAY
     ORD --> CAT
     ORD -. "interfaz (Repository)" .-> STORE
@@ -144,6 +151,7 @@ flowchart TB
     FX -. "check-responses y check-routes" .-> OA
     CAT -. "pasa los mismos casos" .-> EX
     ORD -. "pasa los mismos casos" .-> EXO
+    DEL -. "pasa los mismos casos" .-> EXD
     OA -->|"openapi-typescript"| APIC
     DOM -->|"tipos del contrato"| APIC
     DOM -. "pasa los mismos casos" .-> EX
@@ -152,14 +160,16 @@ flowchart TB
 
     subgraph apps["apps/"]
         WEB["web<br/>entrada, tablet con PIN, invitación,<br/>empresa, sucursal, guardas por rol<br/>y administración del menú"]
-        PED["pedidos<br/>página de cada sucursal por su dirección:<br/>marca, secciones, precio desde,<br/>hoja del platillo, carrito y envío"]
+        PED["pedidos<br/>página de cada sucursal por su dirección:<br/>marca, secciones, precio desde,<br/>hoja del platillo, carrito, envío<br/>y mapa del domicilio"]
     end
+    MAPA["OpenFreeMap (externo)<br/>mapas de OpenStreetMap"]
 
     WEB --> APIC
     WEB --> UI
     WEB -->|"tabla de precios, vista previa<br/>y resumen de cambios"| DOM
     WEB -->|"HTTPS :5180, proxy /v1<br/>(mismo origen)"| HTTP
     PED --> APIC
+    PED -->|"solo al abrir el mapa<br/>(MapLibre, VITE_MAP_STYLE_URL)"| MAPA
     PED -->|"restaurantTheme"| UI
     PED -->|"desarrollo: HTTPS :5181, proxy /v1<br/>(GET /v1/storefronts/…)"| HTTP
     HTTP -->|"UMAMI_PEDIDOS_DIR: sirve dist/<br/>en /{slug} con og: y los datos"| PED
@@ -197,7 +207,7 @@ sequenceDiagram
     participant P as PedidosApp (index.html partido al arrancar)
     participant S as store
     W->>M: GET /la-ola-centro
-    Note over M: «GET /health» y «GET /v1/…» son más específicos<br/>y ganan; una palabra reservada (favicon.ico) da 404 problem+json
+    Note over M: «GET /health» y «GET /v1/…» son más específicos<br/>y ganan. Una palabra reservada (favicon.ico) da 404 problem+json
     M->>S: FindStorefront + FindOpenBranch + LoadMenuOn (día de entrega)
     alt la dirección no existe
         M-->>W: 404 · página «No encontramos esta página» (noindex)
@@ -234,7 +244,7 @@ sequenceDiagram
     H->>O: Place(pedido)
     O->>P: ¿ya hay una orden con esta llave?
     P-->>O: no
-    O->>O: pausa, hora, forma de pago, artículos y total
+    O->>O: pausa, hora, forma de pago, artículos, envío y total
     O->>P: una transacción: folio, orden, artículos, opciones e impuestos
     P-->>H: orden OLA-20261225-001
     H--xC: 201, pero la respuesta se pierde
@@ -245,6 +255,37 @@ sequenceDiagram
     O-->>C: 201 con la misma orden (Idempotency-Replayed)
     Note over O,P: Si los dos envíos llegan a la vez, el índice único deja pasar a uno<br/>y el otro responde la orden del primero.
     Note over O,P: Antes de rechazar un pedido se busca la llave otra vez:<br/>el primer envío pudo terminar mientras tanto.
+```
+
+## El costo del envío: el servidor lo calcula dos veces
+
+El cliente marca su domicilio y ve cuánto cuesta antes de enviar. El servidor lo vuelve a calcular al crear la orden, porque
+entre los dos momentos pudo encenderse la tarifa de lluvia o cambiar el tarifario
+([ADR-0032](../adr/0032-mapa-y-distancia-del-envio.md), CU-044). Implementado en la 1.4.5; corregirlo después de recibido
+el pedido (CU-033) llega en la 1.5.3.
+
+```mermaid
+sequenceDiagram
+    participant C as Celular del cliente
+    participant M as OpenFreeMap
+    participant H as httpapi
+    participant D as delivery y ordering
+
+    opt abre el mapa
+        C->>M: mapas de la zona (ve su IP, no su nombre ni su pedido)
+    end
+    C->>H: POST …/delivery-quotes con el punto y el día
+    H->>D: línea recta × factor de calles, kilómetros cobrados y tarifa
+    D-->>C: 6 km, $50.00 (o por confirmar, con el motivo)
+    Note over C: ve el total con envío y toca «Enviar pedido»
+    C->>H: POST …/orders con el punto y el envío que vio
+    H->>D: vuelve a calcular con la tarifa de ahora
+    alt el envío es el mismo
+        D-->>C: 201, la orden guarda punto, distancia, kilómetros y tarifa
+    else cambió
+        D-->>C: DELIVERY_FEE_CHANGED con el nuevo, sin crear la orden
+        Note over C: ve los dos costos y decide si lo acepta
+    end
 ```
 
 ## Cómo atraviesa una petición el backend

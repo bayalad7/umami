@@ -16,6 +16,8 @@ type Querier interface {
 	// se reemplazó o venció: de dos aceptaciones a la vez, la segunda espera el candado de la fila y ya no la encuentra
 	// pendiente.
 	AcceptInvitation(ctx context.Context, arg AcceptInvitationParams) (int64, error)
+	AddDeliveryRateBand(ctx context.Context, arg AddDeliveryRateBandParams) error
+	AddDeliveryRateTable(ctx context.Context, arg AddDeliveryRateTableParams) (uuid.UUID, error)
 	// Un artículo sin enviar a cocina (draft), con los datos fiscales que tiene hoy el perfil de su producto.
 	AddOrderItem(ctx context.Context, arg AddOrderItemParams) (uuid.UUID, error)
 	AddOrderItemOption(ctx context.Context, arg AddOrderItemOptionParams) error
@@ -34,6 +36,8 @@ type Querier interface {
 	ArchiveBranchOverride(ctx context.Context, arg ArchiveBranchOverrideParams) (int64, error)
 	// Quita todos los precios propios de una sucursal, antes de poner los de la versión que se restaura.
 	ArchiveBranchOverrides(ctx context.Context, arg ArchiveBranchOverridesParams) error
+	// Archiva las tablas vigentes de una sucursal, para guardar las nuevas.
+	ArchiveDeliveryRateTables(ctx context.Context, arg ArchiveDeliveryRateTablesParams) error
 	// Da de baja un dispositivo (su token deja de servir porque auth.device_by_token lo devuelve archivado). 0 si no
 	// existe, ya estaba dado de baja o es de otra sucursal.
 	ArchiveDevice(ctx context.Context, arg ArchiveDeviceParams) (int64, error)
@@ -98,6 +102,7 @@ type Querier interface {
 	CreateCategory(ctx context.Context, arg CreateCategoryParams) (uuid.UUID, error)
 	// Crea la empresa declarada en la transacción: RLS exige que id sea esa misma empresa.
 	CreateCompany(ctx context.Context, arg CreateCompanyParams) (CreateCompanyRow, error)
+	// A dónde va, y de dónde salió su envío si se pudo calcular.
 	CreateDelivery(ctx context.Context, arg CreateDeliveryParams) error
 	// Registra un dispositivo en una sucursal, todavía sin token (se empareja en la sesión 1.2).
 	CreateDevice(ctx context.Context, arg CreateDeviceParams) (CreateDeviceRow, error)
@@ -137,6 +142,8 @@ type Querier interface {
 	// Crea la fila de la sucursal con los valores de fábrica si todavía no existe. Así los cambios de abajo son siempre un
 	// UPDATE, y dos personas que guardan por primera vez a la vez no chocan.
 	EnsureBranchSettings(ctx context.Context, arg EnsureBranchSettingsParams) error
+	// Crea la fila de la sucursal con los valores de fábrica si todavía no existe, para que guardar sea siempre un UPDATE.
+	EnsureDeliverySettings(ctx context.Context, arg EnsureDeliverySettingsParams) error
 	// Hace que un bloqueo dure hasta que alguien lo regrese.
 	ExtendBlock(ctx context.Context, arg ExtendBlockParams) error
 	// La petición respondió 5xx: la llave queda libre para que el reintento vuelva a correr.
@@ -162,6 +169,10 @@ type Querier interface {
 	GetCompanyBrand(ctx context.Context, id uuid.UUID) (GetCompanyBrandRow, error)
 	// Una moneda por su clave del SAT (MXN, USD…).
 	GetCurrency(ctx context.Context, code string) (Currency, error)
+	// El costo del envío de una sucursal (CU-017, ADR-0032, sesión 1.4.5). Todas filtran por company_id además de RLS
+	// (ADR-0011: doble candado).
+	// La configuración del envío; pgx.ErrNoRows si nunca se guardó (valen los valores de fábrica).
+	GetDeliverySettings(ctx context.Context, arg GetDeliverySettingsParams) (GetDeliverySettingsRow, error)
 	// Un dispositivo con el nombre de su sucursal y de su empresa (GET /v1/device y emparejar).
 	GetDeviceDetails(ctx context.Context, arg GetDeviceDetailsParams) (GetDeviceDetailsRow, error)
 	// La llave tal como está, para decidir: repetir la respuesta, 409 en curso o 422 con otro cuerpo.
@@ -187,6 +198,7 @@ type Querier interface {
 	GetUser(ctx context.Context, id uuid.UUID) (User, error)
 	// Da un rol a una asignación. Si ya lo tuvo y se le quitó, lo reactiva (no crea otra fila).
 	GrantRole(ctx context.Context, arg GrantRoleParams) error
+	HasRainTable(ctx context.Context, arg HasRainTableParams) (bool, error)
 	// ---------------------------------------------------------------------------------------------------------------
 	// Secciones
 	// ---------------------------------------------------------------------------------------------------------------
@@ -250,6 +262,8 @@ type Querier interface {
 	ListBranches(ctx context.Context, companyID uuid.UUID) ([]ListBranchesRow, error)
 	// Los días cerrados de una sucursal desde un día de operación, en orden.
 	ListClosedDays(ctx context.Context, arg ListClosedDaysParams) ([]ListClosedDaysRow, error)
+	// Las tablas vigentes con sus renglones, de menor a mayor.
+	ListDeliveryRateBands(ctx context.Context, arg ListDeliveryRateBandsParams) ([]ListDeliveryRateBandsRow, error)
 	// El personal que puede entrar con PIN en un dispositivo de la sucursal: asignación activa, persona activa y con PIN
 	// en la empresa. Lee de staff_pins solo columnas permitidas (nunca pin_hash). Por nombre.
 	ListDeviceStaff(ctx context.Context, arg ListDeviceStaffParams) ([]ListDeviceStaffRow, error)
@@ -321,6 +335,9 @@ type Querier interface {
 	// invitaciones a la vez (un doble toque en el botón) no se ven entre sí y las dos quedan pendientes: dos enlaces que
 	// sirven. Es el mismo tipo de candado que LockCompanyMenu (catalog.sql); aquí la llave es la sucursal y el correo.
 	LockInvitationsTo(ctx context.Context, arg LockInvitationsToParams) error
+	// Cuánto dura la lluvia en la sucursal, con candado en su fila hasta el final de la transacción: quien esté guardando el
+	// tarifario termina antes. pgx.ErrNoRows si nunca se guardó.
+	LockRainMinutes(ctx context.Context, arg LockRainMinutesParams) (int32, error)
 	// Pasa los precios propios vigentes de cada sucursal de una regla reemplazada a la nueva.
 	MoveRuleOverrides(ctx context.Context, arg MoveRuleOverridesParams) error
 	// Las órdenes (ADR-0030, sesión 1.4.3). Todas filtran por company_id además de RLS (ADR-0011: doble candado).
@@ -372,6 +389,11 @@ type Querier interface {
 	// Guarda corte, minutos y días si nadie guardó después de la versión que leyó la pantalla; 0 filas si alguien lo hizo.
 	// La fila queda con candado hasta el final de la transacción: otro guardado espera y después ve la versión nueva.
 	SaveBranchOrderingSettings(ctx context.Context, arg SaveBranchOrderingSettingsParams) (int64, error)
+	// Guarda la configuración si nadie guardó después de la versión que leyó la pantalla; 0 filas si alguien lo hizo. Sin
+	// tabla de lluvia (has_rain falso), la lluvia se apaga.
+	SaveDeliverySettings(ctx context.Context, arg SaveDeliverySettingsParams) (int64, error)
+	// Pone la ubicación de la sucursal, que es el punto de partida del envío. 0 filas si está archivada.
+	SetBranchLocation(ctx context.Context, arg SetBranchLocationParams) (int64, error)
 	// Pone otro precio para una regla en una sucursal (o lo cambia, o lo reactiva si se había quitado).
 	SetBranchPriceOverride(ctx context.Context, arg SetBranchPriceOverrideParams) error
 	// Ajusta un producto en una sucursal: si lo vende y en qué estación se prepara (NULL = la de su tipo).
@@ -393,6 +415,8 @@ type Querier interface {
 	// Archiva un producto (archived = true) o lo regresa. Solo cambia si estaba en el estado contrario: sin fila
 	// (pgx.ErrNoRows) si no existe o ya estaba así.
 	SetProductArchived(ctx context.Context, arg SetProductArchivedParams) (pgtype.Timestamptz, error)
+	// Enciende la lluvia hasta una hora, o la apaga (nula). No cambia la versión del tarifario. Apagar lo apagado no deja rastro.
+	SetRainUntil(ctx context.Context, arg SetRainUntilParams) error
 	// Cuánto se usa una estación: productos que la tienen elegida en la sucursal y pantallas que la muestran; cuántas
 	// estaciones vigentes de su tipo hay y cuántos productos de ese tipo están a la venta en la sucursal.
 	StationUsage(ctx context.Context, arg StationUsageParams) (StationUsageRow, error)

@@ -1,0 +1,24 @@
+{
+  "method": "POST",
+  "path": "/v1/branches/{branch_id}/orders",
+  "status": 409,
+  "content_type": "application/problem+json",
+  "body": {
+    "code": "DELIVERY_FEE_CHANGED",
+    "delivery_quote": {
+      "business_date": "2026-12-02",
+      "charged_km": 8,
+      "currency": "MXN",
+      "distance_m": 7784,
+      "fee_cents": 6900,
+      "pending_reason": null,
+      "rate": "normal"
+    },
+    "detail": "El envío ahora cuesta $69.00. Revísalo antes de enviar tu pedido.",
+    "instance": "/v1/branches/019350a4-0000-7000-8000-000000000001/orders",
+    "request_id": "req_test",
+    "status": 409,
+    "title": "El envío cambió",
+    "type": "/problems/delivery-fee-changed"
+  }
+}

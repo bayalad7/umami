@@ -1,0 +1,12 @@
+{
+  "method": "POST",
+  "path": "/v1/branches/{branch_id}/rain-rate/deactivate",
+  "status": 200,
+  "content_type": "application/json; charset=utf-8",
+  "body": {
+    "active": false,
+    "available": true,
+    "rain_minutes": 60,
+    "rain_until": null
+  }
+}

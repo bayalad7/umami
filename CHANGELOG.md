@@ -7,6 +7,10 @@ Todos los cambios importantes del proyecto se anotan aquí. Formato basado en
 
 ### Agregado
 
+- Sesión 1.4.5: envío a domicilio (CU-044, ADR-0032): tarifario por sucursal con tarifa de lluvia que se apaga sola, costo
+  calculado en el servidor y domicilio marcado en un mapa o con el GPS; recordar domicilios si el cliente lo pide.
+  Contrato 0.10.0, migración `00017`, permisos `ManageDelivery` y `SetRainRate`, `--delivery` y `--origin` en la semilla y
+  escena `envios`. Pendientes P-111 a P-113.
 - Sesión 1.4.4: carrito y checkout en la página de pedidos (CU-043, ADR-0031): pedido guardado en el dispositivo, extras,
   día y hora según los horarios, total del servidor y envío que no se duplica al reintentar, con caducidad de 3 horas.
   Contrato 0.9.0 (por qué falta un día) y `Notice` en `@umami/ui`. Pendientes P-106 a P-110.

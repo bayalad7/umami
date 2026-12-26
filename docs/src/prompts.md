@@ -1055,7 +1055,7 @@ Sprint 1.4, sesión 5: envío a domicilio.
    ADR con la elección.
 2. Modelo y API de tarifas por sucursal como el tarifario de el-machin:
    tablas normal y lluvia (hasta_km → precio), redondeo a partir de 0.5 km,
-   km extra después de la última fila, factor de calles si no hay ruta,
+   km extra después de la última fila, línea recta por factor de calles,
    radio máximo, «fuera del tarifario» para confirmar a mano. Tarifa de
    lluvia: la encienden o apagan el cajero o el administrador y se apaga
    sola al pasar el tiempo de la sucursal (rain_until; CU-017). Propón el
@@ -1169,6 +1169,10 @@ filtros por día. Funciona en tablet. El seguimiento del cliente
 Pantalla de captura de pedidos de WhatsApp y teléfono (CU-005) en el
 mismo panel, para quien tiene «Atender pedidos». En la fase 1 la cocina
 se entera por la comanda impresa desde el navegador (P-032).
+Corregir o confirmar el envío (CU-033, P-111): quien atiende ve el punto,
+los kilómetros y la tarifa; mueve el marcador o escribe el costo, y
+queda el valor anterior, el nuevo, el motivo y quién lo cambió. Contrato
+primero; la 1.4.5 solo calcula el envío al crear la orden (ADR-0032).
 ```
 
 - **Terminada cuando:** un pedido creado en `apps/pedidos` aparece en el panel en menos de 1 s.

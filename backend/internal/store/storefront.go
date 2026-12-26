@@ -62,6 +62,9 @@ func (s *Store) FindStorefront(ctx context.Context, slug string) (storefront.Pag
 		}
 		// .String de un pgtype.Text nulo es "": Page usa "" para «no tiene».
 		page.BranchName, page.Address, page.Phone = branch.Name, branch.Address.String, branch.Phone.String
+		if page.Location, err = pointFrom(branch.Lat, branch.Lng); err != nil {
+			return err
+		}
 		rows, err := q.ListBranchSlugs(ctx, found.CompanyID)
 		if err != nil {
 			return err

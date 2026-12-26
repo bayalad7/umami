@@ -32,6 +32,9 @@ mañana con otro menú, o el servidor crea la orden y la respuesta se pierde en 
 7. **Los datos del cliente no se guardan en el dispositivo**, salvo dentro de un envío pendiente. Con la respuesta, o al
    «Dejar de intentar», se borran. Al caducar también, aunque el cliente no vuelva a ese restaurante: se revisa al abrir
    la página de cualquiera. El navegador puede ofrecer los suyos (`autocomplete`).
+   - *Actualización (1.4.5, decisión de Benjamín):* el cliente puede pedir que se **recuerde su domicilio**. Está apagado de
+     fábrica; se guardan hasta 3 en `umami.domicilios` (dirección, señas y punto, sin nombre ni teléfono), solo cuando la orden
+     ya existe, y se borran con un botón. Son del dispositivo y no de una sucursal. Nombre y teléfono siguen sin guardarse.
 
 ## Alternativas consideradas
 
@@ -40,7 +43,7 @@ mañana con otro menú, o el servidor crea la orden y la respuesta se pierde en 
 | **Guardar el envío exacto y repetirlo (elegida)** | No duplica, ni recargando la página | El carrito se bloquea mientras no hay respuesta |
 | Una llave nueva en cada intento | Más simple | Dos órdenes cada vez que se pierde una respuesta |
 | Guardar solo la llave y volver a armar el pedido | Se guarda menos | Si algo cambió, la llave ya no sirve (`IDEMPOTENCY_KEY_REUSED`) |
-| Recordar nombre, teléfono y dirección | Menos que escribir la próxima vez | Datos personales en un celular prestado, y todavía no hay aviso de privacidad (P-007) |
+| Recordar nombre, teléfono y dirección | Menos que escribir la próxima vez | Datos personales en un celular prestado, y todavía no hay aviso de privacidad (P-007). Desde la 1.4.5, solo el domicilio y solo si el cliente lo pide (§7) |
 | Que el restaurante marque sus extras | Más control | Otra cosa que configurar; se puede agregar después |
 | Rutas propias (`/{slug}/pedido`) | Direcciones más limpias | Go tendría que servirlas, y el menú perdería su lugar |
 

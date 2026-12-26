@@ -44,7 +44,9 @@ go run ./backend/cmd/migrate up
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
 if ($args.Count -eq 0) {
-  $seedArgs = @('--catalog', 'contracts/examples/pricing/el-machin/catalog.json', '--company', 'Mariscos El Machín', '--branch', 'Matriz', '--folio', 'MACH', '--ordering', 'contracts/examples/ordering/el-machin.json')
+  $seedArgs = @('--catalog', 'contracts/examples/pricing/el-machin/catalog.json', '--company', 'Mariscos El Machín', '--branch', 'Matriz', '--folio', 'MACH', '--ordering', 'contracts/examples/ordering/el-machin.json', '--delivery', 'contracts/examples/delivery/el-machin.json')
+  # La ubicación real vive en docs/datos/ (no se sube a git); sin ella, la semilla usa el punto inventado del ejemplo y avisa.
+  if (Test-Path 'docs/datos/el-machin-ubicacion.json') { $seedArgs += @('--origin', 'docs/datos/el-machin-ubicacion.json') }
 } else {
   $seedArgs = $args
 }

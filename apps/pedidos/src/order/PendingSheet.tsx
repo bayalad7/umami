@@ -7,6 +7,7 @@
 import { Button, Card, ConfirmDialog, Notice, Sheet, SumRow } from '@umami/ui';
 import { useState } from 'react';
 
+import { inputTotal } from './checkout';
 import type { ExpiredOrder, PendingOrder } from './sending';
 
 /** El teléfono del restaurante, para tocarlo y llamar; nada si no lo publicó. */
@@ -85,7 +86,7 @@ export function PendingSheet({
         <p>{input.service_mode === 'pickup' ? 'Para recoger' : 'A domicilio'}</p>
         <p>{when}</p>
         <p>A nombre de {input.customer.name}</p>
-        <SumRow label="Total" cents={input.expected_items_total_cents} strong />
+        <SumRow label="Total" cents={inputTotal(input)} strong />
       </Card>
       <CallRestaurant phone={phone}>Si sigue sin funcionar, llama al restaurante:</CallRestaurant>
       <Button

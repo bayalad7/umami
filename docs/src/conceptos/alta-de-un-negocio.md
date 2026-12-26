@@ -23,7 +23,7 @@ detalle de cada tabla está en [Modelo de datos v1](modelo-de-datos.md); como ej
 | 9 | **Impuestos:** tasa de cada tipo de producto y claves del SAT | `tax_profiles` | `ADM` |
 | 10 | **Sala** (si hay): zonas y mesas | `areas`, `dining_tables` | `ADM` |
 | 11 | **Cajas y formas de pago:** cajas y qué formas de pago se aceptan | `cash_registers` | `ADM` |
-| 12 | **Reparto** (si hay): punto de partida, factor de calles, tarifario normal y de lluvia, repartidores o proveedor | `delivery_settings`, `delivery_rate_*`, `couriers` | `ADM` |
+| 12 | **Reparto** (si hay): ubicación de la sucursal (de ahí sale el reparto), factor de calles, distancia máxima, tarifario normal y de lluvia y cuánto dura la lluvia (desde la 1.4.5, por la API o con `--delivery` y `--origin` en la semilla); repartidores o proveedor (3.4) | `branches`, `delivery_settings`, `delivery_rate_*`, `couriers` | `ADM` |
 | 13 | **Canales:** WhatsApp y, en la fase 3, plataformas | `channel_accounts` | `ADM` |
 | 14 | **Facturación** (fase 3): certificados, PAC y series. Los secretos van al gestor de secretos, nunca a la base ni al repositorio | `invoicing`, secretos del servidor | `ADM` |
 

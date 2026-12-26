@@ -44,6 +44,12 @@ export function ReceivedSheet({
         <p>{service_mode === 'pickup' ? 'Para recoger' : 'A domicilio'}</p>
         {received.when !== '' && <p>{received.when}</p>}
         <p>{paymentName({ service_mode, ...payment })}</p>
+        {service_mode === 'delivery' && fee !== null && (
+          <>
+            <SumRow label="Subtotal" cents={received.items_total_cents} />
+            <SumRow label="Envío" cents={fee} />
+          </>
+        )}
         <SumRow label="Total" cents={received.total_cents} strong />
         {fee === null && (
           <p className="text-sm text-ink-secondary">

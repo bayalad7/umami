@@ -1,0 +1,148 @@
+{
+  "description": "Una taquería ficticia de Tijuana: pocos renglones, otro factor de calles y reparto hasta 8 km. El origen es un punto inventado con números redondos.",
+  "timezone": "America/Tijuana",
+  "day_start": "05:00",
+  "origin": {
+    "lat": 32.5,
+    "lng": -117
+  },
+  "settings": {
+    "street_factor_permille": 1400,
+    "max_km": 8,
+    "rain_minutes": 60,
+    "normal": {
+      "bands": [
+        {
+          "up_to_km": 3,
+          "price_cents": 2500
+        },
+        {
+          "up_to_km": 6,
+          "price_cents": 4500
+        }
+      ],
+      "extra_km_cents": 1200
+    },
+    "rain": {
+      "bands": [
+        {
+          "up_to_km": 4,
+          "price_cents": 4000
+        },
+        {
+          "up_to_km": 6,
+          "price_cents": 6000
+        }
+      ],
+      "extra_km_cents": 1800
+    }
+  },
+  "fees": [
+    {
+      "distance_m": 3000,
+      "charged_km": 3,
+      "normal_cents": 2500,
+      "rain_cents": 4000
+    },
+    {
+      "distance_m": 3500,
+      "charged_km": 4,
+      "normal_cents": 4500,
+      "rain_cents": 4000,
+      "why": "Las dos tablas no tienen que partir en los mismos kilómetros"
+    },
+    {
+      "distance_m": 4500,
+      "charged_km": 5,
+      "normal_cents": 4500,
+      "rain_cents": 6000,
+      "why": "Un kilómetro sin renglón propio cuesta lo del siguiente renglón"
+    },
+    {
+      "distance_m": 6499,
+      "charged_km": 6,
+      "normal_cents": 4500,
+      "rain_cents": 6000
+    },
+    {
+      "distance_m": 6500,
+      "charged_km": 7,
+      "normal_cents": 5700,
+      "rain_cents": 7800
+    },
+    {
+      "distance_m": 8499,
+      "charged_km": 8,
+      "normal_cents": 6900,
+      "rain_cents": 9600,
+      "why": "El último metro que se lleva: cobra 8 km"
+    },
+    {
+      "distance_m": 8500,
+      "charged_km": 9,
+      "normal_cents": null,
+      "rain_cents": null,
+      "why": "Más lejos que la distancia máxima: el envío queda por confirmar"
+    }
+  ],
+  "locations": [
+    {
+      "id": "north",
+      "why": "Con otro factor de calles: 2 224 m por 1.4",
+      "to": {
+        "lat": 32.52,
+        "lng": -117
+      },
+      "distance_m": 3114,
+      "charged_km": 3
+    },
+    {
+      "id": "west",
+      "why": "A 32.5 grados de latitud",
+      "to": {
+        "lat": 32.5,
+        "lng": -117.03
+      },
+      "distance_m": 3938,
+      "charged_km": 4
+    },
+    {
+      "id": "within-the-limit",
+      "why": "Dentro de los 8 km",
+      "to": {
+        "lat": 32.55,
+        "lng": -117
+      },
+      "distance_m": 7784,
+      "charged_km": 8
+    },
+    {
+      "id": "beyond-the-limit",
+      "why": "Fuera de los 8 km",
+      "to": {
+        "lat": 32.56,
+        "lng": -117
+      },
+      "distance_m": 9341,
+      "charged_km": 9
+    }
+  ],
+  "rates": [
+    {
+      "id": "after-midnight",
+      "why": "A la 01:00 del sábado sigue siendo el viernes de operación",
+      "now": "2026-12-26T09:00:00Z",
+      "rain_until": "2026-12-26T10:00:00Z",
+      "date": "2026-12-25",
+      "expected": "rain"
+    },
+    {
+      "id": "calendar-day-is-another-day",
+      "why": "A esa misma hora, el sábado todavía es otro día de operación",
+      "now": "2026-12-26T09:00:00Z",
+      "rain_until": "2026-12-26T10:00:00Z",
+      "date": "2026-12-26",
+      "expected": "normal"
+    }
+  ]
+}

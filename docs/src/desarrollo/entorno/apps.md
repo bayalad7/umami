@@ -162,6 +162,14 @@ Lo que hace la página (ADR-0029):
   almacenamiento local del navegador. Para enviar un pedido, la sucursal necesita horarios: los ponen la escena `ordenes`
   y la semilla con `--ordering`. Para revisarla, en las pruebas del menú de El Machín están el aguachile, el ceviche,
   la michelada y los productos simples; el combo taquero está en la taquería.
+- A domicilio, el cliente marca su punto en un mapa y ve el costo del envío (CU-044, ADR-0032). Para verlo, la sucursal
+  necesita ubicación y tarifario: los ponen la escena `envios` y la semilla con `--delivery`. El mapa sale de internet
+  (OpenFreeMap) y pide WebGL2; sin él, el pedido sigue con el envío por confirmar. Los domicilios que el cliente pide
+  recordar están en `umami.domicilios`.
+- Para usar otro proveedor de mapas, pon la dirección de su estilo en `VITE_MAP_STYLE_URL` en el `.env` de la raíz y vuelve
+  a compilar (o reinicia `dev`): Vite la lee al compilar y queda a la vista en el navegador, así que no lleva llaves secretas.
+- «Usar mi ubicación actual» solo sale con HTTPS (o en `localhost`): sin él, el navegador no da la ubicación. Con
+  `http://<IP>:8090` queda marcarla en el mapa.
 
 Con `UMAMI_PEDIDOS_DIR=apps/pedidos/dist` en `.env`, la API sirve lo compilado en `http://localhost:8090/<dirección>`,
 como en producción: con el título, las etiquetas para WhatsApp, el color en `theme-color` y los datos de la página
@@ -227,6 +235,7 @@ lint` incluye que los tipos generados estén al día con el contrato (`scripts/g
 | `pnpm --filter @umami/pedidos dev` dice «Falta el certificado HTTPS de desarrollo en apps/pedidos/.certs/» | El certificado es de antes de la 1.4.1 (solo estaba en `apps/web`) | `scripts/servicios/certificado-web.sh` otra vez |
 | La API no arranca: «la web de pedidos no tiene index.html» | `UMAMI_PEDIDOS_DIR` apunta a una carpeta sin compilar (o la ruta no es desde la raíz del repositorio) | `pnpm --filter @umami/pedidos build`, o deja `UMAMI_PEDIDOS_DIR=` vacía |
 | La web de pedidos dice «No encontramos esta página» | La dirección no existe en tu base (cada corrida de los datos ficticios tiene las suyas) | Copia la dirección del reporte de la escena `pedidos` |
+| «No pudimos mostrar el mapa» | Sin internet, un bloqueador que corta `tiles.openfreemap.org`, un navegador sin WebGL2 o un `VITE_MAP_STYLE_URL` equivocado | Mira la consola del navegador; deja `VITE_MAP_STYLE_URL=` vacía y vuelve a compilar. El pedido se puede enviar sin mapa |
 | «Port 5180 is already in use» | Quedó otro Vite de `apps/web` abierto | `lsof -nP -iTCP:5180 -sTCP:LISTEN` para ver cuál es; ciérralo con Ctrl+C en su terminal |
 | La app dice «Algo salió mal» al abrir | La API no está corriendo (el proxy responde 502) | `scripts/servicios/levantar.sh` en otra terminal |
 | Entras y vuelves a la pantalla de entrada | El navegador descartó la cookie: abriste `http://` en vez de `https://`, o el certificado no es de confianza | Usa `https://localhost:5180`; si el navegador advierte del certificado, corre `mkcert -install` |

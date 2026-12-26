@@ -1562,22 +1562,28 @@ export interface paths {
          * Enviar un pedido desde la web
          * @description Público. Crea la orden con canal `web` y estado `received` (O1 de `estados.md`), sus artículos en `draft` con el
          *     precio congelado y su folio. El servidor revisa, en este orden: la llave de idempotencia, que los pedidos no
-         *     estén en pausa, la hora, la forma de pago, cada artículo (el menú del **día de entrega**) y el total.
+         *     estén en pausa, la hora, la forma de pago, cada artículo (el menú del **día de entrega**), el total y el envío.
          *
          *     **El precio (ADR-0004):** lo calcula el servidor. `expected_items_total_cents` es el total que vio el cliente; si
          *     no es el mismo, `409 PRICE_CHANGED` con la cotización nueva en `quote` y **no se crea nada**: la pantalla enseña el
          *     total nuevo y, si el cliente acepta, lo vuelve a mandar.
          *
+         *     **El envío (ADR-0032):** también lo calcula el servidor, con la ubicación y la tarifa de ese momento. Si no es el
+         *     que vio el cliente (`delivery.expected_fee_cents`), `409 DELIVERY_FEE_CHANGED` con la cotización nueva en
+         *     `delivery_quote`, y no se crea nada. Si cambiaron las dos cosas, el código es `PRICE_CHANGED` y vienen las dos
+         *     cotizaciones, para que el cliente acepte una sola vez.
+         *
          *     **La llave de idempotencia (CU-034)** es de la orden y de la sucursal, porque quien pide no tiene sesión:
          *
          *     - la misma llave con el mismo cuerpo devuelve la **misma orden**, con el mismo folio y su estado actual, y
-         *       `Idempotency-Replayed: true`; no caduca a las 24 horas;
+         *       `Idempotency-Replayed: true`; no caduca a las 24 horas ni vuelve a calcular el envío;
          *     - con otro cuerpo, `422 IDEMPOTENCY_KEY_REUSED`;
          *     - una petición rechazada no gasta la llave;
          *     - la misma llave en otra sucursal es otra orden.
          *
-         *     **A domicilio:** `delivery` es obligatorio y el envío queda por confirmar (`delivery_fee_cents: null`) hasta que
-         *     exista el tarifario (1.4.5). Para recoger, `delivery` no va.
+         *     **A domicilio:** `delivery` es obligatorio. El envío queda por confirmar (`delivery_fee_cents: null`) si el cliente
+         *     no marcó su ubicación, la sucursal no tiene tarifario o el punto queda más lejos de lo que lleva. Para recoger,
+         *     `delivery` no va.
          *
          *     La respuesta no trae el id de la orden ni el teléfono; el enlace de seguimiento se agrega en la 1.4.6.
          */
@@ -1706,6 +1712,152 @@ export interface paths {
          *     `404 NOT_FOUND`.
          */
         delete: operations["removeClosedDay"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/branches/{branch_id}/delivery-quotes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Sucursal. Todo lo que es de una sucursal (órdenes, caja, cocina) va bajo `/v1/branches/{branch_id}`. */
+                branch_id: components["parameters"]["BranchId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cuánto cuesta el envío a un punto del mapa
+         * @description Público. Calcula el envío a una ubicación con el tarifario de la sucursal, **sin guardar nada** (casos compartidos
+         *     en `examples/delivery/`):
+         *
+         *     - la distancia es la línea recta desde la sucursal por su factor de calles;
+         *     - a partir de medio kilómetro se cobra el siguiente, y al menos uno;
+         *     - la tarifa de lluvia aplica mientras está encendida y solo a entregas del día de operación en curso.
+         *
+         *     **Envío por confirmar:** si la sucursal no tiene tarifario o el punto queda más lejos de lo que lleva, responde `200`
+         *     con `fee_cents: null` y el motivo en `pending_reason`. El pedido se puede enviar igual y el restaurante confirma el
+         *     envío. Nunca hay precio a más de 200 km, aunque la sucursal no tenga distancia máxima: es un punto mal marcado.
+         *
+         *     **Sin `Idempotency-Key`:** no escribe nada. Es `POST` para que la ubicación del cliente, que es un dato personal,
+         *     no quede en la dirección ni en los registros. Puede responder `429 RATE_LIMITED` si una misma IP manda demasiadas
+         *     cotizaciones (P-079).
+         */
+        post: operations["createDeliveryQuote"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/branches/{branch_id}/delivery-settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Sucursal. Todo lo que es de una sucursal (órdenes, caja, cocina) va bajo `/v1/branches/{branch_id}`. */
+                branch_id: components["parameters"]["BranchId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * El tarifario de envío de la sucursal
+         * @description Permiso `ManageDelivery` en la sucursal. Una sucursal que nunca se configuró trae los valores de fábrica (factor de
+         *     calles 1.3 y 120 minutos de lluvia), ningún renglón y, si no tiene ubicación, `origin: null`: así todo envío queda
+         *     por confirmar. El `ETag` es de lo que guarda `saveDeliverySettings`; encender la lluvia no lo cambia.
+         */
+        get: operations["getDeliverySettings"];
+        /**
+         * Guardar el tarifario de envío
+         * @description Permiso `ManageDelivery` en la sucursal. Reemplaza la configuración completa y aplica de inmediato a los pedidos
+         *     nuevos; no cambia los ya recibidos. `origin` es la ubicación de la sucursal, la misma que abre el mapa en su página
+         *     de pedidos.
+         *
+         *     **Los renglones** van de menor a mayor y no tienen que ir de uno en uno: con el primero en 5 km, de 1 a 5 km cuestan
+         *     lo mismo. Uno que no llega más lejos que el anterior es `400 VALIDATION_FAILED` con `BANDS_NOT_ASCENDING` en
+         *     `errors`. Sin `rain`, la sucursal no tiene tarifa de lluvia; si estaba encendida, se apaga.
+         *
+         *     `If-Match` lleva el `ETag` del `GET`: si alguien guardó después, `412 EDIT_CONFLICT`.
+         */
+        put: operations["saveDeliverySettings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/branches/{branch_id}/rain-rate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Sucursal. Todo lo que es de una sucursal (órdenes, caja, cocina) va bajo `/v1/branches/{branch_id}`. */
+                branch_id: components["parameters"]["BranchId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Si la tarifa de lluvia está encendida
+         * @description Permiso `SetRainRate` en la sucursal (CU-017): el cajero ve si está encendida sin poder ver ni cambiar el
+         *     tarifario. Se apaga sola a la hora de `rain_until`; desde ese instante responde `active: false`.
+         */
+        get: operations["getRainRate"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/branches/{branch_id}/rain-rate/activate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Sucursal. Todo lo que es de una sucursal (órdenes, caja, cocina) va bajo `/v1/branches/{branch_id}`. */
+                branch_id: components["parameters"]["BranchId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Encender la tarifa de lluvia
+         * @description Permiso `SetRainRate` en la sucursal (CU-017), cuando el proveedor de reparto la pide. Dura los minutos de la
+         *     configuración (`rain_minutes`) y se apaga sola. Encenderla otra vez vuelve a contar desde ahora. Solo aplica a los
+         *     pedidos nuevos para el día de operación en curso: los ya recibidos conservan su envío.
+         */
+        post: operations["activateRainRate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/branches/{branch_id}/rain-rate/deactivate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Sucursal. Todo lo que es de una sucursal (órdenes, caja, cocina) va bajo `/v1/branches/{branch_id}`. */
+                branch_id: components["parameters"]["BranchId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Apagar la tarifa de lluvia
+         * @description Permiso `SetRainRate` en la sucursal (CU-017). Los pedidos nuevos vuelven a pagar la tarifa normal. Apagar lo que ya
+         *     está apagado responde `200` sin cambiar nada.
+         */
+        post: operations["deactivateRainRate"];
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -2736,6 +2888,11 @@ export interface components {
             name: string;
             address: string | null;
             phone: string | null;
+            /**
+             * @description Dónde está la sucursal: ahí se abre el mapa para elegir a dónde se lleva el pedido. Es pública, como la
+             *     dirección. Nula si no se ha capturado.
+             */
+            location: components["schemas"]["GeoPoint"] | null;
         };
         /** @description Otra sucursal del mismo restaurante que tiene página. */
         StorefrontLink: {
@@ -2965,11 +3122,18 @@ export interface components {
                  */
                 phone: string;
             };
-            /** @description A dónde se lleva. Obligatorio a domicilio; para recoger no va. La ubicación en el mapa llega en la 1.4.5. */
+            /** @description A dónde se lleva. Obligatorio a domicilio; para recoger no va. */
             delivery?: {
                 address: string;
                 /** @description Señas para encontrar el domicilio. */
                 references?: string | null;
+                /** @description Lo que el cliente marcó en el mapa; `null` si no lo marcó, y entonces el envío queda por confirmar. */
+                location: components["schemas"]["GeoPoint"] | null;
+                /**
+                 * @description El envío que vio el cliente (`createDeliveryQuote`); `null` si vio «Por confirmar». Si no es el del
+                 *     servidor, `DELIVERY_FEE_CHANGED`. Es obligatorio para que nadie envíe sin saber qué se le va a cobrar.
+                 */
+                expected_fee_cents: components["schemas"]["Cents"] | null;
             };
             payment: components["schemas"]["PaymentChoice"];
             notes?: components["schemas"]["OrderNotes"];
@@ -3010,7 +3174,7 @@ export interface components {
             currency: components["schemas"]["Currency"];
             /** @description La suma de los artículos. */
             items_total_cents: components["schemas"]["Cents"];
-            /** @description El envío; `null` a domicilio mientras esté por confirmar y `0` para recoger. */
+            /** @description El envío; `null` a domicilio mientras esté por confirmar (`createOnlineOrder`) y `0` para recoger. */
             delivery_fee_cents: components["schemas"]["Cents"] | null;
             /** @description Los artículos más el envío, si ya se conoce. */
             total_cents: components["schemas"]["Cents"];
@@ -3018,11 +3182,115 @@ export interface components {
             items: components["schemas"]["OnlineOrderItem"][];
         };
         /**
+         * @description Un punto del mapa en grados (WGS 84), como lo dan el GPS y los mapas. Se guarda con 6 decimales (unos 11 cm). El de un
+         *     cliente es un dato personal.
+         */
+        GeoPoint: {
+            lat: number;
+            lng: number;
+        };
+        /**
+         * @description Tarifa de envío, la normal o la de lluvia.
+         * @enum {string}
+         */
+        DeliveryRateKind: "normal" | "rain";
+        /** @description A dónde y para qué día (`POST /v1/branches/{branch_id}/delivery-quotes`). */
+        DeliveryQuoteRequest: {
+            location: components["schemas"]["GeoPoint"];
+            /** @description Día de operación de la entrega; hoy si se omite. No puede ser anterior al de hoy. */
+            date?: components["schemas"]["BusinessDate"];
+        };
+        /**
+         * @description El costo del envío a un punto. `pending_reason` es nulo cuando hay precio; con `not_configured` no hay distancia,
+         *     kilómetros ni tarifa.
+         */
+        DeliveryQuote: {
+            currency: components["schemas"]["Currency"];
+            /** @description El día de operación de la entrega. */
+            business_date: components["schemas"]["BusinessDate"];
+            /** @description Metros por calle, estimados con la línea recta y el factor de calles. */
+            distance_m: number | null;
+            /** @description Kilómetros que se cobran. */
+            charged_km: number | null;
+            rate: components["schemas"]["DeliveryRateKind"] | null;
+            /** @description El envío; `null` si queda por confirmar. `0` es envío gratis. */
+            fee_cents: components["schemas"]["Cents"] | null;
+            /**
+             * @description Por qué queda por confirmar. `beyond_max_distance`: más lejos que `max_km`, o a más de 200 km. `not_configured`: la
+             *     sucursal no tiene ubicación o tarifario.
+             * @enum {string|null}
+             */
+            pending_reason: "beyond_max_distance" | "not_configured" | null;
+        };
+        /** @description Un renglón del tarifario. */
+        DeliveryRateBand: {
+            /** @description Hasta cuántos kilómetros cobrados. */
+            up_to_km: number;
+            /** @description En centavos, hasta $10 000.00. */
+            price_cents: number;
+        };
+        /** @description Una tabla del tarifario. */
+        DeliveryRateTableInput: {
+            /** @description Los renglones, de menor a mayor. */
+            bands: components["schemas"]["DeliveryRateBand"][];
+            /** @description En centavos, hasta $10 000.00. */
+            extra_km_cents: number;
+        };
+        /** @description Una tabla del tarifario guardada; sin renglones si la sucursal nunca se configuró. */
+        DeliveryRateTable: {
+            bands: components["schemas"]["DeliveryRateBand"][];
+            /** @description En centavos, hasta $10 000.00. */
+            extra_km_cents: number;
+        };
+        /** @description El tarifario que edita el administrador, completo. */
+        DeliverySettingsInput: {
+            /** @description De dónde salen los pedidos. Es la ubicación de la sucursal y se ve en su página pública. */
+            origin: components["schemas"]["GeoPoint"];
+            /** @description Por cuánto se multiplica la línea recta para estimar la calle, en milésimos (1300 = 1.3, de fábrica). */
+            street_factor_permille: number;
+            /**
+             * @description Hasta cuántos kilómetros cobrados tiene precio el envío; más lejos queda por confirmar. `null` = sin distancia
+             *     máxima.
+             */
+            max_km: number | null;
+            /** @description Cuánto dura encendida la tarifa de lluvia si nadie la apaga (120 de fábrica). */
+            rain_minutes: number;
+            normal: components["schemas"]["DeliveryRateTableInput"];
+            /** @description La tabla de lluvia; `null` si la sucursal cobra siempre lo mismo. */
+            rain: components["schemas"]["DeliveryRateTableInput"] | null;
+        };
+        /** @description El tarifario de envío de una sucursal. */
+        DeliverySettings: {
+            /** @description De dónde salen los pedidos; nulo si no se ha capturado. */
+            origin: components["schemas"]["GeoPoint"] | null;
+            /** @description Por cuánto se multiplica la línea recta para estimar la calle, en milésimos (1300 = 1.3, de fábrica). */
+            street_factor_permille: number;
+            /**
+             * @description Hasta cuántos kilómetros cobrados tiene precio el envío; más lejos queda por confirmar. `null` = sin distancia
+             *     máxima.
+             */
+            max_km: number | null;
+            /** @description Cuánto dura encendida la tarifa de lluvia si nadie la apaga (120 de fábrica). */
+            rain_minutes: number;
+            normal: components["schemas"]["DeliveryRateTable"];
+            rain: components["schemas"]["DeliveryRateTable"] | null;
+        };
+        /** @description La tarifa de lluvia de una sucursal en este momento (CU-017). */
+        RainRate: {
+            /** @description Si la sucursal tiene tabla de lluvia; sin ella no se puede encender. */
+            available: boolean;
+            active: boolean;
+            /** @description A qué hora se apaga sola; nulo si está apagada. */
+            rain_until: components["schemas"]["Timestamp"] | null;
+            /** @description Cuánto dura encendida la tarifa de lluvia si nadie la apaga (120 de fábrica). */
+            rain_minutes: number;
+        };
+        /**
          * @description Código estable del error. **Los clientes deciden por el código, no por el texto** (`title` y `detail` están
          *     en español y pueden cambiar). Cada endpoint nuevo agrega los suyos aquí.
          * @enum {string}
          */
-        ErrorCode: "VALIDATION_FAILED" | "INVALID_CURSOR" | "UNAUTHENTICATED" | "FORBIDDEN" | "AUTHORIZATION_REQUIRED" | "NOT_FOUND" | "METHOD_NOT_ALLOWED" | "INVALID_STATE_TRANSITION" | "IDEMPOTENCY_KEY_REQUIRED" | "IDEMPOTENCY_KEY_REUSED" | "IDEMPOTENCY_IN_PROGRESS" | "RATE_LIMITED" | "INTERNAL_ERROR" | "SERVICE_UNAVAILABLE" | "INVALID_CREDENTIALS" | "MULTIPLE_CREDENTIALS" | "COMPANY_NOT_SELECTED" | "INVALID_PAIRING_CODE" | "INVALID_PIN" | "PIN_LOCKED" | "PIN_DISABLED" | "PIN_CHANGE_REQUIRED" | "APPROVAL_INVALID" | "PASSWORD_TOO_SHORT" | "PASSWORD_TOO_LONG" | "PASSWORD_TOO_COMMON" | "PIN_INVALID_FORMAT" | "PIN_TOO_SIMPLE" | "UNKNOWN_PRODUCT" | "UNKNOWN_BRANCH" | "INVALID_QUANTITY" | "MISSING_VARIANT" | "UNKNOWN_VARIANT" | "UNKNOWN_GROUP" | "UNKNOWN_OPTION" | "DUPLICATE_OPTION" | "OPTION_NOT_APPLICABLE" | "MISSING_REQUIRED_OPTION" | "TOO_MANY_OPTIONS" | "NOT_OFFERED" | "AMBIGUOUS_RULES" | "ONLINE_ORDERS_PAUSED" | "OUTSIDE_SERVICE_HOURS" | "PRODUCT_UNAVAILABLE" | "PRICE_CHANGED" | "PAYMENT_NOT_ACCEPTED" | "HOURS_OVERLAP" | "MENU_INVALID" | "MENU_VERSION_NOT_RESTORABLE" | "EDIT_CONFLICT" | "IF_MATCH_REQUIRED" | "CATEGORY_NOT_EMPTY" | "STATION_IN_USE" | "NAME_IN_USE" | "ID_IN_USE" | "SLUG_INVALID" | "SLUG_RESERVED" | "SLUG_IN_USE";
+        ErrorCode: "VALIDATION_FAILED" | "INVALID_CURSOR" | "UNAUTHENTICATED" | "FORBIDDEN" | "AUTHORIZATION_REQUIRED" | "NOT_FOUND" | "METHOD_NOT_ALLOWED" | "INVALID_STATE_TRANSITION" | "IDEMPOTENCY_KEY_REQUIRED" | "IDEMPOTENCY_KEY_REUSED" | "IDEMPOTENCY_IN_PROGRESS" | "RATE_LIMITED" | "INTERNAL_ERROR" | "SERVICE_UNAVAILABLE" | "INVALID_CREDENTIALS" | "MULTIPLE_CREDENTIALS" | "COMPANY_NOT_SELECTED" | "INVALID_PAIRING_CODE" | "INVALID_PIN" | "PIN_LOCKED" | "PIN_DISABLED" | "PIN_CHANGE_REQUIRED" | "APPROVAL_INVALID" | "PASSWORD_TOO_SHORT" | "PASSWORD_TOO_LONG" | "PASSWORD_TOO_COMMON" | "PIN_INVALID_FORMAT" | "PIN_TOO_SIMPLE" | "UNKNOWN_PRODUCT" | "UNKNOWN_BRANCH" | "INVALID_QUANTITY" | "MISSING_VARIANT" | "UNKNOWN_VARIANT" | "UNKNOWN_GROUP" | "UNKNOWN_OPTION" | "DUPLICATE_OPTION" | "OPTION_NOT_APPLICABLE" | "MISSING_REQUIRED_OPTION" | "TOO_MANY_OPTIONS" | "NOT_OFFERED" | "AMBIGUOUS_RULES" | "ONLINE_ORDERS_PAUSED" | "OUTSIDE_SERVICE_HOURS" | "PRODUCT_UNAVAILABLE" | "PRICE_CHANGED" | "PAYMENT_NOT_ACCEPTED" | "HOURS_OVERLAP" | "DELIVERY_FEE_CHANGED" | "RAIN_RATE_NOT_CONFIGURED" | "BANDS_NOT_ASCENDING" | "MENU_INVALID" | "MENU_VERSION_NOT_RESTORABLE" | "EDIT_CONFLICT" | "IF_MATCH_REQUIRED" | "CATEGORY_NOT_EMPTY" | "STATION_IN_USE" | "NAME_IN_USE" | "ID_IN_USE" | "SLUG_INVALID" | "SLUG_RESERVED" | "SLUG_IN_USE";
         /** @description Un dato inválido de una petición, con la ruta exacta del campo. */
         FieldError: {
             /**
@@ -3090,6 +3358,8 @@ export interface components {
             problems?: components["schemas"]["MenuProblem"][];
             /** @description Con `PRICE_CHANGED`, la cotización nueva del pedido. */
             quote?: components["schemas"]["Quote"];
+            /** @description Con `DELIVERY_FEE_CHANGED` (o con `PRICE_CHANGED`, si también cambió), la cotización nueva del envío. */
+            delivery_quote?: components["schemas"]["DeliveryQuote"];
             /** @description Con `OUTSIDE_SERVICE_HOURS`, los días y horas que sí están disponibles. */
             order_slots?: components["schemas"]["OrderSlots"];
             /** @description Con `AUTHORIZATION_REQUIRED`, el rol que tiene que autorizar la acción (siempre `ADM`, CU-024). */
@@ -5604,7 +5874,10 @@ export interface operations {
             };
             400: components["responses"]["BadRequest"];
             404: components["responses"]["NotFound"];
-            /** @description El total cambió (`PRICE_CHANGED`); no se creó nada y `quote` trae la cotización nueva. */
+            /**
+             * @description El total de los artículos cambió (`PRICE_CHANGED`, con la cotización nueva en `quote`) o cambió el envío
+             *     (`DELIVERY_FEE_CHANGED`, con la nueva en `delivery_quote`). No se creó nada.
+             */
             409: {
                 headers: {
                     "X-Request-Id": components["headers"]["RequestId"];
@@ -5866,6 +6139,238 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["OnlineOrdering"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["UnprocessableEntity"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    createDeliveryQuote: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Sucursal. Todo lo que es de una sucursal (órdenes, caja, cocina) va bajo `/v1/branches/{branch_id}`. */
+                branch_id: components["parameters"]["BranchId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DeliveryQuoteRequest"];
+            };
+        };
+        responses: {
+            /** @description El costo del envío, o por qué queda por confirmar. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeliveryQuote"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    getDeliverySettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Sucursal. Todo lo que es de una sucursal (órdenes, caja, cocina) va bajo `/v1/branches/{branch_id}`. */
+                branch_id: components["parameters"]["BranchId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description El tarifario. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeliverySettings"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    saveDeliverySettings: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Llave que el cliente genera por cada intento de escritura (se recomienda un UUIDv7). Repetir la petición con la
+                 *     misma llave y el mismo cuerpo devuelve la misma respuesta (con `Idempotency-Replayed: true`) sin repetir el
+                 *     efecto; la misma llave con otro cuerpo es un error (`IDEMPOTENCY_KEY_REUSED`). Caduca a las 24 horas (ADR-0013).
+                 */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+                /**
+                 * @description El `ETag` de lo que se edita (un producto, la configuración de pedidos en línea) como lo leyó la pantalla. Si alguien lo guardó después, la respuesta es
+                 *     `412 EDIT_CONFLICT` y no se guarda nada.
+                 */
+                "If-Match": components["parameters"]["IfMatch"];
+            };
+            path: {
+                /** @description Sucursal. Todo lo que es de una sucursal (órdenes, caja, cocina) va bajo `/v1/branches/{branch_id}`. */
+                branch_id: components["parameters"]["BranchId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DeliverySettingsInput"];
+            };
+        };
+        responses: {
+            /** @description Tarifario guardado. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Idempotency-Replayed": components["headers"]["IdempotencyReplayed"];
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeliverySettings"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            412: components["responses"]["PreconditionFailed"];
+            422: components["responses"]["UnprocessableEntity"];
+            428: components["responses"]["PreconditionRequired"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    getRainRate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Sucursal. Todo lo que es de una sucursal (órdenes, caja, cocina) va bajo `/v1/branches/{branch_id}`. */
+                branch_id: components["parameters"]["BranchId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description La tarifa de lluvia. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RainRate"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    activateRainRate: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Llave que el cliente genera por cada intento de escritura (se recomienda un UUIDv7). Repetir la petición con la
+                 *     misma llave y el mismo cuerpo devuelve la misma respuesta (con `Idempotency-Replayed: true`) sin repetir el
+                 *     efecto; la misma llave con otro cuerpo es un error (`IDEMPOTENCY_KEY_REUSED`). Caduca a las 24 horas (ADR-0013).
+                 */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                /** @description Sucursal. Todo lo que es de una sucursal (órdenes, caja, cocina) va bajo `/v1/branches/{branch_id}`. */
+                branch_id: components["parameters"]["BranchId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Tarifa de lluvia encendida. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Idempotency-Replayed": components["headers"]["IdempotencyReplayed"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RainRate"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            /**
+             * @description La sucursal no tiene tabla de lluvia (`RAIN_RATE_NOT_CONFIGURED`) o la llave se usó con otra petición
+             *     (`IDEMPOTENCY_KEY_REUSED`).
+             */
+            422: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            500: components["responses"]["InternalError"];
+        };
+    };
+    deactivateRainRate: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Llave que el cliente genera por cada intento de escritura (se recomienda un UUIDv7). Repetir la petición con la
+                 *     misma llave y el mismo cuerpo devuelve la misma respuesta (con `Idempotency-Replayed: true`) sin repetir el
+                 *     efecto; la misma llave con otro cuerpo es un error (`IDEMPOTENCY_KEY_REUSED`). Caduca a las 24 horas (ADR-0013).
+                 */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                /** @description Sucursal. Todo lo que es de una sucursal (órdenes, caja, cocina) va bajo `/v1/branches/{branch_id}`. */
+                branch_id: components["parameters"]["BranchId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Tarifa de lluvia apagada. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Idempotency-Replayed": components["headers"]["IdempotencyReplayed"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RainRate"];
                 };
             };
             400: components["responses"]["BadRequest"];

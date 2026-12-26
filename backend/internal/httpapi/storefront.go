@@ -1,16 +1,18 @@
 package httpapi
 
 import (
-	"context"       // Firma de StorefrontStore y de lo que arma la página.
-	"encoding/json" // Leer un campo de un PATCH que puede venir, no venir o venir en null.
-	"errors"        // errors.Is.
-	"net/http"      // Handlers.
-	"time"          // El día de entrega de la página.
+	"context"                 // Firma de StorefrontStore y de lo que arma la página.
+	"encoding/json/jsontext"  // El lector del cuerpo, que recuerda en qué campo va.
+	jsonv2 "encoding/json/v2" // Leer un campo que puede venir, no venir o venir en null.
+	"errors"                  // errors.Is.
+	"net/http"                // Handlers.
+	"time"                    // El día de entrega de la página.
 
 	"uuid" // Ids.
 
 	"github.com/bayalad7/umami/backend/internal/businessday"
 	"github.com/bayalad7/umami/backend/internal/catalog"
+	"github.com/bayalad7/umami/backend/internal/delivery"
 	"github.com/bayalad7/umami/backend/internal/storefront"
 )
 
@@ -65,6 +67,8 @@ type storefrontBranchJSON struct {
 	Name    string    `json:"name"`
 	Address *string   `json:"address"`
 	Phone   *string   `json:"phone"`
+	// Location abre el mapa del envío en la sucursal (ADR-0032).
+	Location *delivery.Point `json:"location"`
 }
 
 type storefrontLinkJSON struct {
@@ -96,32 +100,34 @@ type branchStorefrontJSON struct {
 	Slug     *string   `json:"slug"`
 }
 
-// patchString es un campo de texto de un PATCH, que puede no venir (no cambia), venir en null (se quita) o traer un
-// texto (se cambia). Un *string solo no alcanza: «no vino» y «vino null» quedarían iguales, en nil.
+// nullable es un campo que puede no venir, venir en null o traer un valor. Un *T solo no alcanza: «no vino» y «vino null»
+// quedarían iguales, en nil. En un PATCH, no venir es «no cambia» y null es «se quita»; en un documento completo, no venir
+// es un error (el contrato lo pide) y null es «sin».
 //
-// Cómo funciona: encoding/json llama a UnmarshalJSON solo con los campos que vienen en el cuerpo, también cuando
+// Cómo funciona: encoding/json llama a UnmarshalJSONFrom solo con los campos que vienen en el cuerpo, también cuando
 // vienen en null; si el campo no viene, Set se queda en false (el valor cero).
-type patchString struct {
+//
+// Concepto de Go — tipo genérico: [T any] deja un hueco para un tipo. nullable[int] y nullable[string] son dos tipos
+// distintos que comparten este código; el compilador llena el hueco.
+type nullable[T any] struct {
 	// Set dice si el campo vino en el cuerpo.
 	Set bool
-	// Value es el texto; nil si vino null.
-	Value *string
+	// Value es el valor; nil si vino null.
+	Value *T
 }
 
-// UnmarshalJSON cumple json.Unmarshaler: marca el campo como presente y lee null o un texto.
-func (p *patchString) UnmarshalJSON(b []byte) error {
-	p.Set = true
-	if string(b) == "null" {
-		p.Value = nil
-		return nil
-	}
-	var s string
-	if err := json.Unmarshal(b, &s); err != nil {
-		return err
-	}
-	p.Value = &s
-	return nil
+// UnmarshalJSONFrom cumple jsonv2.UnmarshalerFrom: marca el campo como presente y lee null (deja Value en nil) o un valor.
+//
+// Por qué no UnmarshalJSON: ese recibe solo el pedazo del campo, sin saber en qué parte del cuerpo está, y un error dentro
+// de «delivery.location.lat» llegaba como «lat». Este sigue con el mismo lector del cuerpo, que sabe dónde va y conserva las
+// opciones de decodeJSON (rechazar los campos que el contrato no declara).
+func (n *nullable[T]) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
+	n.Set, n.Value = true, nil
+	return jsonv2.UnmarshalDecode(dec, &n.Value)
 }
+
+// patchString es un texto que puede no venir o venir en null (alias: otro nombre del mismo tipo).
+type patchString = nullable[string]
 
 type storefrontBrandInput struct {
 	LogoURL    patchString `json:"logo_url"`
@@ -210,7 +216,7 @@ func (h *handlers) storefrontBody(ctx context.Context, page storefront.Page, bra
 		return storefrontJSON{}, err
 	}
 	out := storefrontJSON{Slug: page.Slug, Restaurant: toRestaurantJSON(page.Brand),
-		Branch:        storefrontBranchJSON{ID: page.BranchID, Name: page.BranchName, Address: optional(page.Address), Phone: optional(page.Phone)},
+		Branch:        storefrontBranchJSON{ID: page.BranchID, Name: page.BranchName, Address: optional(page.Address), Phone: optional(page.Phone), Location: page.Location},
 		OtherBranches: make([]storefrontLinkJSON, 0, len(page.Others)), Menu: menuJSON}
 	for _, o := range page.Others {
 		out.OtherBranches = append(out.OtherBranches, storefrontLinkJSON{Slug: *o.Slug, Name: o.Name})

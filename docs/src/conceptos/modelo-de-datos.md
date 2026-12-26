@@ -2,7 +2,7 @@
 
 El modelo **lógico** de Umami: qué se guarda, con qué campos, cómo se relaciona y qué pertenece a cada empresa y
 sucursal. **No es SQL**: las migraciones se escriben a partir de este documento, desde la sesión 1.1.1, en
-`backend/internal/store/migrations/` (hoy, de la `00001` a la `00013`: ver «Qué existe hoy en la base»). Si una
+`backend/internal/store/migrations/` (hoy, de la `00001` a la `00017`: ver «Qué existe hoy en la base»). Si una
 migración y este documento no coinciden, se corrige el que esté mal en el mismo cambio. Sale de los casos de
 uso ([Casos de uso](../casos/README.md)), de los estados ([Estados y transiciones](estados.md)), de los ADR 0011, 0012
 y 0013 y del menú real de El Machín.
@@ -94,7 +94,7 @@ y reglas de precio) y [ADR-0023](../adr/0023-convenciones-del-modelo-de-datos.md
 
 ## Qué existe hoy en la base
 
-Desde la sesión 1.4.3 hay 46 tablas en el esquema `public` (41 con RLS forzado; las 5 sin RLS son catálogos del SAT),
+Desde la sesión 1.4.5 hay 49 tablas en el esquema `public` (44 con RLS forzado; las 5 sin RLS son catálogos del SAT),
 31 funciones en el esquema `auth` y, desde la 1.4.1, dos en `public` (`open_branch_company` y `open_storefront`, las
 puertas que dicen de qué empresa es una sucursal antes de declarar la empresa). Lo demás de este documento es diseño y se
 crea en su sprint.
@@ -123,6 +123,7 @@ coinciden con este documento, manda la base y se corrige aquí.
 | `00014_online_ordering` | 1.4.3 | Los pedidos en línea de una sucursal (ADR-0030): `branch_settings`, `branch_payment_options`, `service_hours` y `closed_days` |
 | `00015_orders` | 1.4.3 | La orden en línea (ADR-0030): `orders`, `deliveries`, `order_items`, `order_item_options`, `order_item_taxes` y `folio_counters` |
 | `00016_ordering_review` | 1.4.3 | Ninguna: `closed_days.updated_by` y la API ya no puede modificar `order_item_taxes` |
+| `00017_delivery_rates` | 1.4.5 | El tarifario de envío (ADR-0032): `delivery_settings`, `delivery_rate_tables` y `delivery_rate_bands`; y en `deliveries`, el punto de entrega y cómo se calculó el envío |
 
 El comentario en español del esquema `public` (P-075) no está en una migración sino en `bootstrap/roles.sql`: el
 esquema es del dueño de la base y solo el bootstrap, que corre como superusuario, lo puede comentar.
@@ -770,7 +771,7 @@ siempre. La propina y el envío no entran.
 
 | Tabla | Alcance | Para qué |
 |---|---|---|
-| `delivery_settings` | [S] | Punto de partida y factor de calles |
+| `delivery_settings` | [S] | Factor de calles, distancia máxima y tarifa de lluvia |
 | `delivery_rate_tables` | [S] | Tarifario normal y de lluvia |
 | `delivery_rate_bands` | [S] | Renglones del tarifario |
 | `couriers` | [S] | Repartidor o proveedor externo |
@@ -778,23 +779,27 @@ siempre. La propina y el envío no entran.
 | `delivery_attempts` | [S] | Cada viaje del repartidor para esa entrega |
 | `courier_settlements` | [S] | Quién le paga qué a quién |
 
-**`delivery_settings`:** `origin_lat/origin_lng numeric`, `street_factor_permille int = 1300` (1.3, sin decimales),
-`rain_until timestamptz null` (tarifa de lluvia encendida mientras `now() < rain_until`; nula = apagada),
-`rain_default_minutes int` (cuánto dura encendida si nadie la apaga). La encienden o apagan el cajero o el
-administrador (CU-017); se apaga sola al llegar `rain_until` o a mano. **`delivery_rate_tables`:**
-`kind text CHECK (normal|rain)`, `extra_km_cents cents` (después de la última banda). `UNIQUE (branch_id, kind)`.
-**`delivery_rate_bands`:** `table_id`, `up_to_km int`, `price_cents cents`. `UNIQUE (table_id, up_to_km)`. Los kilómetros
-cobrados son enteros: a partir de medio kilómetro se cobra el siguiente (5.4 → 5, 5.5 → 6). Los valores de El Machín
-están en CU-017.
+**`delivery_settings`** (**creada en la `00017`**; una fila por sucursal): `street_factor_permille int = 1300` (1.3, sin
+decimales), `max_km int null` (distancia máxima; nula = sin límite), `rain_minutes int = 120` (cuánto dura encendida la
+lluvia si nadie la apaga; de 15 a 720), `rain_until timestamptz null` (encendida mientras `now() < rain_until`; nula =
+apagada), `rain_changed_at` y `rain_changed_by` (quién la movió por última vez), `version`. La encienden o apagan el cajero o
+el administrador (CU-017). El **punto de partida** es la ubicación de la sucursal (`branches.lat/lng`), no una columna de aquí.
+
+**`delivery_rate_tables`** (`00017`): `kind text CHECK (normal|rain)`, `extra_km_cents cents` (cada kilómetro después del
+último renglón), `archived_at`. Guardar un tarifario archiva las tablas anteriores y crea otras; hay una vigente por tipo
+(índice único parcial sobre `archived_at IS NULL`). **`delivery_rate_bands`** (`00017`): `table_id`, `up_to_km int`,
+`price_cents cents`. `PK (table_id, up_to_km)`; no se modifican. Los kilómetros cobrados son enteros y al menos uno: a partir
+de medio kilómetro se cobra el siguiente (5.4 → 5, 5.5 → 6). Los valores de El Machín están en CU-017.
 
 **`couriers`:** `name text`, `phone text`, `provider text` (el proveedor externo; después, `own`), `archived_at`.
 
-**`deliveries`** (**creada en la `00015`** con `order_id`, `status`, `address_text` y `address_references`; lo demás llega en
-la 1.4.5 y la 3.4): `order_id → orders` (**una** por orden, `UNIQUE (order_id)`), `status text CHECK (pending|requested|out|
-delivered|failed|cancelled)`, `courier_id → couriers null` (el del intento actual), `address_text text`,
-`address_lat/lng numeric`, `address_notes text` (instantánea del domicilio), `customer_address_id → customer_addresses
-null`, `distance_m int`, `charged_km int`, `rate_kind text CHECK (normal|rain)`, `fee_cents cents` (**lo que se le cobra
-al cliente** por el envío, del tarifario), `delivered_at null`, `version`.
+**`deliveries`** (**creada en la `00015`**; el punto y el cálculo del envío, en la `00017`; las columnas marcadas con † llegan con
+su sesión): `order_id → orders` (**una** por orden, `UNIQUE (order_id)`), `status text CHECK (pending|requested|out|
+delivered|failed|cancelled)`, `courier_id → couriers null` † (el del intento actual), `address_text text`,
+`address_references text` (señas; instantánea del domicilio), `address_lat/lng numeric(9,6) null` (el punto que marcó el
+cliente), `customer_address_id → customer_addresses null` †, `distance_m int null` (metros por calle), `charged_km int null`,
+`rate_kind text null CHECK (normal|rain)`, `delivered_at null` †, `version`. Los tres datos del cálculo van juntos y son nulos
+si el envío quedó por confirmar. **Lo que se le cobra al cliente** por el envío está en `orders.delivery_fee_cents`.
 
 **`delivery_attempts`:** `delivery_id → deliveries`, `attempt int` (`UNIQUE (delivery_id, attempt)`), `courier_id →
 couriers`, `fee_cents cents` (**lo que cobra el repartidor por ese viaje**), `paid_by text CHECK (customer|business)`

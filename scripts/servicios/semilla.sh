@@ -29,7 +29,13 @@ preparar_base
 if [ "$#" -eq 0 ]; then
   set -- --catalog contracts/examples/pricing/el-machin/catalog.json \
     --company "Mariscos El Machín" --branch Matriz --folio MACH \
-    --ordering contracts/examples/ordering/el-machin.json
+    --ordering contracts/examples/ordering/el-machin.json \
+    --delivery contracts/examples/delivery/el-machin.json
+  # La ubicación real del restaurante vive en docs/datos/ (no se sube a git). Si no está, la semilla usa el punto
+  # inventado del ejemplo y lo avisa.
+  if [ -f docs/datos/el-machin-ubicacion.json ]; then
+    set -- "$@" --origin docs/datos/el-machin-ubicacion.json
+  fi
 fi
 echo "Cargando el menú..."
 go run ./backend/cmd/seed "$@"

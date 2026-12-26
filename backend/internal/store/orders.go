@@ -9,6 +9,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype" // Valores que pueden ser nulos.
 	"uuid"
 
+	"github.com/bayalad7/umami/backend/internal/delivery"
 	"github.com/bayalad7/umami/backend/internal/ordering"
 	"github.com/bayalad7/umami/backend/internal/store/sqlcgen"
 )
@@ -111,8 +112,16 @@ func (s *Store) CreateOnlineOrder(ctx context.Context, o ordering.NewOrder) (ord
 			return err
 		}
 		if o.Address != nil {
-			if err := q.CreateDelivery(ctx, sqlcgen.CreateDeliveryParams{CompanyID: o.CompanyID, BranchID: o.BranchID, OrderID: orderID,
-				AddressText: o.Address.Text, AddressReferences: nullableText(o.Address.References)}); err != nil {
+			to := sqlcgen.CreateDeliveryParams{CompanyID: o.CompanyID, BranchID: o.BranchID, OrderID: orderID,
+				AddressText: o.Address.Text, AddressReferences: nullableText(o.Address.References)}
+			if p := o.Address.Location; p != nil {
+				to.AddressLat, to.AddressLng = pgtype.Float8{Float64: p.Lat, Valid: true}, pgtype.Float8{Float64: p.Lng, Valid: true}
+			}
+			// De dónde salió el envío. Si la sucursal no tiene tarifario no hubo cálculo: queda nulo.
+			if d := o.Delivery; d != nil && d.Pending != delivery.NotConfigured {
+				to.DistanceM, to.ChargedKm, to.RateKind = optionalInt(&d.DistanceM), optionalInt(&d.ChargedKm), requiredText(string(d.Rate))
+			}
+			if err := q.CreateDelivery(ctx, to); err != nil {
 				return err
 			}
 		}

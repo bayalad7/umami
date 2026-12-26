@@ -186,6 +186,15 @@ func routeTable() []routeSpec {
 		{Method: "PUT", Path: "/v1/branches/{branch_id}/online-ordering/closed-days/{date}", Access: accessPermission, Permission: identity.PermManageOnlineOrdering, Idempotent: true, handler: withOnlineOrdering(func(h *handlers) http.HandlerFunc { return h.setClosedDay })},
 		{Method: "DELETE", Path: "/v1/branches/{branch_id}/online-ordering/closed-days/{date}", Access: accessPermission, Permission: identity.PermManageOnlineOrdering, Idempotent: true, handler: withOnlineOrdering(func(h *handlers) http.HandlerFunc { return h.removeClosedDay })},
 
+		// Envío a domicilio (contrato 0.10.0, ADR-0032): la cotización es pública; el tarifario pide ManageDelivery y la
+		// tarifa de lluvia, SetRainRate, los dos en la sucursal.
+		{Method: "POST", Path: "/v1/branches/{branch_id}/delivery-quotes", Access: accessPublic, handler: withDelivery(func(h *handlers) http.HandlerFunc { return h.createDeliveryQuote })},
+		{Method: "GET", Path: "/v1/branches/{branch_id}/delivery-settings", Access: accessPermission, Permission: identity.PermManageDelivery, handler: withDelivery(func(h *handlers) http.HandlerFunc { return h.getDeliverySettings })},
+		{Method: "PUT", Path: "/v1/branches/{branch_id}/delivery-settings", Access: accessPermission, Permission: identity.PermManageDelivery, Idempotent: true, handler: withDelivery(func(h *handlers) http.HandlerFunc { return h.saveDeliverySettings })},
+		{Method: "GET", Path: "/v1/branches/{branch_id}/rain-rate", Access: accessPermission, Permission: identity.PermSetRainRate, handler: withDelivery(func(h *handlers) http.HandlerFunc { return h.getRainRate })},
+		{Method: "POST", Path: "/v1/branches/{branch_id}/rain-rate/activate", Access: accessPermission, Permission: identity.PermSetRainRate, Idempotent: true, handler: withDelivery(func(h *handlers) http.HandlerFunc { return h.activateRainRate })},
+		{Method: "POST", Path: "/v1/branches/{branch_id}/rain-rate/deactivate", Access: accessPermission, Permission: identity.PermSetRainRate, Idempotent: true, handler: withDelivery(func(h *handlers) http.HandlerFunc { return h.deactivateRainRate })},
+
 		// Tiempo real (1.5.1).
 		{Method: "POST", Path: "/v1/realtime/tickets", Access: accessSession, Since: "1.5.1"},
 		{Method: "POST", Path: "/v1/tracking/{tracking_token}/realtime-tickets", Access: accessPublic, LimitByIP: true, Since: "1.5.1"},

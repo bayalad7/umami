@@ -1,0 +1,41 @@
+{
+  "method": "PUT",
+  "path": "/v1/branches/{branch_id}/delivery-settings",
+  "status": 200,
+  "content_type": "application/json; charset=utf-8",
+  "body": {
+    "max_km": 8,
+    "normal": {
+      "bands": [
+        {
+          "price_cents": 2500,
+          "up_to_km": 3
+        },
+        {
+          "price_cents": 4500,
+          "up_to_km": 6
+        }
+      ],
+      "extra_km_cents": 1200
+    },
+    "origin": {
+      "lat": 32.5,
+      "lng": -117
+    },
+    "rain": {
+      "bands": [
+        {
+          "price_cents": 4000,
+          "up_to_km": 4
+        },
+        {
+          "price_cents": 6000,
+          "up_to_km": 6
+        }
+      ],
+      "extra_km_cents": 1800
+    },
+    "rain_minutes": 60,
+    "street_factor_permille": 1400
+  }
+}

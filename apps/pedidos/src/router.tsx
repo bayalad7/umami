@@ -14,6 +14,7 @@
  * | `/$slug?producto=<id>` | La misma página con la hoja de un platillo abierta encima (CU-042, ADR-0029 §7) |
  * | `/$slug?paso=pedido` | La misma página con el carrito abierto encima (CU-043, ADR-0031) |
  * | `/$slug?paso=confirmar` | «Confirmar pedido»: cuándo, datos, pago y envío |
+ * | `/$slug?paso=mapa` | El mapa para marcar el domicilio, encima del checkout (CU-044, ADR-0032) |
  * | `/$slug?paso=listo` | El folio de la última orden recibida |
  * | `/$slug?producto=<id>&linea=<id>` | La hoja del platillo para cambiar uno que ya está en el pedido |
  *
@@ -45,7 +46,9 @@ import { useEffect, useRef, useState } from 'react';
 import { findProduct } from './order/cart';
 import { CartSheet } from './order/CartSheet';
 import { CheckoutSheet } from './order/CheckoutSheet';
-import { OrderProvider, useOrder, useSending } from './order/order';
+import { deliveryQuotesKey } from './order/delivery-quote';
+import { MapSheet, type MapStart } from './order/MapSheet';
+import { OrderProvider, useCheckoutForm, useOrder, useSending } from './order/order';
 import { ExpiredSheet, PendingSheet } from './order/PendingSheet';
 import { quotesKey, type QuoteResult } from './order/quote';
 import { ReceivedSheet } from './order/ReceivedSheet';
@@ -79,14 +82,18 @@ const homeRoute = createRoute({
   component: HomeScreen,
 });
 
+/** Los pasos del pedido que puede decir la dirección. */
+const STEPS = ['pedido', 'confirmar', 'mapa', 'listo'] as const;
+type Step = (typeof STEPS)[number];
+
 /** Lo que puede traer la dirección de una página después de `?`: qué hoja está abierta encima del menú. */
 interface StorefrontSearch {
   /** El id del platillo abierto. */
   readonly producto?: string;
   /** Con `producto`: el platillo del pedido que se está cambiando. */
   readonly linea?: string;
-  /** El paso del pedido: el carrito, el checkout o el folio de lo que ya se envió. */
-  readonly paso?: 'pedido' | 'confirmar' | 'listo';
+  /** El paso del pedido: el carrito, el checkout, el mapa o el folio de lo que ya se envió. */
+  readonly paso?: Step;
 }
 
 /** `/$slug`: la página de una sucursal. `$slug` es la parte variable de la dirección. */
@@ -100,9 +107,7 @@ const storefrontRoute = createRoute({
     // `...(condición && { … })`: agrega el campo solo si vino bien; así la dirección no lleva campos vacíos.
     ...(typeof search.producto === 'string' && { producto: search.producto }),
     ...(typeof search.linea === 'string' && { linea: search.linea }),
-    ...((search.paso === 'pedido' || search.paso === 'confirmar' || search.paso === 'listo') && {
-      paso: search.paso,
-    }),
+    ...(STEPS.includes(search.paso as Step) && { paso: search.paso as Step }),
   }),
   loader: async ({ context, params }) => {
     const { api, queryClient } = context;
@@ -156,6 +161,9 @@ function StorefrontRouteComponent() {
   const order = useOrder(data.slug);
   const sending = useSending(data.slug);
   const { pending, expired, received, sendingFrom, expireNow } = sending;
+  const [form, setForm] = useCheckoutForm(data.slug);
+  // Dónde se abre el mapa. Vive en memoria: tras recargar no hay nada escrito que completar, y se ve el checkout.
+  const [mapStart, setMapStart] = useState<MapStart | null>(null);
   const queryClient = useQueryClient();
   // Los horarios no detienen la página: si tardan o fallan, el menú se ve igual y el checkout los vuelve a pedir.
   const { data: slots } = useQuery(slotsQuery(api, data.branch.id));
@@ -208,6 +216,10 @@ function StorefrontRouteComponent() {
   if (step !== undefined && (pending !== null || expired !== null)) step = 'confirmar';
   // «Atrás» después de enviar pasa por el carrito, que quedó vacío: se ve el menú, no «Tu pedido está vacío».
   if (step === 'pedido' && order.lines.length === 0 && sending.justReceived) step = undefined;
+  const { location: restaurant } = data.branch;
+  const showMap = step === 'mapa' && mapStart !== null && restaurant !== null;
+  // El mapa va encima del checkout, que se queda abierto: al cerrarlo, el cliente sigue donde iba.
+  if (step === 'mapa') step = 'confirmar';
   const showReceived = step === 'listo' && received !== null;
   /** Vuelve al menú sin dejar la hoja en el historial: «atrás» no regresa a un pedido que ya se envió. */
   const backToMenu = () => {
@@ -220,7 +232,7 @@ function StorefrontRouteComponent() {
       return;
     }
     if (result?.kind !== 'rejected') return;
-    const { order_slots: newSlots, quote: newQuote } = result.problem;
+    const { order_slots: newSlots, quote: newQuote, delivery_quote: newFee } = result.problem;
     // El rechazo por la hora ya trae los horarios de ahora; con los demás, se vuelven a pedir.
     if (newSlots === undefined)
       void queryClient.invalidateQueries({ queryKey: slotsKey(data.branch.id) });
@@ -232,6 +244,13 @@ function StorefrontRouteComponent() {
       queryClient.removeQueries({ queryKey: quotes, type: 'inactive' });
       const fresh: QuoteResult = { ok: true, totalCents: newQuote.subtotal_cents };
       queryClient.setQueriesData({ queryKey: quotes, type: 'active' }, () => fresh);
+    }
+    // Lo mismo con el envío.
+    const fees = deliveryQuotesKey(data.branch.id);
+    if (newFee === undefined) void queryClient.invalidateQueries({ queryKey: fees });
+    else {
+      queryClient.removeQueries({ queryKey: fees, type: 'inactive' });
+      queryClient.setQueriesData({ queryKey: fees, type: 'active' }, () => newFee);
     }
     void queryClient.invalidateQueries({ queryKey: storefrontKey(data.slug) });
   };
@@ -278,9 +297,25 @@ function StorefrontRouteComponent() {
             api={api}
             page={data}
             onClose={pending === null ? closeSheet : backToMenu}
+            onOpenMap={(start) => {
+              setMapStart(start);
+              openSheet({ paso: 'mapa' });
+            }}
             onSend={(envelope) => void sending.send(api, envelope).then(finish)}
           />
         ))}
+      {showMap && pending === null && (
+        <MapSheet
+          start={mapStart}
+          restaurant={restaurant}
+          onClose={closeSheet}
+          onConfirm={(location) => {
+            setForm({ ...form, location });
+            sending.clearRejection(new Set(['location']));
+            closeSheet();
+          }}
+        />
+      )}
       {showReceived && (
         <ReceivedSheet received={received} onClose={openedInApp ? closeSheet : backToMenu} />
       )}

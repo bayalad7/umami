@@ -34,6 +34,8 @@ El **CU-041** (ver el menú y compartirlo) se escribió en la sesión 1.4.1 con 
 [Referentes](../ux/referentes.md) (P-024) y ADR-0029, junto con su implementación.
 El **CU-042** (armar un platillo) detalla el paso 2 de CU-001 y CU-002; se escribió en la sesión 1.4.2 junto con su
 implementación.
+El **CU-043** (revisar y enviar el pedido, sesión 1.4.4) detalla sus últimos pasos, y el **CU-044** (marcar a dónde se lleva
+y ver el envío, sesión 1.4.5), los pasos 4 y 5 de CU-001; cada uno se escribió junto con su implementación.
 Categorías sin casos todavía: `plataformas/` (fase 3, con el local nuevo).
 
 Los estados y condiciones que mencionan los casos («Recibida», «Abierta», «Sin atender», «Retrasado», «Por cobrar»…) se
@@ -51,6 +53,7 @@ definen en [Estados y transiciones](../conceptos/estados.md); si un caso usa otr
 | [CU-041 · Ver el menú y compartirlo](clientes/cu-041-ver-el-menu-y-compartirlo.md) | Cliente | 1.4 | Flujo feliz | Implementado en la 1.4.1 |
 | [CU-042 · Armar un platillo](clientes/cu-042-armar-un-platillo.md) | Cliente | 1.4 | Flujo feliz | Implementado en la 1.4.2 |
 | [CU-043 · Revisar y enviar el pedido](clientes/cu-043-revisar-y-enviar-el-pedido.md) | Cliente | 1.4 | Flujo feliz | Implementado en la 1.4.4 |
+| [CU-044 · Marcar a dónde se lleva y ver el envío](clientes/cu-044-marcar-a-donde-se-lleva.md) | Cliente | 1.4 | Flujo feliz | Implementado en la 1.4.5 |
 
 ### Pedidos y mostrador
 
@@ -101,7 +104,7 @@ definen en [Estados y transiciones](../conceptos/estados.md); si un caso usa otr
 |---|---|---|---|---|
 | [CU-017 · Mandar la entrega al repartidor del proveedor](reparto/cu-017-mandar-la-entrega-al-repartidor.md) | Cajero (quien atiende los pedidos) | 1.4 (tarifa) y 1.5 (mensaje) | Flujo feliz | Validado con El Machín |
 | [CU-018 · Liquidar con el repartidor](reparto/cu-018-liquidar-con-el-repartidor.md) | Repartidor (del proveedor) y cajero | 1.5 y 2.1 | Flujo feliz | Validado con El Machín |
-| [CU-033 · Envío mal calculado](reparto/cu-033-envio-mal-calculado.md) | Cajero (quien atiende) | 1.4 | Error | Validado con El Machín |
+| [CU-033 · Envío mal calculado](reparto/cu-033-envio-mal-calculado.md) | Cajero (quien atiende) | 1.5 | Error | Validado con El Machín |
 | [CU-039 · Entrega que no se pudo hacer](reparto/cu-039-entrega-que-no-se-pudo-hacer.md) | Cajero (quien atiende los pedidos) | 1.5 | Error | Validado con El Machín |
 
 ### Facturación

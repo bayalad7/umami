@@ -1,0 +1,385 @@
+{
+  "description": "Mariscos El Machín: el tarifario del proveedor de reparto (CU-017), sin distancia máxima. El origen es un punto inventado con números redondos, no el domicilio del restaurante.",
+  "timezone": "America/Mexico_City",
+  "day_start": "05:00",
+  "origin": {
+    "lat": 20,
+    "lng": -104
+  },
+  "settings": {
+    "street_factor_permille": 1300,
+    "max_km": null,
+    "rain_minutes": 120,
+    "normal": {
+      "bands": [
+        {
+          "up_to_km": 5,
+          "price_cents": 4000
+        },
+        {
+          "up_to_km": 6,
+          "price_cents": 5000
+        },
+        {
+          "up_to_km": 7,
+          "price_cents": 6000
+        },
+        {
+          "up_to_km": 8,
+          "price_cents": 7000
+        },
+        {
+          "up_to_km": 9,
+          "price_cents": 8000
+        },
+        {
+          "up_to_km": 10,
+          "price_cents": 9000
+        },
+        {
+          "up_to_km": 11,
+          "price_cents": 10500
+        },
+        {
+          "up_to_km": 12,
+          "price_cents": 11500
+        },
+        {
+          "up_to_km": 13,
+          "price_cents": 12500
+        },
+        {
+          "up_to_km": 14,
+          "price_cents": 13500
+        },
+        {
+          "up_to_km": 15,
+          "price_cents": 14500
+        },
+        {
+          "up_to_km": 16,
+          "price_cents": 15500
+        }
+      ],
+      "extra_km_cents": 1000
+    },
+    "rain": {
+      "bands": [
+        {
+          "up_to_km": 2,
+          "price_cents": 5000
+        },
+        {
+          "up_to_km": 5,
+          "price_cents": 5500
+        },
+        {
+          "up_to_km": 6,
+          "price_cents": 6500
+        },
+        {
+          "up_to_km": 7,
+          "price_cents": 8000
+        },
+        {
+          "up_to_km": 8,
+          "price_cents": 9500
+        },
+        {
+          "up_to_km": 9,
+          "price_cents": 11000
+        },
+        {
+          "up_to_km": 10,
+          "price_cents": 12500
+        },
+        {
+          "up_to_km": 11,
+          "price_cents": 14500
+        },
+        {
+          "up_to_km": 12,
+          "price_cents": 16000
+        },
+        {
+          "up_to_km": 13,
+          "price_cents": 17500
+        },
+        {
+          "up_to_km": 14,
+          "price_cents": 19000
+        },
+        {
+          "up_to_km": 15,
+          "price_cents": 20500
+        },
+        {
+          "up_to_km": 16,
+          "price_cents": 22000
+        }
+      ],
+      "extra_km_cents": 1500
+    }
+  },
+  "fees": [
+    {
+      "distance_m": 0,
+      "charged_km": 1,
+      "normal_cents": 4000,
+      "rain_cents": 5000,
+      "why": "En la puerta: se cobra al menos un kilómetro"
+    },
+    {
+      "distance_m": 1499,
+      "charged_km": 1,
+      "normal_cents": 4000,
+      "rain_cents": 5000,
+      "why": "Un metro antes de medio kilómetro"
+    },
+    {
+      "distance_m": 2000,
+      "charged_km": 2,
+      "normal_cents": 4000,
+      "rain_cents": 5000,
+      "why": "El renglón de 2 km solo existe con lluvia"
+    },
+    {
+      "distance_m": 2499,
+      "charged_km": 2,
+      "normal_cents": 4000,
+      "rain_cents": 5000
+    },
+    {
+      "distance_m": 2500,
+      "charged_km": 3,
+      "normal_cents": 4000,
+      "rain_cents": 5500,
+      "why": "Medio kilómetro justo ya cobra el siguiente"
+    },
+    {
+      "distance_m": 5000,
+      "charged_km": 5,
+      "normal_cents": 4000,
+      "rain_cents": 5500
+    },
+    {
+      "distance_m": 5400,
+      "charged_km": 5,
+      "normal_cents": 4000,
+      "rain_cents": 5500,
+      "why": "5.4 km se cobran como 5"
+    },
+    {
+      "distance_m": 5499,
+      "charged_km": 5,
+      "normal_cents": 4000,
+      "rain_cents": 5500
+    },
+    {
+      "distance_m": 5500,
+      "charged_km": 6,
+      "normal_cents": 5000,
+      "rain_cents": 6500,
+      "why": "5.5 km se cobran como 6"
+    },
+    {
+      "distance_m": 7000,
+      "charged_km": 7,
+      "normal_cents": 6000,
+      "rain_cents": 8000
+    },
+    {
+      "distance_m": 8000,
+      "charged_km": 8,
+      "normal_cents": 7000,
+      "rain_cents": 9500
+    },
+    {
+      "distance_m": 9000,
+      "charged_km": 9,
+      "normal_cents": 8000,
+      "rain_cents": 11000
+    },
+    {
+      "distance_m": 10000,
+      "charged_km": 10,
+      "normal_cents": 9000,
+      "rain_cents": 12500
+    },
+    {
+      "distance_m": 11000,
+      "charged_km": 11,
+      "normal_cents": 10500,
+      "rain_cents": 14500
+    },
+    {
+      "distance_m": 12000,
+      "charged_km": 12,
+      "normal_cents": 11500,
+      "rain_cents": 16000
+    },
+    {
+      "distance_m": 13000,
+      "charged_km": 13,
+      "normal_cents": 12500,
+      "rain_cents": 17500
+    },
+    {
+      "distance_m": 14000,
+      "charged_km": 14,
+      "normal_cents": 13500,
+      "rain_cents": 19000
+    },
+    {
+      "distance_m": 15000,
+      "charged_km": 15,
+      "normal_cents": 14500,
+      "rain_cents": 20500
+    },
+    {
+      "distance_m": 16000,
+      "charged_km": 16,
+      "normal_cents": 15500,
+      "rain_cents": 22000
+    },
+    {
+      "distance_m": 16400,
+      "charged_km": 16,
+      "normal_cents": 15500,
+      "rain_cents": 22000,
+      "why": "16.4 km todavía es el último renglón"
+    },
+    {
+      "distance_m": 16500,
+      "charged_km": 17,
+      "normal_cents": 16500,
+      "rain_cents": 23500,
+      "why": "El primer kilómetro extra"
+    },
+    {
+      "distance_m": 18000,
+      "charged_km": 18,
+      "normal_cents": 17500,
+      "rain_cents": 25000,
+      "why": "Dos kilómetros extra: $155 + 2 × $10 y $220 + 2 × $15"
+    },
+    {
+      "distance_m": 200499,
+      "charged_km": 200,
+      "normal_cents": 199500,
+      "rain_cents": 298000,
+      "why": "Lo más lejos que tiene precio sin distancia máxima: $155 + 184 × $10 y $220 + 184 × $15"
+    },
+    {
+      "distance_m": 200500,
+      "charged_km": 201,
+      "normal_cents": null,
+      "rain_cents": null,
+      "why": "Más de 200 km es un punto mal marcado: queda por confirmar"
+    }
+  ],
+  "locations": [
+    {
+      "id": "north",
+      "why": "0.01 grados al norte son 1 112 m en línea recta; por 1.3, 1 446 m",
+      "to": {
+        "lat": 20.01,
+        "lng": -104
+      },
+      "distance_m": 1446,
+      "charged_km": 1
+    },
+    {
+      "id": "same-place",
+      "why": "El mismo punto",
+      "to": {
+        "lat": 20,
+        "lng": -104
+      },
+      "distance_m": 0,
+      "charged_km": 1
+    },
+    {
+      "id": "south",
+      "why": "Al sur la distancia no sale negativa",
+      "to": {
+        "lat": 19.95,
+        "lng": -104
+      },
+      "distance_m": 7228,
+      "charged_km": 7
+    },
+    {
+      "id": "east",
+      "why": "A 20 grados de latitud, un grado de longitud mide menos que uno de latitud",
+      "to": {
+        "lat": 20,
+        "lng": -103.97
+      },
+      "distance_m": 4076,
+      "charged_km": 4
+    },
+    {
+      "id": "diagonal",
+      "why": "Al norte y al oeste a la vez",
+      "to": {
+        "lat": 20.03,
+        "lng": -104.04
+      },
+      "distance_m": 6951,
+      "charged_km": 7
+    },
+    {
+      "id": "far-away",
+      "why": "Sin distancia máxima, un punto lejano también tiene precio",
+      "to": {
+        "lat": 20.2,
+        "lng": -104
+      },
+      "distance_m": 28911,
+      "charged_km": 29
+    }
+  ],
+  "rates": [
+    {
+      "id": "never-on",
+      "why": "Nadie encendió la lluvia",
+      "now": "2026-12-24T19:00:00Z",
+      "rain_until": null,
+      "date": "2026-12-24",
+      "expected": "normal"
+    },
+    {
+      "id": "on",
+      "why": "Encendida, para hoy",
+      "now": "2026-12-24T19:00:00Z",
+      "rain_until": "2026-12-24T20:00:00Z",
+      "date": "2026-12-24",
+      "expected": "rain"
+    },
+    {
+      "id": "last-second",
+      "why": "Un segundo antes de su hora todavía aplica",
+      "now": "2026-12-24T19:59:59Z",
+      "rain_until": "2026-12-24T20:00:00Z",
+      "date": "2026-12-24",
+      "expected": "rain"
+    },
+    {
+      "id": "turned-off-by-itself",
+      "why": "A su hora en punto ya no aplica, sin que nadie la apague",
+      "now": "2026-12-24T20:00:00Z",
+      "rain_until": "2026-12-24T20:00:00Z",
+      "date": "2026-12-24",
+      "expected": "normal"
+    },
+    {
+      "id": "another-day",
+      "why": "Un pedido para mañana paga la tarifa normal aunque hoy llueva",
+      "now": "2026-12-24T19:00:00Z",
+      "rain_until": "2026-12-24T20:00:00Z",
+      "date": "2026-12-25",
+      "expected": "normal"
+    }
+  ]
+}

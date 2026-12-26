@@ -1,7 +1,7 @@
 # CU-043 · Revisar y enviar el pedido
 
 - **Rol:** Cliente · **Canal / modalidad:** web / recoger y domicilio · **Sprint:** 1.4 · **Estado:** Implementado en la
-  1.4.4
+  1.4.4; el envío a domicilio, en la 1.4.5
 
 ## Situación
 
@@ -14,7 +14,7 @@ los últimos pasos de CU-001 y CU-002. Muchas veces tiene mala señal o deja el 
 2. Cambia cantidades, toca «Cambiar» para abrir un platillo con lo que ya había elegido, o quita alguno.
 3. Si quiere, agrega un extra con un toque (tostadas, un refresco).
 4. Toca «Continuar». Elige recoger o a domicilio, el día y la hora, y cómo paga; escribe su nombre, su teléfono y, a
-   domicilio, su dirección.
+   domicilio, su dirección y, si quiere, el punto en el mapa (CU-044).
 5. Toca «Enviar pedido · $660.00». Ve su folio.
 
 ## Reglas
@@ -24,8 +24,9 @@ los últimos pasos de CU-001 y CU-002. Muchas veces tiene mala señal o deja el 
   entrega. Si cambió, se enseñan los dos totales y el cliente vuelve a confirmar.
 - **Lo que no tiene alternativa se elige solo** (una modalidad, una forma de pago), y «Lo antes posible» si se puede.
 - **Los días y horas son los del servidor.** Si un día falta, se dice por qué: cerrado, ya no quedan horas o pasó el corte.
-- **A domicilio**, el envío dice «Por confirmar» hasta que exista el tarifario (1.4.5).
-- **Sus datos no se guardan** en el dispositivo, salvo mientras un envío no tiene respuesta.
+- **A domicilio**, ve cuánto cuesta el envío si marca su domicilio en el mapa; si no, dice «Por confirmar» (CU-044).
+- **Sus datos no se guardan** en el dispositivo, salvo mientras un envío no tiene respuesta y los domicilios que pida recordar
+  (CU-044).
 
 ## Qué puede salir mal
 
@@ -51,5 +52,6 @@ los últimos pasos de CU-001 y CU-002. Muchas veces tiene mala señal o deja el 
 - `CheckoutSheet.test.tsx`: lo que se manda, cada rechazo del servidor y el envío sin respuesta: tres intentos, una recarga y
   siempre la misma llave y el mismo contenido.
 - `sending.test.ts`: cuánto dura un envío pendiente y qué se borra del dispositivo.
+- `delivery.test.tsx`: el envío a domicilio (CU-044).
 - `slots.test.ts`: el corte, los cierres y la madrugada, en palabras.
 - Los casos de `contracts/examples/ordering/`: por qué falta cada día, en dos negocios.

@@ -16,6 +16,8 @@ import (
 	"unicode" // unicode.IsSpace y unicode.IsControl: qué caracteres no caben en una dirección.
 
 	"uuid" // Ids.
+
+	"github.com/bayalad7/umami/backend/internal/delivery" // La ubicación de la sucursal.
 )
 
 // Los límites de una dirección pública. Son los mismos del CHECK de branches.slug (migración 00013) y del contrato
@@ -159,6 +161,8 @@ type Page struct {
 	Brand     Brand
 	// BranchName, Address y Phone son de la sucursal; Address y Phone son "" si no los tiene.
 	BranchName, Address, Phone string
+	// Location es dónde está la sucursal, para abrir ahí el mapa del envío (ADR-0032); nil si no se ha capturado.
+	Location *delivery.Point
 	// Others son las otras sucursales del restaurante con página (Slug nunca nil), por nombre.
 	Others []BranchSlug
 }

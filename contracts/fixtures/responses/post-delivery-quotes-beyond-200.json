@@ -1,0 +1,15 @@
+{
+  "method": "POST",
+  "path": "/v1/branches/{branch_id}/delivery-quotes",
+  "status": 200,
+  "content_type": "application/json; charset=utf-8",
+  "body": {
+    "business_date": "2026-12-02",
+    "charged_km": 9,
+    "currency": "MXN",
+    "distance_m": 9341,
+    "fee_cents": null,
+    "pending_reason": "beyond_max_distance",
+    "rate": "normal"
+  }
+}

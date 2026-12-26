@@ -2,8 +2,10 @@
 package main
 
 import (
-	"bytes"   // bytes.Buffer: guardar el reporte para revisarlo.
-	"io"      // io.Discard.
+	"bytes" // bytes.Buffer: guardar el reporte para revisarlo.
+	"io"    // io.Discard.
+	"os"    // Escribir el punto de partida de una prueba.
+	"path/filepath"
 	"strings" // strings.Contains.
 	"testing" // Pruebas de Go.
 
@@ -33,6 +35,12 @@ func TestSeedRefusesIncompleteArguments(t *testing.T) {
 			"--folio", "MACH", "--ordering", "../../../contracts/examples/pricing/el-machin/catalog.json"}, "no trae settings"},
 		{"horarios que no caben en el día de la sucursal", []string{"--catalog", "../../../contracts/examples/pricing/el-machin/catalog.json", "--company", "X",
 			"--folio", "MACH", "--day-start", "14:00", "--ordering", "../../../contracts/examples/ordering/el-machin.json"}, "tienen problemas"},
+		{"punto de partida sin tarifario", []string{"--catalog", "x.json", "--company", "X", "--origin", "x.json"}, "va junto con --delivery"},
+		{"tarifario de un archivo que no lo trae", []string{"--catalog", "../../../contracts/examples/pricing/el-machin/catalog.json", "--company", "X",
+			"--folio", "MACH", "--delivery", "../../../contracts/examples/pricing/el-machin/catalog.json"}, "no trae settings"},
+		{"punto de partida de un archivo que no lo trae", []string{"--catalog", "../../../contracts/examples/pricing/el-machin/catalog.json", "--company", "X",
+			"--folio", "MACH", "--delivery", "../../../contracts/examples/delivery/el-machin.json", "--origin", "../../../contracts/examples/pricing/el-machin/catalog.json"},
+			"no trae el punto de partida"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -102,16 +110,36 @@ func TestSeedLoadsElMachinIntoTheDatabase(t *testing.T) {
 	err := run([]string{"--catalog", "../../../contracts/examples/pricing/el-machin/catalog.json",
 		"--company", "Mariscos El Machín", "--branch", "Matriz", "--folio", "MACH",
 		"--slug", "mariscos-el-machin", "--brand-color", "#0E7490",
-		"--ordering", "../../../contracts/examples/ordering/el-machin.json"}, env, &out)
+		"--ordering", "../../../contracts/examples/ordering/el-machin.json",
+		"--delivery", "../../../contracts/examples/delivery/el-machin.json"}, env, &out)
 	if err != nil {
 		t.Fatal(err)
 	}
 	for _, want := range []string{"Mariscos El Machín", `Sucursal "Matriz" (folio MACH)`, "16 productos", "77 reglas", "3 estaciones",
 		"versión del menú 1", "Página de pedidos: /mariscos-el-machin", `color "#0e7490"`,
-		"Pedidos en línea: 6 horarios y 5 formas de pago"} {
+		"Pedidos en línea: 6 horarios y 5 formas de pago", "renglones en el tarifario", "punto de partida INVENTADO"} {
 		if !strings.Contains(out.String(), want) {
 			t.Errorf("el reporte no dice %q:\n%s", want, out.String())
 		}
+	}
+
+	// Con --origin, el punto de partida es el de ese archivo, y el reporte dice de dónde salió sin escribirlo.
+	originFile := filepath.Join(t.TempDir(), "origen.json")
+	if err := os.WriteFile(originFile, []byte(`{"nota":"inventado","lat":32.5,"lng":-117}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	out.Reset()
+	if err := run([]string{"--catalog", "../../../contracts/examples/pricing/taqueria/catalog.json", "--company", "Taquería con reparto",
+		"--delivery", "../../../contracts/examples/delivery/taqueria.json", "--origin", originFile}, env, &out); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out.String(), "punto de partida el de "+originFile) || strings.Contains(out.String(), "32.5") {
+		t.Errorf("con --origin, el reporte dice:\n%s", out.String())
+	}
+	var located int
+	if err := db.Admin.QueryRow(t.Context(), `SELECT count(*) FROM branches b JOIN delivery_rate_tables r ON r.branch_id = b.id AND r.kind = 'normal'
+		WHERE b.lat = 32.5 AND b.lng = -117`).Scan(&located); err != nil || located != 2 {
+		t.Errorf("sucursales con su tarifario y su punto = %d, se esperaban 2 (%v)", located, err)
 	}
 
 	// La taquería trae dos sucursales: cada una con la llave al final de la dirección.

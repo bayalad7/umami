@@ -139,6 +139,17 @@ sucursal (ADR-0030): lee el campo `settings` del archivo y lo revisa con las mis
 argumentos ya lo pone para El Machín. Una empresa cargada antes no tiene horarios: se ponen por la API
 (`PUT /v1/branches/{id}/online-ordering`) o se carga otra vez el menú en una empresa nueva.
 
+Desde la 1.4.5, el **tarifario de envío** (ADR-0032):
+
+| Opción | Qué hace |
+|---|---|
+| `--delivery contracts/examples/delivery/el-machin.json` | Pone el tarifario del archivo (`settings`) y la ubicación de cada sucursal, de donde sale el reparto. |
+| `--origin docs/datos/<archivo>.json` | La ubicación real (`{"lat": …, "lng": …}`); va junto con `--delivery`. Sin ella se usa el punto inventado del ejemplo y la semilla lo avisa. |
+
+`semilla.sh` sin argumentos ya pone los dos para El Machín, y usa `docs/datos/el-machin-ubicacion.json` si existe. La
+ubicación real nunca se escribe en el repositorio y la semilla no la imprime. Una empresa cargada antes no tiene tarifario: se
+pone por la API (`PUT /v1/branches/{id}/delivery-settings`).
+
 ### Cargar datos ficticios (para ver qué guarda Umami)
 
 `scripts/servicios/datos-ficticios.sh` crea empresas y personal inventados y recorre los flujos reales de la API, así
@@ -334,14 +345,14 @@ go test ./backend/internal/store -run TestSchemaSnapshot -update
 El SQL completo, con el código de cada función, está en `backend/internal/store/schema/schema.sql`. El **diseño**
 (lo que se quiere, también lo que falta) vive en [Modelo de datos](../../conceptos/modelo-de-datos.md).
 
-**Última migración aplicada:** `00016_ordering_review.sql`. **Extensiones:** `plpgsql` 1.0.
+**Última migración aplicada:** `00017_delivery_rates.sql`. **Extensiones:** `plpgsql` 1.0.
 
 ### Resumen por esquema
 
 | Esquema | Dueño | Tablas | Funciones | Procedimientos | Para qué |
 |---|---|---|---|---|---|
 | `auth` | `umami_owner` | 0 | 31 | 0 | Funciones SECURITY DEFINER de la autenticación: la única puerta para leer credenciales y sesiones antes de saber la empresa (ADR-0026, ADR-0011). Cada función hace una sola cosa; la lógica está en Go. |
-| `public` | `pg_database_owner` | 46 | 3 | 0 | Las tablas de negocio de Umami (empresas, sucursales, personal, catálogo…) con Row Level Security por empresa, y los catálogos del SAT. Las funciones de la autenticación viven en el esquema auth. |
+| `public` | `pg_database_owner` | 49 | 3 | 0 | Las tablas de negocio de Umami (empresas, sucursales, personal, catálogo…) con Row Level Security por empresa, y los catálogos del SAT. Las funciones de la autenticación viven en el esquema auth. |
 
 Vistas: ninguna. Triggers: ninguno. Tipos propios (enumerados o dominios): 0. Secuencias: 1 (los ids son UUIDv7).
 
@@ -401,7 +412,10 @@ Sin tablas.
 | `closed_days` | forzado | Días en que una sucursal no recibe pedidos en línea (festivos y cierres). No cancela las órdenes ya recibidas para ese día. RLS por empresa. |
 | `companies` | forzado | Empresa (cliente de Umami): la raíz de la separación de datos. Cada fila de negocio pertenece a una empresa. RLS: solo se ve la empresa declarada en la transacción. |
 | `currencies` | no | Catálogo c_Moneda del SAT (CFDI 4.0): monedas en las que puede operar una sucursal. Global, sin RLS; se actualiza con una migración nueva cuando el SAT publica otra versión. |
-| `deliveries` | forzado | La entrega de una orden a domicilio, una por orden. Hoy guarda a dónde va; la ubicación, la distancia y la tarifa llegan en la 1.4.5 y el repartidor en la 3.4. Trae datos personales (domicilio). RLS por empresa. |
+| `deliveries` | forzado | La entrega de una orden a domicilio, una por orden: a dónde va y cómo se calculó su envío (el importe es orders.delivery_fee_cents). El repartidor llega en la 3.4. Trae datos personales (domicilio y ubicación). RLS por empresa. |
+| `delivery_rate_bands` | forzado | Un renglón del tarifario: hasta tantos kilómetros, tanto. No cambia: cambiar un precio guarda otra tabla. RLS por empresa. |
+| `delivery_rate_tables` | forzado | Una tabla del tarifario de envío de una sucursal: la normal o la de lluvia. Al guardar otra, la anterior se archiva con sus renglones. RLS por empresa. |
+| `delivery_settings` | forzado | Cómo cobra el envío una sucursal, una fila por sucursal; sin fila, valen los valores de fábrica y todo envío queda por confirmar (ADR-0032). Los precios están en delivery_rate_tables y el punto de partida, en branches.lat y lng. RLS por empresa. |
 | `device_pairing_codes` | forzado | Códigos de emparejamiento de un solo uso (10 minutos, ADR-0026 §5). Solo su huella. RLS forzado con política solo para umami_owner: se canjean antes de saber la empresa, por las funciones de auth. |
 | `device_stations` | forzado | Qué estaciones muestra una pantalla de cocina o de barra; una pantalla puede mostrar varias (CU-009). RLS por empresa. |
 | `devices` | forzado | Dispositivo registrado en una sucursal (tablet, pantalla de cocina, caja, celular). El personal entra en él con su PIN (CU-023). RLS por empresa. |
@@ -863,7 +877,7 @@ Catálogo c_Moneda del SAT (CFDI 4.0): monedas en las que puede operar una sucur
 
 #### `public.deliveries`
 
-La entrega de una orden a domicilio, una por orden. Hoy guarda a dónde va; la ubicación, la distancia y la tarifa llegan en la 1.4.5 y el repartidor en la 3.4. Trae datos personales (domicilio). RLS por empresa.
+La entrega de una orden a domicilio, una por orden: a dónde va y cómo se calculó su envío (el importe es orders.delivery_fee_cents). El repartidor llega en la 3.4. Trae datos personales (domicilio y ubicación). RLS por empresa.
 
 | Columna | Tipo | Nula | Por omisión | Qué guarda |
 |---|---|---|---|---|
@@ -876,15 +890,122 @@ La entrega de una orden a domicilio, una por orden. Hoy guarda a dónde va; la u
 | `address_references` | `text` | sí | — | Señas para encontrarlo («portón azul»), hasta 200 caracteres; nulas si no hay. Dato personal. |
 | `created_at` | `timestamp with time zone` | no | `now()` | Cuándo se creó la fila (UTC). |
 | `updated_at` | `timestamp with time zone` | no | `now()` | Última modificación de la fila (UTC). |
+| `address_lat` | `numeric(9,6)` | sí | — | Latitud que marcó el cliente en el mapa (WGS 84, grados); nula junto con address_lng si no la marcó. Dato personal. |
+| `address_lng` | `numeric(9,6)` | sí | — | Longitud que marcó el cliente en el mapa (WGS 84, grados). Dato personal. |
+| `distance_m` | `integer` | sí | — | Metros por calle con que se calculó el envío: la línea recta por el factor de calles. Nulo si no se pudo calcular. |
+| `charged_km` | `integer` | sí | — | Kilómetros cobrados. Nulo si no se pudo calcular. |
+| `rate_kind` | `text` | sí | — | Tarifa que aplicó al pedir: normal o rain (lluvia). Nula si no se pudo calcular. |
 
 **Restricciones:**
 
+- `deliveries_address_lat_check`: `CHECK (((address_lat >= ('-90'::integer)::numeric) AND (address_lat <= (90)::numeric)))`
+- `deliveries_address_lng_check`: `CHECK (((address_lng >= ('-180'::integer)::numeric) AND (address_lng <= (180)::numeric)))`
 - `deliveries_address_references_check`: `CHECK (((address_references <> ''::text) AND (char_length(address_references) <= 200)))`
 - `deliveries_address_text_check`: `CHECK (((address_text <> ''::text) AND (char_length(address_text) <= 300)))`
+- `deliveries_charged_km_check`: `CHECK ((charged_km >= 1))`
 - `deliveries_company_id_branch_id_order_id_fkey`: `FOREIGN KEY (company_id, branch_id, order_id) REFERENCES orders(company_id, branch_id, id)`
+- `deliveries_distance_m_check`: `CHECK ((distance_m >= 0))`
+- `deliveries_location_check`: `CHECK (((address_lat IS NULL) = (address_lng IS NULL)))`
 - `deliveries_order_id_key`: `UNIQUE (order_id)`
 - `deliveries_pkey`: `PRIMARY KEY (id)`
+- `deliveries_quote_check`: `CHECK ((((distance_m IS NULL) = (charged_km IS NULL)) AND ((distance_m IS NULL) = (rate_kind IS NULL)) AND ((distance_m IS NULL) OR (address_lat IS NOT NULL))))`
+- `deliveries_rate_kind_check`: `CHECK ((rate_kind = ANY (ARRAY['normal'::text, 'rain'::text])))`
 - `deliveries_status_check`: `CHECK ((status = ANY (ARRAY['pending'::text, 'requested'::text, 'out'::text, 'delivered'::text, 'failed'::text, 'cancelled'::text])))`
+
+**Políticas de RLS:**
+
+- `company_isolation` (permissive, ALL, para public): usa `(company_id = current_company_id())`; al escribir, `(company_id = current_company_id())`
+
+**Dueño:** `umami_owner`. **Permisos:** `umami_app`: INSERT, SELECT, UPDATE.
+
+#### `public.delivery_rate_bands`
+
+Un renglón del tarifario: hasta tantos kilómetros, tanto. No cambia: cambiar un precio guarda otra tabla. RLS por empresa.
+
+| Columna | Tipo | Nula | Por omisión | Qué guarda |
+|---|---|---|---|---|
+| `company_id` | `uuid` | no | — | Empresa (companies.id). |
+| `branch_id` | `uuid` | no | — | La sucursal (branches.id, de la misma empresa). |
+| `table_id` | `uuid` | no | — | La tabla a la que pertenece (delivery_rate_tables.id). |
+| `up_to_km` | `integer` | no | — | Hasta cuántos kilómetros cobrados aplica; empieza donde termina el renglón anterior. |
+| `price_cents` | `bigint` | no | — | Precio del envío en centavos. |
+
+**Restricciones:**
+
+- `delivery_rate_bands_company_id_branch_id_table_id_fkey`: `FOREIGN KEY (company_id, branch_id, table_id) REFERENCES delivery_rate_tables(company_id, branch_id, id)`
+- `delivery_rate_bands_pkey`: `PRIMARY KEY (table_id, up_to_km)`
+- `delivery_rate_bands_price_cents_check`: `CHECK (((price_cents >= 0) AND (price_cents <= 1000000)))`
+- `delivery_rate_bands_up_to_km_check`: `CHECK (((up_to_km >= 1) AND (up_to_km <= 200)))`
+
+**Políticas de RLS:**
+
+- `company_isolation` (permissive, ALL, para public): usa `(company_id = current_company_id())`; al escribir, `(company_id = current_company_id())`
+
+**Dueño:** `umami_owner`. **Permisos:** `umami_app`: INSERT, SELECT.
+
+#### `public.delivery_rate_tables`
+
+Una tabla del tarifario de envío de una sucursal: la normal o la de lluvia. Al guardar otra, la anterior se archiva con sus renglones. RLS por empresa.
+
+| Columna | Tipo | Nula | Por omisión | Qué guarda |
+|---|---|---|---|---|
+| `id` | `uuid` | no | `uuidv7()` | Identificador de la tabla (UUIDv7). |
+| `company_id` | `uuid` | no | — | Empresa (companies.id). |
+| `branch_id` | `uuid` | no | — | La sucursal (branches.id, de la misma empresa). |
+| `kind` | `text` | no | — | Tarifa: normal o rain (la de lluvia, que se enciende cuando el proveedor la pide, CU-017). |
+| `extra_km_cents` | `bigint` | no | — | Centavos que se suman por cada kilómetro después del último renglón. |
+| `archived_at` | `timestamp with time zone` | sí | — | Cuándo se reemplazó por otra; nulo si está vigente. |
+| `created_at` | `timestamp with time zone` | no | `now()` | Cuándo se creó la fila (UTC). |
+| `created_by` | `uuid` | sí | — | Quién la guardó (users.id); nulo si lo hizo la semilla o el sistema. |
+
+**Restricciones:**
+
+- `delivery_rate_tables_company_id_branch_id_fkey`: `FOREIGN KEY (company_id, branch_id) REFERENCES branches(company_id, id)`
+- `delivery_rate_tables_company_id_branch_id_id_key`: `UNIQUE (company_id, branch_id, id)`
+- `delivery_rate_tables_created_by_fkey`: `FOREIGN KEY (created_by) REFERENCES users(id)`
+- `delivery_rate_tables_extra_km_cents_check`: `CHECK (((extra_km_cents >= 0) AND (extra_km_cents <= 1000000)))`
+- `delivery_rate_tables_kind_check`: `CHECK ((kind = ANY (ARRAY['normal'::text, 'rain'::text])))`
+- `delivery_rate_tables_pkey`: `PRIMARY KEY (id)`
+
+**Índices:**
+
+- `CREATE UNIQUE INDEX delivery_rate_tables_current_key ON public.delivery_rate_tables USING btree (branch_id, kind) WHERE (archived_at IS NULL)`
+
+**Políticas de RLS:**
+
+- `company_isolation` (permissive, ALL, para public): usa `(company_id = current_company_id())`; al escribir, `(company_id = current_company_id())`
+
+**Dueño:** `umami_owner`. **Permisos:** `umami_app`: INSERT, SELECT, UPDATE.
+
+#### `public.delivery_settings`
+
+Cómo cobra el envío una sucursal, una fila por sucursal; sin fila, valen los valores de fábrica y todo envío queda por confirmar (ADR-0032). Los precios están en delivery_rate_tables y el punto de partida, en branches.lat y lng. RLS por empresa.
+
+| Columna | Tipo | Nula | Por omisión | Qué guarda |
+|---|---|---|---|---|
+| `company_id` | `uuid` | no | — | Empresa de la sucursal (companies.id). |
+| `branch_id` | `uuid` | no | — | La sucursal (branches.id, de la misma empresa). |
+| `street_factor_permille` | `integer` | no | `1300` | Por cuánto se multiplica la línea recta para estimar la distancia por calle, en milésimos (de fábrica, 1300 = 1.3). |
+| `max_km` | `integer` | sí | — | Hasta cuántos kilómetros cobrados tiene precio el envío; más lejos queda por confirmar. Nulo = sin distancia máxima propia (nunca más de 200 km). |
+| `rain_minutes` | `integer` | no | `120` | Minutos que dura encendida la tarifa de lluvia si nadie la apaga (de fábrica, 120). |
+| `rain_until` | `timestamp with time zone` | sí | — | A qué hora deja de aplicar la tarifa de lluvia (UTC); nulo si está apagada. Una hora que ya pasó también es apagada. |
+| `rain_changed_at` | `timestamp with time zone` | sí | — | Cuándo se encendió o apagó la lluvia por última vez (UTC); nulo si nunca. |
+| `rain_changed_by` | `uuid` | sí | — | Quién la encendió o apagó por última vez (users.id); nulo si nunca o si fue el sistema. |
+| `version` | `integer` | no | `0` | Cuántas veces se guardó el tarifario. Es el ETag con que dos personas no se pisan; encender o apagar la lluvia no la cambia. |
+| `created_at` | `timestamp with time zone` | no | `now()` | Cuándo se creó la fila (UTC). |
+| `updated_at` | `timestamp with time zone` | no | `now()` | Última vez que se guardó el tarifario (UTC). |
+| `updated_by` | `uuid` | sí | — | Quién lo guardó (users.id); nulo si lo hizo la semilla o el sistema. |
+
+**Restricciones:**
+
+- `delivery_settings_company_id_branch_id_fkey`: `FOREIGN KEY (company_id, branch_id) REFERENCES branches(company_id, id)`
+- `delivery_settings_max_km_check`: `CHECK (((max_km >= 1) AND (max_km <= 200)))`
+- `delivery_settings_pkey`: `PRIMARY KEY (branch_id)`
+- `delivery_settings_rain_changed_by_fkey`: `FOREIGN KEY (rain_changed_by) REFERENCES users(id)`
+- `delivery_settings_rain_minutes_check`: `CHECK (((rain_minutes >= 15) AND (rain_minutes <= 720)))`
+- `delivery_settings_street_factor_permille_check`: `CHECK (((street_factor_permille >= 1000) AND (street_factor_permille <= 3000)))`
+- `delivery_settings_updated_by_fkey`: `FOREIGN KEY (updated_by) REFERENCES users(id)`
+- `delivery_settings_version_check`: `CHECK ((version >= 0))`
 
 **Políticas de RLS:**
 

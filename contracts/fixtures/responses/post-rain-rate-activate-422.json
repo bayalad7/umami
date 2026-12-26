@@ -1,0 +1,15 @@
+{
+  "method": "POST",
+  "path": "/v1/branches/{branch_id}/rain-rate/activate",
+  "status": 422,
+  "content_type": "application/problem+json",
+  "body": {
+    "code": "RAIN_RATE_NOT_CONFIGURED",
+    "detail": "Esta sucursal no tiene tarifa de lluvia. El administrador la agrega en el tarifario.",
+    "instance": "/v1/branches/019350a4-0000-7000-8000-000000000001/rain-rate/activate",
+    "request_id": "req_test",
+    "status": 422,
+    "title": "No hay tarifa de lluvia",
+    "type": "/problems/rain-rate-not-configured"
+  }
+}

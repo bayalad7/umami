@@ -61,6 +61,7 @@
   - [CU-041 · Ver el menú y compartirlo](casos/clientes/cu-041-ver-el-menu-y-compartirlo.md)
   - [CU-042 · Armar un platillo](casos/clientes/cu-042-armar-un-platillo.md)
   - [CU-043 · Revisar y enviar el pedido](casos/clientes/cu-043-revisar-y-enviar-el-pedido.md)
+  - [CU-044 · Marcar a dónde se lleva y ver el envío](casos/clientes/cu-044-marcar-a-donde-se-lleva.md)
   - [CU-004 · Recibir y confirmar un pedido en línea](casos/mostrador/cu-004-recibir-y-confirmar-un-pedido-en-linea.md)
   - [CU-005 · Capturar un pedido de WhatsApp o teléfono](casos/mostrador/cu-005-capturar-un-pedido-de-whatsapp-o-telefono.md)
   - [CU-006 · Venta de mostrador](casos/mostrador/cu-006-venta-de-mostrador.md)
@@ -139,11 +140,13 @@
 - [ADR-0029 · La página de pedidos: dirección, marca y HTML del servidor](adr/0029-pagina-de-pedidos-direccion-marca-y-prerender.md)
 - [ADR-0030 · Pedidos en línea: horarios, hora de corte y creación de la orden](adr/0030-pedidos-en-linea-horarios-y-orden.md)
 - [ADR-0031 · Carrito en el dispositivo y envío del pedido sin duplicarlo](adr/0031-carrito-y-envio-del-pedido.md)
+- [ADR-0032 · Mapa y distancia del envío](adr/0032-mapa-y-distancia-del-envio.md)
 
 # Bitácora
 
 - [Bitácora](bitacora/README.md)
   - [Diciembre 2026]()
+    - [25 · Envío a domicilio](bitacora/2026-12-25-envio-a-domicilio.md)
     - [25 · Carrito y checkout](bitacora/2026-12-25-carrito-y-checkout.md)
     - [25 · La orden en línea en el servidor](bitacora/2026-12-25-orden-en-linea-servidor.md)
     - [24 · Armar un platillo](bitacora/2026-12-24-armar-un-platillo.md)

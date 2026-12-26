@@ -18,7 +18,7 @@ import (
 	"github.com/bayalad7/umami/backend/internal/text"
 )
 
-// POST /v1/branches/{branch_id}/orders (contrato 0.8.0, sesión 1.4.3; CU-001, CU-002, CU-034 y CU-035): el pedido que
+// POST /v1/branches/{branch_id}/orders (contrato 0.10.0, sesiones 1.4.3 y 1.4.5; CU-001, CU-002, CU-034 y CU-035): el pedido que
 // envía el cliente, sin sesión. Aquí se lee y se responde; si se acepta lo decide ordering.Service.
 
 // withOrders devuelve el handler solo si hay servicio de órdenes y MenuStore (de ahí sale la sucursal); si no, nil.
@@ -48,6 +48,9 @@ type onlineOrderInput struct {
 	Delivery *struct {
 		Address    string  `json:"address"`
 		References *string `json:"references"`
+		// Los dos son obligatorios y pueden ser null: sin ubicación en el mapa, o con el envío por confirmar.
+		Location    nullable[geoPointInput] `json:"location"`
+		ExpectedFee nullable[int64]         `json:"expected_fee_cents"`
 	} `json:"delivery"`
 	Payment            ordering.Payment       `json:"payment"`
 	Notes              *string                `json:"notes"`
@@ -152,7 +155,24 @@ func (in onlineOrderInput) request() (ordering.PlaceRequest, []FieldError) {
 		if !ok || address == "" {
 			bad("/delivery/address", "Escribe tu dirección, hasta "+strconv.Itoa(ordering.MaxAddressChars)+" caracteres.")
 		}
-		req.Address = &ordering.Address{Text: address, References: note("/delivery/references", in.Delivery.References, ordering.MaxReferencesChars)}
+		req.Address = &ordering.Address{Text: address, References: note("/delivery/references", in.Delivery.References, ordering.MaxReferencesChars),
+			ExpectedFeeCents: in.Delivery.ExpectedFee.Value}
+		switch location := in.Delivery.Location; {
+		case !location.Set:
+			bad("/delivery/location", "Manda la ubicación, o null si no la marcó en el mapa.")
+		case location.Value != nil:
+			p, invalid := location.Value.point("/delivery/location")
+			if invalid != nil {
+				errs = append(errs, *invalid)
+			}
+			req.Address.Location = &p
+		}
+		switch fee := in.Delivery.ExpectedFee; {
+		case !fee.Set || (fee.Value != nil && *fee.Value < 0):
+			bad("/delivery/expected_fee_cents", "Manda el envío que vio el cliente en centavos, o null si vio «Por confirmar».")
+		case fee.Value != nil && in.Delivery.Location.Set && in.Delivery.Location.Value == nil:
+			bad("/delivery/expected_fee_cents", "Sin ubicación el envío queda por confirmar: manda null.")
+		}
 	}
 	if m := in.Payment.Method; m != ordering.Cash && m != ordering.Transfer {
 		bad("/payment/method", "Elige cómo vas a pagar.")
@@ -226,6 +246,7 @@ func (h *handlers) orderError(w http.ResponseWriter, r *http.Request, branch cat
 	var outside *ordering.OutsideHoursError
 	var items *ordering.ItemsError
 	var price *ordering.PriceChangedError
+	var fee *ordering.DeliveryFeeChangedError
 	p := Problem{Status: http.StatusUnprocessableEntity}
 	switch {
 	case errors.Is(err, ordering.ErrKeyReused):
@@ -255,6 +276,17 @@ func (h *handlers) orderError(w http.ResponseWriter, r *http.Request, branch cat
 			quote.Items = append(quote.Items, quotedItemJSON{UnitPriceCents: l.UnitPriceCents, LineTotalCents: l.LineTotalCents, PriceRuleID: l.RuleID})
 		}
 		p.Quote = &quote
+		if price.Delivery != nil {
+			p.Detail = "Cambiaron el total de tu pedido y el envío. Revísalos antes de enviarlo."
+			p.DeliveryQuote = new(toDeliveryQuoteJSON(branch, price.DeliveryDate, *price.Delivery))
+		}
+	case errors.As(err, &fee):
+		p.Status, p.Code, p.Title = http.StatusConflict, CodeDeliveryFeeChanged, "El envío cambió"
+		p.Detail = "El costo del envío ahora queda por confirmar. Revísalo antes de enviar tu pedido."
+		if cents := fee.Quote.FeeCents; cents != nil {
+			p.Detail = "El envío ahora cuesta " + money.Format(*cents) + ". Revísalo antes de enviar tu pedido."
+		}
+		p.DeliveryQuote = new(toDeliveryQuoteJSON(branch, fee.DeliveryDate, fee.Quote))
 	default:
 		h.internalError(w, r, err)
 		return

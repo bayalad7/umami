@@ -1,0 +1,22 @@
+{
+  "method": "PUT",
+  "path": "/v1/branches/{branch_id}/delivery-settings",
+  "status": 400,
+  "content_type": "application/problem+json",
+  "body": {
+    "code": "VALIDATION_FAILED",
+    "detail": "Revisa los datos marcados.",
+    "errors": [
+      {
+        "code": "BANDS_NOT_ASCENDING",
+        "message": "Cada renglón tiene que llegar más lejos que el anterior.",
+        "pointer": "/normal/bands/1/up_to_km"
+      }
+    ],
+    "instance": "/v1/branches/019350a4-0000-7000-8000-000000000001/delivery-settings",
+    "request_id": "req_test",
+    "status": 400,
+    "title": "Datos inválidos",
+    "type": "/problems/validation-failed"
+  }
+}

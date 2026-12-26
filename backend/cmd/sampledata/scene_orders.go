@@ -124,14 +124,12 @@ func (f *flows) sceneOrders() error {
 	if err := json.Unmarshal(data, &quote); err != nil {
 		return err
 	}
-	// order arma un pedido; los datos del cliente son inventados.
-	order := func(mode, payment, scheduled string, total int64) string {
-		return fmt.Sprintf(`{"service_mode":%s,"scheduled_for":%q,"customer":{"name":"Cliente Ficticio","phone":"3120000000"},"payment":%s,
-			"notes":null,"expected_items_total_cents":%d,"items":[%s,"notes":"Sin cebolla"}]}`, mode, scheduled, payment, total, item)
-	}
-	const cash, transfer = `{"method":"cash","timing":"on_receipt"}`, `{"method":"transfer","timing":"prepay"}`
-	const pickup, delivery = `"pickup"`, `"delivery","delivery":{"address":"Calle Inventada 123, Centro","references":"Portón azul"}`
-	first := key() // La misma llave en los tres intentos: el rechazado no la gasta.
+	f.orderItem, f.orderDay, f.orderAt, f.orderTotal = item, day.Date, at, quote.Subtotal // Los usa la escena envios.
+	order := f.orderBody
+	const cash = `{"method":"cash","timing":"on_receipt"}`
+	const pickup = `"pickup"`
+	delivery := deliveryMode("null", "null") // Centro todavía no tiene tarifario: el cliente no vio ningún costo.
+	first := key()                           // La misma llave en los tres intentos: el rechazado no la gasta.
 	steps := []struct {
 		who, label, method, path, body string
 		want                           int
@@ -152,6 +150,21 @@ func (f *flows) sceneOrders() error {
 		}
 	}
 	return nil
+}
+
+// transfer es la única forma de pago a domicilio que Ana ofrece en Centro.
+const transfer = `{"method":"transfer","timing":"prepay"}`
+
+// orderBody arma un pedido con el artículo de la escena; los datos del cliente son inventados. mode es la modalidad y,
+// si es a domicilio, a dónde (deliveryMode).
+func (f *flows) orderBody(mode, payment, scheduled string, total int64) string {
+	return fmt.Sprintf(`{"service_mode":%s,"scheduled_for":%q,"customer":{"name":"Cliente Ficticio","phone":"3120000000"},"payment":%s,
+		"notes":null,"expected_items_total_cents":%d,"items":[%s,"notes":"Sin cebolla"}]}`, mode, scheduled, payment, total, f.orderItem)
+}
+
+// deliveryMode es la modalidad a domicilio con la ubicación (JSON o null) y el envío que vio el cliente (centavos o null).
+func deliveryMode(location, fee string) string {
+	return fmt.Sprintf(`"delivery","delivery":{"address":"Calle Inventada 123, Centro","references":"Portón azul","location":%s,"expected_fee_cents":%s}`, location, fee)
 }
 
 // octopusCeviche busca en el menú público los ids de dos ceviches de litro con pulpo y arma el artículo, sin cerrar la
@@ -220,7 +233,7 @@ func ordersSummary(ctx context.Context, owner *pgxpool.Pool, f *flows, out io.Wr
 		return err
 	}
 	fmt.Fprintf(out, "  service_hours:    %d horarios de pedidos en línea en Centro y %d día cerrado (closed_days)\n", hours, closed)
-	rows, err := tx.Query(ctx, `SELECT o.folio, o.status, o.service_mode, o.total_cents, o.delivery_fee_cents IS NULL, coalesce(d.address_text, '')
+	rows, err := tx.Query(ctx, `SELECT o.folio, o.status, o.service_mode, o.total_cents, o.service_mode = 'delivery' AND o.delivery_fee_cents IS NULL, coalesce(d.address_text, '')
 		FROM orders o LEFT JOIN deliveries d ON d.order_id = o.id ORDER BY o.folio`)
 	if err != nil {
 		return err

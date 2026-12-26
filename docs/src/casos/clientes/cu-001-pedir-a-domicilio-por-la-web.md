@@ -14,8 +14,9 @@ llega directo al panel de pedidos (CU-004).
 2. Elige un platillo, por ejemplo Ceviche: tamaño (½ litro, litro o kilo), marisco (uno o más; con 2 o más se cobra
    precio Mixto) y picor (opcional). El botón muestra el precio: «Agregar al pedido · $320.00».
 3. Repite con otros platillos y extras (tostadas, refrescos). Abre «Ver pedido · 3 platillos · $660.00».
-4. Elige «A domicilio», escribe su teléfono, su nombre y su dirección y marca su ubicación en el mapa.
-5. Ve el costo del envío según la distancia: «Envío · 6 km · $50.00».
+4. Elige «A domicilio», escribe su teléfono, su nombre y su dirección y marca su domicilio en el mapa
+   (opcional, CU-044).
+5. Ve el costo del envío según la distancia: «Envío (6 km) $50.00».
 6. Elige el horario: «Lo antes posible» o una hora de las disponibles (por ejemplo «jueves 27 de noviembre, 14:00»).
 7. Elige cómo paga: «Efectivo al recibir» o «Transferencia antes de preparar».
 8. Toca «Enviar pedido · $710.00». Ve la pantalla de seguimiento con su folio (CU-003).
@@ -42,7 +43,8 @@ llega directo al panel de pedidos (CU-004).
 
 ## Qué puede salir mal
 
-- La dirección no se puede ubicar: «No encontramos esta dirección en el mapa. Mueve el marcador a tu casa.»
+- No marca su domicilio en el mapa, o el mapa no se puede ver: el pedido se manda con el envío «Por confirmar» y el
+  restaurante le dice cuánto es (CU-044).
 - Ya pasó la hora de corte o el día no tiene entregas (CU-035).
 - Un platillo se agotó mientras armaba el pedido: «Se agotó el pulpo. Cambia el marisco de tu Ceviche mixto o quítalo para
   enviar tu pedido.»

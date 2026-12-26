@@ -68,9 +68,14 @@ func TestSampleDataRunsEveryFlowAndReportsWhatWasStored(t *testing.T) {
 		"(la vista previa dice «Mariscos La Ola (ficticia ",
 		// Escena ordenes (1.4.3): 7 días por 2 modalidades; dos órdenes aunque la primera se envió dos veces.
 		"service_hours:    14 horarios de pedidos en línea en Centro y 1 día cerrado",
-		"orders:           2 órdenes con 2 artículos",
+		// Más las dos de la escena envios (1.4.5).
+		"orders:           4 órdenes con 4 artículos",
 		"-001 received pickup",
 		"+ envío por confirmar, a Calle Inventada 123, Centro",
+		// Escena envios (1.4.5): el tarifario con lluvia; una entrega con costo, una demasiado lejos y la de ordenes, sin
+		// ubicación. Que cada envío costara lo esperado lo comprueba la escena.
+		"delivery_rate_tables: 2 tablas de envío vigentes en Centro (normal y lluvia) con 4 renglones",
+		"deliveries:       1 con su envío calculado, 1 por confirmar por lejos y 1 sin ubicación",
 	} {
 		if !strings.Contains(report, want) {
 			t.Errorf("el reporte no dice %q:\n%s", want, report)
@@ -113,6 +118,9 @@ func TestSampleDataRunsOnlyTheChosenScenes(t *testing.T) {
 	}
 	if err := run([]string{"--only", "ordenes"}, env, &bytes.Buffer{}); err == nil || !strings.Contains(err.Error(), "catalogo") {
 		t.Errorf("ordenes sin el menú de catalogo: %v", err)
+	}
+	if err := run([]string{"--only", "catalogo,envios"}, env, &bytes.Buffer{}); err == nil || !strings.Contains(err.Error(), "ordenes") {
+		t.Errorf("envios sin los horarios de ordenes: %v", err)
 	}
 	if err := run([]string{"--only", "reparto"}, env, &bytes.Buffer{}); err == nil || !strings.Contains(err.Error(), "reparto") {
 		t.Errorf("escena inexistente: %v", err)

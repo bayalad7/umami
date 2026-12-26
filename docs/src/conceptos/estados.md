@@ -323,7 +323,7 @@ stateDiagram-v2
 **Reglas:**
 
 - Una entrega puede intentarse más de una vez (E7); lo que no se entrega se anula solo con el administrador (E8).
-- El **envío** se calcula con el tarifario vigente y se puede corregir mientras la entrega no esté `out`; deja el valor
+- El **envío** se calcula con el tarifario vigente y se puede corregir (1.5.3) mientras la entrega no esté `out`; deja el valor
   anterior, el nuevo, el motivo y quién (`order.fee_changed`, CU-033).
 - Cuando el proveedor pide la tarifa de lluvia, aplica solo a órdenes nuevas (CU-017, CU-033). La encienden el cajero o el administrador; se apaga a mano o sola.
 - Efectivo: el repartidor **paga el pedido** al recogerlo y cobra pedido + envío. Transferencia: el negocio le **paga el

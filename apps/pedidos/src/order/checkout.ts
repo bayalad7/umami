@@ -10,6 +10,8 @@
 
 import type { Problem, Schemas } from '@umami/api-client';
 
+import type { SavedAddress } from './addresses';
+import type { GeoPoint } from './location';
 import type { ModeSlots, OrderSlots, ServiceMode } from './slots';
 import type { OrderLine } from './store';
 
@@ -32,6 +34,10 @@ export interface CheckoutForm {
   readonly phone: string;
   readonly address: string;
   readonly references: string;
+  /** El punto marcado en el mapa; `null` si no lo marcó, y entonces el envío queda por confirmar. */
+  readonly location: GeoPoint | null;
+  /** Si pidió recordar el domicilio en su dispositivo. */
+  readonly remember: boolean;
   /** La forma de pago elegida ({@link paymentId}). */
   readonly payment: string;
   readonly notes: string;
@@ -46,6 +52,8 @@ export const EMPTY_FORM: CheckoutForm = {
   phone: '',
   address: '',
   references: '',
+  location: null,
+  remember: false,
   payment: '',
   notes: '',
 };
@@ -164,13 +172,15 @@ export function quoteItems(lines: readonly OrderLine[]): Schemas['QuoteItem'][] 
 
 /**
  * El pedido que se manda, con lo que el cliente ya eligió (llamar solo si {@link validate} no encontró nada).
- * `totalCents` es el total de los platillos que está viendo: si el del servidor es otro, no crea nada y avisa.
+ * `totalCents` es el total de los platillos que está viendo y `feeCents`, el envío (`null` si dice «Por confirmar»): si los del
+ * servidor son otros, no crea nada y avisa.
  */
 export function orderInput(
   form: CheckoutForm,
   payment: PaymentOption,
   lines: readonly OrderLine[],
   totalCents: number,
+  feeCents: number | null,
 ): OrderInput {
   const items = quoteItems(lines);
   const optional = (text: string) => (text.trim() === '' ? null : text.trim());
@@ -179,7 +189,12 @@ export function orderInput(
     scheduled_for: form.day === ASAP ? null : form.slot,
     customer: { name: form.name.trim(), phone: form.phone.trim() },
     ...(payment.service_mode === 'delivery' && {
-      delivery: { address: form.address.trim(), references: optional(form.references) },
+      delivery: {
+        address: form.address.trim(),
+        references: optional(form.references),
+        location: form.location,
+        expected_fee_cents: feeCents,
+      },
     }),
     payment: { method: payment.method, timing: payment.timing },
     notes: optional(form.notes),
@@ -190,9 +205,10 @@ export function orderInput(
 
 /**
  * Lo escrito, sacado de un pedido ya mandado. Sirve cuando el cliente recargó la página con un envío pendiente y el
- * servidor lo rechaza: así corrige lo que haga falta sin escribir todo otra vez.
+ * servidor lo rechaza: así corrige lo que haga falta sin escribir todo otra vez. `remember` es si había pedido recordar el
+ * domicilio.
  */
-export function formOfInput(input: OrderInput): CheckoutForm {
+export function formOfInput(input: OrderInput, remember: boolean): CheckoutForm {
   return {
     mode: input.service_mode,
     day: input.scheduled_for === null ? ASAP : '',
@@ -201,9 +217,25 @@ export function formOfInput(input: OrderInput): CheckoutForm {
     phone: input.customer.phone,
     address: input.delivery?.address ?? '',
     references: input.delivery?.references ?? '',
+    location: input.delivery?.location ?? null,
+    remember,
     payment: paymentId(input.payment),
     notes: input.notes ?? '',
   };
+}
+
+/** El domicilio que lleva escrito, como se recuerda en el dispositivo. */
+export function addressOf(form: CheckoutForm): SavedAddress {
+  return {
+    address: form.address.trim(),
+    references: form.references.trim(),
+    location: form.location,
+  };
+}
+
+/** El total de un pedido ya armado: los platillos más el envío que vio el cliente, si ya se sabía. */
+export function inputTotal(input: OrderInput): number {
+  return input.expected_items_total_cents + (input.delivery?.expected_fee_cents ?? 0);
 }
 
 /** A qué campo de la pantalla corresponde cada dato del contrato. */
@@ -215,6 +247,7 @@ const FIELD_OF_POINTER: Readonly<Record<string, Field>> = {
   '/delivery': 'address',
   '/delivery/address': 'address',
   '/delivery/references': 'references',
+  '/delivery/location': 'location',
   '/payment/method': 'payment',
   '/payment/timing': 'payment',
   '/notes': 'notes',
@@ -260,18 +293,24 @@ export interface Rejection {
   readonly failure: string | null;
   /** El total que veía el cliente, si el precio cambió. */
   readonly previousTotal: number | null;
+  /** El envío que veía el cliente, si cambió (`cents: null` = decía «Por confirmar»); `null` si no cambió. */
+  readonly previousFee: { readonly cents: number | null } | null;
   /** Si el cliente ya lo vio en el checkout. Si no (cerró la hoja mientras se enviaba), la barra lo dice. */
   readonly seen: boolean;
 }
 
-/** Traduce el rechazo del servidor a lo que se enseña. `sentTotal` es el total que se mandó. */
-export function rejectionOf(id: string, problem: Problem, sentTotal: number): Rejection {
+/** Traduce el rechazo del servidor a lo que se enseña. `sent` es lo que se mandó. */
+export function rejectionOf(id: string, problem: Problem, sent: OrderInput): Rejection {
   const errors = fieldErrorsOf(problem);
   const message = problem.detail ?? problem.title;
   let failure: string | null = null;
   if (problem.code === 'OUTSIDE_SERVICE_HOURS') errors.day = message;
   else if (problem.code === 'PAYMENT_NOT_ACCEPTED') errors.payment = message;
-  else if (problem.code !== 'PRICE_CHANGED' && Object.keys(errors).length === 0) {
+  else if (
+    problem.code !== 'PRICE_CHANGED' &&
+    problem.code !== 'DELIVERY_FEE_CHANGED' &&
+    Object.keys(errors).length === 0
+  ) {
     // Los platillos con problema los dice la cotización, que se vuelve a pedir: aquí no se repite.
     const aboutItems = problem.errors?.some((e) => /^\/items\/\d/.test(e.pointer)) ?? false;
     if (!aboutItems) failure = message;
@@ -280,7 +319,12 @@ export function rejectionOf(id: string, problem: Problem, sentTotal: number): Re
     id,
     errors,
     failure,
-    previousTotal: problem.code === 'PRICE_CHANGED' ? sentTotal : null,
+    previousTotal: problem.code === 'PRICE_CHANGED' ? sent.expected_items_total_cents : null,
+    // Si cambiaron los dos, el código es `PRICE_CHANGED` y también viene el envío nuevo: se aceptan juntos.
+    previousFee:
+      problem.delivery_quote === undefined || sent.delivery === undefined
+        ? null
+        : { cents: sent.delivery.expected_fee_cents },
     seen: false,
   };
 }

@@ -1,0 +1,17 @@
+{
+  "method": "GET",
+  "path": "/v1/branches/{branch_id}/delivery-settings",
+  "status": 200,
+  "content_type": "application/json; charset=utf-8",
+  "body": {
+    "max_km": null,
+    "normal": {
+      "bands": [],
+      "extra_km_cents": 0
+    },
+    "origin": null,
+    "rain": null,
+    "rain_minutes": 120,
+    "street_factor_permille": 1300
+  }
+}

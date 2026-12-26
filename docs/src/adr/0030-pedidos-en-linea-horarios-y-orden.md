@@ -42,6 +42,8 @@ configuración de la sucursal ni órdenes (P-090). Había que decidir:
 7. **El folio lleva el día de operación en que se recibió la orden**, no el de entrega; el día de entrega decide el menú
    y lo agotado.
 8. **A domicilio, el envío queda por confirmar** (nulo) hasta que exista el tarifario (1.4.5).
+   *Actualización (1.4.5):* el servidor lo calcula con el punto que marca el cliente, y sigue nulo si no hay punto, tarifario o
+   está demasiado lejos ([ADR-0032](0032-mapa-y-distancia-del-envio.md)).
 
 **Cómo se evita la orden doble.** Se busca la llave antes de revisar el pedido; si dos envíos llegan a la vez, el índice
 único de la base deja pasar a uno y el otro responde la orden del primero. Y antes de rechazar un pedido se vuelve a

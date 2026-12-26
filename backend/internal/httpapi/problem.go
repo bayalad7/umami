@@ -61,6 +61,10 @@ const (
 	CodeOutsideServiceHours ErrorCode = "OUTSIDE_SERVICE_HOURS"
 	CodePaymentNotAccepted  ErrorCode = "PAYMENT_NOT_ACCEPTED"
 	CodePriceChanged        ErrorCode = "PRICE_CHANGED"
+	// Desde la 1.4.5 (el envío a domicilio, ADR-0032). BANDS_NOT_ASCENDING va en errors de VALIDATION_FAILED.
+	CodeDeliveryFeeChanged    ErrorCode = "DELIVERY_FEE_CHANGED"
+	CodeRainRateNotConfigured ErrorCode = "RAIN_RATE_NOT_CONFIGURED"
+	CodeBandsNotAscending     ErrorCode = "BANDS_NOT_ASCENDING"
 )
 
 // FieldError es un dato inválido de la petición (FieldError del contrato).
@@ -92,6 +96,8 @@ type Problem struct {
 	// Quote es la cotización nueva de PRICE_CHANGED y OrderSlots, los horarios vigentes de OUTSIDE_SERVICE_HOURS.
 	Quote      *quoteJSON      `json:"quote,omitempty"`
 	OrderSlots *orderSlotsJSON `json:"order_slots,omitempty"`
+	// DeliveryQuote es la cotización nueva del envío: con DELIVERY_FEE_CHANGED, o con PRICE_CHANGED si también cambió.
+	DeliveryQuote *deliveryQuoteJSON `json:"delivery_quote,omitempty"`
 }
 
 // problemType arma el «type» del problema a partir del código: INVALID_CREDENTIALS se vuelve

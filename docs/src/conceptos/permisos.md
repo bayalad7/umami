@@ -28,6 +28,8 @@ bartender, `REP` repartidor.
 | `MarkUnavailable` | ✔ | ✔ | — | ✔ | ✔ | — | Marcar productos u opciones agotados y volver a ofrecerlos (CU-011; desde la 1.3.2) |
 | `ManageStorefront` | ✔ | — | — | — | — | — | La página de pedidos: la marca del restaurante (logo y color) y la dirección pública de la sucursal (ADR-0029; desde la 1.4.1) |
 | `ManageOnlineOrdering` | ✔ | — | — | — | — | — | Los pedidos en línea de la sucursal: horarios, hora de corte, formas de pago, días cerrados y pausa (CU-025, ADR-0030; desde la 1.4.3) |
+| `ManageDelivery` | ✔ | — | — | — | — | — | El tarifario de envío de la sucursal y su punto de partida (CU-017, ADR-0032; desde la 1.4.5) |
+| `SetRainRate` | ✔ | ✔ | — | — | — | — | Ver, encender y apagar la tarifa de lluvia del envío (CU-017; desde la 1.4.5) |
 
 ## Qué pide cada ruta
 
