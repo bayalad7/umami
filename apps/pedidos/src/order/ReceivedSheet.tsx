@@ -11,10 +11,9 @@
  */
 
 import type { UmamiClient } from '@umami/api-client';
-import { useQuery } from '@tanstack/react-query';
 import { Button, Card, Notice, Sheet, StatusBadge, SumRow } from '@umami/ui';
 
-import { isNotFound, isFinal, trackingQuery } from '../tracking/api';
+import { isFinal, isNotFound } from '../tracking/api';
 import {
   STATUS_VIEW,
   modeName,
@@ -22,6 +21,7 @@ import {
   questionMessage,
   statusMessage,
 } from '../tracking/describe';
+import { useTracking } from '../tracking/live';
 import { OrderSummary, StaleNotice, TransferDetails, WhatsappButton } from '../tracking/parts';
 import { RetryButton } from './checkout-parts';
 import { paymentName } from './checkout';
@@ -38,7 +38,7 @@ export interface ReceivedSheetProps {
 
 /** La hoja de la última orden recibida. */
 export function ReceivedSheet({ api, received, onClose, onFollow }: ReceivedSheetProps) {
-  const result = useQuery(trackingQuery(api, received.trackingToken));
+  const result = useTracking(api, received.trackingToken);
   const tracking = result.data;
   const isGone = isNotFound(result.error); // Ya venció: queda lo guardado, sin nada que seguir.
   const { service_mode, payment, delivery_fee_cents: fee } = received;

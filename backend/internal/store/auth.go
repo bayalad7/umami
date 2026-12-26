@@ -105,18 +105,26 @@ func (s *Store) CreateSession(ctx context.Context, n auth.NewSession) (uuid.UUID
 
 // SessionByToken cumple auth.Repository: la sesión con esa huella, abierta o no.
 func (s *Store) SessionByToken(ctx context.Context, tokenHash string) (auth.StoredSession, bool, error) {
+	return s.session(ctx, "'' FROM auth.session_by_token($1)", tokenHash)
+}
+
+// session lee una sesión con una de las dos funciones que la buscan: por la huella de su token o por su id. from es el final
+// de la consulta: la última columna (por qué se cerró, que solo da la segunda) y la función. Siempre es un texto fijo de este
+// paquete, nunca algo que llegó de afuera: por eso se puede pegar.
+func (s *Store) session(ctx context.Context, from string, key any) (auth.StoredSession, bool, error) {
 	var (
-		ss   auth.StoredSession
-		kind string
-		idle pgtype.Interval
+		ss     auth.StoredSession
+		kind   string
+		reason string
+		idle   pgtype.Interval
 	)
 	err := s.pool.QueryRow(ctx, `
 		SELECT id, kind, user_id, company_id, created_at, last_used_at, idle_timeout, expires_at, revoked_at, user_archived,
-		       device_id, device_branch_id, coalesce(device_archived, false), must_change_pin
-		FROM auth.session_by_token($1)`, tokenHash).
+		       device_id, device_branch_id, coalesce(device_archived, false), must_change_pin, `+from, key).
 		Scan(&ss.ID, &kind, &ss.UserID, &ss.CompanyID, &ss.CreatedAt, &ss.LastUsedAt, &idle, &ss.ExpiresAt,
-			&ss.RevokedAt, &ss.UserArchived, &ss.DeviceID, &ss.DeviceBranchID, &ss.DeviceArchived, &ss.MustChangePIN)
-	ss.Kind = auth.SessionKind(kind)
+			&ss.RevokedAt, &ss.UserArchived, &ss.DeviceID, &ss.DeviceBranchID, &ss.DeviceArchived, &ss.MustChangePIN,
+			&reason)
+	ss.Kind, ss.RevokedReason = auth.SessionKind(kind), auth.RevokeReason(reason)
 	ss.IdleTimeout = intervalToDuration(idle)
 	// Go no deja devolver el resultado de una función de dos valores junto a otro valor: primero se guardan.
 	found, err := foundOrErr(err, "buscar la sesión")
@@ -134,7 +142,8 @@ func (s *Store) TouchSession(ctx context.Context, sessionID uuid.UUID, now time.
 // RevokeSession cumple auth.Repository: cierra una sesión y dice si estaba abierta.
 func (s *Store) RevokeSession(ctx context.Context, sessionID uuid.UUID, reason auth.RevokeReason, now time.Time) (bool, error) {
 	var wasOpen bool
-	err := s.pool.QueryRow(ctx, `SELECT auth.revoke_session($1, $2, $3)`, sessionID, string(reason), now).Scan(&wasOpen)
+	err := s.pool.QueryRow(ctx, `SELECT auth.revoke_session($1, $2, $3), pg_notify('umami_sessions', $4)`, sessionID, string(reason), now,
+		sessionNotice(sessionID)).Scan(&wasOpen, nil) // nil: pg_notify no devuelve nada que leer.
 	if err != nil {
 		return false, fmt.Errorf("store: no se pudo cerrar la sesión: %w", err)
 	}
@@ -144,7 +153,8 @@ func (s *Store) RevokeSession(ctx context.Context, sessionID uuid.UUID, reason a
 // RevokeUserSessions cumple auth.Repository: cierra las sesiones abiertas de una persona salvo except.
 func (s *Store) RevokeUserSessions(ctx context.Context, userID uuid.UUID, reason auth.RevokeReason, except *uuid.UUID, now time.Time) (int, error) {
 	var n int
-	err := s.pool.QueryRow(ctx, `SELECT auth.revoke_user_sessions($1, $2, $3, $4)`, userID, string(reason), except, now).Scan(&n)
+	err := s.pool.QueryRow(ctx, `SELECT auth.revoke_user_sessions($1, $2, $3, $4), pg_notify('umami_sessions', $5)`, userID, string(reason), except, now,
+		userNotice(userID)).Scan(&n, nil)
 	if err != nil {
 		return 0, fmt.Errorf("store: no se pudieron cerrar las sesiones de la persona: %w", err)
 	}

@@ -11,6 +11,7 @@ import (
 	"uuid" // Ids.
 
 	"github.com/bayalad7/umami/backend/internal/auth"
+	"github.com/bayalad7/umami/backend/internal/events"
 	"github.com/bayalad7/umami/backend/internal/store/sqlcgen"
 )
 
@@ -130,11 +131,13 @@ func (s *Store) CreatePairingCode(ctx context.Context, companyID, branchID, devi
 	return nil
 }
 
-// RedeemPairingCode cumple auth.DeviceRepository.
+// RedeemPairingCode cumple auth.DeviceRepository. Emparejar de nuevo cierra las sesiones que tenía el dispositivo: se avisa,
+// para que sus conexiones abiertas terminen ya. Si el código no sirve no hay fila, y tampoco aviso.
 func (s *Store) RedeemPairingCode(ctx context.Context, codeHash, tokenHash string, now time.Time) (uuid.UUID, uuid.UUID, bool, error) {
 	var deviceID, companyID, branchID uuid.UUID
-	err := s.pool.QueryRow(ctx, `SELECT device_id, company_id, branch_id FROM auth.redeem_pairing_code($1, $2, $3)`,
-		codeHash, tokenHash, now).Scan(&deviceID, &companyID, &branchID)
+	err := s.pool.QueryRow(ctx, `SELECT device_id, company_id, branch_id, pg_notify('umami_sessions', $4 || device_id::text)
+		FROM auth.redeem_pairing_code($1, $2, $3)`, codeHash, tokenHash, now, string(events.NoticeDevice)+":").
+		Scan(&deviceID, &companyID, &branchID, nil) // nil: pg_notify no devuelve nada que leer.
 	found, err := foundOrErr(err, "canjear el código de emparejamiento")
 	return deviceID, companyID, found, err
 }
@@ -163,7 +166,8 @@ func (s *Store) TouchDevice(ctx context.Context, deviceID uuid.UUID, now time.Ti
 // RevokeDeviceSessions cumple auth.DeviceRepository.
 func (s *Store) RevokeDeviceSessions(ctx context.Context, deviceID uuid.UUID, reason auth.RevokeReason, except *uuid.UUID, now time.Time) (int, error) {
 	var n int
-	err := s.pool.QueryRow(ctx, `SELECT auth.revoke_device_sessions($1, $2, $3, $4)`, deviceID, string(reason), except, now).Scan(&n)
+	err := s.pool.QueryRow(ctx, `SELECT auth.revoke_device_sessions($1, $2, $3, $4), pg_notify('umami_sessions', $5)`, deviceID, string(reason), except, now,
+		deviceNotice(deviceID)).Scan(&n, nil)
 	if err != nil {
 		return 0, fmt.Errorf("store: no se pudieron cerrar las sesiones del dispositivo: %w", err)
 	}
@@ -173,7 +177,8 @@ func (s *Store) RevokeDeviceSessions(ctx context.Context, deviceID uuid.UUID, re
 // RevokeUserPINSessions cumple auth.DeviceRepository (función auth.revoke_user_pin_sessions, migración 00010).
 func (s *Store) RevokeUserPINSessions(ctx context.Context, companyID, userID uuid.UUID, reason auth.RevokeReason, now time.Time) (int, error) {
 	var n int
-	err := s.pool.QueryRow(ctx, `SELECT auth.revoke_user_pin_sessions($1, $2, $3, $4)`, companyID, userID, string(reason), now).Scan(&n)
+	err := s.pool.QueryRow(ctx, `SELECT auth.revoke_user_pin_sessions($1, $2, $3, $4), pg_notify('umami_sessions', $5)`, companyID, userID, string(reason), now,
+		userNotice(userID)).Scan(&n, nil)
 	if err != nil {
 		return 0, fmt.Errorf("store: no se pudieron cerrar las sesiones de PIN de la persona: %w", err)
 	}

@@ -17,3 +17,4 @@ backend/
 contracts/fixtures/
 # Tipos generados desde contracts/openapi.yaml (packages/api-client/scripts/generate.mjs): se comparan tal cual.
 packages/api-client/src/schema.ts
+packages/api-client/src/events.ts

@@ -105,8 +105,8 @@ export default defineConfig(({ command }) => {
   const serving = command === 'serve';
   const https = serving ? devCertificate() : undefined;
   // `/v1` va a la API; `changeOrigin: false` (el valor de fábrica) conserva `Host: localhost:5180`, que es lo que la API
-  // compara con `Origin` para la protección contra CSRF.
-  const proxy = { '/v1': { target: apiTarget, changeOrigin: false } };
+  // compara con `Origin` para la protección contra CSRF. `ws: true`: también pasa el WebSocket del tiempo real (ADR-0034).
+  const proxy = { '/v1': { target: apiTarget, changeOrigin: false, ws: true } };
   return {
     plugins: [react(), tailwindcss(), webManifest()],
     server: { port, strictPort: true, https, proxy },

@@ -44,6 +44,9 @@ La `0.11.0` (sesión 1.4.6) agrega el seguimiento del pedido (ADR-0033): el clie
 (`GET /v1/tracking/{tracking_token}`), y la sucursal configura su cuenta para transferir y su WhatsApp. **Rompe**
 `createOnlineOrder`, que pide `tracking_token`, y `saveOnlineOrdering`, que pide `transfer_account` y `whatsapp_phone` (los dos
 pueden ser `null`).
+La `0.12.0` (sesión 1.5.1) agrega la ruta que abre el WebSocket (`GET /v1/realtime`). Con ella, `asyncapi.yaml` pasa a la
+`0.3.0` (ADR-0034): define el latido, los códigos de cierre y cuántos eventos se reenvían, y el evento del cliente
+(`tracking.updated`) lleva solo el estado y la revisión de su pedido.
 Los demás endpoints se agregan en sus sesiones (atender pedidos en la 1.5…). La versión del contrato es `0.x`; mientras sea `0.x`, un cambio que
 rompe compatibilidad sube la versión menor, y uno que solo agrega, también.
 
@@ -250,10 +253,17 @@ respuestas de error de `components/responses`, su `Idempotency-Key` si escribe y
 - **Un mensaje por entidad.** Cada evento de `estados.md` es un valor de `type` de su entidad (`order`, `item`,
   `ticket`, `check`, `payment`, `delivery`, `shift`, `approval`). Una transición nueva se agrega **primero** a `estados.md` y a su
   `enum`, y `pnpm test` falla si una de las dos cosas falta.
-- **Reconexión sin pérdidas.** `seq` es creciente por empresa y **puede tener huecos**; la garantía es que el servidor
-  publica un evento solo cuando ya publicó todos los de `seq` menor. La app que vuelve manda `subscribe` y **después**
-  `resume { since_seq }`, y recibe los posteriores de los canales aceptados, con `replayed: true`. Si faltan demasiados,
-  el servidor manda `resync_required` y la app pide el estado por REST.
+- **Reconexión sin pérdidas.** `seq` es creciente por empresa, en el orden en que se guardaron los cambios (ADR-0034). Una
+  pantalla no recibe números seguidos, porque los demás son de otros canales; la garantía es que el servidor publica un
+  evento solo cuando ya publicó todos los de `seq` menor. La app que vuelve manda `subscribe { channels, since_seq }` y recibe
+  los posteriores de los canales aceptados, con `replayed: true`, antes que los nuevos. Si hubo más de 1 000, el servidor
+  manda `resync_required` y la app pide el estado por REST. Va en un solo mensaje: con dos, un evento nuevo podría colarse
+  entre ellos y la app daría por recibidos los anteriores.
+- **Latido.** El servidor manda `heartbeat` cada 25 segundos; si pasan dos sin que llegue nada, la app se reconecta. Los
+  códigos de cierre (`1000`, `1001`, `1008` y `1013`) dicen si hay que volver a intentarlo: están en `asyncapi.yaml`.
+- **Hasta 10 conexiones** por sesión, y 10 por pedido de un cliente. Al abrir otra se cierra la más antigua, con `1008`.
+- **El cliente del seguimiento no ve el `seq`**, porque diría cuánto se mueve el restaurante. Su evento solo avisa que hay una
+  `revision` nueva, y la página vuelve a pedir el pedido.
 - **Conexión.** En producción siempre `wss`. Se abre con un boleto de un solo uso que dura 30 segundos (`?ticket=umt_…`)
   que la app pide con su sesión en `POST /v1/realtime/tickets`: los navegadores no pueden poner `Authorization` en un
   WebSocket, y el token no debe quedar en un registro de URLs. El cliente del seguimiento no tiene sesión: su boleto se

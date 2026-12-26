@@ -289,6 +289,8 @@ pantalla a llevarlo sin agregar protección real a una API JSON con `SameSite=St
 - **Cliente del seguimiento:** `POST /v1/tracking/{tracking_token}/realtime-tickets`, sin sesión, devuelve un boleto
   que solo abre el canal `tracking.{tracking_token}`.
 - Los boletos se guardan como huella en la base (no en memoria) para que funcionen igual si un día hay dos instancias.
+- **Implementado en la 1.5.1** (`internal/auth/tickets.go`, migración `00019`). La conexión se revisa en cada latido, y estar
+  conectado no cuenta como uso de la sesión ([ADR-0034 §5](0034-tiempo-real-eventos-y-reconexion.md)).
 
 ### Cómo quedó en la sesión 1.2.2
 

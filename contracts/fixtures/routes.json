@@ -634,10 +634,14 @@
     "idempotent": true
   },
   {
+    "method": "GET",
+    "path": "/v1/realtime",
+    "access": "public"
+  },
+  {
     "method": "POST",
     "path": "/v1/realtime/tickets",
-    "access": "session",
-    "since": "1.5.1"
+    "access": "session"
   },
   {
     "method": "GET",
@@ -674,7 +678,6 @@
     "method": "POST",
     "path": "/v1/tracking/{tracking_token}/realtime-tickets",
     "access": "public",
-    "limit_by_ip": true,
-    "since": "1.5.1"
+    "limit_by_ip": true
   }
 ]

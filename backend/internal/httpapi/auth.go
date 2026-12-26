@@ -15,6 +15,7 @@ import (
 	"github.com/bayalad7/umami/backend/internal/auth"
 	"github.com/bayalad7/umami/backend/internal/idempotency"
 	"github.com/bayalad7/umami/backend/internal/ordering"
+	"github.com/bayalad7/umami/backend/internal/realtime"
 )
 
 // Los nombres de las cookies (ADR-0026 §7). El prefijo __Host- obliga al navegador a exigir Secure, Path=/ y sin
@@ -54,6 +55,8 @@ type handlers struct {
 	delivery    DeliveryStore       // El envío de cada sucursal (1.4.5, ADR-0032).
 	orders      *ordering.Service   // Crea las órdenes en línea (1.4.3).
 	tracking    TrackingStore       // El seguimiento de un pedido por su enlace (1.4.6, ADR-0033).
+	realtime    *realtime.Hub       // Las conexiones de WebSocket (1.5.1, ADR-0034).
+	tickets     *auth.TicketService // Los boletos para abrirlas.
 	pedidos     *PedidosApp         // La web de pedidos compilada que sirve la API (1.4.1, ADR-0029 §4); nil sin UMAMI_PEDIDOS_DIR.
 	now         func() time.Time
 }

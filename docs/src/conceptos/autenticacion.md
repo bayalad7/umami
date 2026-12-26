@@ -5,7 +5,7 @@ decisión y sus alternativas están en el [ADR-0026](../adr/0026-autenticacion-s
 exactas, en `contracts/openapi.yaml` (etiquetas Autenticación, Invitaciones, Dispositivos, Autorizaciones y Tiempo
 real).
 
-## Qué está implementado (sprints 1.2 a 1.4)
+## Qué está implementado (sprints 1.2 a 1.5)
 
 | Parte | Estado | Dónde |
 |---|---|---|
@@ -17,7 +17,7 @@ real).
 | Invitaciones por correo: invitar, ver la invitación y aceptarla con la cuenta que ya existe o creando la contraseña | Implementado (1.3.4, CU-040) | `internal/auth/invitations.go`, `/v1/invitations/*`, migración `00012`; pantalla `/invitacion` de `apps/web` |
 | Pantallas de entrada en `apps/web`: correo y contraseña, elegir empresa y sucursal, la tablet (emparejar, «¿Quién eres?», PIN y cambio del PIN temporal) y las guardas por rol | Implementado (1.3.4) | `apps/web/src/screens/`, `access.ts`, `router.tsx`; `PinPad` de `@umami/ui` ([ADR-0027](../adr/0027-apps-web-base.md)) |
 | El enlace de seguimiento del cliente | Implementado (1.4.6, CU-003) | `internal/httpapi/tracking.go`, `/v1/tracking/*`, migración `00018`; página `/seguimiento/{enlace}` de `apps/pedidos` ([ADR-0033](../adr/0033-confirmacion-y-seguimiento-del-pedido.md)) |
-| Boletos del WebSocket | Diseñado | Sesión 1.5.1 |
+| Boletos del WebSocket, y la conexión que se corta al cerrar la sesión | Implementado (1.5.1) | `internal/auth/tickets.go`, `internal/realtime`, migración `00019` ([ADR-0034](../adr/0034-tiempo-real-eventos-y-reconexion.md)) |
 | Código del cliente por WhatsApp o SMS, segundo factor | Diseñado o pendiente | «Lo que todavía no existe», abajo |
 
 ## Las cuatro formas de entrar
@@ -295,9 +295,39 @@ Si el envío caduca sin respuesta, la página hace la misma pregunta una vez: si
 
 Los navegadores no dejan poner `Authorization` en un WebSocket, y un token en la URL podría quedar en el registro de
 un proxy. Por eso la app pide primero un **boleto** con su sesión (`POST /v1/realtime/tickets`): dura 30 segundos, sirve
-una sola vez y va en `?ticket=`. Si la sesión se cierra (cambio de usuario, cierre en todos lados, dispositivo dado de
-baja), el servidor manda `session_ended` y cierra la conexión. El cliente del seguimiento pide su boleto con el token
-de su enlace y solo puede abrir el canal de su pedido.
+una sola vez y va en `?ticket=`. El cliente del seguimiento pide su boleto con el token de su enlace y solo puede abrir el
+canal de su pedido.
+
+Una conexión puede durar horas, así que no basta con revisar la sesión al abrirla:
+
+```mermaid
+sequenceDiagram
+    participant T as Pantalla
+    participant S as Servidor
+    participant P as PostgreSQL
+    T->>S: POST /v1/realtime/tickets, con su sesión
+    S->>P: guarda la huella del boleto
+    S-->>T: umt_…
+    T->>S: GET /v1/realtime?ticket=umt_…
+    S->>P: gasta el boleto (se borra) y busca su sesión
+    S-->>T: conexión abierta
+    loop cada latido, 25 segundos
+        S->>P: ¿la sesión sigue abierta?, ¿qué puede ver ahora?
+        S-->>T: latido, o los canales que perdió
+    end
+    Note over S,P: alguien cierra la sesión, en este servidor o en otro
+    P-->>S: NOTIFY umami_sessions
+    S->>P: ¿cómo quedó la sesión?
+    S-->>T: session_ended con el motivo, y se cierra
+```
+
+- **Se corta en ese momento** al salir, cerrar en todos lados, cambiar la contraseña o el PIN, y al dar de baja el dispositivo o
+  volver a emparejarlo. Quien cambió su contraseña sigue conectado donde la cambió.
+- **Lo que solo pasa con el tiempo** (15 minutos sin uso, 12 horas en total), los cambios de rol y quitarle a una persona su
+  sucursal se notan en el siguiente latido, a más tardar en 25 segundos.
+- **Hasta 10 conexiones por sesión, y 10 por pedido** de un cliente. Al abrir otra se cierra la más antigua.
+- **Estar conectado no cuenta como uso.** Una tablet olvidada se cierra a su hora aunque le lleguen eventos.
+- **La página tiene que ser de Umami:** además del boleto, se revisa el encabezado `Origin`.
 
 ## Lo que protege a todas las rutas
 

@@ -505,6 +505,42 @@ type DeviceStation struct {
 	CreatedBy *uuid.UUID
 }
 
+// Cada cambio que las pantallas tienen que saber (docs: estados.md; contrato: asyncapi.yaml), escrito en la misma transacción que el cambio. Con él se avisa por WebSocket y se le reenvía lo perdido a quien se reconecta (ADR-0034). No se modifica. RLS por empresa.
+type DomainEvent struct {
+	// Empresa (companies.id).
+	CompanyID uuid.UUID
+	// Su número en la empresa, seguido y en el orden en que se confirmaron los cambios (event_counters).
+	Seq int64
+	// Identificador del evento (UUIDv7), para que quien lo reciba dos veces lo reconozca.
+	ID uuid.UUID
+	// Sucursal del cambio (branches.id, de la misma empresa); nula si es de toda la empresa.
+	BranchID *uuid.UUID
+	// Qué pasó: entidad y transición, como order.received. Los valores son los de estados.md y asyncapi.yaml.
+	Type string
+	// La entidad que cambió: order, item, ticket, check, payment, delivery, shift o approval.
+	AggregateType string
+	// El id de lo que cambió, en la tabla de su entidad.
+	AggregateID uuid.UUID
+	// Versión del formato de data. Sube si un cambio rompe a quien ya lo lee.
+	Version int16
+	// La persona que hizo el cambio (users.id); nula si fue el cliente o el sistema.
+	ActorID *uuid.UUID
+	// Los ids y lo que cambió, no el objeto completo. Sin datos personales del cliente: esto lo ve cualquier pantalla suscrita.
+	Data []byte
+	// Cuándo pasó (UTC).
+	OccurredAt pgtype.Timestamptz
+}
+
+// El número del último evento de cada empresa (ADR-0034). Su fila es también el candado que pone en fila las transacciones que escriben eventos. RLS por empresa.
+type EventCounter struct {
+	// Empresa (companies.id).
+	CompanyID uuid.UUID
+	// El seq del último evento; el siguiente es uno más. Sin fila, la empresa no tiene eventos.
+	LastSeq int64
+	// Cuándo se tomó el último número (UTC).
+	UpdatedAt pgtype.Timestamptz
+}
+
 // Último número de folio usado en una sucursal en un día de operación. Se incrementa dentro de la transacción que crea la orden: si algo falla, el número no se gasta. RLS por empresa.
 type FolioCounter struct {
 	// Empresa (companies.id).
@@ -957,6 +993,20 @@ type Product struct {
 	UpdatedAt pgtype.Timestamptz
 	// Quién creó el producto (users.id); nulo si lo creó la semilla o el sistema.
 	CreatedBy *uuid.UUID
+}
+
+// Boletos sin usar para abrir el WebSocket (ADR-0026 §12): duran 30 segundos y sirven una vez. Usarlo lo borra, y pedir uno nuevo borra los vencidos: aquí nunca se acumulan. RLS forzado solo para umami_owner; la API los toca por las funciones de auth.
+type RealtimeTicket struct {
+	// Huella SHA-256 (hexadecimal) del boleto umt_…; nunca el boleto.
+	TokenHash string
+	// La sesión del personal que lo pidió (sessions.id); nula si es del seguimiento de un cliente.
+	SessionID *uuid.UUID
+	// El pedido que sigue el cliente (orders.id), del que salen su empresa y su sucursal; nulo si es de una sesión.
+	OrderID *uuid.UUID
+	// Cuándo se pidió (UTC).
+	CreatedAt pgtype.Timestamptz
+	// Hasta cuándo sirve (UTC): 30 segundos después de pedirlo.
+	ExpiresAt pgtype.Timestamptz
 }
 
 // Días y horas en que una sucursal recibe pedidos en línea: un rango de un día de operación en una modalidad, con una hora cada slot_minutes. Al guardar horarios nuevos, los anteriores se archivan. RLS por empresa.

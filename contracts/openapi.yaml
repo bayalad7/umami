@@ -9,12 +9,13 @@ openapi: 3.1.0
 # dirección pública de cada sucursal, la marca del restaurante y el «precio desde» (ADR-0029). La 1.4.3 agregó los
 # horarios de los pedidos en línea y la orden que envía el cliente (ADR-0030), y la 1.4.4, por qué falta un día. La 1.4.5
 # agregó el costo del envío: el tarifario de la sucursal, la tarifa de lluvia y la cotización por ubicación (ADR-0032). La
-# 1.4.6 agregó el seguimiento del pedido por su enlace, la cuenta para transferir y el WhatsApp de la sucursal (ADR-0033).
+# 1.4.6 agregó el seguimiento del pedido por su enlace, la cuenta para transferir y el WhatsApp de la sucursal (ADR-0033). La
+# 1.5.1 agregó la ruta que abre el WebSocket (ADR-0034).
 # Los demás endpoints se agregan en sus sesiones (atender pedidos en la 1.5…).
 
 info:
   title: API de Umami
-  version: 0.11.0
+  version: 0.12.0
   summary: Sistema de operación para restaurantes (punto de venta, pedidos en línea, cocina, caja y reparto).
   description: |
     API REST de Umami. Todo viaja en JSON (`application/json`) y los errores en *Problem Details*
@@ -1244,7 +1245,8 @@ paths:
       description: |
         Con la sesión del personal. El boleto es de un solo uso, dura 30 segundos y queda atado a la sesión: se manda en
         `?ticket=` al abrir `/v1/realtime` (los navegadores no permiten `Authorization` en un WebSocket). Si la sesión se
-        cierra, el servidor manda `session_ended` y cierra la conexión. Los canales permitidos salen del rol.
+        cierra, el servidor manda `session_ended` y cierra la conexión. Los canales permitidos salen del rol. Sin empresa
+        elegida es `403 COMPANY_NOT_SELECTED`: los eventos son de una empresa.
       responses:
         '201':
           description: El boleto.
@@ -1263,6 +1265,35 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '429':
           $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /v1/realtime:
+    get:
+      tags: [Tiempo real]
+      operationId: openRealtime
+      summary: Abre el WebSocket
+      description: |
+        Cambia la conexión a WebSocket (`101`). Lo que viaja después está en `asyncapi.yaml`. No usa cookie ni `Authorization`:
+        la llave es el boleto, que se gasta aquí. Un boleto que no existe, ya se usó o venció es `401 UNAUTHENTICATED`, siempre
+        igual. Una página de otro origen es `403 FORBIDDEN`.
+      security: []
+      parameters:
+        - name: ticket
+          in: query
+          required: true
+          description: El boleto `umt_…` de `createRealtimeTicket` o de `createTrackingRealtimeTicket`.
+          schema:
+            $ref: '#/components/schemas/OpaqueToken'
+      responses:
+        '101':
+          description: Es un WebSocket. El primer mensaje es `hello`.
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '500':
           $ref: '#/components/responses/InternalError'
 

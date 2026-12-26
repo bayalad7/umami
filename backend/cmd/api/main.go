@@ -1,5 +1,5 @@
-// Command api es el servidor de Umami: hoy sirve la API REST; después también el WebSocket y los
-// trabajos en segundo plano, todo en este mismo binario (ADR-0002).
+// Command api es el servidor de Umami: sirve la API REST y el WebSocket del tiempo real; después también
+// los trabajos en segundo plano, todo en este mismo binario (ADR-0002).
 //
 // Cómo funciona: lee la configuración de las variables de entorno, abre el pool de PostgreSQL
 // (DATABASE_URL, con el rol umami_app), arma el router, escucha en el puerto configurado y, al
@@ -18,6 +18,7 @@ import (
 	"net/http"  // Servidor HTTP.
 	"os"        // Variables de entorno, salida estándar y código de salida.
 	"os/signal" // Escuchar señales del sistema operativo (Ctrl+C, SIGTERM).
+	"sync"      // Esperar a que termine el tiempo real al apagar.
 	"syscall"   // El valor de la señal SIGTERM.
 	"time"      // Duraciones para los tiempos máximos.
 
@@ -27,6 +28,7 @@ import (
 	"github.com/bayalad7/umami/backend/internal/httpapi"
 	"github.com/bayalad7/umami/backend/internal/ordering"
 	"github.com/bayalad7/umami/backend/internal/platform/config"
+	"github.com/bayalad7/umami/backend/internal/realtime"
 	"github.com/bayalad7/umami/backend/internal/store"
 )
 
@@ -102,6 +104,12 @@ func run(logger *slog.Logger) error {
 	// La limpieza del limitador corre en su propia goroutine y termina cuando ctx se cancela (Ctrl+C o SIGTERM).
 	go limiter.Run(ctx)
 
+	// El tiempo real (ADR-0034): las conexiones de WebSocket y, en su propia goroutine, quien escucha los avisos de
+	// PostgreSQL. Run termina cuando ctx se cancela; las conexiones se cierran abajo, con Close.
+	tickets := auth.NewTicketService(st, time.Now)
+	hub := realtime.NewHub(realtime.Deps{Events: st, Notices: st, Sessions: tickets, Access: st, Orders: st, Logger: logger}, realtime.DefaultOptions)
+	go hub.Run(ctx)
+
 	// &http.Server{...} crea el servidor y nos da un puntero a él: un solo servidor compartido,
 	// no copias. Los tiempos máximos evitan que un cliente lento o malicioso tenga conexiones
 	// abiertas para siempre.
@@ -109,13 +117,13 @@ func run(logger *slog.Logger) error {
 		Addr: cfg.Addr(),
 		Handler: httpapi.NewRouter(httpapi.Deps{
 			Version: version, Logger: logger, DB: pool, Auth: authService, Devices: devices,
-			Approvals: auth.NewApprovalService(devices, st), Access: st, Limiter: limiter, Menu: st, MenuEditor: st, BranchMenu: st, Storefront: st, Ordering: st, Delivery: st, Orders: ordering.NewService(st), Tracking: st, Pedidos: pedidos, Idempotency: st,
+			Approvals: auth.NewApprovalService(devices, st), Access: st, Limiter: limiter, Menu: st, MenuEditor: st, BranchMenu: st, Storefront: st, Ordering: st, Delivery: st, Orders: ordering.NewService(st), Tracking: st, Realtime: hub, Tickets: tickets, Pedidos: pedidos, Idempotency: st,
 			// Las invitaciones por correo (1.3.4) arman su enlace con la dirección de apps/web (UMAMI_WEB_URL).
 			Invitations: auth.NewInvitationService(authService, st), WebURL: cfg.WebURL,
 		}),
 		ReadHeaderTimeout: 5 * time.Second,  // Tiempo para recibir los encabezados.
 		ReadTimeout:       15 * time.Second, // Tiempo para recibir toda la petición.
-		WriteTimeout:      30 * time.Second, // Tiempo para enviar la respuesta.
+		WriteTimeout:      30 * time.Second, // Tiempo para enviar la respuesta. No aplica a un WebSocket ya abierto.
 		IdleTimeout:       60 * time.Second, // Conexión inactiva antes de cerrarla.
 	}
 
@@ -140,13 +148,26 @@ func run(logger *slog.Logger) error {
 		logger.Info("apagando el servidor")
 	}
 
-	// Damos hasta 10 segundos para que terminen las peticiones en curso. Usamos un contexto
-	// nuevo porque ctx ya está cancelado.
+	// Damos hasta 10 segundos para terminar. Usamos un contexto nuevo porque ctx ya está cancelado.
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 
-	// Shutdown deja de aceptar conexiones nuevas y espera a que terminen las abiertas.
-	if err := srv.Shutdown(shutdownCtx); err != nil {
+	// El tiempo real se cierra aparte, porque http.Server ya no sabe de una conexión que se volvió WebSocket: Shutdown ni la
+	// espera ni la cierra. A cada pantalla se le dice que el servidor se apaga, para que se reconecte. Va en su propia
+	// goroutine, a la vez que Shutdown: si fuera antes, una pantalla que no contesta se gastaría los 10 segundos y las
+	// peticiones en curso se cortarían. Si alguna no termina a tiempo, se sigue: el proceso se va a cerrar de todos modos.
+	var closing sync.WaitGroup
+	closing.Go(func() {
+		if err := hub.Close(shutdownCtx); err != nil {
+			logger.Warn("quedaron conexiones de tiempo real sin cerrar", "error", err)
+		}
+	})
+
+	// Shutdown deja de aceptar conexiones nuevas y espera a que terminen las peticiones en curso. El error se revisa después
+	// de esperar al tiempo real: al regresar se cierra la base, y él todavía la puede estar usando.
+	err = srv.Shutdown(shutdownCtx)
+	closing.Wait()
+	if err != nil {
 		return err
 	}
 

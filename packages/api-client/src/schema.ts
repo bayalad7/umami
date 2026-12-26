@@ -689,9 +689,32 @@ export interface paths {
          * Boleto para abrir el WebSocket
          * @description Con la sesión del personal. El boleto es de un solo uso, dura 30 segundos y queda atado a la sesión: se manda en
          *     `?ticket=` al abrir `/v1/realtime` (los navegadores no permiten `Authorization` en un WebSocket). Si la sesión se
-         *     cierra, el servidor manda `session_ended` y cierra la conexión. Los canales permitidos salen del rol.
+         *     cierra, el servidor manda `session_ended` y cierra la conexión. Los canales permitidos salen del rol. Sin empresa
+         *     elegida es `403 COMPANY_NOT_SELECTED`: los eventos son de una empresa.
          */
         post: operations["createRealtimeTicket"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/realtime": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Abre el WebSocket
+         * @description Cambia la conexión a WebSocket (`101`). Lo que viaja después está en `asyncapi.yaml`. No usa cookie ni `Authorization`:
+         *     la llave es el boleto, que se gasta aquí. Un boleto que no existe, ya se usó o venció es `401 UNAUTHENTICATED`, siempre
+         *     igual. Una página de otro origen es `403 FORBIDDEN`.
+         */
+        get: operations["openRealtime"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -4621,6 +4644,31 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    openRealtime: {
+        parameters: {
+            query: {
+                /** @description El boleto `umt_…` de `createRealtimeTicket` o de `createTrackingRealtimeTicket`. */
+                ticket: components["schemas"]["OpaqueToken"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Es un WebSocket. El primer mensaje es `hello`. */
+            101: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
             500: components["responses"]["InternalError"];
         };
     };

@@ -1148,8 +1148,10 @@ Sprint 1.5, sesión 2: implementa en internal/ordering la máquina de
 estados del pedido en línea de conceptos/estados.md (recibido, aceptado
 con tiempo estimado, rechazado con motivo, en preparación, listo, en
 camino, entregado, cancelado). Cada transición: permiso, auditoría,
-evento en la misma transacción. Pruebas de tabla de todas las
-transiciones permitidas y prohibidas. Contrato primero.
+evento en la misma transacción (store.InCompanyEmitting, ADR-0034; el
+tipo nuevo va en events.Types y su canal en eventRoutes de
+internal/realtime). Pruebas de tabla de todas las transiciones
+permitidas y prohibidas. Contrato primero.
 Lo que ve el cliente (P-114, ADR-0033): toda transición sube
 orders.version; el seguimiento agrega la hora estimada, lo que falta
 pagar, el motivo de un rechazo o cancelación y la hora de cada paso, y
@@ -1175,8 +1177,12 @@ Sprint 1.5, sesión 3: panel de pedidos en apps/web para cajero y
 administrador: columnas por estado, aviso sonoro y visual de pedido nuevo
 que no se apaga hasta aceptarlo, aceptar con tiempo estimado, rechazar con
 motivo, detalle, avanzar estado, imprimir comanda desde el navegador,
-filtros por día. Funciona en tablet. El seguimiento del cliente
-(apps/pedidos) pasa a tiempo real.
+filtros por día. Funciona en tablet. Usa openRealtime de
+packages/api-client con el canal branch.{id}.orders (ADR-0034); el
+seguimiento del cliente ya lo usa desde la 1.5.1.
+La sesión de PIN se cierra a los 15 minutos sin uso y con ella la
+conexión: el panel no puede dejar de sonar sin que nadie se entere
+(P-035; el valor se confirma antes).
 En la fase 1 la cocina se entera por la comanda impresa desde el
 navegador. Los programados están en «Programados de hoy» y el panel avisa
 para imprimirlos a la hora de preparar: la de entrega menos los minutos
@@ -1184,6 +1190,11 @@ de preparación de la sucursal (CU-010).
 Marcar agotado y volver a ofrecer desde el mismo panel (CU-011):
 MarkUnavailable también lo da «Atender pedidos» (can_take_orders).
 «Confirmar transferencia» y «Aún no llega» (CU-031), de la 1.5.2.
+Eventos del menú (P-077), contrato primero: menu.changed y
+availability.changed, para que el panel y la web de pedidos se
+actualicen sin recargar. Decide cómo se conecta un cliente que solo ve
+el menú (no tiene sesión ni enlace) y a qué canal van los cambios de
+toda la empresa; domain_events necesita aceptar esas entidades.
 ```
 
 - **Terminada cuando:** un pedido creado en `apps/pedidos` aparece en el panel en menos de 1 s.
@@ -1501,7 +1512,8 @@ la autorización se consume dentro de la transacción de la cancelación
 Sprint 2.3, sesión 1: internal/kitchen: al enviar artículos se crean
 comandas por estación según el producto; estados de comanda y artículo;
 tiempos; recuperar una comanda marcada como lista por error. Eventos por
-estación. Pruebas.
+estación: el canal de cocina lleva la estación en su dirección y
+addressesOf (internal/realtime/channels.go) todavía no la pone. Pruebas.
 ```
 
 - **Terminada cuando:** cada artículo llega solo a su estación.

@@ -84,9 +84,8 @@ CU-030), corregir la ubicación o el envío (`order.fee_changed`, CU-033), unir 
 CU-007, CU-008) y pedir la cuenta (`order.bill_requested`, CU-013).
 
 **Qué está implementado (sesión 1.4.3):** solo O1, desde la web (`POST /v1/branches/{branch_id}/orders`, `ordering.Service`,
-ADR-0030): crea la orden en `received` y sus artículos en `draft` (A1). **Todavía no escribe su evento**
-`order.received`, porque la tabla de eventos llega con el tiempo real en la 1.5.1 (P-103). Las demás transiciones llegan
-en la 1.5.2.
+ADR-0030): crea la orden en `received` y sus artículos en `draft` (A1). Desde la 1.5.1 escribe su evento `order.received` en la
+misma transacción (ADR-0034). Las demás transiciones llegan en la 1.5.2.
 
 ### La orden hacia el cliente
 
@@ -417,7 +416,7 @@ fallidos del administrador cuentan para su bloqueo (ADR-0026 §5), pero en una a
 las acciones delicadas de la fase 2; hoy lo usan sus pruebas). AU7 se calcula al leer: `GET …/approvals` muestra como
 `expired` una autorización concedida cuyo token pasó sus 2 minutos, y lo mismo hará con AU5. AU1, AU3, AU4 y AU5 llegan
 en la 2.2.3 (P-066); que AU6 ocurra en la misma transacción de la acción, también (P-074). Los eventos `approval.*`
-se publican cuando exista el tiempo real (1.5.1).
+llegan con ellas: el tiempo real existe desde la 1.5.1 y sus tipos ya caben en `domain_events`.
 
 ## Condiciones (lo que no es un estado)
 

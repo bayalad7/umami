@@ -9,8 +9,8 @@ un día un cajero también puede registrar dispositivos, se cambia una fila de e
 - **Se revisa por sucursal:** un rol en una sucursal no da permisos en otra (una cajera de Centro no es cajera de
   Norte), y una asignación dada de baja no da nada.
 - **Se leen en cada petición** (`store.LoadAccess`): quitar un rol surte efecto en la siguiente petición (ADR-0026 §1).
-- **El permiso «Atender pedidos»** (`memberships.can_take_orders`) no es de un rol sino de la persona; lo usarán las
-  rutas de pedidos (1.5). Desde la 1.5.3 también dará `MarkUnavailable`, para marcar lo agotado desde el panel.
+- **El permiso «Atender pedidos»** (`memberships.can_take_orders`) no es de un rol sino de la persona. Desde la 1.5.1 da
+  el canal de pedidos en línea; lo usarán también las rutas de pedidos (1.5.2). Desde la 1.5.3 también dará `MarkUnavailable`, para marcar lo agotado desde el panel.
 
 ## Permisos y roles
 
@@ -44,7 +44,7 @@ operaciones de la API sino HTML y archivos, públicos y de solo lectura, con los
 
 | Lo que pide | Qué significa | Ejemplos |
 |---|---|---|
-| Nada (`public`) | Cualquiera puede llamarla | `/health`, `/ready`, iniciar sesión, emparejar un dispositivo, el menú y la página de pedidos, el seguimiento del cliente |
+| Nada (`public`) | Cualquiera puede llamarla | `/health`, `/ready`, iniciar sesión, emparejar un dispositivo, el menú y la página de pedidos, el seguimiento del cliente, abrir el WebSocket (`GET /v1/realtime`: la llave es el boleto) |
 | Una sesión (`session`) | Cualquier persona con sesión; solo toca lo suyo | Ver o cerrar su sesión, elegir empresa, cambiar su contraseña o su PIN |
 | Un dispositivo (`device`) | El token de un dispositivo emparejado, sin persona | La lista del personal del dispositivo, entrar con PIN |
 | Un permiso | Sesión con empresa elegida y el permiso en la sucursal de la ruta | Personal y dispositivos (`ManageStaff`, `ManageDevices`), autorizaciones, ajustes del menú de la sucursal, agotados |
@@ -108,6 +108,25 @@ flowchart TD
     C -->|"no, o no trabaja en ninguna"| R403["403 FORBIDDEN"]
     C -->|sí| OK["El handler hace la acción"]
 ```
+
+## Los canales del tiempo real
+
+Una pantalla se suscribe a canales, y el servidor le da solo los que le tocan (implementado en la 1.5.1, ADR-0034). La misma tabla
+está en `x-subscribers` de `contracts/asyncapi.yaml` y en `internal/realtime/channels.go`, y una prueba las compara.
+
+| Canal | Quién entra | Qué llega |
+|---|---|---|
+| `branch.{id}.orders` | «Atender pedidos», sea cual sea su rol, y `ADM` | Pedidos en línea (hoy, `order.received`) |
+| `branch.{id}.cashier` | `CAJ`, `ADM` | Lo de caja (hoy, `order.received`) |
+| `branch.{id}.floor` | `MES`, `CAJ`, `ADM` | Mesas y platillos listos (fase 2) |
+| `branch.{id}.kitchen.{estación}` | `COC`, `BAR`, `ADM` | Comandas de esa estación (fase 2) |
+| `branch.{id}.approvals` | `ADM` | Autorizaciones que pide el personal (2.2.3) |
+| `user.{id}` | Solo esa persona | Avisos para ella (2.2.3) |
+| `tracking.{enlace}` | Quien tiene el enlace del pedido | El estado y la revisión de ese pedido |
+
+- El rol cuenta **en esa sucursal**. Una sesión de PIN solo entra a los canales de la sucursal de su dispositivo.
+- Los permisos se vuelven a leer en cada latido (25 segundos): si a alguien le quitan el rol, sale del canal y se le avisa.
+- Pedir un canal que no toca no cierra la conexión: `subscribed` dice cuáles se dieron y cuáles no.
 
 ## Qué área ve cada rol en `apps/web` (1.3.4)
 

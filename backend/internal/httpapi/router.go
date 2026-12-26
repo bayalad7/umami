@@ -13,6 +13,7 @@ import (
 	"github.com/bayalad7/umami/backend/internal/auth"
 	"github.com/bayalad7/umami/backend/internal/idempotency"
 	"github.com/bayalad7/umami/backend/internal/ordering"
+	"github.com/bayalad7/umami/backend/internal/realtime"
 )
 
 // Deps son las piezas que el router necesita del resto del sistema.
@@ -63,6 +64,10 @@ type Deps struct {
 	// Tracking busca un pedido por su enlace de seguimiento (el store la cumple; ADR-0033). Si es nil, ni su ruta ni su
 	// página se registran.
 	Tracking TrackingStore
+	// Realtime atiende las conexiones de WebSocket y Tickets emite sus boletos (ADR-0034). Si falta uno, sus rutas no se
+	// registran.
+	Realtime *realtime.Hub
+	Tickets  *auth.TicketService
 	// Pedidos es la web de pedidos compilada (NewPedidosApp con UMAMI_PEDIDOS_DIR). Si no es nil (y hay Storefront y
 	// Menu), la API sirve también la página de cada sucursal en /{slug}, su portada en / y sus archivos en /assets/.
 	Pedidos *PedidosApp
@@ -95,7 +100,7 @@ func NewRouter(d Deps) http.Handler {
 	// ruta puede quedar sin permiso declarado. Una sin handler (todavía no implementada) o sin sus dependencias no
 	// se registra y responde 404. Desde Go 1.22 el patrón lleva el método: "GET /health" solo acepta GET (y HEAD);
 	// otro método recibe 405, que withProblemFallback convierte en problem+json.
-	h := &handlers{logger: d.Logger, version: d.Version, db: d.DB, auth: d.Auth, devices: d.Devices, approvals: d.Approvals, invitations: d.Invitations, webURL: d.WebURL, access: d.Access, limiter: d.Limiter, idem: d.Idempotency, menu: d.Menu, editor: d.MenuEditor, branchMenu: d.BranchMenu, storefront: d.Storefront, ordering: d.Ordering, delivery: d.Delivery, orders: d.Orders, tracking: d.Tracking, pedidos: d.Pedidos, now: d.Now}
+	h := &handlers{logger: d.Logger, version: d.Version, db: d.DB, auth: d.Auth, devices: d.Devices, approvals: d.Approvals, invitations: d.Invitations, webURL: d.WebURL, access: d.Access, limiter: d.Limiter, idem: d.Idempotency, menu: d.Menu, editor: d.MenuEditor, branchMenu: d.BranchMenu, storefront: d.Storefront, ordering: d.Ordering, delivery: d.Delivery, orders: d.Orders, tracking: d.Tracking, realtime: d.Realtime, tickets: d.Tickets, pedidos: d.Pedidos, now: d.Now}
 	for _, spec := range routeTable() {
 		if spec.handler == nil || (spec.Idempotent && d.Idempotency == nil) {
 			continue

@@ -1,0 +1,86 @@
+[
+  {
+    "message": "hello",
+    "payload": {
+      "connection_id": "019350a4-0000-7000-8000-000000000001",
+      "head_seq": 0,
+      "heartbeat_seconds": 1,
+      "server_time": "2026-12-02T19:40:00Z",
+      "type": "hello"
+    }
+  },
+  {
+    "message": "subscribed",
+    "payload": {
+      "channels": [
+        "branch.019350a4-0000-7000-8000-000000000002.orders"
+      ],
+      "rejected": [
+        {
+          "channel": "branch.019350a4-0000-7000-8000-000000000002.almacen",
+          "code": "VALIDATION_FAILED"
+        }
+      ],
+      "type": "subscribed"
+    }
+  },
+  {
+    "message": "order_event",
+    "payload": {
+      "actor_id": null,
+      "aggregate_id": "019350a4-0000-7000-8000-000000000003",
+      "aggregate_type": "order",
+      "branch_id": "019350a4-0000-7000-8000-000000000002",
+      "data": {
+        "channel": "web",
+        "folio": "CEN-20261202-001",
+        "order_id": "019350a4-0000-7000-8000-000000000003",
+        "service_mode": "pickup",
+        "status": "received"
+      },
+      "id": "019350a4-0000-7000-8000-000000000004",
+      "occurred_at": "2026-12-02T19:40:00Z",
+      "seq": 1,
+      "type": "order.received",
+      "version": 1
+    }
+  },
+  {
+    "message": "heartbeat",
+    "payload": {
+      "head_seq": 1,
+      "server_time": "2026-12-02T19:40:00Z",
+      "type": "heartbeat"
+    }
+  },
+  {
+    "message": "session_ended",
+    "payload": {
+      "reason": "logged_out",
+      "type": "session_ended"
+    }
+  },
+  {
+    "message": "hello",
+    "payload": {
+      "connection_id": "019350a4-0000-7000-8000-000000000005",
+      "head_seq": null,
+      "heartbeat_seconds": 1,
+      "server_time": "2026-12-02T19:40:00Z",
+      "type": "hello"
+    }
+  },
+  {
+    "message": "tracking_event",
+    "payload": {
+      "data": {
+        "revision": 2,
+        "status": "confirmed"
+      },
+      "id": "019350a4-0000-7000-8000-000000000006",
+      "occurred_at": "2026-12-02T19:40:00Z",
+      "type": "tracking.updated",
+      "version": 1
+    }
+  }
+]

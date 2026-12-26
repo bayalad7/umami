@@ -7,7 +7,7 @@ asyncapi: 3.1.0
 
 info:
   title: Eventos en tiempo real de Umami
-  version: 0.2.0
+  version: 0.3.0
   description: |
     Cada sucursal tiene canales por rol. El backend publica un evento cuando cambia algo (un artículo enviado a cocina,
     un pedido en línea nuevo, un pago confirmado) y las apps se suscriben a los canales que su rol permite.
@@ -15,12 +15,37 @@ info:
     **Sobre común.** Todo evento de operación lleva `id`, `type`, `seq`, `branch_id`, `occurred_at`, `actor_id`,
     `aggregate_type`, `aggregate_id`, `version` y `data`.
 
-    **Secuencia.** `seq` es creciente dentro de la empresa y **puede tener huecos** (un cambio que se deshace consume su
-    número). La garantía es otra: el servidor publica un evento solo cuando ya publicó **todos** los de `seq` menor, así
-    que lo que una pantalla recibió nunca deja un evento anterior por llegar. Una tablet que se reconecta manda primero
-    `subscribe` y después `resume` con el último `seq` que procesó, y recibe los posteriores **de los canales que le
-    aceptaron**, en orden y marcado con `replayed = true`. Si faltan demasiados, el servidor responde `resync_required` y
-    la app vuelve a pedir el estado por REST.
+    **Secuencia.** `seq` es creciente dentro de la empresa, en el orden en que se guardaron los cambios (ADR-0034). Una
+    pantalla **no recibe números seguidos**: los que faltan son de canales que no son suyos. La garantía es otra: el
+    servidor manda un evento solo cuando ya mandó **todos** los de `seq` menor de esos canales, así que lo que una pantalla
+    recibió nunca deja un evento anterior por llegar. Una tablet que se reconecta manda `subscribe` con el último `seq` que
+    conoce (`since_seq`), y recibe los posteriores **de los canales que le aceptaron**, en orden y marcados con
+    `replayed = true`, antes que cualquier evento nuevo. Si en la empresa hubo más de 1 000 desde entonces, el servidor
+    responde `resync_required` y la app vuelve a pedir el estado por REST. Va en un solo mensaje a propósito: con dos, un
+    evento nuevo podría llegar entre ellos, y la app creería que ya tiene los anteriores.
+
+    **La primera vez**, la app se suscribe sin `since_seq` y, al recibir `subscribed`, pide el estado por REST. En ese orden: al
+    revés, lo que pase entre las dos cosas no le llegaría nunca.
+
+    **Latido.** Cada `heartbeat_seconds` el servidor manda `heartbeat`, con el último `seq` publicado. Si pasan dos sin que
+    llegue nada, la app da la conexión por perdida y abre otra: una red que se cae no siempre avisa. En cada latido el
+    servidor revisa además que la sesión siga abierta y qué canales le tocan. La conexión **no cuenta como uso** de la
+    sesión: una pantalla olvidada también vence.
+
+    **Cierre.** El código de cierre dice qué hacer:
+
+    | Código | Por qué | Qué hace la app |
+    |---|---|---|
+    | `1000` | Después de `session_ended` | No se reconecta: va a la entrada |
+    | `1001` | El servidor se está apagando | Se reconecta |
+    | `1008` | La app mandó algo que no es de este contrato, o abrió otra conexión y ya tenía 10 | No se reconecta |
+    | `1013` | La app no alcanza a leer lo que le llega | Se reconecta y pide lo que le falta |
+
+    Una sesión, o el pedido de un cliente, tiene como mucho **10 conexiones** a la vez. Al abrir otra se cierra la más
+    antigua, y no se rechaza la nueva: las viejas suelen ser de una red que se cortó sin avisar.
+
+    Con cualquier otro código, o sin él, se reconecta, con esperas que crecen y un boleto nuevo cada vez. Un mensaje de la
+    app mide como mucho 16 KiB.
 
     **Qué lleva `data`.** Los ids y lo que cambió, no el objeto completo; para el detalle, la app consulta la API REST.
   contact:
@@ -48,12 +73,12 @@ channels:
     messages:
       hello:
         $ref: '#/components/messages/Hello'
+      heartbeat:
+        $ref: '#/components/messages/Heartbeat'
       subscribe:
         $ref: '#/components/messages/Subscribe'
       subscribed:
         $ref: '#/components/messages/Subscribed'
-      resume:
-        $ref: '#/components/messages/Resume'
       resyncRequired:
         $ref: '#/components/messages/ResyncRequired'
       sessionEnded:
@@ -152,7 +177,8 @@ channels:
     address: 'tracking.{tracking_token}'
     description: |
       El seguimiento del pedido de **un** cliente (CU-003). El token es el del enlace de seguimiento, no se puede adivinar
-      y no basta el folio. Lleva solo lo que el cliente puede ver, sin ids internos.
+      y no basta el folio. El evento solo avisa que algo cambió: la página vuelve a pedir `GET /v1/tracking/{tracking_token}`.
+      Por eso esta conexión **no lleva `since_seq`** (sería un error, `1008`): al quedar suscrita, la página pide el pedido.
     parameters:
       tracking_token:
         $ref: '#/components/parameters/tracking_token'
@@ -168,27 +194,27 @@ operations:
     summary: El servidor saluda al abrirse la conexión.
     messages:
       - $ref: '#/channels/session/messages/hello'
+  sendHeartbeat:
+    action: send
+    channel:
+      $ref: '#/channels/session'
+    summary: El servidor sigue ahí. La app sin latidos se reconecta.
+    messages:
+      - $ref: '#/channels/session/messages/heartbeat'
   receiveSubscribe:
     action: receive
     channel:
       $ref: '#/channels/session'
-    summary: La app pide suscribirse a canales.
+    summary: La app dice en qué canales quiere estar.
     messages:
       - $ref: '#/channels/session/messages/subscribe'
   sendSubscribed:
     action: send
     channel:
       $ref: '#/channels/session'
-    summary: El servidor confirma a qué canales quedó suscrita la app y a cuáles no.
+    summary: El servidor confirma en qué canales quedó la app y en cuáles no; también si después cambian sus permisos.
     messages:
       - $ref: '#/channels/session/messages/subscribed'
-  receiveResume:
-    action: receive
-    channel:
-      $ref: '#/channels/session'
-    summary: La app que se reconecta pide lo que se perdió desde su último `seq`.
-    messages:
-      - $ref: '#/channels/session/messages/resume'
   sendResyncRequired:
     action: send
     channel:
@@ -318,24 +344,52 @@ components:
               'head_seq': 1840,
               'heartbeat_seconds': 25,
             }
+    Heartbeat:
+      name: heartbeat
+      title: Latido
+      summary: El servidor sigue ahí, y hasta qué evento ha publicado.
+      payload:
+        $ref: '#/components/schemas/HeartbeatPayload'
+      examples:
+        - name: latido
+          summary: No ha pasado nada desde el saludo
+          payload: { 'type': 'heartbeat', 'server_time': '2026-11-28T19:40:25Z', 'head_seq': 1840 }
+        - name: latido-del-cliente
+          summary: En el seguimiento de un cliente no va el número de la empresa
+          payload: { 'type': 'heartbeat', 'server_time': '2026-11-28T19:40:25Z', 'head_seq': null }
     Subscribe:
       name: subscribe
       title: Suscribirse
-      summary: La app pide suscribirse a una lista de canales (direcciones concretas, por ejemplo `branch.<id>.cashier`).
+      summary: |
+        La lista completa de canales en los que quiere estar la app (direcciones concretas, por ejemplo
+        `branch.<id>.cashier`). Reemplaza a la anterior: el que no viene, se deja. Con `since_seq` pide además lo que se
+        perdió.
       payload:
         $ref: '#/components/schemas/SubscribePayload'
+      examples:
+        - name: primera-vez
+          summary: El panel de pedidos se abre
+          payload:
+            {
+              'type': 'subscribe',
+              'channels': ['branch.019350a4-6c1e-7b3a-9d2f-4e8a1c5b7f60.orders'],
+            }
+        - name: reconexion
+          summary: El mismo panel, después de perder la red
+          payload:
+            {
+              'type': 'subscribe',
+              'channels': ['branch.019350a4-6c1e-7b3a-9d2f-4e8a1c5b7f60.orders'],
+              'since_seq': 1840,
+            }
     Subscribed:
       name: subscribed
       title: Suscripción confirmada
-      summary: Canales aceptados y rechazados, con el motivo.
+      summary: |
+        Canales aceptados y rechazados, con el motivo. Responde a `subscribe`; llega también sin pedirlo si un cambio de
+        permisos quita un canal.
       payload:
         $ref: '#/components/schemas/SubscribedPayload'
-    Resume:
-      name: resume
-      title: Reanudar
-      summary: Después de `subscribe`, pide los eventos posteriores a `since_seq` de los canales aceptados.
-      payload:
-        $ref: '#/components/schemas/ResumePayload'
     ResyncRequired:
       name: resync_required
       title: Hay que sincronizar
@@ -565,17 +619,9 @@ components:
             {
               'id': '019350a4-8f00-7c11-a2b3-5d6e7f809a1c',
               'type': 'tracking.updated',
-              'seq': 3,
               'version': 1,
               'occurred_at': '2026-11-28T19:45:00Z',
-              'data':
-                {
-                  'status': 'on_the_way',
-                  'folio': 'MACH-20261128-003',
-                  'promised_from': '2026-11-28T20:00:00Z',
-                  'promised_to': '2026-11-28T20:10:00Z',
-                  'balance_cents': 0,
-                },
+              'data': { 'status': 'on_the_way', 'revision': 5 },
             }
 
   schemas:
@@ -594,14 +640,30 @@ components:
         server_time:
           $ref: 'openapi.yaml#/components/schemas/Timestamp'
         head_seq:
-          type: integer
-          format: int64
-          minimum: 0
-          description: El `seq` del último evento publicado hasta ahora en la empresa.
+          $ref: '#/components/schemas/HeadSeq'
         heartbeat_seconds:
           type: integer
           minimum: 1
-          description: Cada cuántos segundos manda el servidor un latido; sin latido la app se reconecta.
+          description: Cada cuántos segundos manda el servidor un latido (`heartbeat`).
+    HeartbeatPayload:
+      type: object
+      required: [type, server_time, head_seq]
+      additionalProperties: false
+      properties:
+        type:
+          const: heartbeat
+        server_time:
+          $ref: 'openapi.yaml#/components/schemas/Timestamp'
+        head_seq:
+          $ref: '#/components/schemas/HeadSeq'
+    HeadSeq:
+      type: ['integer', 'null']
+      format: int64
+      minimum: 0
+      description: |
+        El `seq` del último evento publicado en la empresa (0 si no hay ninguno). En un latido, después de `subscribed`, quiere
+        decir que la app ya recibió todo lo suyo hasta ahí, y puede reanudar desde este número. Antes de `subscribed` no: lo
+        que pidió con `since_seq` todavía no le llega. `null` en el seguimiento de un cliente: el número diría cuánto se mueve el restaurante.
     SubscribePayload:
       type: object
       required: [type, channels]
@@ -617,6 +679,13 @@ components:
             type: string
             description: Dirección concreta del canal, con sus parámetros sustituidos.
             examples: ['branch.019350a4-6c1e-7b3a-9d2f-4e8a1c5b7f60.cashier']
+        since_seq:
+          type: integer
+          format: int64
+          minimum: 0
+          description: |
+            El último `seq` que la app conoce: el del último evento que procesó o el `head_seq` del último latido, el que sea
+            mayor. Recibirá los posteriores, después de `subscribed`. Sin él, recibe solo lo que pase desde ahora.
     SubscribedPayload:
       type: object
       required: [type, channels, rejected]
@@ -631,7 +700,9 @@ components:
           description: Canales aceptados.
         rejected:
           type: array
-          description: Canales que el rol del usuario no permite o que no existen.
+          description: |
+            Canales que no se dieron: `VALIDATION_FAILED` si la dirección está mal escrita y `FORBIDDEN` si no le toca, exista o
+            no la sucursal, la estación o el pedido.
           items:
             type: object
             required: [channel, code]
@@ -641,18 +712,6 @@ components:
                 type: string
               code:
                 $ref: 'openapi.yaml#/components/schemas/ErrorCode'
-    ResumePayload:
-      type: object
-      required: [type, since_seq]
-      additionalProperties: false
-      properties:
-        type:
-          const: resume
-        since_seq:
-          type: integer
-          format: int64
-          minimum: 0
-          description: El último `seq` que la app procesó. Recibirá los posteriores.
     ResyncRequiredPayload:
       type: object
       required: [type, reason, head_seq]
@@ -662,12 +721,15 @@ components:
           const: resync_required
         reason:
           type: string
-          enum: [gap_too_large, server_restarted]
+          enum: [gap_too_large]
+          description: Hubo más eventos de los que se reenvían, o los de entonces ya se limpiaron.
         head_seq:
           type: integer
           format: int64
           minimum: 0
-          description: Desde este `seq` hay que volver a escuchar, después de pedir el estado por REST.
+          description: |
+            Hasta dónde va la empresa. Lo que pase después sí llega, porque la suscripción ya quedó; falta pedir el estado por
+            REST.
     SessionEndedPayload:
       type: object
       required: [type, reason]
@@ -713,8 +775,9 @@ components:
           format: int64
           minimum: 1
           description: |
-            Número de secuencia de la empresa: creciente y con posibles huecos. El servidor no publica el `seq` N antes
-            que los menores, y por eso sirve para reanudar (`resume`).
+            Número de secuencia de la empresa, creciente en el orden en que se guardaron los cambios. El servidor no publica
+            el `seq` N antes que los menores, y por eso sirve para reanudar (`since_seq`). Entre dos que recibe una pantalla
+            puede haber otros, de canales que no son suyos.
         branch_id:
           description: Sucursal del evento; nulo si el cambio es de toda la empresa (el menú, el personal).
           oneOf:
@@ -739,7 +802,7 @@ components:
         replayed:
           type: boolean
           default: false
-          description: '`true` si el evento se reenvía por un `resume`.'
+          description: '`true` si el evento se reenvía por un `since_seq`.'
         data:
           type: object
 
@@ -1095,21 +1158,17 @@ components:
               $ref: '#/components/schemas/ApprovalEventData'
 
     # ------------------------------------------------------------------------------------------------------------
-    # Seguimiento del cliente: sin ids internos ni datos de otras personas
+    # Seguimiento del cliente: solo avisa que cambió, sin ids internos ni el `seq` de la empresa (ADR-0034)
     # ------------------------------------------------------------------------------------------------------------
     TrackingEvent:
       type: object
-      required: [id, type, seq, occurred_at, version, data]
+      required: [id, type, occurred_at, version, data]
       additionalProperties: false
       properties:
         id:
           $ref: 'openapi.yaml#/components/schemas/Uuid'
         type:
           const: tracking.updated
-        seq:
-          type: integer
-          format: int64
-          minimum: 1
         version:
           type: integer
           const: 1
@@ -1118,16 +1177,14 @@ components:
           $ref: 'openapi.yaml#/components/schemas/Timestamp'
         data:
           type: object
-          required: [status, folio]
+          required: [status, revision]
           additionalProperties: false
           properties:
             status:
               $ref: 'openapi.yaml#/components/schemas/TrackingStatus'
-            folio:
-              type: string
-            promised_from:
-              $ref: 'openapi.yaml#/components/schemas/Timestamp'
-            promised_to:
-              $ref: 'openapi.yaml#/components/schemas/Timestamp'
-            balance_cents:
-              $ref: 'openapi.yaml#/components/schemas/Cents'
+            revision:
+              type: integer
+              minimum: 1
+              description: |
+                La misma `revision` de `GET /v1/tracking/{tracking_token}`. Si no es mayor a la que ya se enseña, no hay nada
+                nuevo que pedir.

@@ -170,8 +170,14 @@ Lo que hace la página (ADR-0029):
   pedido» abre `/seguimiento/<enlace>` (CU-003, ADR-0033). La cuenta y el WhatsApp los pone la escena `seguimiento`; sin ellos, la
   página dice que el restaurante manda los datos y no hay botón.
 - **Para ver el reintento automático:** en las herramientas del navegador, pon la red en «Sin conexión», envía un pedido y vuelve a
-  conectarla: llega solo. Para ver un cambio de estado antes de la 1.5.2, cambia la orden en la base de desarrollo
-  (`UPDATE orders SET status = 'cancelled', version = version + 1 WHERE folio = '…'`, con el usuario `POSTGRES_USER` del contenedor, porque los demás viven bajo RLS) y espera 15 segundos.
+  conectarla: llega solo.
+- **La conexión en vivo del seguimiento** (ADR-0034) se ve en las herramientas del navegador, en Red, con el filtro «WS»: al abrirla
+  llega `hello` y luego un latido cada 25 segundos. Vite la pasa a la API igual que lo demás. Sin ella, la página pregunta cada
+  15 segundos.
+- **Para ver otro estado** antes de la 1.5.2, cambia la orden en la base de desarrollo
+  (`UPDATE orders SET status = 'cancelled', version = version + 1 WHERE folio = '…'`, con el usuario `POSTGRES_USER` del
+  contenedor, porque los demás viven bajo RLS) y recarga la página. Un cambio hecho a mano en la base no deja evento, así que la
+  página no se entera sola.
 - Para usar otro proveedor de mapas, pon la dirección de su estilo en `VITE_MAP_STYLE_URL` en el `.env` de la raíz y vuelve
   a compilar (o reinicia `dev`): Vite la lee al compilar y queda a la vista en el navegador, así que no lleva llaves secretas.
 - «Usar mi ubicación actual» solo sale con HTTPS (o en `localhost`): sin él, el navegador no da la ubicación. Con

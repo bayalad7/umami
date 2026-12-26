@@ -47,6 +47,7 @@ import (
 	"github.com/bayalad7/umami/backend/internal/httpapi"
 	"github.com/bayalad7/umami/backend/internal/ordering"
 	"github.com/bayalad7/umami/backend/internal/platform/config"
+	"github.com/bayalad7/umami/backend/internal/realtime"
 	"github.com/bayalad7/umami/backend/internal/store"
 	"github.com/bayalad7/umami/backend/internal/store/sqlcgen"
 )
@@ -96,13 +97,14 @@ var scenes = []struct {
 	{"ordenes", "horarios de los pedidos en línea y órdenes de clientes sin sesión (1.4.3)", (*flows).sceneOrders},
 	{"envios", "tarifario de envío, tarifa de lluvia y pedidos a domicilio con su costo (1.4.5)", (*flows).sceneDelivery},
 	{"seguimiento", "cuenta para transferir, WhatsApp y seguimiento del pedido por su enlace (1.4.6)", (*flows).sceneTracking},
+	{"eventos", "el panel que recibe los pedidos al instante y recupera los que se perdió (1.5.1)", (*flows).sceneRealtime},
 }
 
 // run hace todo. Recibe los argumentos, las variables de entorno y la salida como parámetros para que la prueba los
 // dé a mano.
 func run(args []string, lookup config.LookupFunc, out io.Writer) error {
 	fs := flag.NewFlagSet("sampledata", flag.ContinueOnError)
-	only := fs.String("only", "", "escenas a correr, separadas por comas (auth,devices,catalogo,invitaciones,pedidos,ordenes,envios,seguimiento); vacío = todas")
+	only := fs.String("only", "", "escenas a correr, separadas por comas (auth,devices,catalogo,invitaciones,pedidos,ordenes,envios,seguimiento,eventos); vacío = todas")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
@@ -118,7 +120,7 @@ func run(args []string, lookup config.LookupFunc, out io.Writer) error {
 			known = known || sc.name == name
 		}
 		if !known {
-			return fmt.Errorf("--only: no existe la escena %q (hay: auth, devices, catalogo, invitaciones, pedidos, ordenes, envios, seguimiento)", name)
+			return fmt.Errorf("--only: no existe la escena %q (hay: auth, devices, catalogo, invitaciones, pedidos, ordenes, envios, seguimiento, eventos)", name)
 		}
 	}
 	// Se revisa aquí, antes de crear nada: la escena ordenes pide platillos del menú que carga la escena catalogo.
@@ -131,6 +133,9 @@ func run(args []string, lookup config.LookupFunc, out io.Writer) error {
 	}
 	if selected["seguimiento"] && !selected["ordenes"] {
 		return errors.New("--only: la escena seguimiento necesita los horarios de la escena ordenes; corre --only catalogo,ordenes,seguimiento")
+	}
+	if selected["eventos"] && !selected["ordenes"] {
+		return errors.New("--only: la escena eventos necesita los horarios de la escena ordenes; corre --only catalogo,ordenes,eventos")
 	}
 	cfg, err := config.Load(lookup)
 	if err != nil {
@@ -181,12 +186,29 @@ func run(args []string, lookup config.LookupFunc, out io.Writer) error {
 		return err
 	}
 
+	// El tiempo real, como en cmd/api: quien escucha los avisos corre en su goroutine hasta que termine el comando.
+	logger := slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelWarn}))
+	tickets := auth.NewTicketService(st, time.Now)
+	hub := realtime.NewHub(realtime.Deps{Events: st, Notices: st, Sessions: tickets, Access: st, Orders: st, Logger: logger}, realtime.DefaultOptions)
+	hubCtx, stopHub := context.WithCancel(ctx)
+	listening := make(chan struct{})
+	go func() { defer close(listening); hub.Run(hubCtx) }()
+	defer func() {
+		stopHub()
+		<-listening // Suelta su conexión antes de que se cierre el pool.
+		closeCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+		defer cancel()
+		if err := hub.Close(closeCtx); err != nil {
+			logger.Warn("quedaron conexiones de tiempo real sin cerrar", "error", err)
+		}
+	}()
+
 	// La API de verdad, por HTTPS en un puerto local. El logger de la API escribe en la salida de errores.
 	devices := auth.NewDeviceService(svc, st)
 	srv := httptest.NewTLSServer(httpapi.NewRouter(httpapi.Deps{
-		Version: "datos-ficticios", Logger: slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelWarn})),
+		Version: "datos-ficticios", Logger: logger,
 		DB: pool, Auth: svc, Devices: devices, Approvals: auth.NewApprovalService(devices, st), Access: st,
-		Menu: st, MenuEditor: st, BranchMenu: st, Storefront: st, Ordering: st, Delivery: st, Orders: ordering.NewService(st), Tracking: st, Pedidos: pedidos, Idempotency: st,
+		Menu: st, MenuEditor: st, BranchMenu: st, Storefront: st, Ordering: st, Delivery: st, Orders: ordering.NewService(st), Tracking: st, Realtime: hub, Tickets: tickets, Pedidos: pedidos, Idempotency: st,
 		Invitations: auth.NewInvitationService(svc, st), WebURL: cfg.WebURL,
 		// 120 y no 30 como cmd/api: aquí todas las personas ficticias salen de la misma IP (127.0.0.1) y las escenas
 		// juntas pasan de 30 peticiones con límite por IP. El 429 de la escena auth viene del bloqueo por correo.
@@ -348,6 +370,8 @@ type flows struct {
 	orderSettings string
 	// trackingRan dice si corrió la escena seguimiento (para el resumen).
 	trackingRan bool
+	// realtimeRan dice si corrió la escena eventos (para el resumen).
+	realtimeRan bool
 }
 
 // browser es un «navegador»: un cliente que confía en el certificado del servidor local y guarda cookies.
@@ -556,6 +580,11 @@ func summary(ctx context.Context, owner *pgxpool.Pool, f *flows, out io.Writer) 
 	}
 	if f.trackingRan {
 		if err := trackingSummary(ctx, owner, f, out); err != nil {
+			return err
+		}
+	}
+	if f.realtimeRan {
+		if err := realtimeSummary(ctx, owner, f, out); err != nil {
 			return err
 		}
 	}

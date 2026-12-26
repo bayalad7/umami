@@ -7,6 +7,10 @@ Todos los cambios importantes del proyecto se anotan aquí. Formato basado en
 
 ### Agregado
 
+- Sesión 1.5.1: tiempo real (ADR-0034): WebSocket con boletos de un solo uso, canales por rol, eventos guardados y
+  reenvío de lo perdido al reconectar, con un tope de 10 conexiones por sesión o pedido. La página de seguimiento se
+  actualiza en vivo. `openRealtime` en `@umami/api-client`. Contrato de eventos 0.3.0 y REST 0.12.0, migración `00019` y
+  escena `eventos`. Pendientes P-119 y P-120.
 - Cierre del sprint 1.4 (web de pedidos para clientes): el cliente ve el menú, arma su pedido, lo envía y lo sigue. `cross-spawn` y
   `minimatch` al día: `pnpm audit` sin avisos. Pendiente P-118.
 - Sesión 1.4.6: confirmación y seguimiento del pedido (CU-003, ADR-0033): folio con lo que se pidió, cuenta para transferir,

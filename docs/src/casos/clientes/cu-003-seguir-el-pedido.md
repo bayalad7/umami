@@ -36,7 +36,9 @@ recoger o cuando se va a tardar. Con Umami, la página de seguimiento y los mens
 - **El enlace se puede reenviar:** la página no enseña nombre, teléfono, domicilio ni notas.
 - **La cuenta solo se ve mientras toca pagar.** Con el envío por confirmar, la página pide no transferir todavía. Si el pedido se
   rechaza o se cancela, la cuenta desaparece y dice que, si ya transfirió, le escriba al restaurante.
-- La página se actualiza sola cada 15 segundos mientras está a la vista, o cada minuto si el pedido es para otro día.
+- La página cambia sola en cuanto cambia el pedido (desde la 1.5.1, [ADR-0034](../../adr/0034-tiempo-real-eventos-y-reconexion.md)). Si
+  la red no deja abrir esa conexión, pregunta cada 15 segundos mientras está a la vista, o cada minuto si el pedido es para otro
+  día.
 - **Hoy** el paso «Recibido» es el único con hora, y no hay hora estimada (P-114).
 
 ## Qué puede salir mal
@@ -54,3 +56,5 @@ recoger o cuando se va a tardar. Con Umami, la página de seguimiento y los mens
 - `httpapi/tracking_test.go` y `store/tracking_test.go`: el enlace con PostgreSQL real, qué no trae, cuándo sale la cuenta y
   cuándo vence.
 - `TrackingPage.test.tsx` y `describe.test.ts`: cada estado en palabras, en las dos modalidades, y la respuesta atrasada.
+- `live.test.tsx`: con conexión en vivo no pregunta; sin ella, sí.
+- `realtime_test.go` (`TestCustomerOnlyHearsAboutTheirOwnOrder`): al cliente solo le llega lo de su pedido.

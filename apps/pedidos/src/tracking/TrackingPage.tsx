@@ -2,20 +2,19 @@
  * La página de seguimiento de un pedido, `/seguimiento/<enlace>` (CU-003, ADR-0033; boceto
  * `ux/bocetos/cliente-seguimiento.png`): el folio, en qué va, los pasos, a dónde transferir y cómo hablar con el restaurante.
  *
- * Se actualiza sola mientras está a la vista ({@link trackingQuery}). No trae datos de la persona: el enlace se puede
+ * Se actualiza sola mientras está abierta ({@link useTracking}). No trae datos de la persona: el enlace se puede
  * reenviar. «Pedir factura», que está en el boceto, llega con la facturación (3.1).
  *
  * @packageDocumentation
  */
 
 import type { UmamiClient } from '@umami/api-client';
-import { useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import { Button, Card, Icon, StatusBadge, cx, focusRingNative, restaurantTheme } from '@umami/ui';
 import { useEffect, type ReactNode } from 'react';
 
 import { POWERED_BY, RestaurantLogo } from '../storefront/StorefrontPage';
-import { isNotFound, trackingQuery, type Tracking } from './api';
+import { isNotFound, type Tracking } from './api';
 import {
   STATUS_VIEW,
   modeName,
@@ -25,6 +24,7 @@ import {
   trackingTitle,
   whenOf,
 } from './describe';
+import { useTracking } from './live';
 import {
   CallRestaurant,
   OrderSummary,
@@ -35,9 +35,7 @@ import {
 
 /** La página de seguimiento: busca el pedido por su enlace y lo mantiene al día. */
 export function TrackingPage({ api, token }: { api: UmamiClient; token: string }) {
-  const { data, error, isError, dataUpdatedAt, isFetching, refetch } = useQuery(
-    trackingQuery(api, token),
-  );
+  const { data, error, isError, dataUpdatedAt, isFetching, refetch } = useTracking(api, token);
   useEffect(() => {
     document.title = data === undefined ? 'Tu pedido' : trackingTitle(data);
   }, [data]);

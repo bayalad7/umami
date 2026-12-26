@@ -46,7 +46,7 @@ export function isNotFound(error: unknown): boolean {
   return error instanceof TrackingError && error.status === 404;
 }
 
-/** Cada cuánto se pregunta por un pedido de hoy. El tiempo real llega en la 1.5. */
+/** Cada cuánto se pregunta por un pedido de hoy mientras no hay conexión de tiempo real (`live.ts`). */
 export const TRACKING_REFRESH_MS = 15_000;
 /** Cada cuánto, si es para otro día: hoy solo puede cambiar que lo confirmen. */
 export const TRACKING_LATER_REFRESH_MS = 60_000;
@@ -67,6 +67,12 @@ export function refreshEvery(tracking: Tracking): number | false {
   return tracking.delivery_date > today ? TRACKING_LATER_REFRESH_MS : TRACKING_REFRESH_MS;
 }
 
+/** Cada cuánto se repite la consulta, según lo último que se supo; `false` si ya no tiene caso. */
+export function nextRefresh(data: Tracking | undefined, error: unknown): number | false {
+  if (isNotFound(error)) return false;
+  return data === undefined ? TRACKING_REFRESH_MS : refreshEvery(data);
+}
+
 /**
  * Cuánto se espera una respuesta. Con mala señal, una petición puede quedarse colgada sin fallar nunca, y mientras tanto Query
  * no manda otra: la página se quedaría con lo viejo sin decirlo.
@@ -79,7 +85,8 @@ export function trackingKey(token: string) {
 }
 
 /**
- * La consulta de un pedido por su enlace. Se repite sola mientras la página está a la vista (Query se detiene cuando no) y
+ * La consulta de un pedido por su enlace. Las pantallas usan `useTracking` (`live.ts`), que además escucha los cambios; esta sola
+ * es la que pregunta cada cierto tiempo. Se repite sola mientras la página está a la vista (Query se detiene cuando no) y
  * al volver la señal o la pantalla.
  *
  * - **Nunca regresa a un estado anterior:** una respuesta que se atrasó en la red puede llegar después de otra más nueva. Si
@@ -103,9 +110,6 @@ export function trackingQuery(api: UmamiClient, token: string) {
     networkMode: 'always',
     refetchOnReconnect: true,
     retry: false,
-    refetchInterval: ({ state: { data, error } }) => {
-      if (isNotFound(error)) return false;
-      return data === undefined ? TRACKING_REFRESH_MS : refreshEvery(data);
-    },
+    refetchInterval: ({ state }) => nextRefresh(state.data, state.error),
   });
 }

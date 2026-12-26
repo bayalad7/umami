@@ -91,34 +91,40 @@ func toOrderTrackingJSON(t ordering.Tracking, now time.Time) orderTrackingJSON {
 	return out
 }
 
-// getOrderTracking atiende GET /v1/tracking/{tracking_token}: el pedido de un enlace. Un enlace mal escrito, que no existe
-// o que ya venció responde lo mismo, 404: no se dice cuál de los tres.
+// getOrderTracking atiende GET /v1/tracking/{tracking_token}: el pedido de un enlace.
 func (h *handlers) getOrderTracking(w http.ResponseWriter, r *http.Request) {
+	if tracking, ok := h.findTracking(w, r); ok {
+		writeJSON(w, h.logger, http.StatusOK, toOrderTrackingJSON(tracking, h.now())) // Pone Cache-Control: no-store.
+	}
+}
+
+// findTracking busca el pedido del enlace de la ruta. Si no hay, responde y devuelve false: un enlace mal escrito, que no
+// existe o que ya venció es lo mismo, 404, y no se dice cuál de los tres.
+func (h *handlers) findTracking(w http.ResponseWriter, r *http.Request) (ordering.Tracking, bool) {
 	token := r.PathValue("tracking_token")
 	if !auth.WellFormed(auth.PrefixTracking, token) {
 		h.trackingNotFound(w, r)
-		return
+		return ordering.Tracking{}, false
 	}
 	tracking, err := h.tracking.FindTracking(r.Context(), auth.HashToken(token))
 	if errors.Is(err, ordering.ErrTrackingNotFound) {
 		h.trackingNotFound(w, r)
-		return
+		return ordering.Tracking{}, false
 	}
 	if err != nil {
 		h.internalError(w, r, err)
-		return
+		return ordering.Tracking{}, false
 	}
-	now := h.now()
-	expired, err := tracking.Expired(now)
+	expired, err := tracking.Expired(h.now())
 	if err != nil {
 		h.internalError(w, r, err)
-		return
+		return ordering.Tracking{}, false
 	}
 	if expired {
 		h.trackingNotFound(w, r)
-		return
+		return ordering.Tracking{}, false
 	}
-	writeJSON(w, h.logger, http.StatusOK, toOrderTrackingJSON(tracking, now)) // Pone Cache-Control: no-store.
+	return tracking, true
 }
 
 // trackingNotFound responde 404 con un mensaje para el cliente.

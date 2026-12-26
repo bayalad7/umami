@@ -47,7 +47,8 @@ export default defineConfig(({ command }) => {
   const serving = command === 'serve';
   const https = serving ? devCertificate() : undefined;
   // `changeOrigin: false` (el valor de fábrica) conserva `Host: localhost:5181`, como en apps/web.
-  const proxy = { '/v1': { target: apiTarget, changeOrigin: false } };
+  // `ws: true`: también pasa el WebSocket del tiempo real (ADR-0034).
+  const proxy = { '/v1': { target: apiTarget, changeOrigin: false, ws: true } };
   return {
     plugins: [react(), tailwindcss()],
     // El `.env` de la raíz, el mismo de la API. Vite solo pone en la página las variables que empiezan con `VITE_`: las

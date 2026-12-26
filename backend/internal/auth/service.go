@@ -299,26 +299,36 @@ func (s *Service) Authenticate(ctx context.Context, token string) (Principal, er
 		return Principal{}, err
 	}
 	now := s.now()
-	if !found || stored.RevokedAt != nil || stored.UserArchived || stored.DeviceArchived || !now.Before(stored.ExpiresAt) {
+	if !found || !stored.usable(now) {
 		return Principal{}, ErrUnauthenticated
 	}
 	lastUsed := stored.LastUsedAt
-	if stored.IdleTimeout > 0 && !now.Before(lastUsed.Add(stored.IdleTimeout)) {
-		return Principal{}, ErrUnauthenticated
-	}
 	if now.Sub(lastUsed) >= s.policy.TouchEvery {
 		if err := s.repo.TouchSession(ctx, stored.ID, now); err != nil {
 			return Principal{}, err
 		}
 		lastUsed = now
 	}
-	p := Principal{SessionID: stored.ID, Kind: stored.Kind, UserID: stored.UserID, CompanyID: stored.CompanyID, ExpiresAt: stored.ExpiresAt,
-		DeviceID: stored.DeviceID, BranchID: stored.DeviceBranchID, MustChangePIN: stored.MustChangePIN}
-	if stored.IdleTimeout > 0 {
-		idle := lastUsed.Add(stored.IdleTimeout)
+	stored.LastUsedAt = lastUsed
+	return stored.principal(), nil
+}
+
+// usable dice si una sesión guardada todavía sirve: no se cerró, no venció (absoluta o por inactividad) y ni su persona ni su
+// dispositivo se dieron de baja.
+func (ss StoredSession) usable(now time.Time) bool {
+	idle := ss.IdleTimeout > 0 && !now.Before(ss.LastUsedAt.Add(ss.IdleTimeout))
+	return ss.RevokedAt == nil && !ss.UserArchived && !ss.DeviceArchived && now.Before(ss.ExpiresAt) && !idle
+}
+
+// principal arma quién es el dueño de una sesión guardada.
+func (ss StoredSession) principal() Principal {
+	p := Principal{SessionID: ss.ID, Kind: ss.Kind, UserID: ss.UserID, CompanyID: ss.CompanyID, ExpiresAt: ss.ExpiresAt,
+		DeviceID: ss.DeviceID, BranchID: ss.DeviceBranchID, MustChangePIN: ss.MustChangePIN}
+	if ss.IdleTimeout > 0 {
+		idle := ss.LastUsedAt.Add(ss.IdleTimeout)
 		p.IdleExpiresAt = &idle
 	}
-	return p, nil
+	return p
 }
 
 // Logout cierra la sesión de la petición.

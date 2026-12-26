@@ -66,25 +66,26 @@ Desde la 1.4.2, el cliente arma ahí cada platillo en una hoja (`?producto=<id>`
 dispositivo y el cliente lo revisa, elige para cuándo lo quiere y lo envía ([ADR-0031](../adr/0031-carrito-y-envio-del-pedido.md), CU-043). Desde la 1.4.5, marca su domicilio en un mapa y ve
 cuánto cuesta el envío ([ADR-0032](../adr/0032-mapa-y-distancia-del-envio.md), CU-044). Desde la 1.4.6, la confirmación trae la
 cuenta para transferir y el botón de WhatsApp, y cada pedido se sigue en `/seguimiento/{enlace}`
-([ADR-0033](../adr/0033-confirmacion-y-seguimiento-del-pedido.md), CU-003).
-En desarrollo la sirve Vite; con `UMAMI_PEDIDOS_DIR`, la sirve la API ya compilada, con el título, las etiquetas `og:`
+([ADR-0033](../adr/0033-confirmacion-y-seguimiento-del-pedido.md), CU-003). Desde la 1.5.1, el servidor avisa por WebSocket en cuanto algo cambia, y el seguimiento lo usa
+([ADR-0034](../adr/0034-tiempo-real-eventos-y-reconexion.md); «Tiempo real», abajo).
+En desarrollo, la web de pedidos la sirve Vite; con `UMAMI_PEDIDOS_DIR`, la sirve la API ya compilada, con el título, las etiquetas `og:`
 para WhatsApp y los datos dentro del HTML (`httpapi.PedidosApp`, fuera del contrato; ver «La página de pedidos» abajo).
-Lo marcado con línea punteada se diseñó y llega en el sprint indicado.
+Las flechas punteadas son relaciones indirectas: una interfaz, o una prueba que compara dos cosas.
 
 ```mermaid
 flowchart TB
     subgraph contracts["contracts/"]
-        OA["openapi.yaml 0.10.0<br/>76 operaciones, 71 implementadas"]
-        AA["asyncapi.yaml"]
-        FX["fixtures/<br/>responses/ y routes.json"]
-        EX["examples/pricing<br/>107 casos de precio"]
+        OA["openapi.yaml 0.12.0<br/>78 operaciones, 75 implementadas"]
+        AA["asyncapi.yaml 0.3.0<br/>canales y mensajes del WebSocket"]
+        FX["fixtures/<br/>responses/, routes.json, channels.json<br/>y realtime-messages.json"]
+        EX["examples/pricing<br/>109 casos de precio"]
         EXO["examples/ordering<br/>24 casos de horarios"]
         EXD["examples/delivery<br/>48 casos de envío"]
     end
 
     subgraph ts["packages/ (TypeScript)"]
         CFG["config<br/>tsconfig y ESLint compartidos"]
-        APIC["api-client<br/>tipos generados + openapi-fetch"]
+        APIC["api-client<br/>tipos generados, openapi-fetch<br/>y WebSocket que se reconecta"]
         DOM["domain<br/>dinero, vista previa de precio<br/>y tabla de precios del editor"]
         UI["ui<br/>Umami UI"]
     end
@@ -105,6 +106,8 @@ flowchart TB
             SF["storefront<br/>dirección pública y marca"]
             ORD["ordering<br/>horarios, creación de la orden<br/>y lo que ve el cliente al seguirla"]
             DEL["delivery<br/>distancia, tarifario y lluvia"]
+            RT["realtime<br/>conexiones, canales y reenvío"]
+            EV["events<br/>tipos de evento y avisos"]
             IDEM["idempotency<br/>Idempotency-Key"]
             BDAY["businessday<br/>día de operación"]
             MONEY["money<br/>centavos e IVA"]
@@ -114,8 +117,8 @@ flowchart TB
     end
 
     subgraph pg["PostgreSQL 19 (umami-db-1)"]
-        PUB["esquema public<br/>49 tablas, RLS en las de negocio"]
-        AUTHS["esquema auth<br/>31 funciones SECURITY DEFINER"]
+        PUB["esquema public<br/>53 tablas, RLS en las de negocio"]
+        AUTHS["esquema auth<br/>34 funciones SECURITY DEFINER"]
     end
 
     API --> HTTP
@@ -127,6 +130,15 @@ flowchart TB
     HTTP --> BDAY
     HTTP --> TEXT
     HTTP --> SF
+    API --> RT
+    HTTP -->|"GET /v1/realtime"| RT
+    RT --> AUTH
+    RT --> ID
+    RT --> EV
+    ORD --> EV
+    STORE --> EV
+    RT -. "interfaces (eventos, avisos)" .-> STORE
+    RT -. "pruebas guardan canales y mensajes" .-> FX
     SEED --> SF
     HTTP --> ORD
     SEED --> ORD
@@ -155,6 +167,8 @@ flowchart TB
     ORD -. "pasa los mismos casos" .-> EXO
     DEL -. "pasa los mismos casos" .-> EXD
     OA -->|"openapi-typescript"| APIC
+    AA -->|"openapi-typescript"| APIC
+    FX -. "check-examples y check-consistency" .-> AA
     DOM -->|"tipos del contrato"| APIC
     DOM -. "pasa los mismos casos" .-> EX
     UI -->|"formatMoney y parseMoney"| DOM
@@ -175,8 +189,6 @@ flowchart TB
     PED -->|"restaurantTheme"| UI
     PED -->|"desarrollo: HTTPS :5181, proxy /v1<br/>(GET /v1/storefronts/…)"| HTTP
     HTTP -->|"UMAMI_PEDIDOS_DIR: sirve dist/<br/>en /{slug} con og: y los datos,<br/>y en /seguimiento/{enlace}"| PED
-    RT["realtime, WebSocket (1.5.1)"]:::futuro -.-> AA
-    classDef futuro stroke-dasharray: 5 5
 ```
 
 Reglas que el diagrama muestra:
@@ -378,11 +390,87 @@ se ve antes de llegar al CI (ADR-0024).
 
 ## Tiempo real
 
-Llega en la 1.5.1. Mientras, la página de seguimiento pregunta cada 15 segundos (ADR-0033 §3).
+Una pantalla no pregunta «¿hay algo nuevo?» cada pocos segundos: el servidor le avisa. **Implementado en la 1.5.1**
+([ADR-0034](../adr/0034-tiempo-real-eventos-y-reconexion.md)), por ahora con un solo evento, `order.received`. Los demás estados del
+pedido llegan en la 1.5.2, el panel que los usa y los avisos del menú en la 1.5.3, y los de sala, cocina y caja en la fase 2.
 
-Cada sucursal tiene canales por rol (`branch.{id}.kitchen.{station}`, `branch.{id}.cashier`,
-`branch.{id}.floor`, `branch.{id}.orders` para quien tiene el permiso «Atender pedidos», `user.{id}`) y cada pedido en
-línea tiene su canal de seguimiento para el cliente (`tracking.{token}`). El backend publica un evento cuando cambia algo (artículo enviado, listo,
-pagado, pedido en línea nuevo); las apps se suscriben a los canales que su rol permite. Cada evento lleva un número
-de secuencia para que una tablet que se reconecta pida solo lo que se perdió. Detalle en ADR-0006, ADR-0024 y en
-`contracts/asyncapi.yaml` y `contracts/README.md`.
+```mermaid
+sequenceDiagram
+    participant C as Celular del cliente
+    participant A as API (httpapi, ordering, store)
+    participant P as PostgreSQL
+    participant R as realtime (Hub y feed)
+    participant T as Pantalla del personal
+    C->>A: manda su pedido
+    A->>P: guarda la orden
+    A->>P: último paso, toma el número 42 y guarda el evento
+    A->>P: COMMIT
+    P-->>R: NOTIFY umami_events (empresa, 42)
+    A-->>C: 201, folio
+    R->>P: eventos de la empresa después del 41
+    P-->>R: evento 42
+    R-->>T: order.received, seq 42
+    T->>A: pide por la API lo que necesite mostrar
+```
+
+- **El evento se guarda en la misma transacción que el cambio.** Si algo falla, no queda ni el cambio ni el aviso.
+- **El número se toma al final** y queda con candado hasta confirmar: por eso los números van en el orden en que se confirmaron
+  los cambios y sin huecos.
+- **`NOTIFY` solo despierta.** Los eventos se leen de la base, con RLS. Si un aviso se pierde, el siguiente latido los encuentra.
+- **El evento dice qué cambió, no trae el pedido completo** ni datos del cliente.
+
+### Reconectarse sin perder nada
+
+```mermaid
+sequenceDiagram
+    participant T as Pantalla
+    participant S as Servidor
+    T->>S: POST /v1/realtime/tickets
+    S-->>T: boleto, 30 segundos y un solo uso
+    T->>S: GET /v1/realtime?ticket=…
+    S-->>T: hello
+    T->>S: subscribe, canales
+    S-->>T: subscribed
+    T->>S: pide el estado completo por la API
+    S-->>T: evento 41
+    Note over T,S: se corta el WiFi y ocurren el 42 y el 43
+    T->>S: otro boleto y otra conexión
+    T->>S: subscribe, canales y since_seq 41
+    S-->>T: subscribed
+    alt faltaron 1 000 o menos
+        S-->>T: 42 y 43, marcados como reenviados
+    else faltaron más
+        S-->>T: resync_required
+        T->>S: pide el estado completo por la API
+    end
+    S-->>T: lo nuevo, 44 en adelante
+```
+
+Todo esto lo hace `openRealtime` de `packages/api-client`: la app solo dice qué canales quiere, qué hacer con un evento y cómo pedir el
+estado completo. Cada 25 segundos llega un latido; si pasan dos sin que llegue nada, la app da la conexión por muerta y vuelve a
+empezar.
+
+### Cómo está hecho por dentro
+
+```mermaid
+flowchart LR
+    PG["PostgreSQL<br/>NOTIFY"] -->|"un aviso"| HUB["Hub<br/>uno por proceso"]
+    HUB -->|"despierta"| F1["feed de La Ola<br/>una goroutine"]
+    HUB -->|"despierta"| F2["feed de otra empresa"]
+    F1 -->|"lee desde el último"| DB["domain_events"]
+    F1 -->|"fila de 64"| C1["conexión: caja"]
+    F1 -->|"fila de 64"| C2["conexión: panel de pedidos"]
+    F1 -->|"solo estado y revisión"| C3["conexión: un cliente"]
+```
+
+- **Un `feed` por empresa** con alguien conectado. Una sola goroutine reparte todo lo suyo, y por eso el orden no se rompe.
+- **Una pantalla lenta no detiene a las demás:** si su fila se llena, se desconecta y al volver pide lo que le falta.
+- **Con dos servidores** funciona igual: PostgreSQL les avisa a los dos.
+
+El [capítulo 07 de la guía de Go](../aprendizaje/go/07-goroutines-canales-y-select.md) lo explica con el código.
+
+### Los canales
+
+Quién entra a cada uno está en [Permisos](permisos.md#los-canales-del-tiempo-real). El cliente que sigue su pedido tiene el suyo,
+`tracking.{enlace}`, y recibe solo el estado y la revisión: nunca el número de eventos de la empresa. Si su red no deja abrir un
+WebSocket, la página pregunta cada 15 segundos (ADR-0033 §3).

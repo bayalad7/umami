@@ -18,6 +18,7 @@ type Querier interface {
 	AcceptInvitation(ctx context.Context, arg AcceptInvitationParams) (int64, error)
 	AddDeliveryRateBand(ctx context.Context, arg AddDeliveryRateBandParams) error
 	AddDeliveryRateTable(ctx context.Context, arg AddDeliveryRateTableParams) (uuid.UUID, error)
+	AddEvent(ctx context.Context, arg AddEventParams) error
 	// Un artículo sin enviar a cocina (draft), con los datos fiscales que tiene hoy el perfil de su producto.
 	AddOrderItem(ctx context.Context, arg AddOrderItemParams) (uuid.UUID, error)
 	AddOrderItemOption(ctx context.Context, arg AddOrderItemOptionParams) error
@@ -187,6 +188,8 @@ type Querier interface {
 	// necesita para decidir si todavía sirve: si se aceptó, se reemplazó o venció, y si la empresa o la sucursal se dieron
 	// de baja. Sin fila si no existe en la empresa declarada.
 	GetInvitationByToken(ctx context.Context, arg GetInvitationByTokenParams) (GetInvitationByTokenRow, error)
+	// El número del último evento de la empresa; 0 si no tiene.
+	GetLastEventSeq(ctx context.Context, companyID uuid.UUID) (int64, error)
 	// Consultas de lo que es de una sucursal en el menú (sesión 1.3.2, contrato 0.6.0): sus ajustes (dentro del candado
 	// del menú: crean versión), sus estaciones y lo agotado por día (CU-011; no crean versión).
 	// ---------------------------------------------------------------------------------------------------------------
@@ -280,6 +283,8 @@ type Querier interface {
 	ListDeviceStaff(ctx context.Context, arg ListDeviceStaffParams) ([]ListDeviceStaffRow, error)
 	// Los dispositivos activos de una sucursal, por nombre.
 	ListDevices(ctx context.Context, arg ListDevicesParams) ([]ListDevicesRow, error)
+	// Los eventos de la empresa después de un número, en orden.
+	ListEventsAfter(ctx context.Context, arg ListEventsAfterParams) ([]ListEventsAfterRow, error)
 	// Las secciones vigentes del menú de la empresa, en su orden.
 	ListMenuCategories(ctx context.Context, companyID uuid.UUID) ([]ListMenuCategoriesRow, error)
 	// Las condiciones de las reglas activas de la empresa.
@@ -351,12 +356,20 @@ type Querier interface {
 	LockRainMinutes(ctx context.Context, arg LockRainMinutesParams) (int32, error)
 	// Pasa los precios propios vigentes de cada sucursal de una regla reemplazada a la nueva.
 	MoveRuleOverrides(ctx context.Context, arg MoveRuleOverridesParams) error
+	// Los eventos en tiempo real (ADR-0034, sesión 1.5.1). Todas filtran por company_id además de RLS (ADR-0011: doble candado).
+	// El número del siguiente evento de la empresa. La fila queda con candado hasta el final de la transacción: por eso se toma
+	// al último (InCompanyEmitting), y por eso el orden de los números es el de confirmación.
+	NextEventSeq(ctx context.Context, companyID uuid.UUID) (int64, error)
 	// Las órdenes (ADR-0030, sesión 1.4.3). Todas filtran por company_id además de RLS (ADR-0011: doble candado).
 	// Toma el siguiente número de folio de la sucursal ese día. La fila queda con candado hasta el final de la transacción:
 	// dos órdenes a la vez reciben números distintos, y si la transacción se deshace el número no se gasta.
 	NextFolio(ctx context.Context, arg NextFolioParams) (int32, error)
 	// La posición que sigue a la última estación vigente de la sucursal.
 	NextStationSort(ctx context.Context, arg NextStationSortParams) (int32, error)
+	// Avisa a los servidores que la empresa tiene eventos hasta ese número. PostgreSQL lo manda al confirmar, y si la
+	// transacción se deshace no lo manda. Solo va el número: un aviso no puede pasar de 8000 bytes, y así el que lo recibe lee
+	// los eventos con RLS.
+	NotifyEvents(ctx context.Context, payload string) error
 	// La empresa de una sucursal que existe y no está archivada (función SECURITY DEFINER de la migración 00011); sin fila
 	// (pgx.ErrNoRows) si no. Es la única consulta sin empresa declarada que toca una tabla de negocio: la usan las rutas
 	// públicas del menú.

@@ -345,14 +345,14 @@ go test ./backend/internal/store -run TestSchemaSnapshot -update
 El SQL completo, con el código de cada función, está en `backend/internal/store/schema/schema.sql`. El **diseño**
 (lo que se quiere, también lo que falta) vive en [Modelo de datos](../../conceptos/modelo-de-datos.md).
 
-**Última migración aplicada:** `00018_order_tracking.sql`. **Extensiones:** `plpgsql` 1.0.
+**Última migración aplicada:** `00019_events.sql`. **Extensiones:** `plpgsql` 1.0.
 
 ### Resumen por esquema
 
 | Esquema | Dueño | Tablas | Funciones | Procedimientos | Para qué |
 |---|---|---|---|---|---|
-| `auth` | `umami_owner` | 0 | 31 | 0 | Funciones SECURITY DEFINER de la autenticación: la única puerta para leer credenciales y sesiones antes de saber la empresa (ADR-0026, ADR-0011). Cada función hace una sola cosa; la lógica está en Go. |
-| `public` | `pg_database_owner` | 50 | 4 | 0 | Las tablas de negocio de Umami (empresas, sucursales, personal, catálogo…) con Row Level Security por empresa, y los catálogos del SAT. Las funciones de la autenticación viven en el esquema auth. |
+| `auth` | `umami_owner` | 0 | 34 | 0 | Funciones SECURITY DEFINER de la autenticación: la única puerta para leer credenciales y sesiones antes de saber la empresa (ADR-0026, ADR-0011). Cada función hace una sola cosa; la lógica está en Go. |
+| `public` | `pg_database_owner` | 53 | 4 | 0 | Las tablas de negocio de Umami (empresas, sucursales, personal, catálogo…) con Row Level Security por empresa, y los catálogos del SAT. Las funciones de la autenticación viven en el esquema auth. |
 
 Vistas: ninguna. Triggers: ninguno. Tipos propios (enumerados o dominios): 0. Secuencias: 1 (los ids son UUIDv7).
 
@@ -370,6 +370,7 @@ Sin tablas.
 | `disable_pin` | `p_company_id uuid, p_user_id uuid, p_now timestamp with time zone` | `void` | definer, `search_path=pg_catalog, public, pg_temp` | `umami_app` | Deshabilita el PIN de una persona (10 fallidos seguidos); solo un PIN temporal nuevo lo habilita. ADR-0026 §5. |
 | `find_login` | `p_email text` | `TABLE(user_id uuid, password_hash text)` | definer, `search_path=pg_catalog, public, pg_temp` | `umami_app` | Persona activa con ese correo y el hash de su contraseña (solo eso). Vacío si no existe, está archivada o no tiene contraseña. ADR-0026 §3. |
 | `invitation_company` | `p_token_hash text` | `uuid` | definer, `search_path=pg_catalog, public, pg_temp` | `umami_app` | Empresa de la invitación con esa huella de token (nula si no hay); lo demás se lee con la empresa declarada. ADR-0026 §4. |
+| `issue_realtime_ticket` | `p_token_hash text, p_session_id uuid, p_order_id uuid, p_now timestamp with time zone, p_expires_at timestamp with time zone` | `void` | definer, `search_path=pg_catalog, public, pg_temp` | `umami_app` | Guarda la huella de un boleto del WebSocket, de una sesión o de un pedido, y borra los vencidos. Quién puede pedirlo y cuánto dura lo decide Go. ADR-0026 §12. |
 | `lock_login` | `p_email_hash text, p_until timestamp with time zone, p_now timestamp with time zone` | `void` | definer, `search_path=pg_catalog, public, pg_temp` | `umami_app` | Bloquea los intentos de un correo (por su huella) hasta la hora indicada. ADR-0026 §9. |
 | `lock_pin` | `p_company_id uuid, p_user_id uuid, p_until timestamp with time zone, p_now timestamp with time zone` | `void` | definer, `search_path=pg_catalog, public, pg_temp` | `umami_app` | Bloquea el PIN de una persona hasta la hora indicada. ADR-0026 §5. |
 | `login_state` | `p_email_hash text` | `TABLE(failed_count integer, locked_until timestamp with time zone)` | definer, `search_path=pg_catalog, public, pg_temp` | `umami_app` | Fallidos seguidos y bloqueo de un correo (por su huella). Siempre devuelve una fila: 0 y nulo si no hay intentos. ADR-0026 §9. |
@@ -387,12 +388,14 @@ Sin tablas.
 | `revoke_session` | `p_session_id uuid, p_reason text, p_now timestamp with time zone` | `boolean` | definer, `search_path=pg_catalog, public, pg_temp` | `umami_app` | Cierra una sesión con su motivo; verdadero si estaba abierta. Nada se borra. ADR-0026 §1. |
 | `revoke_user_pin_sessions` | `p_company_id uuid, p_user_id uuid, p_reason text, p_now timestamp with time zone` | `integer` | definer, `search_path=pg_catalog, public, pg_temp` | `umami_app` | Cierra las sesiones de PIN abiertas de una persona en una empresa, en todos sus dispositivos; devuelve cuántas. Al cambiar o resetear su PIN. ADR-0026 §5. |
 | `revoke_user_sessions` | `p_user_id uuid, p_reason text, p_except uuid, p_now timestamp with time zone` | `integer` | definer, `search_path=pg_catalog, public, pg_temp` | `umami_app` | Cierra todas las sesiones abiertas de una persona, salvo la indicada (nula = todas); devuelve cuántas. ADR-0026 §1. |
+| `session_by_id` | `p_session_id uuid` | `TABLE(id uuid, kind text, user_id uuid, company_id uuid, created_at timestamp with time zone, last_used_at timestamp with time zone, idle_timeout interval, expires_at timestamp with time zone, revoked_at timestamp with time zone, user_archived boolean, device_id uuid, device_branch_id uuid, device_archived boolean, must_change_pin boolean, revoked_reason text)` | definer, `search_path=pg_catalog, public, pg_temp` | `umami_app` | La sesión con ese id (abierta o no), con las mismas columnas que session_by_token y por qué se cerró (vacío si sigue abierta). La usa el WebSocket para revisar que la sesión de una conexión siga abierta; Go decide si sirve. ADR-0034. |
 | `session_by_token` | `p_token_hash text` | `TABLE(id uuid, kind text, user_id uuid, company_id uuid, created_at timestamp with time zone, last_used_at timestamp with time zone, idle_timeout interval, expires_at timestamp with time zone, revoked_at timestamp with time zone, user_archived boolean, device_id uuid, device_branch_id uuid, device_archived boolean, must_change_pin boolean)` | definer, `search_path=pg_catalog, public, pg_temp` | `umami_app` | La sesión con esa huella de token (abierta o no), si su persona está archivada y, en las pin, su dispositivo, su sucursal y si se dio de baja; Go decide si sirve. ADR-0026 §1 y §5. |
 | `session_user_info` | `p_user_id uuid` | `TABLE(id uuid, name text, email text)` | definer, `search_path=pg_catalog, public, pg_temp` | `umami_app` | Nombre y correo de una persona activa, para la respuesta de la sesión. Vacío si está archivada. |
 | `set_password` | `p_user_id uuid, p_password_hash text, p_now timestamp with time zone` | `void` | definer, `search_path=pg_catalog, public, pg_temp` | `umami_app` | Pone o cambia el hash argon2id de la contraseña de una persona. ADR-0026 §2. |
 | `set_pin` | `p_company_id uuid, p_user_id uuid, p_pin_hash text, p_temporary boolean, p_now timestamp with time zone` | `void` | definer, `search_path=pg_catalog, public, pg_temp` | `umami_app` | Pone o cambia el hash del PIN de una persona en una empresa (temporal o no) y pone en cero intentos y bloqueos. Falla si la persona no tiene una asignación activa en esa empresa. ADR-0026 §5. |
 | `touch_device` | `p_device_id uuid, p_now timestamp with time zone` | `void` | definer, `search_path=pg_catalog, public, pg_temp` | `umami_app` | Registra la última conexión de un dispositivo (vence a los 30 días sin conectarse). ADR-0026 §1. |
 | `touch_session` | `p_session_id uuid, p_now timestamp with time zone` | `void` | definer, `search_path=pg_catalog, public, pg_temp` | `umami_app` | Registra el último uso de una sesión abierta (recorre la caducidad por inactividad). ADR-0026 §1. |
+| `use_realtime_ticket` | `p_token_hash text, p_now timestamp with time zone` | `TABLE(session_id uuid, company_id uuid, branch_id uuid, order_id uuid)` | definer, `search_path=pg_catalog, public, pg_temp` | `umami_app` | Gasta un boleto vigente y dice de qué sesión o de qué pedido es; ninguna fila si no existe, ya se usó o venció. ADR-0026 §12. |
 | `user_companies` | `p_user_id uuid` | `TABLE(company_id uuid, name text)` | definer, `search_path=pg_catalog, public, pg_temp` | `umami_app` | Empresas activas donde la persona tiene una asignación activa (id y nombre), para elegir la de la sesión. ADR-0026 §3. |
 | `user_id_by_email` | `p_email text` | `uuid` | definer, `search_path=pg_catalog, public, pg_temp` | `umami_app` | Id de la persona activa con ese correo (nulo si no hay). Solo para cmd/admin; ninguna ruta de la API la usa. ADR-0026 §2. |
 
@@ -420,6 +423,8 @@ Sin tablas.
 | `device_pairing_codes` | forzado | Códigos de emparejamiento de un solo uso (10 minutos, ADR-0026 §5). Solo su huella. RLS forzado con política solo para umami_owner: se canjean antes de saber la empresa, por las funciones de auth. |
 | `device_stations` | forzado | Qué estaciones muestra una pantalla de cocina o de barra; una pantalla puede mostrar varias (CU-009). RLS por empresa. |
 | `devices` | forzado | Dispositivo registrado en una sucursal (tablet, pantalla de cocina, caja, celular). El personal entra en él con su PIN (CU-023). RLS por empresa. |
+| `domain_events` | forzado | Cada cambio que las pantallas tienen que saber (docs: estados.md; contrato: asyncapi.yaml), escrito en la misma transacción que el cambio. Con él se avisa por WebSocket y se le reenvía lo perdido a quien se reconecta (ADR-0034). No se modifica. RLS por empresa. |
+| `event_counters` | forzado | El número del último evento de cada empresa (ADR-0034). Su fila es también el candado que pone en fila las transacciones que escriben eventos. RLS por empresa. |
 | `folio_counters` | forzado | Último número de folio usado en una sucursal en un día de operación. Se incrementa dentro de la transacción que crea la orden: si algo falla, el número no se gasta. RLS por empresa. |
 | `idempotency_keys` | forzado | Llaves de idempotencia de las escrituras (ADR-0013): la huella del cuerpo y la respuesta que se dio, para repetirla sin repetir el efecto. Por empresa y persona; caducan a las 24 horas. RLS por empresa. |
 | `invitations` | forzado | Invitación por correo a una sucursal (CU-040, ADR-0026 §4): enlace de un solo uso que dura 7 días. La asignación se crea solo al aceptarla. RLS por empresa; antes de saber la empresa solo se llega por auth.invitation_company. |
@@ -437,6 +442,7 @@ Sin tablas.
 | `price_rule_conditions` | forzado | Una condición de una regla de precio. La regla coincide si se cumplen todas las suyas; una regla sin condiciones coincide siempre (para su presentación). No se modifican ni se borran: son parte de la regla. RLS por empresa. |
 | `price_rules` | forzado | Cuánto cuesta una combinación de un producto: si se cumplen todas sus condiciones (price_rule_conditions), cuesta price_cents. Con cada combinación completa coincide exactamente una regla activa (ADR-0022). Sus condiciones no se editan: para cambiarlas se desactiva la regla y se crea otra, así un artículo ya pedido conserva la regla con la que se calculó. RLS por empresa. |
 | `products` | forzado | Lo que vende una empresa (ceviche, michelada, Coca Cola). El menú es de la empresa; cada sucursal solo lo ajusta (branch_products). RLS por empresa. |
+| `realtime_tickets` | forzado | Boletos sin usar para abrir el WebSocket (ADR-0026 §12): duran 30 segundos y sirven una vez. Usarlo lo borra, y pedir uno nuevo borra los vencidos: aquí nunca se acumulan. RLS forzado solo para umami_owner; la API los toca por las funciones de auth. |
 | `service_hours` | forzado | Días y horas en que una sucursal recibe pedidos en línea: un rango de un día de operación en una modalidad, con una hora cada slot_minutes. Al guardar horarios nuevos, los anteriores se archivan. RLS por empresa. |
 | `sessions` | forzado | Sesión iniciada (ADR-0026 §1): se busca por la huella del token en cada petición. Se cierra marcando revoked_at; nunca se borra. RLS forzado solo para umami_owner; la API la toca por las funciones de auth. |
 | `staff_pins` | forzado | PIN de una persona en una empresa (CU-023, ADR-0026 §5): sirve en todas las sucursales de la empresa donde tenga asignación activa. RLS por empresa; umami_app lee todo menos pin_hash; el hash y las escrituras van por las funciones de auth. |
@@ -1154,6 +1160,66 @@ Dispositivo registrado en una sucursal (tablet, pantalla de cocina, caja, celula
 
 **Dueño:** `umami_owner`. **Permisos:** `umami_app`: INSERT, SELECT, UPDATE.
 
+#### `public.domain_events`
+
+Cada cambio que las pantallas tienen que saber (docs: estados.md; contrato: asyncapi.yaml), escrito en la misma transacción que el cambio. Con él se avisa por WebSocket y se le reenvía lo perdido a quien se reconecta (ADR-0034). No se modifica. RLS por empresa.
+
+| Columna | Tipo | Nula | Por omisión | Qué guarda |
+|---|---|---|---|---|
+| `company_id` | `uuid` | no | — | Empresa (companies.id). |
+| `seq` | `bigint` | no | — | Su número en la empresa, seguido y en el orden en que se confirmaron los cambios (event_counters). |
+| `id` | `uuid` | no | `uuidv7()` | Identificador del evento (UUIDv7), para que quien lo reciba dos veces lo reconozca. |
+| `branch_id` | `uuid` | sí | — | Sucursal del cambio (branches.id, de la misma empresa); nula si es de toda la empresa. |
+| `type` | `text` | no | — | Qué pasó: entidad y transición, como order.received. Los valores son los de estados.md y asyncapi.yaml. |
+| `aggregate_type` | `text` | no | — | La entidad que cambió: order, item, ticket, check, payment, delivery, shift o approval. |
+| `aggregate_id` | `uuid` | no | — | El id de lo que cambió, en la tabla de su entidad. |
+| `version` | `smallint` | no | `1` | Versión del formato de data. Sube si un cambio rompe a quien ya lo lee. |
+| `actor_id` | `uuid` | sí | — | La persona que hizo el cambio (users.id); nula si fue el cliente o el sistema. |
+| `data` | `jsonb` | no | — | Los ids y lo que cambió, no el objeto completo. Sin datos personales del cliente: esto lo ve cualquier pantalla suscrita. |
+| `occurred_at` | `timestamp with time zone` | no | — | Cuándo pasó (UTC). |
+
+**Restricciones:**
+
+- `domain_events_actor_id_fkey`: `FOREIGN KEY (actor_id) REFERENCES users(id)`
+- `domain_events_aggregate_type_check`: `CHECK ((aggregate_type = ANY (ARRAY['order'::text, 'item'::text, 'ticket'::text, 'check'::text, 'payment'::text, 'delivery'::text, 'shift'::text, 'approval'::text])))`
+- `domain_events_check`: `CHECK ((split_part(type, '.'::text, 1) = aggregate_type))`
+- `domain_events_company_id_branch_id_fkey`: `FOREIGN KEY (company_id, branch_id) REFERENCES branches(company_id, id)`
+- `domain_events_company_id_fkey`: `FOREIGN KEY (company_id) REFERENCES companies(id)`
+- `domain_events_data_check`: `CHECK ((jsonb_typeof(data) = 'object'::text))`
+- `domain_events_id_key`: `UNIQUE (id)`
+- `domain_events_pkey`: `PRIMARY KEY (company_id, seq)`
+- `domain_events_seq_check`: `CHECK ((seq > 0))`
+- `domain_events_type_check`: `CHECK ((type ~ '^[a-z]+\.[a-z_]+$'::text))`
+- `domain_events_version_check`: `CHECK ((version > 0))`
+
+**Políticas de RLS:**
+
+- `company_isolation` (permissive, ALL, para public): usa `(company_id = current_company_id())`; al escribir, `(company_id = current_company_id())`
+
+**Dueño:** `umami_owner`. **Permisos:** `umami_app`: INSERT, SELECT.
+
+#### `public.event_counters`
+
+El número del último evento de cada empresa (ADR-0034). Su fila es también el candado que pone en fila las transacciones que escriben eventos. RLS por empresa.
+
+| Columna | Tipo | Nula | Por omisión | Qué guarda |
+|---|---|---|---|---|
+| `company_id` | `uuid` | no | — | Empresa (companies.id). |
+| `last_seq` | `bigint` | no | — | El seq del último evento; el siguiente es uno más. Sin fila, la empresa no tiene eventos. |
+| `updated_at` | `timestamp with time zone` | no | `now()` | Cuándo se tomó el último número (UTC). |
+
+**Restricciones:**
+
+- `event_counters_company_id_fkey`: `FOREIGN KEY (company_id) REFERENCES companies(id)`
+- `event_counters_last_seq_check`: `CHECK ((last_seq > 0))`
+- `event_counters_pkey`: `PRIMARY KEY (company_id)`
+
+**Políticas de RLS:**
+
+- `company_isolation` (permissive, ALL, para public): usa `(company_id = current_company_id())`; al escribir, `(company_id = current_company_id())`
+
+**Dueño:** `umami_owner`. **Permisos:** `umami_app`: INSERT, SELECT, UPDATE.
+
 #### `public.folio_counters`
 
 Último número de folio usado en una sucursal en un día de operación. Se incrementa dentro de la transacción que crea la orden: si algo falla, el número no se gasta. RLS por empresa.
@@ -1790,6 +1856,37 @@ Lo que vende una empresa (ceviche, michelada, Coca Cola). El menú es de la empr
 - `company_isolation` (permissive, ALL, para public): usa `(company_id = current_company_id())`; al escribir, `(company_id = current_company_id())`
 
 **Dueño:** `umami_owner`. **Permisos:** `umami_app`: INSERT, SELECT, UPDATE.
+
+#### `public.realtime_tickets`
+
+Boletos sin usar para abrir el WebSocket (ADR-0026 §12): duran 30 segundos y sirven una vez. Usarlo lo borra, y pedir uno nuevo borra los vencidos: aquí nunca se acumulan. RLS forzado solo para umami_owner; la API los toca por las funciones de auth.
+
+| Columna | Tipo | Nula | Por omisión | Qué guarda |
+|---|---|---|---|---|
+| `token_hash` | `text` | no | — | Huella SHA-256 (hexadecimal) del boleto umt_…; nunca el boleto. |
+| `session_id` | `uuid` | sí | — | La sesión del personal que lo pidió (sessions.id); nula si es del seguimiento de un cliente. |
+| `order_id` | `uuid` | sí | — | El pedido que sigue el cliente (orders.id), del que salen su empresa y su sucursal; nulo si es de una sesión. |
+| `created_at` | `timestamp with time zone` | no | — | Cuándo se pidió (UTC). |
+| `expires_at` | `timestamp with time zone` | no | — | Hasta cuándo sirve (UTC): 30 segundos después de pedirlo. |
+
+**Restricciones:**
+
+- `realtime_tickets_check`: `CHECK ((expires_at > created_at))`
+- `realtime_tickets_check1`: `CHECK ((num_nonnulls(session_id, order_id) = 1))`
+- `realtime_tickets_order_id_fkey`: `FOREIGN KEY (order_id) REFERENCES orders(id)`
+- `realtime_tickets_pkey`: `PRIMARY KEY (token_hash)`
+- `realtime_tickets_session_id_fkey`: `FOREIGN KEY (session_id) REFERENCES sessions(id)`
+- `realtime_tickets_token_hash_check`: `CHECK ((token_hash ~ '^[0-9a-f]{64}$'::text))`
+
+**Índices:**
+
+- `CREATE INDEX realtime_tickets_expires_at_idx ON public.realtime_tickets USING btree (expires_at)`
+
+**Políticas de RLS:**
+
+- `auth_functions_only` (permissive, ALL, para umami_owner): usa `true`; al escribir, `true`
+
+**Dueño:** `umami_owner`. **Permisos:** ninguno además del dueño.
 
 #### `public.service_hours`
 

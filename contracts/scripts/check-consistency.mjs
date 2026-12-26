@@ -12,6 +12,8 @@
 // 4. **Problemas del menú:** `MenuProblemCode` de `openapi.yaml` tiene exactamente los códigos de `catalog.Validate`
 //    (`backend/internal/catalog/validate.go`, las constantes `ProblemCode`; sesión 1.3.1). Se leen del código de Go
 //    con una expresión regular: no hace falta compilarlo.
+// 5. **Canales:** quién puede entrar a cada canal de sucursal (`x-subscribers` de `asyncapi.yaml`) es lo mismo que revisa
+//    Go (`fixtures/channels.json`, que guarda una prueba de `internal/realtime`; sesión 1.5.1).
 //
 // Por qué así: la documentación manda en el diseño y el contrato manda en el código; sin esta prueba, uno se desactualiza
 // sin que nadie lo note. No usa el analizador de AsyncAPI: lee los YAML tal cual con la librería `yaml`.
@@ -55,6 +57,23 @@ const contracted = aggregates.flatMap((a) => {
   return types ?? [];
 });
 sameSet('Eventos (estados.md ↔ asyncapi.yaml)', documented, contracted.sort());
+
+// ---------- 5. Quién entra a cada canal ----------
+
+const goChannels = JSON.parse(read(`${contracts}fixtures/channels.json`));
+const contractChannels = {};
+for (const operation of Object.values(asyncapi.operations)) {
+  const name = operation.channel.$ref.split('/').at(-1); // «#/channels/orders» → «orders»
+  // Solo los de una sucursal: el de una persona y el de un cliente no dependen de un rol.
+  if (operation['x-subscribers'] && asyncapi.channels[name].address.startsWith('branch.')) {
+    contractChannels[name] = operation['x-subscribers'].map((who) =>
+      who === 'permiso «Atender pedidos»' ? 'can_take_orders' : who,
+    );
+  }
+}
+sameSet('Canales (Go ↔ asyncapi.yaml)', Object.keys(goChannels), Object.keys(contractChannels));
+for (const [name, who] of Object.entries(goChannels))
+  sameSet(`Quién entra al canal ${name} (Go ↔ asyncapi.yaml)`, who, contractChannels[name] ?? []);
 
 // ---------- 2. Estados y catálogos ----------
 

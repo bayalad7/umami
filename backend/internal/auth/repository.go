@@ -111,16 +111,18 @@ type NewSession struct {
 
 // StoredSession es una sesión como está guardada, abierta o no. Valid decide si todavía sirve.
 type StoredSession struct {
-	ID           uuid.UUID
-	Kind         SessionKind
-	UserID       uuid.UUID
-	CompanyID    *uuid.UUID
-	CreatedAt    time.Time
-	LastUsedAt   time.Time
-	IdleTimeout  time.Duration // 0 = no vence por inactividad.
-	ExpiresAt    time.Time
-	RevokedAt    *time.Time
-	UserArchived bool
+	ID          uuid.UUID
+	Kind        SessionKind
+	UserID      uuid.UUID
+	CompanyID   *uuid.UUID
+	CreatedAt   time.Time
+	LastUsedAt  time.Time
+	IdleTimeout time.Duration // 0 = no vence por inactividad.
+	ExpiresAt   time.Time
+	RevokedAt   *time.Time
+	// RevokedReason es por qué se cerró. Solo la trae SessionByID; vacía si sigue abierta.
+	RevokedReason RevokeReason
+	UserArchived  bool
 	// DeviceID, DeviceBranchID y DeviceArchived son de las sesiones pin: su dispositivo, la sucursal de ese
 	// dispositivo y si se dio de baja.
 	DeviceID       *uuid.UUID

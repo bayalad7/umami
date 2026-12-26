@@ -68,8 +68,8 @@ func TestSampleDataRunsEveryFlowAndReportsWhatWasStored(t *testing.T) {
 		"(la vista previa dice «Mariscos La Ola (ficticia ",
 		// Escena ordenes (1.4.3): 7 días por 2 modalidades; dos órdenes aunque la primera se envió dos veces.
 		"service_hours:    14 horarios de pedidos en línea en Centro y 1 día cerrado",
-		// Más las dos de la escena envios (1.4.5) y las dos de la escena seguimiento (1.4.6).
-		"orders:           6 órdenes con 6 artículos",
+		// Más las dos de cada una de las escenas envios (1.4.5), seguimiento (1.4.6) y eventos (1.5.1).
+		"orders:           8 órdenes con 8 artículos",
 		"-001 received pickup",
 		"+ envío por confirmar, a Calle Inventada 123, Centro",
 		// Escena envios (1.4.5): el tarifario con lluvia; una entrega con costo, una demasiado lejos y la de ordenes, sin
@@ -78,7 +78,12 @@ func TestSampleDataRunsEveryFlowAndReportsWhatWasStored(t *testing.T) {
 		"deliveries:       1 con su envío calculado, 1 por confirmar por lejos y 2 sin ubicación", // La 2.ª, de seguimiento.
 		// Escena seguimiento (1.4.6): qué trae cada enlace lo comprueba la escena.
 		"branch_transfer_accounts: 1 cuenta vigente para transferir; WhatsApp de Centro +523120000000",
-		"orders:           6 con enlace de seguimiento",
+		"orders:           8 con enlace de seguimiento",
+		// Escena eventos (1.5.1): un evento por orden, seguidos. Que al volver llegue el que faltaba lo comprueba la escena.
+		"domain_events:    8 order.received en La Ola; el último número es el 8",
+		"(recibe el que se perdió: folio ",
+		"(su conexión se termina: logged_out)",
+		"realtime_tickets: 0 sin usar",
 	} {
 		if !strings.Contains(report, want) {
 			t.Errorf("el reporte no dice %q:\n%s", want, report)
@@ -127,6 +132,9 @@ func TestSampleDataRunsOnlyTheChosenScenes(t *testing.T) {
 	}
 	if err := run([]string{"--only", "catalogo,seguimiento"}, env, &bytes.Buffer{}); err == nil || !strings.Contains(err.Error(), "ordenes") {
 		t.Errorf("seguimiento sin los horarios de ordenes: %v", err)
+	}
+	if err := run([]string{"--only", "catalogo,eventos"}, env, &bytes.Buffer{}); err == nil || !strings.Contains(err.Error(), "ordenes") {
+		t.Errorf("eventos sin los horarios de ordenes: %v", err)
 	}
 	if err := run([]string{"--only", "reparto"}, env, &bytes.Buffer{}); err == nil || !strings.Contains(err.Error(), "reparto") {
 		t.Errorf("escena inexistente: %v", err)

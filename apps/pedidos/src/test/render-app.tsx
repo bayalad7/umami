@@ -41,9 +41,13 @@ export type FakeHandler = (path: string, request: FakeRequest) => FakeAnswer | P
  *
  * El cliente de la API es el de verdad (`createUmamiClient`) con un `fetch` falso, sin red. `baseUrl` es un dominio
  * inventado (`.test`, reservado para pruebas): en Node, una petición necesita una dirección completa. `retry: false`:
- * un error de la API falsa se muestra de inmediato.
+ * un error de la API falsa se muestra de inmediato. `ticket` responde los boletos del tiempo real; por omisión no hay.
  */
-export function renderApp(path: string, handler: FakeHandler) {
+export function renderApp(
+  path: string,
+  handler: FakeHandler,
+  ticket: () => FakeAnswer = () => ({ status: 404, body: problem(404, 'NOT_FOUND') }),
+) {
   const calls: string[] = [];
   const requests: FakeRequest[] = [];
   const api = createUmamiClient({
@@ -51,6 +55,8 @@ export function renderApp(path: string, handler: FakeHandler) {
     fetch: async (request) => {
       const requested = new URL(request.url).pathname;
       if (requested.startsWith('/v1/storefronts/')) calls.push(requested);
+      // Los boletos del tiempo real van aparte: casi ninguna prueba los usa, y sin ellos la página pregunta cada cierto tiempo.
+      const isTicket = requested.endsWith('/realtime-tickets');
       const text = await request.text();
       const received: FakeRequest = {
         method: request.method,
@@ -58,7 +64,7 @@ export function renderApp(path: string, handler: FakeHandler) {
         body: text === '' ? undefined : (JSON.parse(text) as unknown),
         idempotencyKey: request.headers.get('Idempotency-Key'),
       };
-      requests.push(received);
+      if (!isTicket) requests.push(received);
       // Como el `fetch` de verdad: si la app cancela la petición (se tardó demasiado), falla aunque el servidor no conteste.
       const { signal } = request;
       const cancelled = new Promise<never>((_, reject) => {
@@ -66,7 +72,10 @@ export function renderApp(path: string, handler: FakeHandler) {
           reject(signal.reason as Error);
         });
       });
-      const answer = await Promise.race([handler(requested, received), cancelled]);
+      const answer = await Promise.race([
+        isTicket ? ticket() : handler(requested, received),
+        cancelled,
+      ]);
       if (answer === 'offline') throw new TypeError('Failed to fetch');
       return new Response(answer.body === undefined ? null : JSON.stringify(answer.body), {
         status: answer.status,

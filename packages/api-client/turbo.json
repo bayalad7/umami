@@ -3,10 +3,21 @@
   "extends": ["//"],
   "tasks": {
     "lint": {
-      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/contracts/openapi.yaml"]
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/contracts/openapi.yaml",
+        "$TURBO_ROOT$/contracts/asyncapi.yaml"
+      ]
+    },
+    "test": {
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/contracts/fixtures/realtime-messages.json"]
     },
     "build": {
-      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/contracts/openapi.yaml"],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/contracts/openapi.yaml",
+        "$TURBO_ROOT$/contracts/asyncapi.yaml"
+      ],
       "outputs": ["dist/**"]
     }
   }

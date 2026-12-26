@@ -54,6 +54,18 @@ for (const message of messages) {
 }
 if (valid === 0) failures.push('No hay ejemplos en los mensajes de asyncapi.yaml');
 
+// ---------- Mensajes reales: los que mandó el servidor en las pruebas de Go (sesión 1.5.1) ----------
+
+const real = JSON.parse(
+  readFileSync(new URL('../fixtures/realtime-messages.json', import.meta.url), 'utf8'),
+);
+for (const { message, payload } of real) {
+  const validate = ajv.compile(schemaOf(message));
+  if (!validate(payload))
+    failures.push(`mensaje real ${message}: ${ajv.errorsText(validate.errors)}`);
+}
+if (real.length === 0) failures.push('No hay mensajes reales en fixtures/realtime-messages.json');
+
 // ---------- Casos inválidos: el validador tiene que rechazarlos ----------
 
 const id = '019350a4-8f00-7c11-a2b3-5d6e7f809a1b';
@@ -178,11 +190,28 @@ const invalid = [
     {
       id,
       type: 'tracking.updated',
-      seq: 3,
       version: 1,
       occurred_at: base.occurred_at,
-      data: { status: 'on_the_way', folio: 'X', order_id: order },
+      data: { status: 'on_the_way', revision: 5, order_id: order },
     },
+  ],
+  [
+    'tracking_event',
+    'el cliente no ve la secuencia de la empresa (ADR-0034)',
+    {
+      id,
+      type: 'tracking.updated',
+      seq: 1840,
+      version: 1,
+      occurred_at: base.occurred_at,
+      data: { status: 'on_the_way', revision: 5 },
+    },
+  ],
+  ['subscribe', 'no hay a dónde suscribirse', { type: 'subscribe', channels: [], since_seq: 5 }],
+  [
+    'heartbeat',
+    'el latido siempre dice hasta dónde va, aunque sea null',
+    { type: 'heartbeat', server_time: base.occurred_at },
   ],
 ];
 for (const [name, why, event] of invalid) {
@@ -196,5 +225,5 @@ if (failures.length > 0) {
   process.exit(1);
 }
 console.log(
-  `Ejemplos de asyncapi.yaml: ${valid} válidos pasan y ${invalid.length} inválidos se rechazan.`,
+  `Ejemplos de asyncapi.yaml: ${valid} válidos pasan y ${invalid.length} inválidos se rechazan; ${real.length} mensajes reales del servidor cumplen.`,
 );

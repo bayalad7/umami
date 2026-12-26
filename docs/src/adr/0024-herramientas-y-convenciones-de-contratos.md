@@ -53,7 +53,9 @@ Se probaron las herramientas candidatas en una carpeta aparte antes de decidir (
 - Dinero en centavos enteros, fechas RFC 3339 en UTC, ids UUIDv7, JSON en `snake_case`.
 - Acciones delicadas: `403 AUTHORIZATION_REQUIRED` y autorización de un solo uso del administrador en `X-Approval-Token`.
 - Eventos: un mensaje por entidad; `type` es `<entidad>.<transición>`; sobre común con `seq` creciente por empresa
-  (con posibles huecos; el servidor no publica el N antes que los menores) para reanudar con `subscribe` y luego `resume`; `resume` y `resync_required` para reconectar; WebSocket con boleto de un solo uso.
+  para reanudar, y `resync_required` si faltó demasiado; WebSocket con boleto de un solo uso. **Desde la 1.5.1**
+  ([ADR-0034](0034-tiempo-real-eventos-y-reconexion.md)) el `seq` no tiene huecos, y se reanuda con un solo mensaje, `subscribe` con
+  `since_seq`, en lugar de `subscribe` y luego `resume`.
 
 ### Cómo comprueba Go que cumple el contrato (sesión 1.2.2, P-046)
 

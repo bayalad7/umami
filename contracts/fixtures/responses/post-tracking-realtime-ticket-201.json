@@ -1,0 +1,10 @@
+{
+  "method": "POST",
+  "path": "/v1/tracking/{tracking_token}/realtime-tickets",
+  "status": 201,
+  "content_type": "application/json; charset=utf-8",
+  "body": {
+    "expires_at": "2026-12-02T19:40:00Z",
+    "ticket": "umt_q3J9x0bVQe1m4kZpW8rT2yN6aH5cL7dF0gS1uE3iO9w"
+  }
+}

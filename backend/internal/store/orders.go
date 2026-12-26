@@ -10,6 +10,7 @@ import (
 	"uuid"
 
 	"github.com/bayalad7/umami/backend/internal/delivery"
+	"github.com/bayalad7/umami/backend/internal/events"
 	"github.com/bayalad7/umami/backend/internal/ordering"
 	"github.com/bayalad7/umami/backend/internal/store/sqlcgen"
 )
@@ -86,7 +87,8 @@ func orderItems(ctx context.Context, q *sqlcgen.Queries, companyID, branchID, or
 }
 
 // CreateOnlineOrder guarda una orden de la web ya revisada (O1 de estados.md): toma el folio del día y escribe la orden,
-// su domicilio, sus artículos en draft, las opciones y los impuestos de cada uno. O queda todo o no queda nada.
+// su domicilio, sus artículos en draft, las opciones y los impuestos de cada uno, y su evento order.received, con el que las
+// pantallas se enteran (ADR-0034). O queda todo o no queda nada.
 //
 // Si otra petición ya usó la llave en la sucursal, devuelve ordering.ErrKeyTaken. Cómo se da cuenta: las dos piden folio
 // y la segunda espera a la primera en el candado del contador; cuando le toca, el índice único de la llave la rechaza,
@@ -94,15 +96,15 @@ func orderItems(ctx context.Context, q *sqlcgen.Queries, companyID, branchID, or
 // ordering.ErrTrackingTaken.
 func (s *Store) CreateOnlineOrder(ctx context.Context, o ordering.NewOrder) (ordering.Order, error) {
 	var out ordering.Order
-	err := s.InCompany(ctx, o.CompanyID, func(q *sqlcgen.Queries) error {
+	err := s.InCompanyEmitting(ctx, o.CompanyID, func(q *sqlcgen.Queries) ([]events.Event, error) {
 		branch, err := q.GetBranch(ctx, sqlcgen.GetBranchParams{CompanyID: o.CompanyID, ID: o.BranchID})
 		if err != nil {
-			return err
+			return nil, err
 		}
 		received := pgtype.Date{Time: o.BusinessDate, Valid: true}
 		number, err := q.NextFolio(ctx, sqlcgen.NextFolioParams{CompanyID: o.CompanyID, BranchID: o.BranchID, BusinessDate: received})
 		if err != nil {
-			return err
+			return nil, err
 		}
 		params := sqlcgen.CreateOnlineOrderParams{CompanyID: o.CompanyID, BranchID: o.BranchID,
 			Folio: ordering.Folio(branch.FolioPrefix, o.BusinessDate, int(number)), BusinessDate: received,
@@ -119,7 +121,7 @@ func (s *Store) CreateOnlineOrder(ctx context.Context, o ordering.NewOrder) (ord
 		}
 		orderID, err := q.CreateOnlineOrder(ctx, params)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		if o.Address != nil {
 			to := sqlcgen.CreateDeliveryParams{CompanyID: o.CompanyID, BranchID: o.BranchID, OrderID: orderID,
@@ -132,7 +134,7 @@ func (s *Store) CreateOnlineOrder(ctx context.Context, o ordering.NewOrder) (ord
 				to.DistanceM, to.ChargedKm, to.RateKind = optionalInt(&d.DistanceM), optionalInt(&d.ChargedKm), requiredText(string(d.Rate))
 			}
 			if err := q.CreateDelivery(ctx, to); err != nil {
-				return err
+				return nil, err
 			}
 		}
 		for i, line := range o.Lines {
@@ -141,22 +143,24 @@ func (s *Store) CreateOnlineOrder(ctx context.Context, o ordering.NewOrder) (ord
 				Quantity: int32(line.Quantity), UnitPriceCents: line.UnitPriceCents, LineTotalCents: line.LineTotalCents,
 				PriceRuleID: line.RuleID, Notes: nullableText(o.Items[i].Notes)})
 			if err != nil {
-				return err
+				return nil, err
 			}
 			for j, opt := range line.Options {
 				if err := q.AddOrderItemOption(ctx, sqlcgen.AddOrderItemOptionParams{CompanyID: o.CompanyID, BranchID: o.BranchID, OrderItemID: itemID,
 					GroupID: opt.GroupID, OptionID: opt.OptionID, Seq: int32(j + 1), GroupName: opt.GroupName, OptionName: opt.OptionName,
 					Quantity: int32(opt.Quantity), PriceDeltaCents: opt.PriceDeltaCents}); err != nil {
-					return err
+					return nil, err
 				}
 			}
 			if err := q.CopyOrderItemTaxes(ctx, sqlcgen.CopyOrderItemTaxesParams{CompanyID: o.CompanyID, BranchID: o.BranchID, OrderItemID: itemID}); err != nil {
-				return err
+				return nil, err
 			}
 		}
 		// Se responde lo que quedó guardado, leído igual que en un reintento: las dos respuestas no pueden ser distintas.
-		out, _, err = orderByKey(ctx, q, o.CompanyID, o.BranchID, o.Key)
-		return err
+		if out, _, err = orderByKey(ctx, q, o.CompanyID, o.BranchID, o.Key); err != nil {
+			return nil, err
+		}
+		return []events.Event{ordering.ReceivedEvent(orderID, o.BranchID, out.Folio, o.Mode, o.CreatedAt)}, nil
 	})
 	if code, constraint := pgError(err); code == "23505" {
 		switch constraint {

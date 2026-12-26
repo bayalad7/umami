@@ -104,18 +104,9 @@ var (
 	fixedSecret = "q3J9x0bVQe1m4kZpW8rT2yN6aH5cL7dF0gS1uE3iO9w"
 )
 
-// checkContractNormalized es checkContract para respuestas que salen de PostgreSQL real: antes de guardar o comparar,
-// cambia cada UUID distinto por uno fijo (en orden de aparición: el mismo id se vuelve siempre el mismo), cada fecha
-// (con hora o sin ella) por una fija, cada código de emparejamiento y cada token por uno fijo con el mismo formato. Así el archivo no cambia
-// entre corridas y sigue cumpliendo el esquema del contrato.
-func checkContractNormalized(t *testing.T, name, method, path string, rec *httptest.ResponseRecorder) {
-	t.Helper()
-	var body any
-	if b := bytes.TrimSpace(rec.Body.Bytes()); len(b) > 0 {
-		if err := json.Unmarshal(b, &body); err != nil {
-			t.Fatalf("la respuesta de %s no es JSON: %v", name, err)
-		}
-	}
+// newNormalizer devuelve una función que cambia lo que varía entre corridas (ids, horas, tokens) por valores fijos, dentro de
+// cualquier JSON ya leído. El mismo id se vuelve siempre el mismo valor, también entre varias llamadas.
+func newNormalizer() func(v any) any {
 	ids := map[string]string{}
 	var walk func(v any) any
 	walk = func(v any) any {
@@ -154,7 +145,23 @@ func checkContractNormalized(t *testing.T, name, method, path string, rec *httpt
 		}
 		return v
 	}
-	body = walk(body)
+	return walk
+}
+
+// checkContractNormalized es checkContract para respuestas que salen de PostgreSQL real: antes de guardar o comparar,
+// cambia cada UUID distinto por uno fijo (en orden de aparición: el mismo id se vuelve siempre el mismo), cada fecha
+// (con hora o sin ella) por una fija, cada código de emparejamiento y cada token por uno fijo con el mismo formato. Así el archivo no cambia
+// entre corridas y sigue cumpliendo el esquema del contrato.
+func checkContractNormalized(t *testing.T, name, method, path string, rec *httptest.ResponseRecorder) {
+	t.Helper()
+	var body any
+	if b := bytes.TrimSpace(rec.Body.Bytes()); len(b) > 0 {
+		if err := json.Unmarshal(b, &body); err != nil {
+			t.Fatalf("la respuesta de %s no es JSON: %v", name, err)
+		}
+	}
+	normalize := newNormalizer()
+	body = normalize(body)
 	normalized := httptest.NewRecorder()
 	normalized.Code = rec.Code
 	for k, v := range rec.Header() {

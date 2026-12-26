@@ -70,8 +70,8 @@ criterio de terminado de la fase se revisa al cerrar la 1.6.
   `mdbook build docs`, sin errores.
 - **No se probó** en un celular real (P-097) ni con lector de pantalla (P-101).
 - **El CI falló en la 1.4.5 y en el cierre**, solo por tiempo: pruebas de `apps/web` y `apps/pedidos` que recorren una pantalla
-  completa pasaban de 5 s en las máquinas de GitHub. Se subieron los límites (30 s por prueba y 5 s por espera). Falta verlo en
-  verde al subirlo.
+  completa pasaban de 5 s en las máquinas de GitHub. Se subieron los límites (30 s por prueba y 5 s por espera) y salió en verde
+  al subirlo.
 
 ## Pendientes
 

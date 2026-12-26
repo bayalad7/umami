@@ -38,3 +38,8 @@ un CFDI, reintentar un webhook, descontar inventario, mandar un WhatsApp.
 - **Positivas:** operar solo PostgreSQL + el binario; el mismo modelo funciona en el hub local.
 - **Negativas:** River es una dependencia importante (se fija la versión).
 - **Revertir:** la difusión está detrás de una interfaz en `internal/realtime`; se puede cambiar a NATS o Redis.
+
+## Cómo quedó en la sesión 1.5.1
+
+`github.com/coder/websocket` v1.8.17 y `internal/realtime`. Cómo se numeran los eventos, qué se reenvía al reconectar y qué pasa
+con una conexión cuando cambia su sesión está en el [ADR-0034](0034-tiempo-real-eventos-y-reconexion.md). River llega en la 2.6.2.

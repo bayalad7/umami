@@ -4,6 +4,8 @@ import (
 	"errors" // Un error con nombre.
 	"time"   // El día de entrega y el vencimiento.
 
+	"uuid" // Ids.
+
 	"github.com/bayalad7/umami/backend/internal/businessday"
 	"github.com/bayalad7/umami/backend/internal/storefront"
 )
@@ -57,7 +59,9 @@ type TrackedBranch struct {
 // Tracking es un pedido con lo que necesita su página de seguimiento. Order no trae las notas del cliente.
 type Tracking struct {
 	Order
-	DeliveryDate time.Time
+	// CompanyID, BranchID y OrderID dicen cuál es. Son para el servidor: el cliente no los ve.
+	CompanyID, BranchID, OrderID uuid.UUID
+	DeliveryDate                 time.Time
 	// Revision sube con cada cambio de la orden: la pantalla descarta una respuesta más vieja que la que enseña.
 	Revision int
 	Brand    storefront.Brand

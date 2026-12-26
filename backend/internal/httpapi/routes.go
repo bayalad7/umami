@@ -200,8 +200,10 @@ func routeTable() []routeSpec {
 		{Method: "POST", Path: "/v1/branches/{branch_id}/rain-rate/deactivate", Access: accessPermission, Permission: identity.PermSetRainRate, Idempotent: true, handler: withDelivery(func(h *handlers) http.HandlerFunc { return h.deactivateRainRate })},
 
 		// Tiempo real (1.5.1).
-		{Method: "POST", Path: "/v1/realtime/tickets", Access: accessSession, Since: "1.5.1"},
-		{Method: "POST", Path: "/v1/tracking/{tracking_token}/realtime-tickets", Access: accessPublic, LimitByIP: true, Since: "1.5.1"},
+		{Method: "POST", Path: "/v1/realtime/tickets", Access: accessSession, handler: withRealtime(func(h *handlers) http.HandlerFunc { return h.requireCompany(h.createRealtimeTicket) })},
+		// La llave de esta ruta es el boleto, que se gasta al abrir: por eso no pide sesión.
+		{Method: "GET", Path: "/v1/realtime", Access: accessPublic, handler: withRealtime(func(h *handlers) http.HandlerFunc { return h.openRealtime })},
+		{Method: "POST", Path: "/v1/tracking/{tracking_token}/realtime-tickets", Access: accessPublic, LimitByIP: true, handler: withRealtime(withTracking(func(h *handlers) http.HandlerFunc { return h.createTrackingTicket }))},
 	}
 }
 

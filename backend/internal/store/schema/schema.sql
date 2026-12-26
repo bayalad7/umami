@@ -2,7 +2,7 @@
 -- GENERADO por TestSchemaSnapshot (backend/internal/store/schema_snapshot_test.go). No se edita a mano:
 --   go test ./backend/internal/store -run TestSchemaSnapshot -update
 -- Es para leer y comparar; la base se crea con las migraciones (cmd/migrate), no con este archivo.
--- Última migración: 00018_order_tracking.sql
+-- Última migración: 00019_events.sql
 
 -- ==================================================================================================
 -- Esquemas
@@ -787,6 +787,68 @@ COMMENT ON COLUMN public.devices.pin_failures_window_start IS 'Cuándo empezó l
 COMMENT ON COLUMN public.devices.pin_failures_count IS 'PIN fallidos en la ventana actual, sumando a todas las personas. A los 20 se pausa el dispositivo.';
 COMMENT ON COLUMN public.devices.paused_until IS 'Hasta cuándo el dispositivo no acepta PIN (UTC) por demasiados fallidos; nula si no está pausado.';
 
+-- public.domain_events
+CREATE TABLE public.domain_events (
+    company_id uuid NOT NULL,
+    seq bigint NOT NULL,
+    id uuid DEFAULT uuidv7() NOT NULL,
+    branch_id uuid,
+    type text NOT NULL,
+    aggregate_type text NOT NULL,
+    aggregate_id uuid NOT NULL,
+    version smallint DEFAULT 1 NOT NULL,
+    actor_id uuid,
+    data jsonb NOT NULL,
+    occurred_at timestamp with time zone NOT NULL
+);
+ALTER TABLE public.domain_events OWNER TO umami_owner;
+ALTER TABLE public.domain_events ADD CONSTRAINT domain_events_actor_id_fkey FOREIGN KEY (actor_id) REFERENCES users(id);
+ALTER TABLE public.domain_events ADD CONSTRAINT domain_events_aggregate_type_check CHECK ((aggregate_type = ANY (ARRAY['order'::text, 'item'::text, 'ticket'::text, 'check'::text, 'payment'::text, 'delivery'::text, 'shift'::text, 'approval'::text])));
+ALTER TABLE public.domain_events ADD CONSTRAINT domain_events_check CHECK ((split_part(type, '.'::text, 1) = aggregate_type));
+ALTER TABLE public.domain_events ADD CONSTRAINT domain_events_company_id_branch_id_fkey FOREIGN KEY (company_id, branch_id) REFERENCES branches(company_id, id);
+ALTER TABLE public.domain_events ADD CONSTRAINT domain_events_company_id_fkey FOREIGN KEY (company_id) REFERENCES companies(id);
+ALTER TABLE public.domain_events ADD CONSTRAINT domain_events_data_check CHECK ((jsonb_typeof(data) = 'object'::text));
+ALTER TABLE public.domain_events ADD CONSTRAINT domain_events_id_key UNIQUE (id);
+ALTER TABLE public.domain_events ADD CONSTRAINT domain_events_pkey PRIMARY KEY (company_id, seq);
+ALTER TABLE public.domain_events ADD CONSTRAINT domain_events_seq_check CHECK ((seq > 0));
+ALTER TABLE public.domain_events ADD CONSTRAINT domain_events_type_check CHECK ((type ~ '^[a-z]+\.[a-z_]+$'::text));
+ALTER TABLE public.domain_events ADD CONSTRAINT domain_events_version_check CHECK ((version > 0));
+ALTER TABLE public.domain_events ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.domain_events FORCE ROW LEVEL SECURITY;
+CREATE POLICY company_isolation ON public.domain_events AS PERMISSIVE FOR ALL TO public USING ((company_id = current_company_id())) WITH CHECK ((company_id = current_company_id()));
+GRANT INSERT, SELECT ON public.domain_events TO umami_app;
+COMMENT ON TABLE public.domain_events IS 'Cada cambio que las pantallas tienen que saber (docs: estados.md; contrato: asyncapi.yaml), escrito en la misma transacción que el cambio. Con él se avisa por WebSocket y se le reenvía lo perdido a quien se reconecta (ADR-0034). No se modifica. RLS por empresa.';
+COMMENT ON COLUMN public.domain_events.company_id IS 'Empresa (companies.id).';
+COMMENT ON COLUMN public.domain_events.seq IS 'Su número en la empresa, seguido y en el orden en que se confirmaron los cambios (event_counters).';
+COMMENT ON COLUMN public.domain_events.id IS 'Identificador del evento (UUIDv7), para que quien lo reciba dos veces lo reconozca.';
+COMMENT ON COLUMN public.domain_events.branch_id IS 'Sucursal del cambio (branches.id, de la misma empresa); nula si es de toda la empresa.';
+COMMENT ON COLUMN public.domain_events.type IS 'Qué pasó: entidad y transición, como order.received. Los valores son los de estados.md y asyncapi.yaml.';
+COMMENT ON COLUMN public.domain_events.aggregate_type IS 'La entidad que cambió: order, item, ticket, check, payment, delivery, shift o approval.';
+COMMENT ON COLUMN public.domain_events.aggregate_id IS 'El id de lo que cambió, en la tabla de su entidad.';
+COMMENT ON COLUMN public.domain_events.version IS 'Versión del formato de data. Sube si un cambio rompe a quien ya lo lee.';
+COMMENT ON COLUMN public.domain_events.actor_id IS 'La persona que hizo el cambio (users.id); nula si fue el cliente o el sistema.';
+COMMENT ON COLUMN public.domain_events.data IS 'Los ids y lo que cambió, no el objeto completo. Sin datos personales del cliente: esto lo ve cualquier pantalla suscrita.';
+COMMENT ON COLUMN public.domain_events.occurred_at IS 'Cuándo pasó (UTC).';
+
+-- public.event_counters
+CREATE TABLE public.event_counters (
+    company_id uuid NOT NULL,
+    last_seq bigint NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL
+);
+ALTER TABLE public.event_counters OWNER TO umami_owner;
+ALTER TABLE public.event_counters ADD CONSTRAINT event_counters_company_id_fkey FOREIGN KEY (company_id) REFERENCES companies(id);
+ALTER TABLE public.event_counters ADD CONSTRAINT event_counters_last_seq_check CHECK ((last_seq > 0));
+ALTER TABLE public.event_counters ADD CONSTRAINT event_counters_pkey PRIMARY KEY (company_id);
+ALTER TABLE public.event_counters ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.event_counters FORCE ROW LEVEL SECURITY;
+CREATE POLICY company_isolation ON public.event_counters AS PERMISSIVE FOR ALL TO public USING ((company_id = current_company_id())) WITH CHECK ((company_id = current_company_id()));
+GRANT INSERT, SELECT, UPDATE ON public.event_counters TO umami_app;
+COMMENT ON TABLE public.event_counters IS 'El número del último evento de cada empresa (ADR-0034). Su fila es también el candado que pone en fila las transacciones que escriben eventos. RLS por empresa.';
+COMMENT ON COLUMN public.event_counters.company_id IS 'Empresa (companies.id).';
+COMMENT ON COLUMN public.event_counters.last_seq IS 'El seq del último evento; el siguiente es uno más. Sin fila, la empresa no tiene eventos.';
+COMMENT ON COLUMN public.event_counters.updated_at IS 'Cuándo se tomó el último número (UTC).';
+
 -- public.folio_counters
 CREATE TABLE public.folio_counters (
     company_id uuid NOT NULL,
@@ -1499,6 +1561,32 @@ COMMENT ON COLUMN public.products.created_at IS 'Cuándo se creó la fila (UTC).
 COMMENT ON COLUMN public.products.updated_at IS 'Última modificación de la fila (UTC).';
 COMMENT ON COLUMN public.products.created_by IS 'Quién creó el producto (users.id); nulo si lo creó la semilla o el sistema.';
 
+-- public.realtime_tickets
+CREATE TABLE public.realtime_tickets (
+    token_hash text NOT NULL,
+    session_id uuid,
+    order_id uuid,
+    created_at timestamp with time zone NOT NULL,
+    expires_at timestamp with time zone NOT NULL
+);
+ALTER TABLE public.realtime_tickets OWNER TO umami_owner;
+ALTER TABLE public.realtime_tickets ADD CONSTRAINT realtime_tickets_check CHECK ((expires_at > created_at));
+ALTER TABLE public.realtime_tickets ADD CONSTRAINT realtime_tickets_check1 CHECK ((num_nonnulls(session_id, order_id) = 1));
+ALTER TABLE public.realtime_tickets ADD CONSTRAINT realtime_tickets_order_id_fkey FOREIGN KEY (order_id) REFERENCES orders(id);
+ALTER TABLE public.realtime_tickets ADD CONSTRAINT realtime_tickets_pkey PRIMARY KEY (token_hash);
+ALTER TABLE public.realtime_tickets ADD CONSTRAINT realtime_tickets_session_id_fkey FOREIGN KEY (session_id) REFERENCES sessions(id);
+ALTER TABLE public.realtime_tickets ADD CONSTRAINT realtime_tickets_token_hash_check CHECK ((token_hash ~ '^[0-9a-f]{64}$'::text));
+CREATE INDEX realtime_tickets_expires_at_idx ON public.realtime_tickets USING btree (expires_at);
+ALTER TABLE public.realtime_tickets ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.realtime_tickets FORCE ROW LEVEL SECURITY;
+CREATE POLICY auth_functions_only ON public.realtime_tickets AS PERMISSIVE FOR ALL TO umami_owner USING (true) WITH CHECK (true);
+COMMENT ON TABLE public.realtime_tickets IS 'Boletos sin usar para abrir el WebSocket (ADR-0026 §12): duran 30 segundos y sirven una vez. Usarlo lo borra, y pedir uno nuevo borra los vencidos: aquí nunca se acumulan. RLS forzado solo para umami_owner; la API los toca por las funciones de auth.';
+COMMENT ON COLUMN public.realtime_tickets.token_hash IS 'Huella SHA-256 (hexadecimal) del boleto umt_…; nunca el boleto.';
+COMMENT ON COLUMN public.realtime_tickets.session_id IS 'La sesión del personal que lo pidió (sessions.id); nula si es del seguimiento de un cliente.';
+COMMENT ON COLUMN public.realtime_tickets.order_id IS 'El pedido que sigue el cliente (orders.id), del que salen su empresa y su sucursal; nulo si es de una sesión.';
+COMMENT ON COLUMN public.realtime_tickets.created_at IS 'Cuándo se pidió (UTC).';
+COMMENT ON COLUMN public.realtime_tickets.expires_at IS 'Hasta cuándo sirve (UTC): 30 segundos después de pedirlo.';
+
 -- public.service_hours
 CREATE TABLE public.service_hours (
     id uuid DEFAULT uuidv7() NOT NULL,
@@ -2046,6 +2134,20 @@ AS $function$ SELECT i.company_id FROM public.invitations i WHERE i.token_hash =
 -- La pueden ejecutar (además de su dueño): umami_app.
 COMMENT ON FUNCTION auth.invitation_company(p_token_hash text) IS 'Empresa de la invitación con esa huella de token (nula si no hay); lo demás se lee con la empresa declarada. ADR-0026 §4.';
 
+-- auth.issue_realtime_ticket(p_token_hash text, p_session_id uuid, p_order_id uuid, p_now timestamp with time zone, p_expires_at timestamp with time zone)
+CREATE OR REPLACE FUNCTION auth.issue_realtime_ticket(p_token_hash text, p_session_id uuid, p_order_id uuid, p_now timestamp with time zone, p_expires_at timestamp with time zone)
+ RETURNS void
+ LANGUAGE sql
+ SECURITY DEFINER
+ SET search_path TO 'pg_catalog', 'public', 'pg_temp'
+AS $function$
+    DELETE FROM public.realtime_tickets WHERE expires_at <= p_now;
+    INSERT INTO public.realtime_tickets (token_hash, session_id, order_id, created_at, expires_at)
+    VALUES (p_token_hash, p_session_id, p_order_id, p_now, p_expires_at);
+  $function$;
+-- La pueden ejecutar (además de su dueño): umami_app.
+COMMENT ON FUNCTION auth.issue_realtime_ticket(p_token_hash text, p_session_id uuid, p_order_id uuid, p_now timestamp with time zone, p_expires_at timestamp with time zone) IS 'Guarda la huella de un boleto del WebSocket, de una sesión o de un pedido, y borra los vencidos. Quién puede pedirlo y cuánto dura lo decide Go. ADR-0026 §12.';
+
 -- auth.lock_login(p_email_hash text, p_until timestamp with time zone, p_now timestamp with time zone)
 CREATE OR REPLACE FUNCTION auth.lock_login(p_email_hash text, p_until timestamp with time zone, p_now timestamp with time zone)
  RETURNS void
@@ -2301,6 +2403,24 @@ AS $function$
 -- La pueden ejecutar (además de su dueño): umami_app.
 COMMENT ON FUNCTION auth.revoke_user_sessions(p_user_id uuid, p_reason text, p_except uuid, p_now timestamp with time zone) IS 'Cierra todas las sesiones abiertas de una persona, salvo la indicada (nula = todas); devuelve cuántas. ADR-0026 §1.';
 
+-- auth.session_by_id(p_session_id uuid)
+CREATE OR REPLACE FUNCTION auth.session_by_id(p_session_id uuid)
+ RETURNS TABLE(id uuid, kind text, user_id uuid, company_id uuid, created_at timestamp with time zone, last_used_at timestamp with time zone, idle_timeout interval, expires_at timestamp with time zone, revoked_at timestamp with time zone, user_archived boolean, device_id uuid, device_branch_id uuid, device_archived boolean, must_change_pin boolean, revoked_reason text)
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'pg_catalog', 'public', 'pg_temp'
+AS $function$
+    SELECT s.id, s.kind, s.user_id, s.company_id, s.created_at, s.last_used_at, s.idle_timeout, s.expires_at,
+           s.revoked_at, (u.archived_at IS NOT NULL), s.device_id, d.branch_id, (d.archived_at IS NOT NULL),
+           s.must_change_pin, coalesce(s.revoked_reason, '')
+    FROM public.sessions s
+    JOIN public.users u ON u.id = s.user_id
+    LEFT JOIN public.devices d ON d.id = s.device_id
+    WHERE s.id = p_session_id
+  $function$;
+-- La pueden ejecutar (además de su dueño): umami_app.
+COMMENT ON FUNCTION auth.session_by_id(p_session_id uuid) IS 'La sesión con ese id (abierta o no), con las mismas columnas que session_by_token y por qué se cerró (vacío si sigue abierta). La usa el WebSocket para revisar que la sesión de una conexión siga abierta; Go decide si sirve. ADR-0034.';
+
 -- auth.session_by_token(p_token_hash text)
 CREATE OR REPLACE FUNCTION auth.session_by_token(p_token_hash text)
  RETURNS TABLE(id uuid, kind text, user_id uuid, company_id uuid, created_at timestamp with time zone, last_used_at timestamp with time zone, idle_timeout interval, expires_at timestamp with time zone, revoked_at timestamp with time zone, user_archived boolean, device_id uuid, device_branch_id uuid, device_archived boolean, must_change_pin boolean)
@@ -2397,6 +2517,23 @@ AS $function$
   $function$;
 -- La pueden ejecutar (además de su dueño): umami_app.
 COMMENT ON FUNCTION auth.touch_session(p_session_id uuid, p_now timestamp with time zone) IS 'Registra el último uso de una sesión abierta (recorre la caducidad por inactividad). ADR-0026 §1.';
+
+-- auth.use_realtime_ticket(p_token_hash text, p_now timestamp with time zone)
+CREATE OR REPLACE FUNCTION auth.use_realtime_ticket(p_token_hash text, p_now timestamp with time zone)
+ RETURNS TABLE(session_id uuid, company_id uuid, branch_id uuid, order_id uuid)
+ LANGUAGE sql
+ SECURITY DEFINER
+ SET search_path TO 'pg_catalog', 'public', 'pg_temp'
+AS $function$
+    WITH used AS (
+      DELETE FROM public.realtime_tickets t WHERE t.token_hash = p_token_hash AND t.expires_at > p_now
+      RETURNING t.session_id, t.order_id
+    )
+    SELECT u.session_id, o.company_id, o.branch_id, u.order_id
+    FROM used u LEFT JOIN public.orders o ON o.id = u.order_id
+  $function$;
+-- La pueden ejecutar (además de su dueño): umami_app.
+COMMENT ON FUNCTION auth.use_realtime_ticket(p_token_hash text, p_now timestamp with time zone) IS 'Gasta un boleto vigente y dice de qué sesión o de qué pedido es; ninguna fila si no existe, ya se usó o venció. ADR-0026 §12.';
 
 -- auth.user_companies(p_user_id uuid)
 CREATE OR REPLACE FUNCTION auth.user_companies(p_user_id uuid)

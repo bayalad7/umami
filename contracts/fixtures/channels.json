@@ -1,0 +1,23 @@
+{
+  "approvals": [
+    "ADM"
+  ],
+  "cashier": [
+    "CAJ",
+    "ADM"
+  ],
+  "floor": [
+    "MES",
+    "CAJ",
+    "ADM"
+  ],
+  "kitchen": [
+    "COC",
+    "BAR",
+    "ADM"
+  ],
+  "orders": [
+    "ADM",
+    "can_take_orders"
+  ]
+}

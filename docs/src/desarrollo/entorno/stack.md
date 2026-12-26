@@ -47,7 +47,7 @@ está en las tablas de abajo.
 | PostgreSQL 19.0 | Sí | 3.6.1: el «hub» local reutiliza el backend (ADR-0008); dónde guarda sus datos lo decide el ADR de esa sesión | — |
 | pgx / sqlc / goose | Sí | — | — |
 | `golang.org/x/crypto` (argon2) | Sí | — | — |
-| `coder/websocket` | 1.5.1 | — | — |
+| `coder/websocket` | Sí | — | — |
 | River | 2.6.2 | — | — |
 | Docker (imagen `golang` → `distroless`) | Sí | — | — |
 | Caddy (HTTPS) | 1.6.1 (delante de la API, que también sirve `apps/pedidos` con `UMAMI_PEDIDOS_DIR`, P-093; y `apps/web`) | — | — |
@@ -102,6 +102,7 @@ Módulo `github.com/bayalad7/umami/backend` (`backend/go.mod`).
 |---|---|---|---|
 | `github.com/jackc/pgx/v5` | **v5.13.0** | Conexión y pool de PostgreSQL | 0003 |
 | `github.com/pressly/goose/v3` | **v3.30.2** | Migraciones versionadas, dentro del binario | 0025 |
+| `github.com/coder/websocket` | **v1.8.17** | El WebSocket del tiempo real (sesión 1.5.1) | 0006, 0034 |
 | `golang.org/x/crypto` | **v0.59.0** (2026-11-11) | `argon2`: el hash de las contraseñas (sesión 1.2.2) | 0026 |
 | `golang.org/x/text` | **v0.44.0** (2026-11-09) | `unicode/norm`: normalizar las contraseñas a NFC (ya venía como indirecta; directa desde la 1.2.2) | 0026 |
 | Librería estándar | Go 1.27.4 | HTTP (`net/http`, `CrossOriginProtection`), UUIDv7 (`uuid`), `crypto/rand`, `crypto/sha256`, JSON, pruebas… | 0002, 0013, 0026 |
@@ -144,7 +145,7 @@ existen como carpetas vacías.
 | `maplibre-gl` | **6.23.1** | `apps/pedidos` | El mapa donde el cliente marca su domicilio; se descarga al abrirlo. Los mapas son de OpenFreeMap (datos de OpenStreetMap), un servicio externo sin llave | 0032 |
 | `lucide-react` | **1.77.0** | `@umami/ui` | Íconos | 0010, 0020 |
 | Vitest | **5.1.2** | `@umami/ui`, `@umami/api-client`, `@umami/domain`, `apps/web` | Pruebas | 0020 |
-| `openapi-typescript` | **7.13.0** | `@umami/api-client` (dev; peer `typescript ^5.x` aceptado para la 6) | Genera los tipos de la API desde el contrato | 0024 |
+| `openapi-typescript` | **7.13.0** | `@umami/api-client` (dev; peer `typescript ^5.x` aceptado para la 6) | Genera los tipos de la API y de los eventos desde los dos contratos | 0024 |
 | `openapi-fetch` | **0.17.0** | `@umami/api-client` | Cliente HTTP tipado | 0024 |
 | `uuid` | **14.0.3** | `@umami/api-client` | UUIDv7 en el navegador y en Node (P-011) | 0013 |
 | Testing Library | React **16.3.3**, DOM **10.4.2**, jest-dom **8.0.0**, user-event **14.6.13** | `@umami/ui`, `apps/web` | Pruebas de componentes y de pantallas | 0020 |
@@ -160,11 +161,11 @@ existen como carpetas vacías.
 
 | Pieza | Versión | Dónde |
 |---|---|---|
-| OpenAPI (especificación) | **3.1.0**; contrato **0.2.0** | `contracts/openapi.yaml` |
-| AsyncAPI (especificación) | **3.1.0**; contrato **0.2.0** | `contracts/asyncapi.yaml` |
+| OpenAPI (especificación) | **3.1.0**; contrato **0.12.0** | `contracts/openapi.yaml` |
+| AsyncAPI (especificación) | **3.1.0**; contrato **0.3.0** | `contracts/asyncapi.yaml` |
 | `@redocly/cli` | **2.84.0** | `contracts/package.json` (valida `openapi.yaml`) |
 | `@asyncapi/parser` | **3.6.6** | `contracts/package.json` (valida `asyncapi.yaml`) |
-| `ajv` / `ajv-formats` / `yaml` | **8.20.0** / **3.0.1** / **2.9.1** | `contracts/package.json` (comprueban ejemplos y coherencia) |
+| `ajv` / `ajv-formats` / `yaml` | **8.20.0** / **3.0.1** / **2.9.1** | `contracts/package.json` (comprueban ejemplos y coherencia); `yaml`, también en `@umami/api-client` (dev: lee `asyncapi.yaml`) |
 
 ## Contenedores y despliegue
 
@@ -206,7 +207,6 @@ Cada una entra, con su versión exacta, en la sesión indicada. Hasta entonces n
 
 | Pieza | Versión prevista | Sesión | ADR |
 |---|---|---|---|
-| `coder/websocket` | por fijar | 1.5.1 | 0006 |
 | Caddy (HTTPS en el VPS) | por fijar | 1.6.1 | 0015 |
 | Wails | v3.1.0 | 2.5 | 0008 |
 | River (trabajos en segundo plano) | sigue en 0.x; se fija al usarla (P-012) | 2.6.2 | 0006 |

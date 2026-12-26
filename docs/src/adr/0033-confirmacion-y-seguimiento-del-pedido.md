@@ -30,8 +30,9 @@ dónde transferir y cómo avisarle al restaurante. Tres cosas lo hacían difíci
      completa si nadie los configura: P-117.
 3. **La página pregunta cada 15 segundos** mientras está a la vista, o cada minuto si el pedido es para otro día. Se detiene
    cuando el pedido terminó. Una consulta sin respuesta se cancela a los 10 segundos y la página dice de qué hora es lo que se
-   ve. Cada respuesta trae una `revision`: una menor a la que ya se enseña se descarta. El tiempo real
-   llega en la 1.5.
+   ve. Cada respuesta trae una `revision`: una menor a la que ya se enseña se descarta. **Desde la 1.5.1**, eso es solo sin
+   conexión en vivo: con ella, el servidor avisa y la página pregunta cuando hay algo nuevo
+   ([ADR-0034 §6](0034-tiempo-real-eventos-y-reconexion.md)).
 4. **El envío pendiente se repite solo**, siempre igual y con la misma llave, al volver la señal o la pantalla y con esperas de
    5, 15, 30, 60 y 120 segundos. Solo con la página abierta.
    - «Lo antes posible» se repite solo durante **30 minutos**; después hace falta que el cliente lo toque. Con hora elegida,
@@ -67,6 +68,7 @@ dónde transferir y cómo avisarle al restaurante. Tres cosas lo hacían difíci
 - **Lo que falta y dónde llega:** el servidor hoy solo distingue recibido, esperando transferencia, confirmado, entregado,
   rechazado y cancelado; en preparación, listo y en camino, la hora estimada, lo que falta pagar, el motivo de un rechazo y la
   hora de cada paso llegan en la 1.5.2 (P-114). «Pedir factura», en la 3.1.
-- **Carga:** cada cliente mirando su pedido son 4 peticiones por minuto, sin límite por IP todavía (P-079).
+- **Carga:** cada cliente mirando su pedido son 4 peticiones por minuto, sin límite por IP todavía (P-079). Desde la 1.5.1, solo
+  si no tiene conexión en vivo.
 - **Peso:** el JavaScript de la página de pedidos quedó en 184 kB comprimido (178.55 kB en la 1.4.5; P-110).
 - **Para revertirla:** la columna de la huella acepta nulos y las pantallas viven en `apps/pedidos/src/tracking/`.

@@ -94,8 +94,8 @@ y reglas de precio) y [ADR-0023](../adr/0023-convenciones-del-modelo-de-datos.md
 
 ## Qué existe hoy en la base
 
-Desde la sesión 1.4.6 hay 50 tablas en el esquema `public` (45 con RLS forzado; las 5 sin RLS son catálogos del SAT),
-31 funciones en el esquema `auth` y, desde la 1.4.1, tres en `public` (`open_branch_company`,
+Desde la sesión 1.5.1 hay 53 tablas en el esquema `public` (48 con RLS forzado; las 5 sin RLS son catálogos del SAT),
+34 funciones en el esquema `auth` y, desde la 1.4.1, tres en `public` (`open_branch_company`,
 `open_storefront` y, desde la 1.4.6, `open_tracking`: las puertas que dicen de qué empresa es una sucursal o un pedido antes de
 declarar la empresa). Lo demás de este documento es diseño y se
 crea en su sprint.
@@ -126,6 +126,7 @@ coinciden con este documento, manda la base y se corrige aquí.
 | `00016_ordering_review` | 1.4.3 | Ninguna: `closed_days.updated_by` y la API ya no puede modificar `order_item_taxes` |
 | `00017_delivery_rates` | 1.4.5 | El tarifario de envío (ADR-0032): `delivery_settings`, `delivery_rate_tables` y `delivery_rate_bands`; y en `deliveries`, el punto de entrega y cómo se calculó el envío |
 | `00018_order_tracking` | 1.4.6 | El seguimiento del pedido (ADR-0033): `branch_transfer_accounts`; `orders.tracking_token_hash`, única en todo Umami; `branch_settings.whatsapp_phone`; y la función `open_tracking`, que busca un enlace sin declarar empresa |
+| `00019_events` | 1.5.1 | El tiempo real (ADR-0034): `event_counters`, `domain_events` y `realtime_tickets`; y las funciones `auth.issue_realtime_ticket`, `auth.use_realtime_ticket` y `auth.session_by_id` |
 
 El comentario en español del esquema `public` (P-075) no está en una migración sino en `bootstrap/roles.sql`: el
 esquema es del dueño de la base y solo el bootstrap, que corre como superusuario, lo puede comentar.
@@ -153,6 +154,7 @@ erDiagram
     devices ||--o{ auth_events : "en"
     branches ||--o{ invitations : "invita a"
     users ||--o{ invitations : "invita o acepta"
+    sessions ||--o{ realtime_tickets : "abre el WebSocket con"
 ```
 
 `login_attempts` no se relaciona con nadie a propósito: guarda la huella del correo, exista o no la cuenta.
@@ -255,7 +257,7 @@ sucursales distintas. Las claves son las mismas que `identity.AllRoles` (una pru
 `paused_until`. `UNIQUE (company_id, branch_id, id)`.
 Qué estaciones muestra cada pantalla está en `device_stations` (ver §Catálogo).
 
-### Autenticación (diseño de la 1.2.1; existen desde las migraciones `00007` a `00010` e `invitations` desde la `00012`, de la 1.3.4; falta `realtime_tickets`, que llega en la 1.5.1)
+### Autenticación (diseño de la 1.2.1; existen desde las migraciones `00007` a `00010` e `invitations` desde la `00012`, de la 1.3.4, y `realtime_tickets`, desde la `00019`, de la 1.5.1)
 
 Decisión completa en el [ADR-0026](../adr/0026-autenticacion-sesiones-y-autorizaciones.md) y explicación en
 [Autenticación](autenticacion.md). Lo común a todas estas tablas:
@@ -301,8 +303,9 @@ empresa. Ciclo de vida en [Autenticación](autenticacion.md#el-ciclo-de-vida-de-
 `decided_at null`, `used_at null`, `created_at`. **Creada en la `00009`** con RLS por empresa; la 1.2.3 solo escribe
 el modo `local` (nace `granted`); el remoto llega en la 2.2.3 (P-066), y con él la columna para «reclamar» el token.
 Transiciones en [Estados](estados.md#autorización).
-**`realtime_tickets`** `[G]`: `token_hash`, `session_id null → sessions` o `tracking_order_id null` (el del cliente),
-`expires_at`, `used_at null`.
+**`realtime_tickets`** `[G]`: `token_hash text` PK, `session_id null → sessions` o `order_id null → orders` (el del cliente;
+siempre uno de los dos), `created_at`, `expires_at` (30 s). **Creada en la `00019`.** Usar un boleto lo borra, y al emitir otro se
+borran los vencidos: la tabla se queda casi vacía.
 **`auth_events`** `[E]` (con `company_id` nulo cuando todavía no se sabe la empresa): `kind text CHECK (…)` (20 tipos desde la `00012`),
 `user_id null`, `company_id null`, `email_hash null`, `ip inet`, `user_agent text`, `created_at`. **Creada en la
 `00007`** con RLS solo para `umami_owner` (leerla desde la API llega con su pantalla); la `00008` agregó `device_id`
@@ -862,10 +865,27 @@ sola vez: `UNIQUE (check_id)` en `invoices` donde no está cancelada. Catálogos
 
 ## Eventos, auditoría e idempotencia
 
-**`domain_events`** [E] (`branch_id` nulo = un cambio de toda la empresa, como el menú o el personal): `seq bigint null` (el número que ve la pantalla: **lo asigna quien reparte los eventos, en orden de confirmación**, y no la transacción que los crea, porque una `identity` puede salir de orden o con huecos y una tablet que se reconecta perdería eventos; cómo se asigna se decide en la 1.5, P-048), `aggregate_type text`, `aggregate_id
-uuid`, `type text` (`order.confirmed`, `item.ready`…, los de [Estados y transiciones](estados.md)), `payload jsonb`,
-`actor_id uuid null`, `occurred_at`. Se escribe **en la misma transacción** que el cambio; el reparto a las pantallas
-lo hace WebSocket con `LISTEN/NOTIFY` (que manda el `seq`, no el objeto, ADR-0006). Se puede limpiar con el tiempo.
+**`domain_events`** [E]: lo que las pantallas tienen que saber. **Creada en la `00019`** (sesión 1.5.1,
+[ADR-0034](../adr/0034-tiempo-real-eventos-y-reconexion.md)).
+
+| Campo | Notas |
+|---|---|
+| `company_id`, `seq bigint` | PK. El número del evento en su empresa: seguido, sin huecos y en el orden en que se confirmaron los cambios |
+| `id uuid UNIQUE` | Para reconocer un evento recibido dos veces |
+| `branch_id uuid null` | Nulo si es de toda la empresa, como el menú |
+| `type text` | `order.received`, `item.ready`…, los de [Estados y transiciones](estados.md). Empieza con su `aggregate_type` |
+| `aggregate_type text`, `aggregate_id uuid` | Qué cambió: `order`, `item`, `ticket`, `check`, `payment`, `delivery`, `shift` o `approval` |
+| `version smallint` | La del formato de `data` |
+| `actor_id uuid null → users` | Quién lo hizo; nulo si fue el cliente o el sistema |
+| `data jsonb` | Los ids y lo que cambió, no el objeto completo, y nunca datos personales del cliente |
+| `occurred_at` | |
+
+Se escribe **en la misma transacción** que el cambio, con `store.InCompanyEmitting`. La API puede agregar y leer, no cambiar ni
+borrar. El reparto a las pantallas lo hace el WebSocket; `NOTIFY` manda solo la empresa y el número. Se conservan todos hasta que
+exista su limpieza (River, 2.6.2).
+
+**`event_counters`** [E]: `company_id` PK, `last_seq bigint`, `updated_at`. **Creada en la `00019`.** El último número de cada empresa. Su
+fila queda con candado hasta que la transacción termina: eso pone en orden los cambios que se confirman a la vez.
 
 **`audit_log`** [E] (también con `branch_id` nulo para acciones de empresa: un cambio de precio del menú, CU-022) — la bitácora que **no se limpia ni se edita**:
 

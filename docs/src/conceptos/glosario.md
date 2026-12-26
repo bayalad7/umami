@@ -25,7 +25,7 @@ código (ADR-0016). Si un término nuevo aparece en una sesión, se agrega aquí
 | Área (de `apps/web`) | `area` | Parte de la app del personal para un trabajo: administración, caja, mesas, cocina y barra, reparto |
 | Guarda | `beforeLoad` / `canEnter` | Revisión que hace `apps/web` antes de mostrar una pantalla: decide si se entra o a dónde se lleva a la persona; no da permisos (los da la API) |
 | Autorización (del administrador) | `approval` | Permiso de un solo uso para una acción delicada (CU-024); va en `X-Approval-Token` |
-| Boleto | `ticket` (WebSocket) | Pase de 30 segundos para abrir el WebSocket. No confundir con la comanda (`ticket` de cocina) |
+| Boleto | `realtime ticket` | Llave de un solo uso que dura 30 segundos y con la que una pantalla abre el WebSocket. No confundir con la comanda (`ticket` de cocina) |
 | Enlace de seguimiento | `tracking_token` | El enlace con el que el cliente sigue su pedido, sin cuenta. Lo genera su celular y vence 7 días después del día de entrega (ADR-0033) |
 | Zona | `area` | Parte del local (terraza, salón) |
 | Mesa | `table` | Mesa física con número |
@@ -81,9 +81,11 @@ código (ADR-0016). Si un término nuevo aparece en una sesión, se agrega aquí
 | Crear filas faltantes | `addMissingRows` | Agregar, vacías, las filas de las opciones de un grupo que no tienen la suya, para ponerles precio o quitarlas |
 | Precio propio (de la sucursal) | `branch_price_overrides` | Otro importe para una regla en una sucursal, con las mismas condiciones de la empresa |
 | Ajuste de sucursal | `branch_products` / `branch_price_overrides` | Lo que una sucursal cambia del menú de la empresa: qué productos vende, dónde se preparan y otro precio para una regla |
-| Secuencia de eventos | `event.seq` | Número creciente por empresa en cada evento (puede tener huecos; el servidor no publica el N antes que los menores); una pantalla que se reconecta pide solo lo posterior al último que procesó |
+| Número de evento | `seq`, `head_seq` | Número de cada evento, seguido y sin huecos en su empresa, en el orden en que se confirmaron los cambios. Una pantalla que vuelve pide lo que siguió al último que recibió (`since_seq`) |
+| Canal (del tiempo real) | `channel` | Tema al que se suscribe una pantalla, como los pedidos de una sucursal (`branch.<id>.orders`). El servidor da solo los que le tocan a la persona |
+| Latido | `heartbeat` | Mensaje que manda el servidor cada 25 segundos: la conexión sigue viva. En ese momento también revisa la sesión y los permisos |
+| Volver a sincronizar | `resync_required` | Aviso de que faltaron demasiados eventos para reenviarlos: la pantalla pide el estado completo por la API |
 | Autorización del administrador | `approval_token` | Permiso de un solo uso que da el administrador con su PIN para una acción delicada (CU-024) |
-| Boleto de conexión | `realtime ticket` | Llave de un solo uso y vida corta con la que una pantalla abre el WebSocket |
 | Tarifa de lluvia | `rain_rate` (`rain`) | Tabla de envío que aplica cuando el proveedor la pide. Se enciende por un tiempo y se apaga sola (`rain_until`); solo cuenta para entregas del día en curso |
 | Página de pedidos | `storefront` | La página pública de una sucursal donde el cliente ve el menú y pide (`apps/pedidos`, ADR-0029) |
 | Dirección (de la página de pedidos) | `slug` | La parte del enlace que identifica a la sucursal (`/la-ola-centro`): única en todo Umami. No es el **domicilio** de entrega |

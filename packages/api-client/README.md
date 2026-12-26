@@ -7,7 +7,9 @@ nada de `fetch` suelto (CLAUDE.md).
 |---|---|
 | `src/schema.ts` | Los tipos de la API (`paths`, `components`, `operations`), **generados** desde `contracts/openapi.yaml` con `openapi-typescript`. No se edita a mano |
 | `src/client.ts` | `createUmamiClient` (sobre `openapi-fetch`), `withIdempotencyKey`, `newId` (UUIDv7) e `isProblem` |
-| `scripts/generate.mjs` | Genera `schema.ts` (o, con `--check`, comprueba que esté al día) |
+| `src/events.ts` | Los mensajes del WebSocket, **generados** desde `contracts/asyncapi.yaml` con la misma herramienta. Los tipos que comparten con la API (`Uuid`, `OrderStatus`…) son los de `schema.ts`. No se edita a mano |
+| `src/realtime.ts` | `openRealtime`: la conexión de tiempo real, que se recupera sola y pide lo que se perdió (ADR-0034) |
+| `scripts/generate.mjs` | Genera `schema.ts` y `events.ts` (o, con `--check`, comprueba que estén al día) |
 
 ## Uso
 
@@ -29,10 +31,10 @@ cambia la API, el compilador avisa en cada app.
 ## Cuando cambia el contrato
 
 ```bash
-pnpm --filter @umami/api-client generate   # regenera src/schema.ts
+pnpm --filter @umami/api-client generate   # regenera src/schema.ts y src/events.ts
 ```
 
-`pnpm lint` (y el CI) falla si `schema.ts` no está al día con `contracts/openapi.yaml`. Turbo vuelve a correr la
+`pnpm lint` (y el CI) falla si `schema.ts` o `events.ts` no están al día con los contratos. Turbo vuelve a correr la
 revisión cuando cambia el contrato (`turbo.json` de este paquete lo declara como entrada).
 
 `openapi-typescript` declara `typescript ^5.x` y Umami usa 6.0.3: se acepta en `pnpm-workspace.yaml`
