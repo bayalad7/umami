@@ -21,20 +21,50 @@ type Aggregate string
 
 // Las entidades que ya escriben eventos. Las demás del contrato (item, ticket, check…) se agregan en sus sesiones.
 const (
-	AggregateOrder Aggregate = "order"
+	AggregateOrder    Aggregate = "order"
+	AggregatePayment  Aggregate = "payment"
+	AggregateDelivery Aggregate = "delivery"
 )
 
 // Type es qué pasó: la entidad y su transición, como «order.received». Los valores salen de estados.md.
 type Type string
 
-// Los eventos que ya se escriben.
+// Los eventos que ya se escriben. La letra y el número son la transición de estados.md.
 const (
-	// OrderReceived: llegó un pedido de la web (O1).
-	OrderReceived Type = "order.received"
+	OrderReceived  Type = "order.received"  // O1: llegó un pedido de la web.
+	OrderConfirmed Type = "order.confirmed" // O3.
+	OrderRejected  Type = "order.rejected"  // O4.
+	OrderClosed    Type = "order.closed"    // O5: entregado y pagado.
+	OrderCancelled Type = "order.cancelled" // O6.
+	// OrderHeld: espera su transferencia por adelantado; OrderReleased: dejó de esperarla y pasó a la cocina.
+	OrderHeld            Type = "order.held"
+	OrderReleased        Type = "order.released"
+	OrderPromisedChanged Type = "order.promised_changed" // Cambió la hora estimada.
+	// El avance de todo el pedido, mientras no haya pantalla de cocina (2.3).
+	OrderPreparing Type = "order.preparing"
+	OrderReady     Type = "order.ready"
+	OrderReverted  Type = "order.reverted"
+	OrderDelivered Type = "order.delivered"
+
+	PaymentRegistered       Type = "payment.registered"        // P2: transferencia por confirmar.
+	PaymentConfirmed        Type = "payment.confirmed"         // P1 y P3; también una devolución hecha (P6).
+	PaymentNotArrived       Type = "payment.not_arrived"       // Se revisó el banco y no está.
+	PaymentCancelled        Type = "payment.cancelled"         // P4.
+	PaymentRefundRegistered Type = "payment.refund_registered" // P6: hay que devolver dinero.
+
+	DeliveryCreated   Type = "delivery.created"   // E1.
+	DeliveryRequested Type = "delivery.requested" // E2 y E7.
+	DeliveryOut       Type = "delivery.out"       // E3.
+	DeliveryDelivered Type = "delivery.delivered" // E4.
+	DeliveryFailed    Type = "delivery.failed"    // E5.
+	DeliveryCancelled Type = "delivery.cancelled" // E6 y E8.
 )
 
 // Types son todos los que ya se escriben. Uno nuevo se agrega aquí, y las pruebas de realtime piden decir a dónde va.
-var Types = []Type{OrderReceived}
+var Types = []Type{OrderReceived, OrderConfirmed, OrderRejected, OrderClosed, OrderCancelled, OrderHeld, OrderReleased, OrderPromisedChanged,
+	OrderPreparing, OrderReady, OrderReverted, OrderDelivered,
+	PaymentRegistered, PaymentConfirmed, PaymentNotArrived, PaymentCancelled, PaymentRefundRegistered,
+	DeliveryCreated, DeliveryRequested, DeliveryOut, DeliveryDelivered, DeliveryFailed, DeliveryCancelled}
 
 // Version es la versión del formato de Data. Sube cuando un cambio rompe a quien ya lo lee.
 const Version = 1

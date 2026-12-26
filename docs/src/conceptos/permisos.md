@@ -9,27 +9,33 @@ un día un cajero también puede registrar dispositivos, se cambia una fila de e
 - **Se revisa por sucursal:** un rol en una sucursal no da permisos en otra (una cajera de Centro no es cajera de
   Norte), y una asignación dada de baja no da nada.
 - **Se leen en cada petición** (`store.LoadAccess`): quitar un rol surte efecto en la siguiente petición (ADR-0026 §1).
-- **El permiso «Atender pedidos»** (`memberships.can_take_orders`) no es de un rol sino de la persona. Desde la 1.5.1 da
-  el canal de pedidos en línea; lo usarán también las rutas de pedidos (1.5.2). Desde la 1.5.3 también dará `MarkUnavailable`, para marcar lo agotado desde el panel.
+- **El permiso «Atender pedidos»** (`memberships.can_take_orders`) no es de un rol sino de la persona: un mesero que lo
+  tiene puede ver y atender los pedidos en línea sin ser cajero. Da los permisos marcados en su columna (`orderTakers` en Go,
+  desde la 1.5.2) y el canal de pedidos en línea (1.5.1). Desde la 1.5.3 también dará `MarkUnavailable`, para marcar lo
+  agotado desde el panel.
 
 ## Permisos y roles
 
 Los roles son los del [Glosario](glosario.md): `ADM` administrador, `CAJ` cajero, `MES` mesero, `COC` cocinero, `BAR`
 bartender, `REP` repartidor.
 
-| Permiso | ADM | CAJ | MES | COC | BAR | REP | Qué deja hacer |
-|---|---|---|---|---|---|---|---|
-| `ManageStaff` | ✔ | — | — | — | — | — | Dar de alta al personal con PIN y ponerle un PIN temporal (CU-023) |
-| `ManageDevices` | ✔ | — | — | — | — | — | Registrar, emparejar, listar y dar de baja los dispositivos de la sucursal |
-| `RequestApproval` | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | Pedir la autorización del administrador para una acción delicada (CU-024) |
-| `DecideApprovals` | ✔ | — | — | — | — | — | Ver, aprobar o negar las solicitudes de autorización (CU-024) |
-| `Invite` | ✔ | — | — | — | — | — | Invitar por correo a una persona a la sucursal (ADR-0026 §4, CU-040; desde la 1.3.4) |
-| `ManageMenu` | ✔ | — | — | — | — | — | Editar el menú de la empresa y sus ajustes en la sucursal: qué vende, sus precios propios y sus estaciones (CU-022; desde la 1.3.2) |
-| `MarkUnavailable` | ✔ | ✔ | — | ✔ | ✔ | — | Marcar productos u opciones agotados y volver a ofrecerlos (CU-011; desde la 1.3.2) |
-| `ManageStorefront` | ✔ | — | — | — | — | — | La página de pedidos: la marca del restaurante (logo y color) y la dirección pública de la sucursal (ADR-0029; desde la 1.4.1) |
-| `ManageOnlineOrdering` | ✔ | — | — | — | — | — | Los pedidos en línea de la sucursal: horarios, hora de corte, formas de pago, días cerrados y pausa (CU-025, ADR-0030; desde la 1.4.3), y la cuenta para transferir y el WhatsApp (ADR-0033; desde la 1.4.6) |
-| `ManageDelivery` | ✔ | — | — | — | — | — | El tarifario de envío de la sucursal y su punto de partida (CU-017, ADR-0032; desde la 1.4.5) |
-| `SetRainRate` | ✔ | ✔ | — | — | — | — | Ver, encender y apagar la tarifa de lluvia del envío (CU-017; desde la 1.4.5) |
+| Permiso | ADM | CAJ | MES | COC | BAR | REP | Atender pedidos | Qué deja hacer |
+|---|---|---|---|---|---|---|---|---|
+| `ManageStaff` | ✔ | — | — | — | — | — | — | Dar de alta al personal con PIN y ponerle un PIN temporal (CU-023) |
+| `ManageDevices` | ✔ | — | — | — | — | — | — | Registrar, emparejar, listar y dar de baja los dispositivos de la sucursal |
+| `RequestApproval` | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | — | Pedir la autorización del administrador para una acción delicada (CU-024) |
+| `DecideApprovals` | ✔ | — | — | — | — | — | — | Ver, aprobar o negar las solicitudes de autorización (CU-024) |
+| `Invite` | ✔ | — | — | — | — | — | — | Invitar por correo a una persona a la sucursal (ADR-0026 §4, CU-040; desde la 1.3.4) |
+| `ManageMenu` | ✔ | — | — | — | — | — | — | Editar el menú de la empresa y sus ajustes en la sucursal: qué vende, sus precios propios y sus estaciones (CU-022; desde la 1.3.2) |
+| `MarkUnavailable` | ✔ | ✔ | — | ✔ | ✔ | — | — | Marcar productos u opciones agotados y volver a ofrecerlos (CU-011; desde la 1.3.2) |
+| `ManageStorefront` | ✔ | — | — | — | — | — | — | La página de pedidos: la marca del restaurante (logo y color) y la dirección pública de la sucursal (ADR-0029; desde la 1.4.1) |
+| `ManageOnlineOrdering` | ✔ | — | — | — | — | — | — | Los pedidos en línea de la sucursal: horarios, hora de corte, formas de pago, días cerrados y pausa (CU-025, ADR-0030; desde la 1.4.3), y la cuenta para transferir y el WhatsApp (ADR-0033; desde la 1.4.6) |
+| `ManageDelivery` | ✔ | — | — | — | — | — | — | El tarifario de envío de la sucursal y su punto de partida (CU-017, ADR-0032; desde la 1.4.5) |
+| `SetRainRate` | ✔ | ✔ | — | — | — | — | — | Ver, encender y apagar la tarifa de lluvia del envío (CU-017; desde la 1.4.5) |
+| `ViewOrders` | ✔ | ✔ | — | — | — | — | ✔ | Ver los pedidos de la sucursal, con los datos del cliente (CU-004; desde la 1.5.2) |
+| `TakeOrders` | ✔ | — | — | — | — | — | ✔ | Confirmar o rechazar un pedido, ponerle hora y llevar su preparación (CU-004, CU-030; desde la 1.5.2) |
+| `DeliverOrders` | ✔ | ✔ | — | — | — | — | ✔ | Pedir repartidor, entregar, cobrar el efectivo del pedido y cancelarlo (CU-017, CU-018, CU-030; desde la 1.5.2) |
+| `ConfirmTransfers` | ✔ | ✔ | — | — | — | — | — | Decir si una transferencia llegó y registrar una devolución (CU-031; desde la 1.5.2) |
 
 ## Qué pide cada ruta
 
@@ -65,7 +71,7 @@ flowchart TD
     F -->|"no, o no existe, o es de otra empresa"| R404["404 NOT_FOUND"]
     F -->|sí| G{"¿Sesión de PIN de otro<br/>dispositivo/sucursal?"}
     G -->|sí| R404
-    G -->|no| H{"¿Algún rol suyo ahí<br/>da el permiso?"}
+    G -->|no| H{"¿Algún rol suyo ahí, o<br/>«Atender pedidos»,<br/>da el permiso?"}
     H -->|no| R403["403 FORBIDDEN"]
     H -->|sí| OK["El handler hace la acción"]
 ```
@@ -116,8 +122,8 @@ está en `x-subscribers` de `contracts/asyncapi.yaml` y en `internal/realtime/ch
 
 | Canal | Quién entra | Qué llega |
 |---|---|---|
-| `branch.{id}.orders` | «Atender pedidos», sea cual sea su rol, y `ADM` | Pedidos en línea (hoy, `order.received`) |
-| `branch.{id}.cashier` | `CAJ`, `ADM` | Lo de caja (hoy, `order.received`) |
+| `branch.{id}.orders` | «Atender pedidos», sea cual sea su rol, y `ADM` | Pedidos en línea: los `order.*`, `payment.*` y `delivery.*` de cada paso (1.5.2) |
+| `branch.{id}.cashier` | `CAJ`, `ADM` | Lo de caja: los mismos `order.*`, `payment.*` y `delivery.*` (1.5.2) |
 | `branch.{id}.floor` | `MES`, `CAJ`, `ADM` | Mesas y platillos listos (fase 2) |
 | `branch.{id}.kitchen.{estación}` | `COC`, `BAR`, `ADM` | Comandas de esa estación (fase 2) |
 | `branch.{id}.approvals` | `ADM` | Autorizaciones que pide el personal (2.2.3) |

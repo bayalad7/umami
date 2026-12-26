@@ -19,7 +19,7 @@ type Approval struct {
 	CompanyID uuid.UUID
 	// Sucursal donde se hace la acción (branches.id, de la misma empresa).
 	BranchID uuid.UUID
-	// La acción delicada (ApprovalAction del contrato): cancelar un platillo preparado, descuento, reabrir cuenta, salida de caja, corte con diferencia, reabrir turno, preparar antes de confirmar la transferencia, anular una entrega, mover un artículo enviado o devolver dinero.
+	// La acción delicada (ApprovalAction del contrato): cancelar un platillo preparado, descuento, reabrir cuenta, salida de caja, corte con diferencia, reabrir turno, preparar antes de confirmar la transferencia, anular una entrega, mover un artículo enviado, devolver dinero o mandar un pedido sin haber recibido el dinero.
 	Action string
 	// Qué tipo de cosa toca la acción (order, order_item, check, payment, delivery, shift); nulo si crea algo nuevo (una salida de caja).
 	SubjectType pgtype.Text
@@ -51,6 +51,40 @@ type Approval struct {
 	UsedAt pgtype.Timestamptz
 	// Cuándo se pidió (UTC).
 	CreatedAt pgtype.Timestamptz
+}
+
+// La bitácora de auditoría: quién hizo qué, cuándo, con qué motivo y quién lo autorizó. Se escribe en la misma transacción que el cambio y no se modifica ni se borra. RLS por empresa.
+type AuditLog struct {
+	// Identificador (UUIDv7).
+	ID uuid.UUID
+	// Empresa (companies.id).
+	CompanyID uuid.UUID
+	// Sucursal (branches.id, de la misma empresa); nula si la acción fue de toda la empresa.
+	BranchID *uuid.UUID
+	// Quién lo hizo (users.id); nulo si fue el sistema.
+	ActorID *uuid.UUID
+	// Desde qué dispositivo emparejado (devices.id); nulo si fue con una sesión de correo y contraseña.
+	DeviceID *uuid.UUID
+	// Qué se hizo, con el mismo nombre que su evento: order.cancelled, payment.confirmed…
+	Action string
+	// Qué tipo de cosa cambió: order, payment, delivery…
+	EntityType string
+	// El id de lo que cambió, en la tabla de su tipo.
+	EntityID uuid.UUID
+	// Solo los datos que cambiaron, con su valor de antes. Sin datos personales del cliente: esto no se puede borrar.
+	Before []byte
+	// Los mismos datos con su valor de después.
+	After []byte
+	// El motivo que escribió quien lo hizo; nulo si la acción no lo pide.
+	Reason pgtype.Text
+	// La autorización que se usó (approvals.id, CU-024); nula si no hizo falta.
+	ApprovalID *uuid.UUID
+	// El administrador que autorizó con su PIN (users.id); nulo si no hizo falta.
+	AuthorizedBy *uuid.UUID
+	// El X-Request-Id de la petición, para encontrarla en los registros del servidor.
+	RequestID pgtype.Text
+	// Cuándo pasó (UTC).
+	OccurredAt pgtype.Timestamptz
 }
 
 // Registro de accesos (ADR-0026 §10): inicios, fallos, bloqueos, cierres y cambios de contraseña. Nunca contraseñas ni tokens. Se guarda 12 meses. RLS forzado solo para umami_owner; leerlo desde la API llega con la pantalla de accesos.
@@ -369,6 +403,16 @@ type Delivery struct {
 	ChargedKm pgtype.Int4
 	// Tarifa que aplicó al pedir: normal o rain (lluvia). Nula si no se pudo calcular.
 	RateKind pgtype.Text
+	// Cuántas veces se ha pedido repartidor. El detalle de cada viaje (quién y cuánto cobró) llega en la 3.4.
+	Attempts int32
+	// Cuándo se pidió repartidor por última vez (UTC).
+	RequestedAt pgtype.Timestamptz
+	// Cuándo salió (UTC). Vuelve a ser nulo si no se pudo entregar.
+	OutAt pgtype.Timestamptz
+	// Cuándo se entregó (UTC).
+	DeliveredAt pgtype.Timestamptz
+	// Por qué no se pudo entregar la última vez (hasta 200 caracteres). Es para el personal: el cliente no lo ve.
+	FailureReason pgtype.Text
 }
 
 // Un renglón del tarifario: hasta tantos kilómetros, tanto. No cambia: cambiar un precio guarda otra tabla. RLS por empresa.
@@ -791,7 +835,7 @@ type Order struct {
 	Status string
 	// Hora elegida por el cliente (UTC); nula si es lo antes posible.
 	ScheduledFor pgtype.Timestamptz
-	// Cómo dijo que va a pagar: cash (efectivo) o transfer (transferencia). No es un pago: eso llega en la 2.4.
+	// Cómo paga: cash (efectivo) o transfer (transferencia). Es lo que eligió el cliente; cambia a cash si su transferencia no llegó y paga al recibir (CU-031). Lo que ya pagó está en payments.
 	PaymentMethod pgtype.Text
 	// Cuándo paga: prepay (por adelantado: la orden espera la transferencia) u on_receipt (al recibir).
 	PaymentTiming pgtype.Text
@@ -825,6 +869,24 @@ type Order struct {
 	UpdatedAt pgtype.Timestamptz
 	// Huella SHA-256 (hexadecimal) del enlace de seguimiento del cliente (umr_…), única en todo Umami. El enlace no se guarda. Nula si la orden no vino de la web o si es anterior a la sesión 1.4.6. ADR-0033.
 	TrackingTokenHash pgtype.Text
+	// Hora estimada, desde (UTC): «entre 14:00 y 14:10». Se pone al confirmar y se puede cambiar (CU-030); nula antes.
+	PromisedFrom pgtype.Timestamptz
+	// Hora estimada, hasta (UTC). Va siempre con promised_from.
+	PromisedTo pgtype.Timestamptz
+	// Quién atendió: la persona que confirmó el pedido (users.id, CU-004); nulo hasta entonces.
+	TakenBy *uuid.UUID
+	// Cuándo se confirmó (UTC): pasó de received a open.
+	ConfirmedAt pgtype.Timestamptz
+	// Cuándo dejó de esperar su transferencia por adelantado y pasó a la cocina (UTC); nulo si nunca esperó o sigue esperando.
+	ReleasedAt pgtype.Timestamptz
+	// Cuándo quedó entregado y pagado (UTC).
+	ClosedAt pgtype.Timestamptz
+	// Cuándo se rechazó o se canceló (UTC); nulo en los demás estados.
+	EndedAt pgtype.Timestamptz
+	// Quién lo rechazó o lo canceló (users.id). Quién lo autorizó está en audit_log.
+	EndedBy *uuid.UUID
+	// Por qué se rechazó o se canceló (hasta 200 caracteres). El cliente lo ve en su seguimiento.
+	Reason pgtype.Text
 }
 
 // Un artículo de la orden, con id propio: dos aguachiles con distinto picor son dos filas. Los nombres y el precio son los del momento en que se pidió. RLS por empresa.
@@ -869,6 +931,14 @@ type OrderItem struct {
 	CreatedAt pgtype.Timestamptz
 	// Última modificación de la fila (UTC).
 	UpdatedAt pgtype.Timestamptz
+	// Cuándo pasó a la cocina (UTC); nulo mientras no se ha enviado (draft).
+	SentAt pgtype.Timestamptz
+	// Cuándo se empezó a preparar (UTC).
+	StartedAt pgtype.Timestamptz
+	// Cuándo se marcó listo (UTC). Vuelve a ser nulo si se regresa a preparación.
+	ReadyAt pgtype.Timestamptz
+	// Cuándo se entregó (UTC).
+	DeliveredAt pgtype.Timestamptz
 }
 
 // Las opciones de un artículo: las que eligió el cliente y las que se ponen solas (la opción por omisión de un grupo). RLS por empresa.
@@ -915,6 +985,44 @@ type OrderItemTax struct {
 	Seq int32
 	// Cuándo se creó la fila (UTC).
 	CreatedAt pgtype.Timestamptz
+}
+
+// El dinero de un pedido: cobros y devoluciones (estados.md §Pago). Cómo dijo el cliente que paga está en orders.payment_method; aquí, lo que de verdad pasó. Su turno (2.1) y su cuenta (2.4) llegan después. RLS por empresa.
+type Payment struct {
+	// Identificador (UUIDv7).
+	ID uuid.UUID
+	// Empresa (companies.id).
+	CompanyID uuid.UUID
+	// Sucursal (branches.id, de la misma empresa).
+	BranchID uuid.UUID
+	// El pedido (orders.id, de la misma sucursal).
+	OrderID uuid.UUID
+	// sale (cobro) o refund (devolución). El importe siempre es positivo: esto dice si entra o sale.
+	Kind string
+	// cash (efectivo, 01 del catálogo c_FormaPago del SAT) o transfer (transferencia, 03).
+	Method string
+	// pending (por confirmar; en una devolución, por devolver), confirmed o cancelled.
+	Status string
+	// Moneda, copiada de la orden (currencies.code, catálogo c_Moneda del SAT).
+	Currency string
+	// La parte del consumo, en centavos y con IVA.
+	AmountCents int64
+	// La parte del envío, en centavos: dinero que se le paga al repartidor (CU-018). En efectivo es 0, porque lo cobra él.
+	DeliveryFeeCents int64
+	// Quién entregó el dinero: customer (el cliente) o courier (el repartidor, que paga el pedido al recogerlo). En una devolución, a quién se le regresa.
+	ReceivedFrom string
+	// Quién recibió el efectivo, vio la transferencia en el banco o devolvió el dinero (users.id).
+	ConfirmedBy *uuid.UUID
+	// Cuándo se confirmó (UTC).
+	ConfirmedAt pgtype.Timestamptz
+	// Quién revisó el banco por última vez sin encontrar la transferencia (users.id, CU-031).
+	LastCheckedBy *uuid.UUID
+	// Cuándo fue esa revisión (UTC).
+	LastCheckedAt pgtype.Timestamptz
+	// Cuándo se registró (UTC).
+	CreatedAt pgtype.Timestamptz
+	// Cuándo cambió por última vez (UTC).
+	UpdatedAt pgtype.Timestamptz
 }
 
 // Cuánto cuesta una combinación de un producto: si se cumplen todas sus condiciones (price_rule_conditions), cuesta price_cents. Con cada combinación completa coincide exactamente una regla activa (ADR-0022). Sus condiciones no se editan: para cambiarlas se desactiva la regla y se crea otra, así un artículo ya pedido conserva la regla con la que se calculó. RLS por empresa.

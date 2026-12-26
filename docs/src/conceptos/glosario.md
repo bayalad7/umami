@@ -61,7 +61,7 @@ código (ADR-0016). Si un término nuevo aparece en una sesión, se agrega aquí
 | Alias del cliente | `customer.nickname` | Nombre libre con el que el personal reconoce al cliente («Mamá de Sofi, primaria»); reemplaza los «grupos» de el-machin |
 | Quién atendió | `order.taken_by` | Persona del personal que confirmó o capturó la orden |
 | Orden programada (al cliente: «pedido programado») | `order.scheduled_for` | Orden con día y hora de entrega elegidos; se prepara antes de esa hora |
-| Hora estimada | `order.promised_at` | Rango que se le promete al cliente («entre 14:00 y 14:10»); se puede cambiar con aviso |
+| Hora estimada | `promised_from`, `promised_to` | Rango que se le promete al cliente («entre 14:00 y 14:10»); se puede cambiar con aviso |
 | Fondo de caja | `shift.opening_float` | Efectivo con el que se abre el turno para dar cambio |
 | Salida de caja | `cash_movement` (`out`) | Efectivo que sale del turno: pago a proveedor, envío al repartidor, retiro |
 | Liquidación del repartidor | `courier_settlement` | Lo que el repartidor paga al negocio o el negocio le paga por una entrega |
@@ -72,6 +72,10 @@ código (ADR-0016). Si un término nuevo aparece en una sesión, se agrega aquí
 | Vista previa de precio | `priceItem`, `offeredOptions` | El precio y las opciones que calcula la pantalla (`@umami/domain`) con los mismos casos que el servidor; el que vale es el del servidor |
 | Cotización | `quote` | Precio de un carrito que calcula el servidor sin guardar nada (`POST …/quotes`) |
 | Evento de dominio | `domain_event` | Registro de cada transición, escrito en la misma transacción; alimenta el tiempo real |
+| Retenido («Esperando transferencia») | `held` | Pedido confirmado que no pasa a la cocina hasta que llega su transferencia por adelantado o lo autoriza el administrador; se calcula, no se guarda |
+| Acción disponible | `available_actions` | Lo que una persona puede hacer ahora con un pedido, según cómo va y sus permisos; el panel pinta un botón por cada una |
+| Devolución pendiente | `refund_cents`, `payments.kind = refund` | Dinero de un pedido cancelado que falta regresar |
+| Lo que falta pagar | `due_cents` (cliente), `balance_cents` (restaurante) | No siempre son iguales: en efectivo a domicilio, el cliente le debe todo al repartidor aunque este ya le haya pagado al restaurante |
 | Bitácora de auditoría | `audit_log` | Registro permanente de las acciones delicadas (antes, después, motivo y quién autorizó) |
 | Aviso al cliente | `notice` | Mensaje preparado para el cliente (WhatsApp) sobre el estado de su pedido |
 | Caja registradora | `cash_register` | Una caja; cada turno pertenece a una |

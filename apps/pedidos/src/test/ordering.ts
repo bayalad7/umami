@@ -131,6 +131,8 @@ export function trackingOf(request: FakeRequest, change: Partial<Tracking> = {})
     items_total_cents: order.items_total_cents,
     delivery_fee_cents: order.delivery_fee_cents,
     total_cents: order.total_cents,
+    // Como el servidor: recién hecho se debe todo; con el envío por confirmar, todavía no se sabe cuánto.
+    due_cents: order.delivery_fee_cents === null ? null : order.total_cents,
     now: '2026-12-24T16:00:00Z',
     created_at: '2026-12-24T16:00:00Z',
     delivery_date: '2026-12-24',

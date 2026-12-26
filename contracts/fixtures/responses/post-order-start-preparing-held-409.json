@@ -1,0 +1,15 @@
+{
+  "method": "POST",
+  "path": "/v1/branches/{branch_id}/orders/{order_id}/start-preparing",
+  "status": 409,
+  "content_type": "application/problem+json",
+  "body": {
+    "code": "ORDER_HELD",
+    "detail": "Confirma la transferencia antes de seguir, o suéltalo con la autorización del administrador.",
+    "instance": "/v1/branches/019350a4-0000-7000-8000-000000000001/orders/019350a4-0000-7000-8000-000000000002/start-preparing",
+    "request_id": "req_test",
+    "status": 409,
+    "title": "El pedido espera su transferencia",
+    "type": "/problems/order-held"
+  }
+}

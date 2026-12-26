@@ -47,7 +47,7 @@ definen en [Estados y transiciones](../conceptos/estados.md); si un caso usa otr
 |---|---|---|---|---|
 | [CU-001 · Pedir a domicilio por la web](clientes/cu-001-pedir-a-domicilio-por-la-web.md) | Cliente | 1.4 | Flujo feliz | Validado con El Machín |
 | [CU-002 · Pedir para recoger, programado](clientes/cu-002-pedir-para-recoger-programado.md) | Cliente | 1.4 | Flujo feliz | Validado con El Machín |
-| [CU-003 · Seguir el pedido y recibir avisos](clientes/cu-003-seguir-el-pedido.md) | Cliente | 1.4 y 1.5 | Flujo feliz | La página, implementada en la 1.4.6 |
+| [CU-003 · Seguir el pedido y recibir avisos](clientes/cu-003-seguir-el-pedido.md) | Cliente | 1.4 y 1.5 | Flujo feliz | La página, completa desde la 1.5.2; los mensajes, en la 1.5.3 |
 | [CU-034 · Pedido duplicado por reintento](clientes/cu-034-pedido-duplicado-por-reintento.md) | Cliente | 1.4 | Error | Validado con El Machín |
 | [CU-035 · Pedir fuera de horario](clientes/cu-035-pedir-fuera-de-horario.md) | Cliente | 1.4 | Error | Validado con El Machín |
 | [CU-041 · Ver el menú y compartirlo](clientes/cu-041-ver-el-menu-y-compartirlo.md) | Cliente | 1.4 | Flujo feliz | Implementado en la 1.4.1 |
@@ -59,11 +59,11 @@ definen en [Estados y transiciones](../conceptos/estados.md); si un caso usa otr
 
 | Caso | Rol | Sprint | Tipo | Estado |
 |---|---|---|---|---|
-| [CU-004 · Recibir y confirmar un pedido en línea](mostrador/cu-004-recibir-y-confirmar-un-pedido-en-linea.md) | Cajero (quien atiende los pedidos) | 1.5 | Flujo feliz | Validado con El Machín |
+| [CU-004 · Recibir y confirmar un pedido en línea](mostrador/cu-004-recibir-y-confirmar-un-pedido-en-linea.md) | Cajero (quien atiende los pedidos) | 1.5 | Flujo feliz | En la API desde la 1.5.2; el panel, en la 1.5.3 |
 | [CU-005 · Capturar un pedido de WhatsApp o teléfono](mostrador/cu-005-capturar-un-pedido-de-whatsapp-o-telefono.md) | Cajero (quien atiende los pedidos) | 1.5 (pantalla de captura en `apps/web`) | Flujo feliz | Validado con El Machín |
 | [CU-006 · Venta de mostrador](mostrador/cu-006-venta-de-mostrador.md) | Cajero | 2.2 | Flujo feliz | Validado con El Machín |
 | [CU-027 · Pedido sin atender](mostrador/cu-027-pedido-sin-atender.md) | Cajero (quien atiende los pedidos) | 1.5 | Error | Validado con El Machín |
-| [CU-030 · Mucha carga: avisar al cliente que se tarda](mostrador/cu-030-mucha-carga-avisar-al-cliente.md) | Cajero (quien atiende los pedidos) | 1.5 | Error | Validado con El Machín |
+| [CU-030 · Mucha carga: avisar al cliente que se tarda](mostrador/cu-030-mucha-carga-avisar-al-cliente.md) | Cajero (quien atiende los pedidos) | 1.5 | Error | En la API desde la 1.5.2; el panel, en la 1.5.3 |
 
 ### Sala
 
@@ -94,7 +94,7 @@ definen en [Estados y transiciones](../conceptos/estados.md); si un caso usa otr
 | [CU-014 · Dividir la cuenta](caja/cu-014-dividir-la-cuenta.md) | Cajero o mesero | 2.4 | Flujo feliz | Validado con El Machín |
 | [CU-015 · Pagar a un proveedor desde la caja](caja/cu-015-pagar-a-un-proveedor-desde-caja.md) | Cajero, con el administrador | 2.1 | Flujo feliz | Validado con El Machín |
 | [CU-016 · Corte de caja y reparto de propinas](caja/cu-016-corte-de-caja.md) | Cajero | 2.1 | Flujo feliz | Validado con El Machín |
-| [CU-031 · Transferencia que no llega](caja/cu-031-transferencia-que-no-llega.md) | Cajero | 1.5 | Error | Validado con El Machín |
+| [CU-031 · Transferencia que no llega](caja/cu-031-transferencia-que-no-llega.md) | Cajero | 1.5 | Error | En la API desde la 1.5.2; el panel, en la 1.5.3 |
 | [CU-032 · El corte no cuadra](caja/cu-032-el-corte-no-cuadra.md) | Cajero, con el administrador | 2.1 | Error | Validado con El Machín |
 | [CU-038 · Cancelar un pago de una cuenta dividida](caja/cu-038-cancelar-un-pago-de-una-cuenta-dividida.md) | Cajero, con el administrador | 2.4 | Error | Validado con El Machín |
 
@@ -102,10 +102,10 @@ definen en [Estados y transiciones](../conceptos/estados.md); si un caso usa otr
 
 | Caso | Rol | Sprint | Tipo | Estado |
 |---|---|---|---|---|
-| [CU-017 · Mandar la entrega al repartidor del proveedor](reparto/cu-017-mandar-la-entrega-al-repartidor.md) | Cajero (quien atiende los pedidos) | 1.4 (tarifa) y 1.5 (mensaje) | Flujo feliz | Validado con El Machín |
-| [CU-018 · Liquidar con el repartidor](reparto/cu-018-liquidar-con-el-repartidor.md) | Repartidor (del proveedor) y cajero | 1.5 y 2.1 | Flujo feliz | Validado con El Machín |
+| [CU-017 · Mandar la entrega al repartidor del proveedor](reparto/cu-017-mandar-la-entrega-al-repartidor.md) | Cajero (quien atiende los pedidos) | 1.4 (tarifa) y 1.5 (mensaje) | Flujo feliz | En la API desde la 1.5.2; el panel, en la 1.5.3 |
+| [CU-018 · Liquidar con el repartidor](reparto/cu-018-liquidar-con-el-repartidor.md) | Repartidor (del proveedor) y cajero | 1.5 y 2.1 | Flujo feliz | En la API desde la 1.5.2; el panel, en la 1.5.3 |
 | [CU-033 · Envío mal calculado](reparto/cu-033-envio-mal-calculado.md) | Cajero (quien atiende) | 1.5 | Error | Validado con El Machín |
-| [CU-039 · Entrega que no se pudo hacer](reparto/cu-039-entrega-que-no-se-pudo-hacer.md) | Cajero (quien atiende los pedidos) | 1.5 | Error | Validado con El Machín |
+| [CU-039 · Entrega que no se pudo hacer](reparto/cu-039-entrega-que-no-se-pudo-hacer.md) | Cajero (quien atiende los pedidos) | 1.5 | Error | En la API desde la 1.5.2; el panel, en la 1.5.3 |
 
 ### Facturación
 

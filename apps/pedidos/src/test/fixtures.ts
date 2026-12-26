@@ -41,6 +41,12 @@ export const elMachin: Storefront = fixture('get-storefront-page-el-machin-200')
 /** Un pedido por su enlace: a domicilio, por transferencia y con el envío por confirmar (`TestTracking…` en httpapi). */
 export const savedTracking: Tracking = fixture('get-tracking-200') as Tracking;
 
+/** Otro ya en camino, pagado con transferencia y con su hora estimada (`TestEveryOrderActionOverHTTP`). */
+export const savedOnTheWay: Tracking = fixture('get-tracking-on-the-way-200') as Tracking;
+
+/** Uno para recoger que el restaurante rechazó, con su motivo (`TestEveryOrderActionOverHTTP`). */
+export const savedRejected: Tracking = fixture('get-tracking-rejected-200') as Tracking;
+
 /**
  * La página inventada que trae todo lo que las respuestas guardadas no: logo, domicilio, teléfono, fotos, descripciones,
  * los cuatro tipos de precio, una sección vacía, tinta sobre el color (`#2f9e44`) y texto con comillas y etiquetas.

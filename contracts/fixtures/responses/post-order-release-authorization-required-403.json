@@ -1,0 +1,16 @@
+{
+  "method": "POST",
+  "path": "/v1/branches/{branch_id}/orders/{order_id}/release",
+  "status": 403,
+  "content_type": "application/problem+json",
+  "body": {
+    "code": "AUTHORIZATION_REQUIRED",
+    "detail": "Esta acción necesita autorización del administrador.",
+    "instance": "/v1/branches/019350a4-0000-7000-8000-000000000001/orders/019350a4-0000-7000-8000-000000000002/release",
+    "request_id": "req_test",
+    "required_role": "ADM",
+    "status": 403,
+    "title": "Hace falta autorización",
+    "type": "/problems/authorization-required"
+  }
+}

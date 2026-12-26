@@ -1180,16 +1180,36 @@ motivo, detalle, avanzar estado, imprimir comanda desde el navegador,
 filtros por día. Funciona en tablet. Usa openRealtime de
 packages/api-client con el canal branch.{id}.orders (ADR-0034); el
 seguimiento del cliente ya lo usa desde la 1.5.1.
+La API ya está (1.5.2, ADR-0035): la lista y el detalle, y una ruta por
+acción. Pinta los botones con available_actions y no repitas las reglas.
+Si una acción pide autorización, repite la misma petición, con la misma
+llave, cuando el administrador ponga su PIN. Un pedido con el envío por
+confirmar no se puede confirmar hasta la 1.5.5: dilo en su tarjeta. Junto
+al campo del motivo avisa que el cliente lo va a leer tal cual; y en el
+de «No se pudo entregar», que es para el personal. En los dos pide no
+escribir nombres, teléfonos ni domicilios: quedan en la bitácora, que no
+se puede borrar (P-007).
+Avisos con reloj (condiciones de estados.md), contrato primero: «Sin
+atender» a los 5 y 10 minutos (CU-027) y «Retrasado» al pasar la hora
+estimada (CU-030, CU-036). Decide si los publica el servidor
+(order.unattended, order.late) o los calcula el panel.
+Mensajes de WhatsApp preparados que el personal manda con un toque: al
+cliente (confirmado, listo, en camino, se tarda, rechazado, «aún no
+llega» tu transferencia, no se pudo entregar; CU-003, CU-030, CU-031,
+CU-039) y al repartidor (CU-017: domicilio con mapa, teléfono y quién
+cobra qué). Marca «Avisar al cliente» al cambiar la hora (CU-030).
 La sesión de PIN se cierra a los 15 minutos sin uso y con ella la
-conexión: el panel no puede dejar de sonar sin que nadie se entere
-(P-035; el valor se confirma antes).
+conexión. Decisión de Benjamín (P-035): con el panel de pedidos abierto
+no se cierra por falta de uso, como en cocina. Contrato y ADR-0026
+primero.
 En la fase 1 la cocina se entera por la comanda impresa desde el
 navegador. Los programados están en «Programados de hoy» y el panel avisa
 para imprimirlos a la hora de preparar: la de entrega menos los minutos
 de preparación de la sucursal (CU-010).
 Marcar agotado y volver a ofrecer desde el mismo panel (CU-011):
 MarkUnavailable también lo da «Atender pedidos» (can_take_orders).
-«Confirmar transferencia» y «Aún no llega» (CU-031), de la 1.5.2.
+«Confirmar transferencia», «Aún no llega» y «Marcar devuelto» (CU-031):
+solo administrador y cajero.
 Eventos del menú (P-077), contrato primero: menu.changed y
 availability.changed, para que el panel y la web de pedidos se
 actualicen sin recargar. Decide cómo se conecta un cliente que solo ve
@@ -1492,9 +1512,9 @@ dispositivo (ADR-0026 §11: approvals en modo remote, grant, deny, claim,
 canal branch.{branch_id}.approvals y sus eventos; ya están en el
 contrato 0.2.0). Las solicitudes pendientes vencen con un reloj sencillo
 dentro del servidor que publica approval.expired (AU5 de estados.md;
-River llega hasta la 2.6.2). Es la primera acción delicada: el token de
-la autorización se consume dentro de la transacción de la cancelación
-(AU6, P-074).
+River llega hasta la 2.6.2). El token se gasta dentro de la transacción
+de la cancelación con store.ConsumeApproval, como en las acciones de un
+pedido (ADR-0035). Hasta aquí un pedido solo se cancela completo.
 ```
 
 - **Terminada cuando:** los casos de mostrador y cancelación pasan.
@@ -1579,6 +1599,10 @@ ADR-0012. Casos de prueba con redondeos difíciles (dividir $1 000 entre 3).
 Sprint 2.4, sesión 2: varios pagos por cuenta (efectivo con cambio,
 tarjeta registrada a mano, transferencia), formas de pago del SAT,
 propina por pago, cierre de cuenta y de orden, reabrir con autorización.
+Cobrar un pedido en línea de otra forma que la elegida (P-122): eligió
+efectivo y transfiere, o ya se le entregó a domicilio y paga en efectivo
+lo que no transfirió (debe el consumo y el envío, y lo da el cliente, no
+el repartidor).
 Pantalla de cobro en apps/web con montos grandes y teclado numérico.
 ```
 

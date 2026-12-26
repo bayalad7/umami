@@ -4,20 +4,13 @@
 # olvidado. Las únicas excepciones son estas, cada una con su motivo; al usarse en una ruta, se quitan de aquí.
 openapi.yaml:
   no-unused-components:
-    # Las usa una acción delicada (CU-024), y la primera ruta que la pide llega en la 2.2 (cancelar, descuentos…).
-    - '#/components/parameters/ApprovalToken'
     # Las usa asyncapi.yaml (`$ref: 'openapi.yaml#/…'`), que Redocly no lee. También las comprueba
     # scripts/check-consistency.mjs contra docs/src/conceptos/modelo-de-datos.md.
     - '#/components/schemas/SignedCents'
-    - '#/components/schemas/OrderItemStatus'
     - '#/components/schemas/TicketStatus'
     - '#/components/schemas/CheckStatus'
-    - '#/components/schemas/PaymentStatus'
-    - '#/components/schemas/DeliveryStatus'
     - '#/components/schemas/ShiftStatus'
     - '#/components/schemas/TrackingStatus'
-    - '#/components/schemas/Channel'
-    - '#/components/schemas/ServiceMode'
   # Abrir un WebSocket responde `101 Switching Protocols`: no hay respuesta 2XX que describir (ADR-0034).
   operation-2xx-response:
     - '#/paths/~1v1~1realtime/get/responses'

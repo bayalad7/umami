@@ -172,8 +172,8 @@ tiempo real. La app el-machin se apaga.
 ### Sprint 1.5 — Recepción de pedidos en tiempo real
 
 - [x] WebSocket y eventos según `contracts/asyncapi.yaml`, con reconexión sin pérdidas.
-- [ ] Máquina de estados del pedido en línea en el backend.
-- [ ] Transferencias de los pedidos por adelantado: registrar, confirmar y «aún no llega».
+- [x] Máquina de estados del pedido en línea en el backend.
+- [x] Transferencias de los pedidos por adelantado: registrar, confirmar y «aún no llega».
 - [ ] Panel de pedidos en `apps/web`: aviso sonoro, aceptar o rechazar, tiempo estimado, avanzar estados, imprimir,
       programados con anticipación y marcar agotado.
 - [ ] Clientes y domicilios (regla de duplicados de el-machin).

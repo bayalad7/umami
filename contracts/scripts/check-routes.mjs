@@ -9,7 +9,8 @@
 // 2. Comprueba que tenga exactamente las operaciones de `openapi.yaml` (ni falta ni sobra ninguna).
 // 3. Comprueba que lo que pide cada ruta cuadre con su `security` en el contrato: `security: []` o con `{}` es pública;
 //    `deviceCookie`/`deviceHeader` es de dispositivo; las demás piden sesión (con o sin permiso).
-// 4. Comprueba que cada permiso esté en la tabla de `docs/src/conceptos/permisos.md` con los mismos roles que en Go.
+// 4. Comprueba que cada permiso esté en la tabla de `docs/src/conceptos/permisos.md` con los mismos roles que en Go, y si lo da
+//    «Atender pedidos» (`order_takers`; sesión 1.5.2).
 // 5. Comprueba que una ruta pida `Idempotency-Key` en Go (`idempotent`) si y solo si su operación lo declara en el
 //    contrato (el parámetro `IdempotencyKey`; sesión 1.3.2).
 // 6. Comprueba que lo que es de la empresa (una ruta con permiso sin `{branch_id}`, como `/v1/menu`) pida el permiso en
@@ -51,18 +52,21 @@ function expectedAccess(op) {
   return ['session', 'permission'];
 }
 
-/** La tabla de permisos de permisos.md: { ManageStaff: ['ADM'], … }. */
+/** La tabla de permisos de permisos.md: { ManageStaff: { roles: ['ADM'], orderTakers: false }, … }. */
 function documentedPermissions(markdown) {
   const table = {};
   for (const line of markdown.split('\n')) {
-    // | `ManageStaff` | ✔ | — | — | — | — | — | Qué deja hacer |
-    const m = line.match(/^\| `([A-Za-z]+)` \|((?: [✔—] \|){6})/);
+    // | `ManageStaff` | ✔ | — | — | — | — | — | — | Qué deja hacer |  (la séptima es «Atender pedidos»)
+    const m = line.match(/^\| `([A-Za-z]+)` \|((?: [✔—] \|){7})/);
     if (!m) continue;
     const marks = m[2]
       .split('|')
       .map((c) => c.trim())
       .filter(Boolean);
-    table[m[1]] = ROLES.filter((_, i) => marks[i] === '✔');
+    table[m[1]] = {
+      roles: ROLES.filter((_, i) => marks[i] === '✔'),
+      orderTakers: marks[ROLES.length] === '✔',
+    };
   }
   return table;
 }
@@ -109,9 +113,13 @@ function check(routeRows, ops, documented) {
         );
       const doc = documented[r.permission];
       if (!doc) problems.push(`${key}: el permiso ${r.permission} no está en permisos.md`);
-      else if (doc.join() !== (r.roles ?? []).join()) {
+      else if (doc.roles.join() !== (r.roles ?? []).join()) {
         problems.push(
-          `${key}: ${r.permission} en Go lo dan ${(r.roles ?? []).join(', ')} y en permisos.md ${doc.join(', ')}`,
+          `${key}: ${r.permission} en Go lo dan ${(r.roles ?? []).join(', ')} y en permisos.md ${doc.roles.join(', ')}`,
+        );
+      } else if (doc.orderTakers !== Boolean(r.order_takers)) {
+        problems.push(
+          `${key}: Go y permisos.md no dicen lo mismo de si «Atender pedidos» da ${r.permission}`,
         );
       }
     }
@@ -134,6 +142,7 @@ const login = routes.find((r) => r.path === '/v1/auth/login');
 const withPermission = routes.find((r) => r.access === 'permission');
 const ofCompany = routes.find((r) => r.all_branches);
 const withKey = routes.find((r) => r.idempotent);
+const forOrderTakers = routes.find((r) => r.order_takers);
 const invalid = [
   { name: 'falta una operación', rows: routes.slice(1) },
   {
@@ -143,6 +152,10 @@ const invalid = [
   {
     name: 'roles distintos a permisos.md',
     rows: routes.map((r) => (r === withPermission ? { ...r, roles: ['CAJ'] } : r)),
+  },
+  {
+    name: 'los pedidos sin «Atender pedidos»',
+    rows: routes.map((r) => (r === forOrderTakers ? { ...r, order_takers: undefined } : r)),
   },
   {
     name: 'el menú de la empresa pidiendo el permiso en una sola sucursal',

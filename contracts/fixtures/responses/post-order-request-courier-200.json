@@ -1,0 +1,39 @@
+{
+  "method": "POST",
+  "path": "/v1/branches/{branch_id}/orders/{order_id}/request-courier",
+  "status": 200,
+  "content_type": "application/json; charset=utf-8",
+  "body": {
+    "available_actions": [
+      {
+        "action": "change_promised_time",
+        "requires_approval": null
+      },
+      {
+        "action": "back_to_preparing",
+        "requires_approval": null
+      },
+      {
+        "action": "send_out",
+        "requires_approval": "dispatch_without_payment"
+      },
+      {
+        "action": "cancel",
+        "requires_approval": "cancel_prepared_item"
+      }
+    ],
+    "balance_cents": 11900,
+    "delivery_status": "requested",
+    "folio": "CEN-20261202-001",
+    "held": false,
+    "id": "019350a4-0000-7000-8000-000000000001",
+    "kitchen_status": "ready",
+    "promised": {
+      "from": "2026-12-02T19:40:00Z",
+      "to": "2026-12-02T19:40:00Z"
+    },
+    "refund_cents": 0,
+    "revision": 10,
+    "status": "open"
+  }
+}

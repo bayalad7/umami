@@ -316,9 +316,224 @@
     "access": "public"
   },
   {
+    "method": "GET",
+    "path": "/v1/branches/{branch_id}/orders",
+    "access": "permission",
+    "permission": "ViewOrders",
+    "roles": [
+      "ADM",
+      "CAJ"
+    ],
+    "order_takers": true
+  },
+  {
     "method": "POST",
     "path": "/v1/branches/{branch_id}/orders",
     "access": "public",
+    "idempotent": true
+  },
+  {
+    "method": "GET",
+    "path": "/v1/branches/{branch_id}/orders/{order_id}",
+    "access": "permission",
+    "permission": "ViewOrders",
+    "roles": [
+      "ADM",
+      "CAJ"
+    ],
+    "order_takers": true
+  },
+  {
+    "method": "POST",
+    "path": "/v1/branches/{branch_id}/orders/{order_id}/back-to-preparing",
+    "access": "permission",
+    "permission": "TakeOrders",
+    "roles": [
+      "ADM"
+    ],
+    "order_takers": true,
+    "idempotent": true
+  },
+  {
+    "method": "POST",
+    "path": "/v1/branches/{branch_id}/orders/{order_id}/cancel",
+    "access": "permission",
+    "permission": "DeliverOrders",
+    "roles": [
+      "ADM",
+      "CAJ"
+    ],
+    "order_takers": true,
+    "idempotent": true
+  },
+  {
+    "method": "POST",
+    "path": "/v1/branches/{branch_id}/orders/{order_id}/cash-payment",
+    "access": "permission",
+    "permission": "DeliverOrders",
+    "roles": [
+      "ADM",
+      "CAJ"
+    ],
+    "order_takers": true,
+    "idempotent": true
+  },
+  {
+    "method": "POST",
+    "path": "/v1/branches/{branch_id}/orders/{order_id}/confirm",
+    "access": "permission",
+    "permission": "TakeOrders",
+    "roles": [
+      "ADM"
+    ],
+    "order_takers": true,
+    "idempotent": true
+  },
+  {
+    "method": "POST",
+    "path": "/v1/branches/{branch_id}/orders/{order_id}/deliver",
+    "access": "permission",
+    "permission": "DeliverOrders",
+    "roles": [
+      "ADM",
+      "CAJ"
+    ],
+    "order_takers": true,
+    "idempotent": true
+  },
+  {
+    "method": "POST",
+    "path": "/v1/branches/{branch_id}/orders/{order_id}/delivery-failed",
+    "access": "permission",
+    "permission": "DeliverOrders",
+    "roles": [
+      "ADM",
+      "CAJ"
+    ],
+    "order_takers": true,
+    "idempotent": true
+  },
+  {
+    "method": "POST",
+    "path": "/v1/branches/{branch_id}/orders/{order_id}/promised-time",
+    "access": "permission",
+    "permission": "TakeOrders",
+    "roles": [
+      "ADM"
+    ],
+    "order_takers": true,
+    "idempotent": true
+  },
+  {
+    "method": "POST",
+    "path": "/v1/branches/{branch_id}/orders/{order_id}/ready",
+    "access": "permission",
+    "permission": "TakeOrders",
+    "roles": [
+      "ADM"
+    ],
+    "order_takers": true,
+    "idempotent": true
+  },
+  {
+    "method": "POST",
+    "path": "/v1/branches/{branch_id}/orders/{order_id}/refund/confirm",
+    "access": "permission",
+    "permission": "ConfirmTransfers",
+    "roles": [
+      "ADM",
+      "CAJ"
+    ],
+    "idempotent": true
+  },
+  {
+    "method": "POST",
+    "path": "/v1/branches/{branch_id}/orders/{order_id}/reject",
+    "access": "permission",
+    "permission": "TakeOrders",
+    "roles": [
+      "ADM"
+    ],
+    "order_takers": true,
+    "idempotent": true
+  },
+  {
+    "method": "POST",
+    "path": "/v1/branches/{branch_id}/orders/{order_id}/release",
+    "access": "permission",
+    "permission": "TakeOrders",
+    "roles": [
+      "ADM"
+    ],
+    "order_takers": true,
+    "idempotent": true
+  },
+  {
+    "method": "POST",
+    "path": "/v1/branches/{branch_id}/orders/{order_id}/request-courier",
+    "access": "permission",
+    "permission": "DeliverOrders",
+    "roles": [
+      "ADM",
+      "CAJ"
+    ],
+    "order_takers": true,
+    "idempotent": true
+  },
+  {
+    "method": "POST",
+    "path": "/v1/branches/{branch_id}/orders/{order_id}/send-out",
+    "access": "permission",
+    "permission": "DeliverOrders",
+    "roles": [
+      "ADM",
+      "CAJ"
+    ],
+    "order_takers": true,
+    "idempotent": true
+  },
+  {
+    "method": "POST",
+    "path": "/v1/branches/{branch_id}/orders/{order_id}/start-preparing",
+    "access": "permission",
+    "permission": "TakeOrders",
+    "roles": [
+      "ADM"
+    ],
+    "order_takers": true,
+    "idempotent": true
+  },
+  {
+    "method": "POST",
+    "path": "/v1/branches/{branch_id}/orders/{order_id}/transfer/confirm",
+    "access": "permission",
+    "permission": "ConfirmTransfers",
+    "roles": [
+      "ADM",
+      "CAJ"
+    ],
+    "idempotent": true
+  },
+  {
+    "method": "POST",
+    "path": "/v1/branches/{branch_id}/orders/{order_id}/transfer/not-arrived",
+    "access": "permission",
+    "permission": "ConfirmTransfers",
+    "roles": [
+      "ADM",
+      "CAJ"
+    ],
+    "idempotent": true
+  },
+  {
+    "method": "POST",
+    "path": "/v1/branches/{branch_id}/orders/{order_id}/transfer/switch-to-cash",
+    "access": "permission",
+    "permission": "ConfirmTransfers",
+    "roles": [
+      "ADM",
+      "CAJ"
+    ],
     "idempotent": true
   },
   {

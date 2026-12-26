@@ -59,9 +59,17 @@ export function isFinal(status: TrackingStatus): boolean {
   return FINAL.includes(status);
 }
 
+/**
+ * Si ya no hay nada que esperar: el pedido terminó y no falta pagar. Quien transfiere al recibir su pedido todavía debe
+ * cuando ya se lo entregaron: su página sigue al día hasta que el restaurante vea el dinero.
+ */
+export function isSettled(tracking: Pick<Tracking, 'status' | 'due_cents'>): boolean {
+  return isFinal(tracking.status) && (tracking.due_cents ?? 0) === 0;
+}
+
 /** Cada cuánto se vuelve a preguntar por un pedido; `false` si ya no hace falta. */
 export function refreshEvery(tracking: Tracking): number | false {
-  if (isFinal(tracking.status)) return false;
+  if (isSettled(tracking)) return false;
   // Las fechas «2026-12-24» se comparan bien como texto. «Hoy» sale de la hora del servidor, no de la del celular.
   const today = calendarDate(tracking.now, tracking.timezone);
   return tracking.delivery_date > today ? TRACKING_LATER_REFRESH_MS : TRACKING_REFRESH_MS;

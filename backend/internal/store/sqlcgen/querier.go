@@ -16,12 +16,15 @@ type Querier interface {
 	// se reemplazó o venció: de dos aceptaciones a la vez, la segunda espera el candado de la fila y ya no la encuentra
 	// pendiente.
 	AcceptInvitation(ctx context.Context, arg AcceptInvitationParams) (int64, error)
+	AddAuditEntry(ctx context.Context, arg AddAuditEntryParams) error
 	AddDeliveryRateBand(ctx context.Context, arg AddDeliveryRateBandParams) error
 	AddDeliveryRateTable(ctx context.Context, arg AddDeliveryRateTableParams) (uuid.UUID, error)
 	AddEvent(ctx context.Context, arg AddEventParams) error
 	// Un artículo sin enviar a cocina (draft), con los datos fiscales que tiene hoy el perfil de su producto.
 	AddOrderItem(ctx context.Context, arg AddOrderItemParams) (uuid.UUID, error)
 	AddOrderItemOption(ctx context.Context, arg AddOrderItemOptionParams) error
+	// Un pago nuevo, en la moneda de su orden.
+	AddPayment(ctx context.Context, arg AddPaymentParams) error
 	// Agrega una forma de pago, o reactiva la que ya estaba.
 	AddPaymentOption(ctx context.Context, arg AddPaymentOptionParams) error
 	// Agrega una condición a una regla: includes con option_id, o count / count_at_least con n.
@@ -92,8 +95,8 @@ type Querier interface {
 	CompleteIdempotencyKey(ctx context.Context, arg CompleteIdempotencyKeyParams) (int64, error)
 	// Usa el token de una autorización: solo cambia la fila si es de esa acción, ese objetivo, esa sucursal y esa sesión,
 	// el importe no pasa del autorizado, no venció y no se usó. Una sola sentencia: dos peticiones a la vez no lo usan dos
-	// veces. Las acciones delicadas (fase 2) la llaman dentro de su propia transacción. Sin fila si el token no sirve.
-	ConsumeApproval(ctx context.Context, arg ConsumeApprovalParams) (uuid.UUID, error)
+	// veces. Va en la misma transacción que la acción delicada. Devuelve quién autorizó; sin fila si el token no sirve.
+	ConsumeApproval(ctx context.Context, arg ConsumeApprovalParams) (ConsumeApprovalRow, error)
 	// Copia al artículo los impuestos vigentes del perfil de su producto, en su orden de cálculo.
 	CopyOrderItemTaxes(ctx context.Context, arg CopyOrderItemTaxesParams) error
 	// Cuántos productos sin archivar tiene una sección.
@@ -206,7 +209,8 @@ type Querier interface {
 	// La sucursal que prepara la orden: su marca, cómo escribirle, su reloj y su cuenta vigente para transferir. Una sucursal
 	// archivada también sale: el cliente todavía puede tener un pedido ahí.
 	GetTrackedBranch(ctx context.Context, arg GetTrackedBranchParams) (GetTrackedBranchRow, error)
-	// La orden sin los datos de la persona: nombre, teléfono, domicilio y notas no se leen.
+	// Lo que el cliente ve de su orden además de cómo va (ListOrderProgress). Sin los datos de la persona: nombre, teléfono, domicilio
+	// y notas no se leen.
 	GetTrackedOrder(ctx context.Context, arg GetTrackedOrderParams) (GetTrackedOrderRow, error)
 	// Una persona por su id; pgx.ErrNoRows si no existe o no tiene asignación en la empresa declarada.
 	GetUser(ctx context.Context, id uuid.UUID) (User, error)
@@ -285,6 +289,8 @@ type Querier interface {
 	ListDevices(ctx context.Context, arg ListDevicesParams) ([]ListDevicesRow, error)
 	// Los eventos de la empresa después de un número, en orden.
 	ListEventsAfter(ctx context.Context, arg ListEventsAfterParams) ([]ListEventsAfterRow, error)
+	// Los pedidos que siguen vivos, sean para el día que sean, del más nuevo al más viejo. before_id es el último de la página anterior.
+	ListLiveOrderIDs(ctx context.Context, arg ListLiveOrderIDsParams) ([]uuid.UUID, error)
 	// Las secciones vigentes del menú de la empresa, en su orden.
 	ListMenuCategories(ctx context.Context, companyID uuid.UUID) ([]ListMenuCategoriesRow, error)
 	// Las condiciones de las reglas activas de la empresa.
@@ -309,9 +315,17 @@ type Querier interface {
 	ListMenuVersions(ctx context.Context, companyID uuid.UUID) ([]ListMenuVersionsRow, error)
 	// Las sucursales abiertas de la empresa.
 	ListOpenBranchIDs(ctx context.Context, companyID uuid.UUID) ([]uuid.UUID, error)
-	// Las opciones de todos los artículos de una orden, por artículo y en su orden.
+	// Todos los que se entregan un día de operación, en cualquier estado, del más nuevo al más viejo.
+	ListOrderIDsOnDay(ctx context.Context, arg ListOrderIDsOnDayParams) ([]uuid.UUID, error)
+	// Las opciones de todos los artículos de unas órdenes, por artículo y en su orden.
 	ListOrderItemOptions(ctx context.Context, arg ListOrderItemOptionsParams) ([]ListOrderItemOptionsRow, error)
+	// Los artículos de unas órdenes, por orden y en su orden.
 	ListOrderItems(ctx context.Context, arg ListOrderItemsParams) ([]ListOrderItemsRow, error)
+	// Los pagos de unas órdenes, del más viejo al más nuevo.
+	ListOrderPayments(ctx context.Context, arg ListOrderPaymentsParams) ([]ListOrderPaymentsRow, error)
+	// Cómo van unas órdenes: su estado, el de su cocina y el de su entrega. Hasta la 2.3 todos los artículos avanzan juntos, así que
+	// el primero dice cómo van todos.
+	ListOrderProgress(ctx context.Context, arg ListOrderProgressParams) ([]ListOrderProgressRow, error)
 	// Las formas de pago que acepta una sucursal, por modalidad (primero para recoger).
 	ListPaymentOptions(ctx context.Context, arg ListPaymentOptionsParams) ([]ListPaymentOptionsRow, error)
 	// Las condiciones de todas las reglas de un producto.
@@ -324,6 +338,8 @@ type Querier interface {
 	// roles activos y el permiso «Atender pedidos». Es lo que responde la sesión (SessionBranch del contrato,
 	// ADR-0026). Una persona archivada en todo Umami no tiene ninguna.
 	ListSessionBranches(ctx context.Context, arg ListSessionBranchesParams) ([]ListSessionBranchesRow, error)
+	// Lo que el personal ve de unas órdenes además de cómo van: quién pide, a dónde va y la hora que se propone. Trae datos personales.
+	ListStaffOrders(ctx context.Context, arg ListStaffOrdersParams) ([]ListStaffOrdersRow, error)
 	// ---------------------------------------------------------------------------------------------------------------
 	// Estaciones
 	// ---------------------------------------------------------------------------------------------------------------
@@ -340,6 +356,8 @@ type Querier interface {
 	// verdadero si se dio de baja la asignación O si se archivó a la persona en todo Umami: en los dos
 	// casos no debe poder nada.
 	ListUserMemberships(ctx context.Context, arg ListUserMembershipsParams) ([]ListUserMembershipsRow, error)
+	// Los nombres de unas personas, para «quién atendió» y «quién confirmó».
+	ListUserNames(ctx context.Context, userIds []uuid.UUID) ([]ListUserNamesRow, error)
 	// El producto bloqueado hasta el fin de la transacción (FOR UPDATE): para comparar If-Match y guardarlo sin que otro
 	// guardado se meta en medio.
 	LockAdminProduct(ctx context.Context, arg LockAdminProductParams) (LockAdminProductRow, error)
@@ -351,6 +369,11 @@ type Querier interface {
 	// invitaciones a la vez (un doble toque en el botón) no se ven entre sí y las dos quedan pendientes: dos enlaces que
 	// sirven. Es el mismo tipo de candado que LockCompanyMenu (catalog.sql); aquí la llave es la sucursal y el correo.
 	LockInvitationsTo(ctx context.Context, arg LockInvitationsToParams) error
+	// Atender los pedidos (ADR-0035, sesión 1.5.2): leer cómo van, cambiarlos y dejar su bitácora. Todas filtran por company_id y
+	// branch_id además de RLS (ADR-0011: doble candado).
+	// Toma el candado de una orden hasta el final de la transacción: si dos personas la atienden a la vez, la segunda espera aquí y
+	// después lee cómo la dejó la primera. Sin fila (pgx.ErrNoRows) si no es de la sucursal.
+	LockOrder(ctx context.Context, arg LockOrderParams) (uuid.UUID, error)
 	// Cuánto dura la lluvia en la sucursal, con candado en su fila hasta el final de la transacción: quien esté guardando el
 	// tarifario termina antes. pgx.ErrNoRows si nunca se guardó.
 	LockRainMinutes(ctx context.Context, arg LockRainMinutesParams) (int32, error)
@@ -418,9 +441,17 @@ type Querier interface {
 	// Guarda corte, minutos, días y WhatsApp si nadie guardó después de la versión que leyó la pantalla; 0 filas si alguien lo hizo.
 	// La fila queda con candado hasta el final de la transacción: otro guardado espera y después ve la versión nueva.
 	SaveBranchOrderingSettings(ctx context.Context, arg SaveBranchOrderingSettingsParams) (int64, error)
+	SaveDeliveryProgress(ctx context.Context, arg SaveDeliveryProgressParams) error
 	// Guarda la configuración si nadie guardó después de la versión que leyó la pantalla; 0 filas si alguien lo hizo. Sin
 	// tabla de lluvia (has_rain falso), la lluvia se apaga.
 	SaveDeliverySettings(ctx context.Context, arg SaveDeliverySettingsParams) (int64, error)
+	// Avanza todos los artículos de una orden a la vez.
+	SaveOrderItemsProgress(ctx context.Context, arg SaveOrderItemsProgressParams) error
+	// Guarda cómo queda una orden. Solo si sigue en la versión que se leyó: con el candado de LockOrder siempre lo está, y esto lo
+	// comprueba.
+	SaveOrderProgress(ctx context.Context, arg SaveOrderProgressParams) (int64, error)
+	// Cambia el estado de un pago. Su importe, su forma y de quién vino no cambian nunca.
+	SavePayment(ctx context.Context, arg SavePaymentParams) error
 	// Pone la ubicación de la sucursal, que es el punto de partida del envío. 0 filas si está archivada.
 	SetBranchLocation(ctx context.Context, arg SetBranchLocationParams) (int64, error)
 	// Pone otro precio para una regla en una sucursal (o lo cambia, o lo reactiva si se había quitado).

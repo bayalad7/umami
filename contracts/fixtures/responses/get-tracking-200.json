@@ -15,6 +15,7 @@
     "currency": "MXN",
     "delivery_date": "2026-12-02",
     "delivery_fee_cents": null,
+    "due_cents": null,
     "folio": "CEN-20261202-001",
     "items": [
       {
@@ -47,6 +48,8 @@
       "method": "transfer",
       "timing": "prepay"
     },
+    "promised": null,
+    "reason": null,
     "restaurant": {
       "brand_color": null,
       "logo_url": null,
@@ -56,6 +59,14 @@
     "scheduled_for": "2026-12-02T19:40:00Z",
     "service_mode": "delivery",
     "status": "received",
+    "steps": {
+      "confirmed_at": null,
+      "delivered_at": null,
+      "ended_at": null,
+      "out_at": null,
+      "preparing_at": null,
+      "ready_at": null
+    },
     "timezone": "America/Mexico_City",
     "total_cents": 13000,
     "transfer_account": {

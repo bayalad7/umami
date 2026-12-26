@@ -1,0 +1,22 @@
+{
+  "method": "POST",
+  "path": "/v1/branches/{branch_id}/orders/{order_id}/deliver",
+  "status": 200,
+  "content_type": "application/json; charset=utf-8",
+  "body": {
+    "available_actions": [],
+    "balance_cents": 0,
+    "delivery_status": "delivered",
+    "folio": "CEN-20261202-001",
+    "held": false,
+    "id": "019350a4-0000-7000-8000-000000000001",
+    "kitchen_status": "delivered",
+    "promised": {
+      "from": "2026-12-02T19:40:00Z",
+      "to": "2026-12-02T19:40:00Z"
+    },
+    "refund_cents": 0,
+    "revision": 16,
+    "status": "closed"
+  }
+}

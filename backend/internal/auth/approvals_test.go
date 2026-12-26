@@ -1,13 +1,16 @@
 package auth_test
 
 import (
-	"errors" // errors.Is y errors.As.
+	"context" // Firma de consume.
+	"errors"  // errors.Is y errors.As.
 	"testing"
 	"time"
 
 	"uuid"
 
 	"github.com/bayalad7/umami/backend/internal/auth"
+	"github.com/bayalad7/umami/backend/internal/store"
+	"github.com/bayalad7/umami/backend/internal/store/sqlcgen"
 	"github.com/bayalad7/umami/backend/internal/store/storetest"
 )
 
@@ -40,6 +43,15 @@ func newApprovalWorld(t *testing.T, db *storetest.DB, name, folio string) *appro
 	}
 	w.mesero = s.Principal
 	return w
+}
+
+// consume usa una autorización como lo hace una acción delicada: dentro de su transacción.
+func (w *approvalWorld) consume(ctx context.Context, use auth.ApprovalUse) (id uuid.UUID, err error) {
+	err = w.db.Store.InCompany(ctx, use.CompanyID, func(q *sqlcgen.Queries) error {
+		id, _, err = store.ConsumeApproval(ctx, q, use, w.clock.Now())
+		return err
+	})
+	return id, err
 }
 
 // cancelItem es la petición de autorizar la cancelación de un platillo ya preparado.
@@ -78,14 +90,14 @@ func TestLocalApprovalIsSingleUseAndBoundToItsAction(t *testing.T) {
 		"token roto":    func(u auth.ApprovalUse) auth.ApprovalUse { u.Token = "uma_x"; return u },
 	}
 	for name, change := range wrong {
-		if _, err := w.approvals.Consume(ctx, change(use)); !errors.Is(err, auth.ErrApprovalInvalid) {
+		if _, err := w.consume(ctx, change(use)); !errors.Is(err, auth.ErrApprovalInvalid) {
 			t.Errorf("%s: %v, se esperaba ErrApprovalInvalid", name, err)
 		}
 	}
-	if id, err := w.approvals.Consume(ctx, use); err != nil || id != approval.ID {
+	if id, err := w.consume(ctx, use); err != nil || id != approval.ID {
 		t.Fatalf("usarla bien: %v, %v", id, err)
 	}
-	if _, err := w.approvals.Consume(ctx, use); !errors.Is(err, auth.ErrApprovalInvalid) {
+	if _, err := w.consume(ctx, use); !errors.Is(err, auth.ErrApprovalInvalid) {
 		t.Errorf("se usó dos veces: %v", err)
 	}
 	used, err := w.approvals.List(ctx, w.admin, w.branch, "used")
@@ -108,7 +120,7 @@ func TestApprovalAmountIsACeilingAndTokenExpires(t *testing.T) {
 		t.Fatal(err)
 	}
 	use := func(cents int64) error {
-		_, err := w.approvals.Consume(ctx, auth.ApprovalUse{CompanyID: w.company, BranchID: w.branch, SessionID: w.mesero.SessionID,
+		_, err := w.consume(ctx, auth.ApprovalUse{CompanyID: w.company, BranchID: w.branch, SessionID: w.mesero.SessionID,
 			Token: token, Action: "apply_discount", Subject: req.Subject, AmountCents: &cents})
 		return err
 	}
@@ -122,7 +134,7 @@ func TestApprovalAmountIsACeilingAndTokenExpires(t *testing.T) {
 	_, second, _, _ := w.approvals.RequestLocal(ctx, w.mesero, w.branch, req, w.req)
 	w.clock.Advance(2 * time.Minute)
 	cents := int64(4000)
-	if _, err := w.approvals.Consume(ctx, auth.ApprovalUse{CompanyID: w.company, BranchID: w.branch, SessionID: w.mesero.SessionID,
+	if _, err := w.consume(ctx, auth.ApprovalUse{CompanyID: w.company, BranchID: w.branch, SessionID: w.mesero.SessionID,
 		Token: second, Action: "apply_discount", Subject: req.Subject, AmountCents: &cents}); !errors.Is(err, auth.ErrApprovalInvalid) {
 		t.Errorf("un token vencido sirvió: %v", err)
 	}
@@ -170,7 +182,7 @@ func TestApprovalOfOneCompanyIsUselessInAnother(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := b.approvals.Consume(ctx, auth.ApprovalUse{CompanyID: b.company, BranchID: a.branch, SessionID: a.mesero.SessionID,
+	if _, err := b.consume(ctx, auth.ApprovalUse{CompanyID: b.company, BranchID: a.branch, SessionID: a.mesero.SessionID,
 		Token: token, Action: "cancel_prepared_item", Subject: &auth.ApprovalSubject{Type: "order_item", ID: item}}); !errors.Is(err, auth.ErrApprovalInvalid) {
 		t.Errorf("la empresa B usó una autorización de A: %v", err)
 	}

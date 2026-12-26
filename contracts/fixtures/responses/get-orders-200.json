@@ -1,0 +1,172 @@
+{
+  "method": "GET",
+  "path": "/v1/branches/{branch_id}/orders",
+  "status": 200,
+  "content_type": "application/json; charset=utf-8",
+  "body": {
+    "data": [
+      {
+        "available_actions": [
+          {
+            "action": "confirm",
+            "requires_approval": null
+          },
+          {
+            "action": "reject",
+            "requires_approval": null
+          }
+        ],
+        "balance_cents": 5000,
+        "channel": "web",
+        "created_at": "2026-12-02T19:40:00Z",
+        "currency": "MXN",
+        "customer": {
+          "name": "Cliente de prueba",
+          "phone": "+52 312 000 0000"
+        },
+        "delivery": null,
+        "delivery_date": "2026-12-02",
+        "delivery_fee_cents": 0,
+        "delivery_status": null,
+        "folio": "CEN-20261202-004",
+        "held": false,
+        "id": "019350a4-0000-7000-8000-000000000001",
+        "items": [
+          {
+            "line_total_cents": 5000,
+            "notes": null,
+            "options": [
+              {
+                "group_name": "Proteína",
+                "option_name": "Pastor",
+                "quantity": 1
+              },
+              {
+                "group_name": "Tortilla",
+                "option_name": "Maíz",
+                "quantity": 1
+              }
+            ],
+            "product_name": "Taco",
+            "quantity": 2,
+            "unit_price_cents": 2500,
+            "variant_name": "Unidad"
+          }
+        ],
+        "items_total_cents": 5000,
+        "kitchen_status": "draft",
+        "notes": null,
+        "payment": {
+          "method": "cash",
+          "timing": "on_receipt"
+        },
+        "payments": [],
+        "promised": null,
+        "reason": null,
+        "refund_cents": 0,
+        "revision": 1,
+        "scheduled_for": "2026-12-02T19:40:00Z",
+        "service_mode": "pickup",
+        "status": "received",
+        "steps": {
+          "confirmed_at": null,
+          "delivered_at": null,
+          "ended_at": null,
+          "out_at": null,
+          "preparing_at": null,
+          "ready_at": null
+        },
+        "suggested_time": {
+          "from": "2026-12-02T19:40:00Z",
+          "to": "2026-12-02T19:40:00Z"
+        },
+        "taken_by": null,
+        "timezone": "America/Mexico_City",
+        "total_cents": 5000
+      },
+      {
+        "available_actions": [
+          {
+            "action": "confirm",
+            "requires_approval": null
+          },
+          {
+            "action": "reject",
+            "requires_approval": null
+          }
+        ],
+        "balance_cents": 5000,
+        "channel": "web",
+        "created_at": "2026-12-02T19:40:00Z",
+        "currency": "MXN",
+        "customer": {
+          "name": "Cliente de prueba",
+          "phone": "+52 312 000 0000"
+        },
+        "delivery": null,
+        "delivery_date": "2026-12-02",
+        "delivery_fee_cents": 0,
+        "delivery_status": null,
+        "folio": "CEN-20261202-003",
+        "held": false,
+        "id": "019350a4-0000-7000-8000-000000000002",
+        "items": [
+          {
+            "line_total_cents": 5000,
+            "notes": null,
+            "options": [
+              {
+                "group_name": "Proteína",
+                "option_name": "Pastor",
+                "quantity": 1
+              },
+              {
+                "group_name": "Tortilla",
+                "option_name": "Maíz",
+                "quantity": 1
+              }
+            ],
+            "product_name": "Taco",
+            "quantity": 2,
+            "unit_price_cents": 2500,
+            "variant_name": "Unidad"
+          }
+        ],
+        "items_total_cents": 5000,
+        "kitchen_status": "draft",
+        "notes": null,
+        "payment": {
+          "method": "cash",
+          "timing": "on_receipt"
+        },
+        "payments": [],
+        "promised": null,
+        "reason": null,
+        "refund_cents": 0,
+        "revision": 1,
+        "scheduled_for": "2026-12-02T19:40:00Z",
+        "service_mode": "pickup",
+        "status": "received",
+        "steps": {
+          "confirmed_at": null,
+          "delivered_at": null,
+          "ended_at": null,
+          "out_at": null,
+          "preparing_at": null,
+          "ready_at": null
+        },
+        "suggested_time": {
+          "from": "2026-12-02T19:40:00Z",
+          "to": "2026-12-02T19:40:00Z"
+        },
+        "taken_by": null,
+        "timezone": "America/Mexico_City",
+        "total_cents": 5000
+      }
+    ],
+    "page": {
+      "has_more": true,
+      "next_cursor": "aWQ6ZmZmZmZmZmYtZmZmZi1mZmZmLWZmZmYtZmZmZmZmZmZmZmZm"
+    }
+  }
+}

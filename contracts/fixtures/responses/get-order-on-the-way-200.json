@@ -1,0 +1,121 @@
+{
+  "method": "GET",
+  "path": "/v1/branches/{branch_id}/orders/{order_id}",
+  "status": 200,
+  "content_type": "application/json; charset=utf-8",
+  "body": {
+    "available_actions": [
+      {
+        "action": "change_promised_time",
+        "requires_approval": null
+      },
+      {
+        "action": "deliver",
+        "requires_approval": null
+      },
+      {
+        "action": "fail_delivery",
+        "requires_approval": null
+      }
+    ],
+    "balance_cents": 0,
+    "channel": "web",
+    "created_at": "2026-12-02T19:40:00Z",
+    "currency": "MXN",
+    "customer": {
+      "name": "Cliente de prueba",
+      "phone": "+52 312 000 0000"
+    },
+    "delivery": {
+      "address": "Calle Inventada 123",
+      "attempts": 2,
+      "charged_km": 8,
+      "distance_m": 7784,
+      "failure_reason": "El cliente no contesta",
+      "location": {
+        "lat": 32.55,
+        "lng": -117
+      },
+      "rate": "normal",
+      "references": null
+    },
+    "delivery_date": "2026-12-02",
+    "delivery_fee_cents": 6900,
+    "delivery_status": "out",
+    "folio": "CEN-20261202-001",
+    "held": false,
+    "id": "019350a4-0000-7000-8000-000000000001",
+    "items": [
+      {
+        "line_total_cents": 5000,
+        "notes": null,
+        "options": [
+          {
+            "group_name": "Proteína",
+            "option_name": "Pastor",
+            "quantity": 1
+          },
+          {
+            "group_name": "Tortilla",
+            "option_name": "Maíz",
+            "quantity": 1
+          }
+        ],
+        "product_name": "Taco",
+        "quantity": 2,
+        "unit_price_cents": 2500,
+        "variant_name": "Unidad"
+      }
+    ],
+    "items_total_cents": 5000,
+    "kitchen_status": "ready",
+    "notes": null,
+    "payment": {
+      "method": "transfer",
+      "timing": "prepay"
+    },
+    "payments": [
+      {
+        "amount_cents": 5000,
+        "confirmed_at": "2026-12-02T19:40:00Z",
+        "confirmed_by": {
+          "id": "019350a4-0000-7000-8000-000000000002",
+          "name": "duena@taqueria.example"
+        },
+        "created_at": "2026-12-02T19:40:00Z",
+        "delivery_fee_cents": 6900,
+        "id": "019350a4-0000-7000-8000-000000000003",
+        "kind": "sale",
+        "last_checked_at": "2026-12-02T19:40:00Z",
+        "method": "transfer",
+        "received_from": "customer",
+        "status": "confirmed"
+      }
+    ],
+    "promised": {
+      "from": "2026-12-02T19:40:00Z",
+      "to": "2026-12-02T19:40:00Z"
+    },
+    "reason": null,
+    "refund_cents": 0,
+    "revision": 15,
+    "scheduled_for": "2026-12-02T19:40:00Z",
+    "service_mode": "delivery",
+    "status": "open",
+    "steps": {
+      "confirmed_at": "2026-12-02T19:40:00Z",
+      "delivered_at": null,
+      "ended_at": null,
+      "out_at": "2026-12-02T19:40:00Z",
+      "preparing_at": "2026-12-02T19:40:00Z",
+      "ready_at": "2026-12-02T19:40:00Z"
+    },
+    "suggested_time": null,
+    "taken_by": {
+      "id": "019350a4-0000-7000-8000-000000000004",
+      "name": "Mario"
+    },
+    "timezone": "America/Mexico_City",
+    "total_cents": 11900
+  }
+}

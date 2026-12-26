@@ -47,29 +47,46 @@ const (
 	// PermSetRainRate: ver, encender y apagar la tarifa de lluvia (CU-017). Va aparte de ManageDelivery porque la enciende
 	// quien atiende cuando el proveedor la pide, y no por eso puede cambiar los precios.
 	PermSetRainRate Permission = "SetRainRate"
+	// PermViewOrders: ver los pedidos de la sucursal, con los datos del cliente (CU-004).
+	PermViewOrders Permission = "ViewOrders"
+	// PermTakeOrders: confirmar o rechazar un pedido, ponerle hora y llevar su preparación (CU-004, CU-030). No lo da el rol de
+	// cajero: quien confirma queda como «quién atendió».
+	PermTakeOrders Permission = "TakeOrders"
+	// PermDeliverOrders: pedir repartidor, entregar, cobrar el efectivo del pedido y cancelarlo (CU-017, CU-018, CU-030).
+	PermDeliverOrders Permission = "DeliverOrders"
+	// PermConfirmTransfers: decir si una transferencia llegó al banco y registrar una devolución (CU-031). «Atender pedidos» no
+	// lo da: es de quien puede ver la cuenta.
+	PermConfirmTransfers Permission = "ConfirmTransfers"
 )
 
 // permissionInfo es la tabla: qué roles dan cada permiso y qué significa. Es la única fuente en Go.
 var permissionInfo = map[Permission]struct {
 	roles       []Role
 	description string
+	// orderTakers: también lo tiene quien «atiende pedidos» en la sucursal, sea cual sea su rol (P-036, CU-004).
+	orderTakers bool
 }{
-	PermManageStaff:          {[]Role{RoleAdmin}, "Dar de alta al personal con PIN y ponerle un PIN temporal (CU-023)"},
-	PermManageDevices:        {[]Role{RoleAdmin}, "Registrar, emparejar, listar y dar de baja los dispositivos de la sucursal"},
-	PermRequestApproval:      {AllRoles, "Pedir la autorización del administrador para una acción delicada (CU-024)"},
-	PermDecideApprovals:      {[]Role{RoleAdmin}, "Ver, aprobar o negar las solicitudes de autorización (CU-024)"},
-	PermInvite:               {[]Role{RoleAdmin}, "Invitar por correo a una persona a la sucursal (ADR-0026 §4)"},
-	PermManageMenu:           {[]Role{RoleAdmin}, "Editar el menú de la empresa y sus ajustes en la sucursal: qué vende, sus precios propios y sus estaciones (CU-022)"},
-	PermMarkUnavailable:      {[]Role{RoleAdmin, RoleCashier, RoleCook, RoleBartender}, "Marcar productos u opciones agotados y volver a ofrecerlos (CU-011)"},
-	PermManageStorefront:     {[]Role{RoleAdmin}, "La página de pedidos: la marca del restaurante (logo y color) y la dirección pública de la sucursal (ADR-0029)"},
-	PermManageOnlineOrdering: {[]Role{RoleAdmin}, "Los pedidos en línea de la sucursal: horarios, hora de corte, formas de pago, días cerrados y pausa (CU-025)"},
-	PermManageDelivery:       {[]Role{RoleAdmin}, "El tarifario de envío de la sucursal y su punto de partida (CU-017)"},
-	PermSetRainRate:          {[]Role{RoleAdmin, RoleCashier}, "Ver, encender y apagar la tarifa de lluvia del envío (CU-017)"},
+	PermManageStaff:          {[]Role{RoleAdmin}, "Dar de alta al personal con PIN y ponerle un PIN temporal (CU-023)", false},
+	PermManageDevices:        {[]Role{RoleAdmin}, "Registrar, emparejar, listar y dar de baja los dispositivos de la sucursal", false},
+	PermRequestApproval:      {AllRoles, "Pedir la autorización del administrador para una acción delicada (CU-024)", false},
+	PermDecideApprovals:      {[]Role{RoleAdmin}, "Ver, aprobar o negar las solicitudes de autorización (CU-024)", false},
+	PermInvite:               {[]Role{RoleAdmin}, "Invitar por correo a una persona a la sucursal (ADR-0026 §4)", false},
+	PermManageMenu:           {[]Role{RoleAdmin}, "Editar el menú de la empresa y sus ajustes en la sucursal: qué vende, sus precios propios y sus estaciones (CU-022)", false},
+	PermMarkUnavailable:      {[]Role{RoleAdmin, RoleCashier, RoleCook, RoleBartender}, "Marcar productos u opciones agotados y volver a ofrecerlos (CU-011)", false},
+	PermManageStorefront:     {[]Role{RoleAdmin}, "La página de pedidos: la marca del restaurante (logo y color) y la dirección pública de la sucursal (ADR-0029)", false},
+	PermManageOnlineOrdering: {[]Role{RoleAdmin}, "Los pedidos en línea de la sucursal: horarios, hora de corte, formas de pago, días cerrados y pausa (CU-025)", false},
+	PermManageDelivery:       {[]Role{RoleAdmin}, "El tarifario de envío de la sucursal y su punto de partida (CU-017)", false},
+	PermSetRainRate:          {[]Role{RoleAdmin, RoleCashier}, "Ver, encender y apagar la tarifa de lluvia del envío (CU-017)", false},
+	PermViewOrders:           {[]Role{RoleAdmin, RoleCashier}, "Ver los pedidos de la sucursal, con los datos del cliente (CU-004)", true},
+	PermTakeOrders:           {[]Role{RoleAdmin}, "Confirmar o rechazar un pedido, ponerle hora y llevar su preparación (CU-004, CU-030)", true},
+	PermDeliverOrders:        {[]Role{RoleAdmin, RoleCashier}, "Pedir repartidor, entregar, cobrar el efectivo del pedido y cancelarlo (CU-017, CU-018, CU-030)", true},
+	PermConfirmTransfers:     {[]Role{RoleAdmin, RoleCashier}, "Decir si una transferencia llegó y registrar una devolución (CU-031)", false},
 }
 
 // AllPermissions son todos los permisos, en un orden fijo (el de la documentación).
 var AllPermissions = []Permission{PermManageStaff, PermManageDevices, PermRequestApproval, PermDecideApprovals, PermInvite,
-	PermManageMenu, PermMarkUnavailable, PermManageStorefront, PermManageOnlineOrdering, PermManageDelivery, PermSetRainRate}
+	PermManageMenu, PermMarkUnavailable, PermManageStorefront, PermManageOnlineOrdering, PermManageDelivery, PermSetRainRate,
+	PermViewOrders, PermTakeOrders, PermDeliverOrders, PermConfirmTransfers}
 
 // RolesFor devuelve los roles que dan un permiso (una copia: quien la reciba no cambia la tabla). Un permiso que
 // no existe no lo da ningún rol.
@@ -77,17 +94,23 @@ func RolesFor(p Permission) []Role {
 	return slices.Clone(permissionInfo[p].roles)
 }
 
+// OrderTakersCan dice si «Atender pedidos» da el permiso, sin importar el rol.
+func OrderTakersCan(p Permission) bool { return permissionInfo[p].orderTakers }
+
 // Describe devuelve la descripción en español de un permiso, para la documentación.
 func Describe(p Permission) string {
 	return permissionInfo[p].description
 }
 
-// Can dice si la persona tiene ese permiso en esa sucursal: si alguno de sus roles activos ahí lo da. Un rol en
-// otra sucursal no cuenta, y una asignación dada de baja no da nada (Access ya la descartó).
+// Can dice si la persona tiene ese permiso en esa sucursal: si alguno de sus roles activos ahí lo da, o si lo da «Atender
+// pedidos» y la persona lo tiene ahí. Un rol en otra sucursal no cuenta, y una asignación dada de baja no da nada (Access ya la descartó).
 func (a Access) Can(branchID uuid.UUID, p Permission) bool {
 	m, ok := a.byBranch[branchID]
 	if !ok {
 		return false
+	}
+	if m.CanTakeOrders && permissionInfo[p].orderTakers {
+		return true
 	}
 	allowed := permissionInfo[p].roles
 	// ContainsFunc recorre los roles de la persona y devuelve true si alguno está entre los permitidos.

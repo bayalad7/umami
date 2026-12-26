@@ -64,15 +64,16 @@ FROM orders
 WHERE company_id = sqlc.arg(company_id) AND branch_id = sqlc.arg(branch_id) AND idempotency_key = sqlc.arg(idempotency_key)::text;
 
 -- name: ListOrderItems :many
-SELECT id, product_name, variant_name, quantity, unit_price_cents, line_total_cents, notes
+-- Los artículos de unas órdenes, por orden y en su orden.
+SELECT id, order_id, product_name, variant_name, quantity, unit_price_cents, line_total_cents, notes
 FROM order_items
-WHERE company_id = $1 AND branch_id = $2 AND order_id = $3
-ORDER BY seq;
+WHERE company_id = sqlc.arg(company_id) AND branch_id = sqlc.arg(branch_id) AND order_id = ANY(sqlc.arg(order_ids)::uuid[])
+ORDER BY order_id, seq;
 
 -- name: ListOrderItemOptions :many
--- Las opciones de todos los artículos de una orden, por artículo y en su orden.
+-- Las opciones de todos los artículos de unas órdenes, por artículo y en su orden.
 SELECT o.order_item_id, o.group_name, o.option_name, o.quantity
 FROM order_item_options o
 JOIN order_items i ON i.company_id = o.company_id AND i.id = o.order_item_id
-WHERE i.company_id = $1 AND i.branch_id = $2 AND i.order_id = $3
-ORDER BY i.seq, o.seq;
+WHERE i.company_id = sqlc.arg(company_id) AND i.branch_id = sqlc.arg(branch_id) AND i.order_id = ANY(sqlc.arg(order_ids)::uuid[])
+ORDER BY i.order_id, i.seq, o.seq;

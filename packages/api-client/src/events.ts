@@ -165,7 +165,8 @@ export interface components {
         };
         PaymentEventData: {
             payment_id: Rest["Uuid"];
-            check_id: Rest["Uuid"];
+            /** @description La cuenta que se paga. No viene en los pedidos en línea mientras no existan las cuentas (2.4). */
+            check_id?: Rest["Uuid"];
             order_id: Rest["Uuid"];
             status: Rest["PaymentStatus"];
             /** @enum {string} */
@@ -209,7 +210,7 @@ export interface components {
         };
         OrderEvent: components["schemas"]["EventEnvelope"] & {
             /** @enum {unknown} */
-            type?: "order.received" | "order.opened" | "order.confirmed" | "order.rejected" | "order.released" | "order.held" | "order.cancelled" | "order.closed" | "order.reopened" | "order.promised_changed" | "order.fee_changed" | "order.tables_changed" | "order.bill_requested" | "order.late" | "order.unattended" | "order.unattended_escalated" | "order.notice_pending";
+            type?: "order.received" | "order.opened" | "order.confirmed" | "order.rejected" | "order.released" | "order.preparing" | "order.ready" | "order.reverted" | "order.delivered" | "order.held" | "order.cancelled" | "order.closed" | "order.reopened" | "order.promised_changed" | "order.fee_changed" | "order.tables_changed" | "order.bill_requested" | "order.late" | "order.unattended" | "order.unattended_escalated" | "order.notice_pending";
             /** @constant */
             aggregate_type?: "order";
             data?: components["schemas"]["OrderEventData"];
@@ -237,7 +238,7 @@ export interface components {
         };
         PaymentEvent: components["schemas"]["EventEnvelope"] & {
             /** @enum {unknown} */
-            type?: "payment.registered" | "payment.confirmed" | "payment.cancelled" | "payment.voided" | "payment.refund_registered";
+            type?: "payment.registered" | "payment.confirmed" | "payment.not_arrived" | "payment.cancelled" | "payment.voided" | "payment.refund_registered";
             /** @constant */
             aggregate_type?: "payment";
             data?: components["schemas"]["PaymentEventData"];

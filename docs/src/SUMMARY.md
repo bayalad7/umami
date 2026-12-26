@@ -29,6 +29,7 @@
   - [05 · HTTP, middleware y seguridad: la autenticación](aprendizaje/go/05-http-middleware-y-seguridad.md)
   - [06 · Tablas de funciones, genéricos y punteros compartidos](aprendizaje/go/06-tablas-genericos-y-punteros.md)
   - [07 · Goroutines, canales y select: el tiempo real](aprendizaje/go/07-goroutines-canales-y-select.md)
+  - [08 · Una máquina de estados como datos, y el candado de una fila](aprendizaje/go/08-maquina-de-estados-y-candados.md)
 
 # Conceptos
 
@@ -144,11 +145,13 @@
 - [ADR-0032 · Mapa y distancia del envío](adr/0032-mapa-y-distancia-del-envio.md)
 - [ADR-0033 · Confirmación y seguimiento del pedido](adr/0033-confirmacion-y-seguimiento-del-pedido.md)
 - [ADR-0034 · Tiempo real: eventos numerados, canales y reconexión](adr/0034-tiempo-real-eventos-y-reconexion.md)
+- [ADR-0035 · Estados del pedido en línea, sus pagos y la bitácora](adr/0035-estados-del-pedido-pagos-y-bitacora.md)
 
 # Bitácora
 
 - [Bitácora](bitacora/README.md)
   - [Diciembre 2026]()
+    - [26 · Estados del pedido en línea](bitacora/2026-12-26-estados-del-pedido.md)
     - [25 · WebSocket y eventos](bitacora/2026-12-25-websocket-y-eventos.md)
     - [25 · Cierre del sprint 1.4](bitacora/2026-12-25-cierre-sprint-1-4.md)
     - [25 · Confirmación y seguimiento](bitacora/2026-12-25-confirmacion-y-seguimiento.md)

@@ -34,6 +34,7 @@ type ApprovalAction string
 var ApprovalActions = []ApprovalAction{
 	"cancel_prepared_item", "apply_discount", "reopen_paid_check", "cash_out", "close_shift_with_difference",
 	"reopen_shift", "prepare_before_transfer_confirmed", "void_failed_delivery", "move_sent_item", "refund",
+	"dispatch_without_payment",
 }
 
 // ApprovalSubjectTypes son los tipos de objetivo válidos (ApprovalSubject.type del contrato).
@@ -92,7 +93,8 @@ type NewApproval struct {
 	TokenExpiresAt, Now    time.Time
 }
 
-// ApprovalUse es lo que una acción delicada presenta para usar una autorización.
+// ApprovalUse es lo que una acción delicada presenta para usar una autorización. La usa store.ConsumeApproval, que trabaja dentro
+// de la transacción de la acción: si la acción falla, el token sigue sirviendo (AU6 de estados.md, P-074).
 type ApprovalUse struct {
 	CompanyID, BranchID uuid.UUID
 	SessionID           uuid.UUID
@@ -109,8 +111,6 @@ type ApprovalRepository interface {
 	CanDecideApprovals(ctx context.Context, companyID, branchID, userID uuid.UUID) (bool, error)
 	// CreateGrantedApproval guarda una autorización local ya aprobada y devuelve su id.
 	CreateGrantedApproval(ctx context.Context, n NewApproval) (uuid.UUID, error)
-	// ConsumeApproval usa un token: lo marca usado solo si sirve para esa acción; devuelve el id de la autorización.
-	ConsumeApproval(ctx context.Context, u ApprovalUse, tokenHash string, now time.Time) (uuid.UUID, bool, error)
 	// ListApprovals devuelve las autorizaciones de la sucursal con ese estado, de la más antigua a la más nueva. El
 	// estado vencido se calcula con now (AU5 y AU7 de estados.md).
 	ListApprovals(ctx context.Context, companyID, branchID uuid.UUID, status string, now time.Time) ([]Approval, error)
@@ -195,25 +195,6 @@ func (a *ApprovalService) RequestLocal(ctx context.Context, p Principal, branchI
 func (a *ApprovalService) personRef(ctx context.Context, userID uuid.UUID) (PersonRef, error) {
 	info, _, err := a.devices.svc.repo.UserInfo(ctx, userID)
 	return PersonRef{ID: userID, Name: info.Name}, err
-}
-
-// Consume usa el token de una autorización para una acción delicada. Lo llamarán las rutas delicadas de la fase 2
-// (cancelar un platillo preparado, descuentos, salidas de caja…) antes de hacer la acción; mientras, sus pruebas lo
-// llaman directo. Ojo (P-074): hoy marca el token usado en su propia transacción; AU6 pide que sea en la misma de la
-// acción, para que un token no se pierda si la acción falla. Se cambia con la primera acción delicada. Cualquier diferencia (otra acción, objetivo, más importe, otra sesión, vencido, usado) da
-// ErrApprovalInvalid.
-func (a *ApprovalService) Consume(ctx context.Context, u ApprovalUse) (uuid.UUID, error) {
-	if !WellFormed(PrefixApproval, u.Token) {
-		return uuid.UUID{}, ErrApprovalInvalid
-	}
-	id, found, err := a.repo.ConsumeApproval(ctx, u, HashToken(u.Token), a.devices.svc.now())
-	if err != nil {
-		return uuid.UUID{}, err
-	}
-	if !found {
-		return uuid.UUID{}, ErrApprovalInvalid
-	}
-	return id, nil
 }
 
 // List devuelve las autorizaciones de la sucursal con ese estado (pending si viene vacío).

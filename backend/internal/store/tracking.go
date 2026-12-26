@@ -8,6 +8,7 @@ import (
 
 	"github.com/jackc/pgx/v5"        // pgx.ErrNoRows.
 	"github.com/jackc/pgx/v5/pgtype" // Textos que pueden ser nulos.
+	"uuid"                           // Ids.
 
 	"github.com/bayalad7/umami/backend/internal/auth"
 	"github.com/bayalad7/umami/backend/internal/ordering"
@@ -51,12 +52,12 @@ func (s *Store) FindTracking(ctx context.Context, tokenHash string) (ordering.Tr
 		if err != nil {
 			return err
 		}
-		out = ordering.Tracking{CompanyID: found.CompanyID, BranchID: found.BranchID, OrderID: found.OrderID,
-			Order: ordering.Order{Folio: o.Folio, Status: ordering.Status(o.Status), Mode: ordering.Mode(o.ServiceMode),
-				ScheduledFor: utcTimePtr(o.ScheduledFor), Currency: o.Currency, ItemsTotalCents: o.ItemsTotalCents, TotalCents: o.TotalCents,
-				Payment:   ordering.Payment{Method: ordering.PaymentMethod(o.PaymentMethod.String), Timing: ordering.PaymentTiming(o.PaymentTiming.String)},
-				CreatedAt: o.CreatedAt.Time.UTC()},
-			DeliveryDate: o.DeliveryDate.Time, Revision: int(o.Version),
+		progress, err := orderProgress(ctx, q, found.CompanyID, found.BranchID, []uuid.UUID{found.OrderID})
+		if err != nil {
+			return err
+		}
+		out = ordering.Tracking{Progress: progress[found.OrderID], DeliveryDate: o.DeliveryDate.Time, ScheduledFor: utcTimePtr(o.ScheduledFor),
+			Currency: o.Currency, TotalCents: o.TotalCents, CreatedAt: o.CreatedAt.Time.UTC(),
 			Brand: storefront.Brand{Name: b.CompanyName, LogoURL: textPtr(b.LogoUrl), BrandColor: textPtr(b.BrandColor)},
 			Branch: ordering.TrackedBranch{Name: b.Name, Address: textPtr(b.Address), Phone: textPtr(b.Phone), WhatsappPhone: textPtr(b.WhatsappPhone),
 				Timezone: b.Timezone, DayStart: time.Duration(b.BusinessDayStartsAt.Microseconds) * time.Microsecond},
@@ -64,13 +65,11 @@ func (s *Store) FindTracking(ctx context.Context, tokenHash string) (ordering.Tr
 		if !b.ArchivedAt.Valid { // Una sucursal archivada ya no tiene página a la que volver.
 			out.Branch.Slug = textPtr(b.Slug)
 		}
-		if o.DeliveryFeeCents.Valid {
-			out.DeliveryFeeCents = &o.DeliveryFeeCents.Int64
-		}
-		out.Items, err = orderItems(ctx, q, found.CompanyID, found.BranchID, found.OrderID)
+		items, err := orderItems(ctx, q, found.CompanyID, found.BranchID, []uuid.UUID{found.OrderID})
 		if err != nil {
 			return err
 		}
+		out.Items = items[found.OrderID]
 		for i := range out.Items {
 			out.Items[i].Notes = nil // Las escribió el cliente: quien reciba el enlace no tiene por qué leerlas.
 		}
@@ -94,16 +93,22 @@ func (s *Store) OrderOfLink(ctx context.Context, tokenHash string) (auth.TicketO
 	return auth.TicketOrder{CompanyID: row.CompanyID, BranchID: row.BranchID, OrderID: row.OrderID}, found, err
 }
 
-// CustomerStatus es lo que ve el cliente de su pedido (ordering.Tracking.CustomerStatus) y su revisión, sin leer lo demás.
+// CustomerStatus es lo que ve el cliente de su pedido (ordering.Progress.CustomerStatus) y su revisión, sin leer lo demás.
 func (s *Store) CustomerStatus(ctx context.Context, order auth.TicketOrder) (string, int, error) {
-	var t ordering.Tracking
+	var progress ordering.Progress
 	err := s.InCompany(ctx, order.CompanyID, func(q *sqlcgen.Queries) error {
-		o, err := q.GetTrackedOrder(ctx, sqlcgen.GetTrackedOrderParams{CompanyID: order.CompanyID, BranchID: order.BranchID, ID: order.OrderID})
-		t.Status, t.Payment.Timing, t.Revision = ordering.Status(o.Status), ordering.PaymentTiming(o.PaymentTiming.String), int(o.Version)
-		return err
+		found, err := orderProgress(ctx, q, order.CompanyID, order.BranchID, []uuid.UUID{order.OrderID})
+		if err != nil {
+			return err
+		}
+		var ok bool
+		if progress, ok = found[order.OrderID]; !ok {
+			return ordering.ErrOrderNotFound
+		}
+		return nil
 	})
 	if err != nil {
 		return "", 0, fmt.Errorf("store: leer el estado del pedido de un cliente: %w", err)
 	}
-	return string(t.CustomerStatus()), t.Revision, nil
+	return string(progress.CustomerStatus()), progress.Revision, nil
 }

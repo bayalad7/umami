@@ -2,7 +2,7 @@
 -- GENERADO por TestSchemaSnapshot (backend/internal/store/schema_snapshot_test.go). No se edita a mano:
 --   go test ./backend/internal/store -run TestSchemaSnapshot -update
 -- Es para leer y comparar; la base se crea con las migraciones (cmd/migrate), no con este archivo.
--- Última migración: 00019_events.sql
+-- Última migración: 00020_order_progress.sql
 
 -- ==================================================================================================
 -- Esquemas
@@ -41,12 +41,13 @@ CREATE TABLE public.approvals (
     created_at timestamp with time zone NOT NULL
 );
 ALTER TABLE public.approvals OWNER TO umami_owner;
-ALTER TABLE public.approvals ADD CONSTRAINT approvals_action_check CHECK ((action = ANY (ARRAY['cancel_prepared_item'::text, 'apply_discount'::text, 'reopen_paid_check'::text, 'cash_out'::text, 'close_shift_with_difference'::text, 'reopen_shift'::text, 'prepare_before_transfer_confirmed'::text, 'void_failed_delivery'::text, 'move_sent_item'::text, 'refund'::text])));
+ALTER TABLE public.approvals ADD CONSTRAINT approvals_action_check CHECK ((action = ANY (ARRAY['cancel_prepared_item'::text, 'apply_discount'::text, 'reopen_paid_check'::text, 'cash_out'::text, 'close_shift_with_difference'::text, 'reopen_shift'::text, 'prepare_before_transfer_confirmed'::text, 'void_failed_delivery'::text, 'move_sent_item'::text, 'refund'::text, 'dispatch_without_payment'::text])));
 ALTER TABLE public.approvals ADD CONSTRAINT approvals_amount_cents_check CHECK ((amount_cents >= 0));
 ALTER TABLE public.approvals ADD CONSTRAINT approvals_check CHECK (((subject_type IS NULL) = (subject_id IS NULL)));
 ALTER TABLE public.approvals ADD CONSTRAINT approvals_check1 CHECK (((status <> ALL (ARRAY['granted'::text, 'used'::text])) OR ((decided_by IS NOT NULL) AND (token_hash IS NOT NULL) AND (token_expires_at IS NOT NULL))));
 ALTER TABLE public.approvals ADD CONSTRAINT approvals_check2 CHECK (((status = 'used'::text) = (used_at IS NOT NULL)));
 ALTER TABLE public.approvals ADD CONSTRAINT approvals_company_id_branch_id_fkey FOREIGN KEY (company_id, branch_id) REFERENCES branches(company_id, id);
+ALTER TABLE public.approvals ADD CONSTRAINT approvals_company_id_id_key UNIQUE (company_id, id);
 ALTER TABLE public.approvals ADD CONSTRAINT approvals_company_id_requested_session_id_fkey FOREIGN KEY (company_id, requested_session_id) REFERENCES sessions(company_id, id);
 ALTER TABLE public.approvals ADD CONSTRAINT approvals_decided_by_fkey FOREIGN KEY (decided_by) REFERENCES users(id);
 ALTER TABLE public.approvals ADD CONSTRAINT approvals_mode_check CHECK ((mode = ANY (ARRAY['local'::text, 'remote'::text])));
@@ -66,7 +67,7 @@ COMMENT ON TABLE public.approvals IS 'Autorización del administrador para una a
 COMMENT ON COLUMN public.approvals.id IS 'Identificador de la autorización (UUIDv7).';
 COMMENT ON COLUMN public.approvals.company_id IS 'Empresa (companies.id).';
 COMMENT ON COLUMN public.approvals.branch_id IS 'Sucursal donde se hace la acción (branches.id, de la misma empresa).';
-COMMENT ON COLUMN public.approvals.action IS 'La acción delicada (ApprovalAction del contrato): cancelar un platillo preparado, descuento, reabrir cuenta, salida de caja, corte con diferencia, reabrir turno, preparar antes de confirmar la transferencia, anular una entrega, mover un artículo enviado o devolver dinero.';
+COMMENT ON COLUMN public.approvals.action IS 'La acción delicada (ApprovalAction del contrato): cancelar un platillo preparado, descuento, reabrir cuenta, salida de caja, corte con diferencia, reabrir turno, preparar antes de confirmar la transferencia, anular una entrega, mover un artículo enviado, devolver dinero o mandar un pedido sin haber recibido el dinero.';
 COMMENT ON COLUMN public.approvals.subject_type IS 'Qué tipo de cosa toca la acción (order, order_item, check, payment, delivery, shift); nulo si crea algo nuevo (una salida de caja).';
 COMMENT ON COLUMN public.approvals.subject_id IS 'El id de lo que toca la acción; nulo junto con subject_type.';
 COMMENT ON COLUMN public.approvals.amount_cents IS 'Importe autorizado en centavos (descuento, salida, devolución): la acción no puede usar uno mayor. Nulo si la acción no tiene importe.';
@@ -82,6 +83,60 @@ COMMENT ON COLUMN public.approvals.expires_at IS 'Hasta cuándo espera respuesta
 COMMENT ON COLUMN public.approvals.decided_at IS 'Cuándo se aprobó o negó (UTC).';
 COMMENT ON COLUMN public.approvals.used_at IS 'Cuándo se hizo la acción con el token (UTC); nulo si todavía no.';
 COMMENT ON COLUMN public.approvals.created_at IS 'Cuándo se pidió (UTC).';
+
+-- public.audit_log
+CREATE TABLE public.audit_log (
+    id uuid DEFAULT uuidv7() NOT NULL,
+    company_id uuid NOT NULL,
+    branch_id uuid,
+    actor_id uuid,
+    device_id uuid,
+    action text NOT NULL,
+    entity_type text NOT NULL,
+    entity_id uuid NOT NULL,
+    before jsonb NOT NULL,
+    after jsonb NOT NULL,
+    reason text,
+    approval_id uuid,
+    authorized_by uuid,
+    request_id text,
+    occurred_at timestamp with time zone NOT NULL
+);
+ALTER TABLE public.audit_log OWNER TO umami_owner;
+ALTER TABLE public.audit_log ADD CONSTRAINT audit_log_action_check CHECK ((action ~ '^[a-z_]+\.[a-z_]+$'::text));
+ALTER TABLE public.audit_log ADD CONSTRAINT audit_log_actor_id_fkey FOREIGN KEY (actor_id) REFERENCES users(id);
+ALTER TABLE public.audit_log ADD CONSTRAINT audit_log_after_check CHECK ((jsonb_typeof(after) = 'object'::text));
+ALTER TABLE public.audit_log ADD CONSTRAINT audit_log_authorized_by_fkey FOREIGN KEY (authorized_by) REFERENCES users(id);
+ALTER TABLE public.audit_log ADD CONSTRAINT audit_log_before_check CHECK ((jsonb_typeof(before) = 'object'::text));
+ALTER TABLE public.audit_log ADD CONSTRAINT audit_log_check CHECK (((approval_id IS NULL) = (authorized_by IS NULL)));
+ALTER TABLE public.audit_log ADD CONSTRAINT audit_log_company_id_approval_id_fkey FOREIGN KEY (company_id, approval_id) REFERENCES approvals(company_id, id);
+ALTER TABLE public.audit_log ADD CONSTRAINT audit_log_company_id_branch_id_fkey FOREIGN KEY (company_id, branch_id) REFERENCES branches(company_id, id);
+ALTER TABLE public.audit_log ADD CONSTRAINT audit_log_company_id_device_id_fkey FOREIGN KEY (company_id, device_id) REFERENCES devices(company_id, id);
+ALTER TABLE public.audit_log ADD CONSTRAINT audit_log_company_id_fkey FOREIGN KEY (company_id) REFERENCES companies(id);
+ALTER TABLE public.audit_log ADD CONSTRAINT audit_log_entity_type_check CHECK ((entity_type ~ '^[a-z_]+$'::text));
+ALTER TABLE public.audit_log ADD CONSTRAINT audit_log_pkey PRIMARY KEY (id);
+ALTER TABLE public.audit_log ADD CONSTRAINT audit_log_reason_check CHECK ((reason <> ''::text));
+CREATE INDEX audit_log_entity_idx ON public.audit_log USING btree (company_id, entity_type, entity_id, occurred_at);
+ALTER TABLE public.audit_log ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.audit_log FORCE ROW LEVEL SECURITY;
+CREATE POLICY company_isolation ON public.audit_log AS PERMISSIVE FOR ALL TO public USING ((company_id = current_company_id())) WITH CHECK ((company_id = current_company_id()));
+GRANT INSERT, SELECT ON public.audit_log TO umami_app;
+COMMENT ON TABLE public.audit_log IS 'La bitácora de auditoría: quién hizo qué, cuándo, con qué motivo y quién lo autorizó. Se escribe en la misma transacción que el cambio y no se modifica ni se borra. RLS por empresa.';
+COMMENT ON COLUMN public.audit_log.id IS 'Identificador (UUIDv7).';
+COMMENT ON COLUMN public.audit_log.company_id IS 'Empresa (companies.id).';
+COMMENT ON COLUMN public.audit_log.branch_id IS 'Sucursal (branches.id, de la misma empresa); nula si la acción fue de toda la empresa.';
+COMMENT ON COLUMN public.audit_log.actor_id IS 'Quién lo hizo (users.id); nulo si fue el sistema.';
+COMMENT ON COLUMN public.audit_log.device_id IS 'Desde qué dispositivo emparejado (devices.id); nulo si fue con una sesión de correo y contraseña.';
+COMMENT ON COLUMN public.audit_log.action IS 'Qué se hizo, con el mismo nombre que su evento: order.cancelled, payment.confirmed…';
+COMMENT ON COLUMN public.audit_log.entity_type IS 'Qué tipo de cosa cambió: order, payment, delivery…';
+COMMENT ON COLUMN public.audit_log.entity_id IS 'El id de lo que cambió, en la tabla de su tipo.';
+COMMENT ON COLUMN public.audit_log.before IS 'Solo los datos que cambiaron, con su valor de antes. Sin datos personales del cliente: esto no se puede borrar.';
+COMMENT ON COLUMN public.audit_log.after IS 'Los mismos datos con su valor de después.';
+COMMENT ON COLUMN public.audit_log.reason IS 'El motivo que escribió quien lo hizo; nulo si la acción no lo pide. Es texto libre: puede traer datos del cliente aunque se pida no escribirlos (P-007).';
+COMMENT ON COLUMN public.audit_log.approval_id IS 'La autorización que se usó (approvals.id, CU-024); nula si no hizo falta.';
+COMMENT ON COLUMN public.audit_log.authorized_by IS 'El administrador que autorizó con su PIN (users.id); nulo si no hizo falta.';
+COMMENT ON COLUMN public.audit_log.request_id IS 'El X-Request-Id de la petición, para encontrarla en los registros del servidor.';
+COMMENT ON COLUMN public.audit_log.occurred_at IS 'Cuándo pasó (UTC).';
 
 -- public.auth_events
 CREATE TABLE public.auth_events (
@@ -544,16 +599,23 @@ CREATE TABLE public.deliveries (
     address_lng numeric(9,6),
     distance_m integer,
     charged_km integer,
-    rate_kind text
+    rate_kind text,
+    attempts integer DEFAULT 0 NOT NULL,
+    requested_at timestamp with time zone,
+    out_at timestamp with time zone,
+    delivered_at timestamp with time zone,
+    failure_reason text
 );
 ALTER TABLE public.deliveries OWNER TO umami_owner;
 ALTER TABLE public.deliveries ADD CONSTRAINT deliveries_address_lat_check CHECK (((address_lat >= ('-90'::integer)::numeric) AND (address_lat <= (90)::numeric)));
 ALTER TABLE public.deliveries ADD CONSTRAINT deliveries_address_lng_check CHECK (((address_lng >= ('-180'::integer)::numeric) AND (address_lng <= (180)::numeric)));
 ALTER TABLE public.deliveries ADD CONSTRAINT deliveries_address_references_check CHECK (((address_references <> ''::text) AND (char_length(address_references) <= 200)));
 ALTER TABLE public.deliveries ADD CONSTRAINT deliveries_address_text_check CHECK (((address_text <> ''::text) AND (char_length(address_text) <= 300)));
+ALTER TABLE public.deliveries ADD CONSTRAINT deliveries_attempts_check CHECK ((attempts >= 0));
 ALTER TABLE public.deliveries ADD CONSTRAINT deliveries_charged_km_check CHECK ((charged_km >= 1));
 ALTER TABLE public.deliveries ADD CONSTRAINT deliveries_company_id_branch_id_order_id_fkey FOREIGN KEY (company_id, branch_id, order_id) REFERENCES orders(company_id, branch_id, id);
 ALTER TABLE public.deliveries ADD CONSTRAINT deliveries_distance_m_check CHECK ((distance_m >= 0));
+ALTER TABLE public.deliveries ADD CONSTRAINT deliveries_failure_reason_check CHECK (((failure_reason <> ''::text) AND (char_length(failure_reason) <= 200)));
 ALTER TABLE public.deliveries ADD CONSTRAINT deliveries_location_check CHECK (((address_lat IS NULL) = (address_lng IS NULL)));
 ALTER TABLE public.deliveries ADD CONSTRAINT deliveries_order_id_key UNIQUE (order_id);
 ALTER TABLE public.deliveries ADD CONSTRAINT deliveries_pkey PRIMARY KEY (id);
@@ -579,6 +641,11 @@ COMMENT ON COLUMN public.deliveries.address_lng IS 'Longitud que marcó el clien
 COMMENT ON COLUMN public.deliveries.distance_m IS 'Metros por calle con que se calculó el envío: la línea recta por el factor de calles. Nulo si no se pudo calcular.';
 COMMENT ON COLUMN public.deliveries.charged_km IS 'Kilómetros cobrados. Nulo si no se pudo calcular.';
 COMMENT ON COLUMN public.deliveries.rate_kind IS 'Tarifa que aplicó al pedir: normal o rain (lluvia). Nula si no se pudo calcular.';
+COMMENT ON COLUMN public.deliveries.attempts IS 'Cuántas veces se ha pedido repartidor. El detalle de cada viaje (quién y cuánto cobró) llega en la 3.4.';
+COMMENT ON COLUMN public.deliveries.requested_at IS 'Cuándo se pidió repartidor por última vez (UTC).';
+COMMENT ON COLUMN public.deliveries.out_at IS 'Cuándo salió (UTC). Vuelve a ser nulo si no se pudo entregar.';
+COMMENT ON COLUMN public.deliveries.delivered_at IS 'Cuándo se entregó (UTC).';
+COMMENT ON COLUMN public.deliveries.failure_reason IS 'Por qué no se pudo entregar la última vez (hasta 200 caracteres). Es para el personal: el cliente no lo ve.';
 
 -- public.delivery_rate_bands
 CREATE TABLE public.delivery_rate_bands (
@@ -1303,7 +1370,11 @@ CREATE TABLE public.order_items (
     status text NOT NULL,
     version integer DEFAULT 1 NOT NULL,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
-    updated_at timestamp with time zone DEFAULT now() NOT NULL
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    sent_at timestamp with time zone,
+    started_at timestamp with time zone,
+    ready_at timestamp with time zone,
+    delivered_at timestamp with time zone
 );
 ALTER TABLE public.order_items OWNER TO umami_owner;
 ALTER TABLE public.order_items ADD CONSTRAINT order_items_check CHECK ((line_total_cents = (unit_price_cents * quantity)));
@@ -1348,6 +1419,10 @@ COMMENT ON COLUMN public.order_items.status IS 'Estado (estados.md §Artículo):
 COMMENT ON COLUMN public.order_items.version IS 'Control de concurrencia: sube con cada cambio del artículo.';
 COMMENT ON COLUMN public.order_items.created_at IS 'Cuándo se creó la fila (UTC).';
 COMMENT ON COLUMN public.order_items.updated_at IS 'Última modificación de la fila (UTC).';
+COMMENT ON COLUMN public.order_items.sent_at IS 'Cuándo pasó a la cocina (UTC); nulo mientras no se ha enviado (draft).';
+COMMENT ON COLUMN public.order_items.started_at IS 'Cuándo se empezó a preparar (UTC).';
+COMMENT ON COLUMN public.order_items.ready_at IS 'Cuándo se marcó listo (UTC). Vuelve a ser nulo si se regresa a preparación.';
+COMMENT ON COLUMN public.order_items.delivered_at IS 'Cuándo se entregó (UTC).';
 
 -- public.orders
 CREATE TABLE public.orders (
@@ -1377,7 +1452,16 @@ CREATE TABLE public.orders (
     version integer DEFAULT 1 NOT NULL,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     updated_at timestamp with time zone DEFAULT now() NOT NULL,
-    tracking_token_hash character(64)
+    tracking_token_hash character(64),
+    promised_from timestamp with time zone,
+    promised_to timestamp with time zone,
+    taken_by uuid,
+    confirmed_at timestamp with time zone,
+    released_at timestamp with time zone,
+    closed_at timestamp with time zone,
+    ended_at timestamp with time zone,
+    ended_by uuid,
+    reason text
 );
 ALTER TABLE public.orders OWNER TO umami_owner;
 ALTER TABLE public.orders ADD CONSTRAINT orders_channel_check CHECK ((channel = ANY (ARRAY['floor'::text, 'counter'::text, 'web'::text, 'whatsapp'::text, 'phone'::text, 'rappi'::text, 'uber_eats'::text, 'didi_food'::text])));
@@ -1391,6 +1475,12 @@ ALTER TABLE public.orders ADD CONSTRAINT orders_customer_name_check CHECK ((cust
 ALTER TABLE public.orders ADD CONSTRAINT orders_customer_phone_check CHECK ((customer_phone <> ''::text));
 ALTER TABLE public.orders ADD CONSTRAINT orders_customer_phone_key_check CHECK ((customer_phone_key ~ '^[0-9]{10}$'::text));
 ALTER TABLE public.orders ADD CONSTRAINT orders_delivery_fee_cents_check CHECK ((delivery_fee_cents >= 0));
+ALTER TABLE public.orders ADD CONSTRAINT orders_ended_by_fkey FOREIGN KEY (ended_by) REFERENCES users(id);
+ALTER TABLE public.orders ADD CONSTRAINT orders_ended_check CHECK ((num_nonnulls(ended_at, ended_by, reason) =
+CASE
+    WHEN (status = ANY (ARRAY['rejected'::text, 'cancelled'::text])) THEN 3
+    ELSE 0
+END));
 ALTER TABLE public.orders ADD CONSTRAINT orders_folio_check CHECK ((folio <> ''::text));
 ALTER TABLE public.orders ADD CONSTRAINT orders_folio_key UNIQUE (branch_id, folio);
 ALTER TABLE public.orders ADD CONSTRAINT orders_idempotency_key UNIQUE (branch_id, idempotency_key);
@@ -1400,11 +1490,16 @@ ALTER TABLE public.orders ADD CONSTRAINT orders_notes_check CHECK (((notes <> ''
 ALTER TABLE public.orders ADD CONSTRAINT orders_payment_method_check CHECK ((payment_method = ANY (ARRAY['cash'::text, 'transfer'::text])));
 ALTER TABLE public.orders ADD CONSTRAINT orders_payment_timing_check CHECK ((payment_timing = ANY (ARRAY['prepay'::text, 'on_receipt'::text])));
 ALTER TABLE public.orders ADD CONSTRAINT orders_pkey PRIMARY KEY (id);
+ALTER TABLE public.orders ADD CONSTRAINT orders_promised_check CHECK ((((promised_from IS NULL) = (promised_to IS NULL)) AND (promised_from <= promised_to)));
+ALTER TABLE public.orders ADD CONSTRAINT orders_reason_check CHECK (((reason <> ''::text) AND (char_length(reason) <= 200)));
 ALTER TABLE public.orders ADD CONSTRAINT orders_service_mode_check CHECK ((service_mode = ANY (ARRAY['dine_in'::text, 'pickup'::text, 'delivery'::text])));
 ALTER TABLE public.orders ADD CONSTRAINT orders_status_check CHECK ((status = ANY (ARRAY['received'::text, 'open'::text, 'closed'::text, 'rejected'::text, 'cancelled'::text])));
+ALTER TABLE public.orders ADD CONSTRAINT orders_taken_by_fkey FOREIGN KEY (taken_by) REFERENCES users(id);
 ALTER TABLE public.orders ADD CONSTRAINT orders_tracking_token_hash_check CHECK ((tracking_token_hash ~ '^[0-9a-f]{64}$'::text));
 ALTER TABLE public.orders ADD CONSTRAINT orders_tracking_token_key UNIQUE (tracking_token_hash);
 ALTER TABLE public.orders ADD CONSTRAINT orders_version_check CHECK ((version > 0));
+CREATE INDEX orders_delivery_date_idx ON public.orders USING btree (branch_id, delivery_date, id);
+CREATE INDEX orders_live_idx ON public.orders USING btree (branch_id, id) WHERE (status = ANY (ARRAY['received'::text, 'open'::text]));
 ALTER TABLE public.orders ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.orders FORCE ROW LEVEL SECURITY;
 CREATE POLICY company_isolation ON public.orders AS PERMISSIVE FOR ALL TO public USING ((company_id = current_company_id())) WITH CHECK ((company_id = current_company_id()));
@@ -1421,7 +1516,7 @@ COMMENT ON COLUMN public.orders.channel IS 'De dónde vino: floor (sala), counte
 COMMENT ON COLUMN public.orders.service_mode IS 'Modalidad: dine_in (comer aquí), pickup (para recoger) o delivery (a domicilio).';
 COMMENT ON COLUMN public.orders.status IS 'Estado (estados.md §Orden): received (recibida), open (abierta), closed (cerrada), rejected (rechazada) o cancelled (cancelada).';
 COMMENT ON COLUMN public.orders.scheduled_for IS 'Hora elegida por el cliente (UTC); nula si es lo antes posible.';
-COMMENT ON COLUMN public.orders.payment_method IS 'Cómo dijo que va a pagar: cash (efectivo) o transfer (transferencia). No es un pago: eso llega en la 2.4.';
+COMMENT ON COLUMN public.orders.payment_method IS 'Cómo paga: cash (efectivo) o transfer (transferencia). Es lo que eligió el cliente; cambia a cash si su transferencia no llegó y paga al recibir (CU-031). Lo que ya pagó está en payments.';
 COMMENT ON COLUMN public.orders.payment_timing IS 'Cuándo paga: prepay (por adelantado: la orden espera la transferencia) u on_receipt (al recibir).';
 COMMENT ON COLUMN public.orders.customer_name IS 'Nombre de quien pide, como lo escribió. Dato personal.';
 COMMENT ON COLUMN public.orders.customer_phone IS 'Teléfono de quien pide, como lo escribió. Dato personal.';
@@ -1438,6 +1533,79 @@ COMMENT ON COLUMN public.orders.version IS 'Control de concurrencia: sube con ca
 COMMENT ON COLUMN public.orders.created_at IS 'Cuándo se recibió (UTC).';
 COMMENT ON COLUMN public.orders.updated_at IS 'Última modificación de la fila (UTC).';
 COMMENT ON COLUMN public.orders.tracking_token_hash IS 'Huella SHA-256 (hexadecimal) del enlace de seguimiento del cliente (umr_…), única en todo Umami. El enlace no se guarda. Nula si la orden no vino de la web o si es anterior a la sesión 1.4.6. ADR-0033.';
+COMMENT ON COLUMN public.orders.promised_from IS 'Hora estimada, desde (UTC): «entre 14:00 y 14:10». Se pone al confirmar y se puede cambiar (CU-030); nula antes.';
+COMMENT ON COLUMN public.orders.promised_to IS 'Hora estimada, hasta (UTC). Va siempre con promised_from.';
+COMMENT ON COLUMN public.orders.taken_by IS 'Quién atendió: la persona que confirmó el pedido (users.id, CU-004); nulo hasta entonces.';
+COMMENT ON COLUMN public.orders.confirmed_at IS 'Cuándo se confirmó (UTC): pasó de received a open.';
+COMMENT ON COLUMN public.orders.released_at IS 'Cuándo dejó de esperar su transferencia por adelantado y pasó a la cocina (UTC); nulo si nunca esperó o sigue esperando.';
+COMMENT ON COLUMN public.orders.closed_at IS 'Cuándo quedó entregado y pagado (UTC).';
+COMMENT ON COLUMN public.orders.ended_at IS 'Cuándo se rechazó o se canceló (UTC); nulo en los demás estados.';
+COMMENT ON COLUMN public.orders.ended_by IS 'Quién lo rechazó o lo canceló (users.id). Quién lo autorizó está en audit_log.';
+COMMENT ON COLUMN public.orders.reason IS 'Por qué se rechazó o se canceló (hasta 200 caracteres). El cliente lo ve en su seguimiento.';
+
+-- public.payments
+CREATE TABLE public.payments (
+    id uuid DEFAULT uuidv7() NOT NULL,
+    company_id uuid NOT NULL,
+    branch_id uuid NOT NULL,
+    order_id uuid NOT NULL,
+    kind text NOT NULL,
+    method text NOT NULL,
+    status text NOT NULL,
+    currency character(3) NOT NULL,
+    amount_cents bigint NOT NULL,
+    delivery_fee_cents bigint DEFAULT 0 NOT NULL,
+    received_from text NOT NULL,
+    confirmed_by uuid,
+    confirmed_at timestamp with time zone,
+    last_checked_by uuid,
+    last_checked_at timestamp with time zone,
+    created_at timestamp with time zone NOT NULL,
+    updated_at timestamp with time zone NOT NULL
+);
+ALTER TABLE public.payments OWNER TO umami_owner;
+ALTER TABLE public.payments ADD CONSTRAINT payments_amount_cents_check CHECK ((amount_cents >= 0));
+ALTER TABLE public.payments ADD CONSTRAINT payments_check CHECK (((amount_cents + delivery_fee_cents) > 0));
+ALTER TABLE public.payments ADD CONSTRAINT payments_check1 CHECK ((num_nonnulls(confirmed_by, confirmed_at) =
+CASE
+    WHEN (status = 'confirmed'::text) THEN 2
+    ELSE 0
+END));
+ALTER TABLE public.payments ADD CONSTRAINT payments_check2 CHECK (((last_checked_by IS NULL) = (last_checked_at IS NULL)));
+ALTER TABLE public.payments ADD CONSTRAINT payments_company_id_branch_id_id_key UNIQUE (company_id, branch_id, id);
+ALTER TABLE public.payments ADD CONSTRAINT payments_company_id_branch_id_order_id_fkey FOREIGN KEY (company_id, branch_id, order_id) REFERENCES orders(company_id, branch_id, id);
+ALTER TABLE public.payments ADD CONSTRAINT payments_confirmed_by_fkey FOREIGN KEY (confirmed_by) REFERENCES users(id);
+ALTER TABLE public.payments ADD CONSTRAINT payments_currency_fkey FOREIGN KEY (currency) REFERENCES currencies(code);
+ALTER TABLE public.payments ADD CONSTRAINT payments_delivery_fee_cents_check CHECK ((delivery_fee_cents >= 0));
+ALTER TABLE public.payments ADD CONSTRAINT payments_kind_check CHECK ((kind = ANY (ARRAY['sale'::text, 'refund'::text])));
+ALTER TABLE public.payments ADD CONSTRAINT payments_last_checked_by_fkey FOREIGN KEY (last_checked_by) REFERENCES users(id);
+ALTER TABLE public.payments ADD CONSTRAINT payments_method_check CHECK ((method = ANY (ARRAY['cash'::text, 'transfer'::text])));
+ALTER TABLE public.payments ADD CONSTRAINT payments_pkey PRIMARY KEY (id);
+ALTER TABLE public.payments ADD CONSTRAINT payments_received_from_check CHECK ((received_from = ANY (ARRAY['customer'::text, 'courier'::text])));
+ALTER TABLE public.payments ADD CONSTRAINT payments_status_check CHECK ((status = ANY (ARRAY['pending'::text, 'confirmed'::text, 'cancelled'::text])));
+CREATE INDEX payments_order_id_idx ON public.payments USING btree (order_id);
+ALTER TABLE public.payments ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.payments FORCE ROW LEVEL SECURITY;
+CREATE POLICY company_isolation ON public.payments AS PERMISSIVE FOR ALL TO public USING ((company_id = current_company_id())) WITH CHECK ((company_id = current_company_id()));
+GRANT INSERT, SELECT, UPDATE ON public.payments TO umami_app;
+COMMENT ON TABLE public.payments IS 'El dinero de un pedido: cobros y devoluciones (estados.md §Pago). Cómo dijo el cliente que paga está en orders.payment_method; aquí, lo que de verdad pasó. Su turno (2.1) y su cuenta (2.4) llegan después. RLS por empresa.';
+COMMENT ON COLUMN public.payments.id IS 'Identificador (UUIDv7).';
+COMMENT ON COLUMN public.payments.company_id IS 'Empresa (companies.id).';
+COMMENT ON COLUMN public.payments.branch_id IS 'Sucursal (branches.id, de la misma empresa).';
+COMMENT ON COLUMN public.payments.order_id IS 'El pedido (orders.id, de la misma sucursal).';
+COMMENT ON COLUMN public.payments.kind IS 'sale (cobro) o refund (devolución). El importe siempre es positivo: esto dice si entra o sale.';
+COMMENT ON COLUMN public.payments.method IS 'cash (efectivo, 01 del catálogo c_FormaPago del SAT) o transfer (transferencia, 03).';
+COMMENT ON COLUMN public.payments.status IS 'pending (por confirmar; en una devolución, por devolver), confirmed o cancelled.';
+COMMENT ON COLUMN public.payments.currency IS 'Moneda, copiada de la orden (currencies.code, catálogo c_Moneda del SAT).';
+COMMENT ON COLUMN public.payments.amount_cents IS 'La parte del consumo, en centavos y con IVA.';
+COMMENT ON COLUMN public.payments.delivery_fee_cents IS 'La parte del envío, en centavos: dinero que se le paga al repartidor (CU-018). En efectivo es 0, porque lo cobra él.';
+COMMENT ON COLUMN public.payments.received_from IS 'Quién entregó el dinero: customer (el cliente) o courier (el repartidor, que paga el pedido al recogerlo). En una devolución, a quién se le regresa.';
+COMMENT ON COLUMN public.payments.confirmed_by IS 'Quién recibió el efectivo, vio la transferencia en el banco o devolvió el dinero (users.id).';
+COMMENT ON COLUMN public.payments.confirmed_at IS 'Cuándo se confirmó (UTC).';
+COMMENT ON COLUMN public.payments.last_checked_by IS 'Quién revisó el banco por última vez sin encontrar la transferencia (users.id, CU-031).';
+COMMENT ON COLUMN public.payments.last_checked_at IS 'Cuándo fue esa revisión (UTC).';
+COMMENT ON COLUMN public.payments.created_at IS 'Cuándo se registró (UTC).';
+COMMENT ON COLUMN public.payments.updated_at IS 'Cuándo cambió por última vez (UTC).';
 
 -- public.price_rule_conditions
 CREATE TABLE public.price_rule_conditions (

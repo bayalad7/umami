@@ -345,7 +345,8 @@ pantalla a llevarlo sin agregar protección real a una API JSON con `SameSite=St
   tenga `DecideApprovals` **antes** de revisar su PIN (así la ruta no sirve para probar el PIN de cualquiera); su PIN
   equivocado cuenta para su bloqueo. El token `uma_` dura 2 minutos, es de un solo uso y se consume con un único
   `UPDATE` atómico que exige la misma acción, objetivo, sucursal y sesión; el importe autorizado es un **tope** (sirve
-  para uno menor). `ApprovalService.Consume` lo usarán las rutas delicadas de la fase 2; hoy lo prueban sus pruebas.
+  para uno menor). Desde la 1.5.2 lo gasta `store.ConsumeApproval`, dentro de la
+  transacción de la acción ([ADR-0035 §4](0035-estados-del-pedido-pagos-y-bitacora.md)).
 - **El modo remoto responde `400 VALIDATION_FAILED` en `/mode`** hasta la 2.2.3 (P-066), igual que `grant`, `deny` y
   `claim`, que siguen sin implementar.
 - **Datos ficticios por escenas** (P-070): `cmd/sampledata --only auth,devices`. Al escribir la escena de dispositivos
@@ -363,8 +364,8 @@ pantalla a llevarlo sin agregar protección real a una API JSON con `SameSite=St
   - **el vencimiento de una autorización se calcula al leer** (AU5 y AU7): una concedida sin usar a los 2 minutos sale
     como `expired`;
   - **`auth.set_pin` revisa en la base** que la persona tenga una asignación activa en esa empresa;
-  - pendiente: el token se marca usado en su propia transacción; AU6 pide la de la acción (P-074, primera acción
-    delicada).
+  - el token se marcaba usado en su propia transacción; desde la 1.5.2, en la de la acción, como pide AU6 (P-074,
+    [ADR-0035](0035-estados-del-pedido-pagos-y-bitacora.md)).
 
 ### Cómo quedó en la sesión 1.3.4 (invitaciones, CU-040)
 

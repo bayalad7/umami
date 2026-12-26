@@ -51,7 +51,9 @@ cobra con su tarifario: una tabla normal y una de lluvia, que aplica cuando el p
 
 Desde la 1.4.5, la API guarda el tarifario de cada sucursal (`ManageDelivery`, administrador), enciende y apaga la lluvia
 (`SetRainRate`, administrador y cajero) y calcula el envío de los pedidos de la web
-([ADR-0032](../../adr/0032-mapa-y-distancia-del-envio.md)). Faltan sus pantallas (P-102) y el mensaje al repartidor (1.5).
+([ADR-0032](../../adr/0032-mapa-y-distancia-del-envio.md)). Desde la 1.5.2 registra «Pedir repartidor», «Salió a
+entregar» y «Entregado» ([ADR-0035](../../adr/0035-estados-del-pedido-pagos-y-bitacora.md)). Faltan las pantallas del tarifario (P-102) y, en la 1.5.3, los
+botones y el mensaje al repartidor.
 
 ## Qué puede salir mal
 

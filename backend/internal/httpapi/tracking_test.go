@@ -72,10 +72,12 @@ func TestCustomerFollowsTheOrderWithItsLink(t *testing.T) {
 	fixed.Body.WriteString(strings.Replace(rec.Body.String(), folio, "CEN-20261202-001", 1))
 	checkContractNormalized(t, "get-tracking-200", http.MethodGet, trackingRoute, fixed)
 
-	// Las transiciones llegan en la 1.5.2: aquí se cambia la orden como lo harán, subiendo su versión.
+	// Aquí solo importa cómo se ve cada estado: se pone directo en la base, con lo que la base exige de uno que terminó.
 	move := func(status string) {
 		t.Helper()
-		if _, err := e.db.Admin.Exec(t.Context(), "UPDATE orders SET status = $1, version = version + 1 WHERE folio = $2", status, folio); err != nil {
+		if _, err := e.db.Admin.Exec(t.Context(), `UPDATE orders SET status = $1, version = version + 1,
+			ended_at = CASE WHEN $1 IN ('rejected', 'cancelled') THEN now() END, reason = CASE WHEN $1 IN ('rejected', 'cancelled') THEN 'Un motivo' END,
+			ended_by = CASE WHEN $1 IN ('rejected', 'cancelled') THEN (SELECT id FROM users LIMIT 1) END WHERE folio = $2`, status, folio); err != nil {
 			t.Fatal(err)
 		}
 	}

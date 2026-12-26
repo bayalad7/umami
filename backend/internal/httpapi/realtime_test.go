@@ -16,10 +16,8 @@ import (
 
 	"github.com/bayalad7/umami/backend/internal/auth"
 	"github.com/bayalad7/umami/backend/internal/auth/authtest"
-	"github.com/bayalad7/umami/backend/internal/events"
 	"github.com/bayalad7/umami/backend/internal/ordering"
 	"github.com/bayalad7/umami/backend/internal/realtime"
-	"github.com/bayalad7/umami/backend/internal/store/sqlcgen"
 )
 
 // listen agrega el tiempo real al entorno y levanta un servidor HTTP de verdad: un WebSocket no se puede probar con una
@@ -35,8 +33,9 @@ func (e *orderEnv) listen(t *testing.T) *httptest.Server {
 	opts := realtime.DefaultOptions
 	opts.Heartbeat = time.Second
 	hub := realtime.NewHub(realtime.Deps{Events: st, Notices: st, Sessions: tickets, Access: st, Orders: st, Logger: discardLogger(), Now: e.clock.Now}, opts)
+	devices := auth.NewDeviceService(svc, st)
 	e.router = NewRouter(Deps{Version: "test", Logger: discardLogger(), DB: e.db.App, Auth: svc, Access: st, Menu: st, Ordering: st, Delivery: st,
-		Orders: ordering.NewService(st), Tracking: st, Idempotency: st, Realtime: hub, Tickets: tickets,
+		Orders: ordering.NewService(st), StaffOrders: st, Devices: devices, Approvals: auth.NewApprovalService(devices, st), Tracking: st, Idempotency: st, Realtime: hub, Tickets: tickets,
 		Limiter: auth.NewIPLimiter(1000, time.Minute, e.clock.Now), Now: e.clock.Now})
 	ctx, cancel := context.WithCancel(context.Background())
 	stopped := make(chan struct{})
@@ -153,18 +152,8 @@ func TestRealtimeOverHTTP(t *testing.T) {
 	checkContractNormalized(t, "post-tracking-realtime-ticket-201", http.MethodPost, "/v1/tracking/{tracking_token}/realtime-tickets", rec)
 	customer := open(t, srv, ticketOf(t, rec))
 	customer.subscribe(`"tracking.` + link + `"`)
-	order, _, err := e.db.Store.OrderOfLink(t.Context(), auth.HashToken(link))
-	if err != nil {
-		t.Fatal(err)
-	}
-	// Las transiciones llegan en la 1.5.2: aquí se cambia la orden y se avisa como lo harán.
-	if _, err := e.db.Admin.Exec(t.Context(), "UPDATE orders SET status = 'open', version = version + 1 WHERE id = $1", order.OrderID); err != nil {
-		t.Fatal(err)
-	}
-	if err := e.db.Store.InCompanyEmitting(t.Context(), order.CompanyID, func(*sqlcgen.Queries) ([]events.Event, error) {
-		return []events.Event{ordering.ReceivedEvent(order.OrderID, order.BranchID, folio, ordering.Pickup, e.clock.Now())}, nil
-	}); err != nil {
-		t.Fatal(err)
+	if rec := e.act(e.owner, e.orderID(t, folio), "confirm", e.promise()); rec.Code != http.StatusOK {
+		t.Fatalf("confirmar: %d %s", rec.Code, rec.Body)
 	}
 	if data := customer.wait("tracking.updated")["data"].(map[string]any); data["status"] != "confirmed" || data["revision"] != float64(2) {
 		t.Errorf("el cliente recibió %v", data)

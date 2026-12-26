@@ -118,10 +118,23 @@ func (v viewer) mayJoin(ch channel) bool {
 
 // eventRoutes dice a qué canales de su sucursal va cada tipo de evento. Un tipo que no está no le llega a nadie, y la prueba
 // TestEveryEventTypeHasARoute no deja que falte.
+//
+// Un pedido en línea, sus pagos y su entrega son de quien atiende pedidos y de caja. A la sala no le tocan: no son de una mesa.
 var eventRoutes = map[events.Type][]channelKind{
-	// Un pedido nuevo es de quien atiende pedidos y de caja. A la sala no le toca: no es de una mesa.
-	events.OrderReceived: {channelOrders, channelCashier},
+	events.OrderReceived: ordersAndCashier, events.OrderConfirmed: ordersAndCashier, events.OrderRejected: ordersAndCashier,
+	events.OrderClosed: ordersAndCashier, events.OrderCancelled: ordersAndCashier, events.OrderHeld: ordersAndCashier,
+	events.OrderReleased: ordersAndCashier, events.OrderPromisedChanged: ordersAndCashier, events.OrderPreparing: ordersAndCashier,
+	events.OrderReady: ordersAndCashier, events.OrderReverted: ordersAndCashier, events.OrderDelivered: ordersAndCashier,
+
+	events.PaymentRegistered: ordersAndCashier, events.PaymentConfirmed: ordersAndCashier, events.PaymentNotArrived: ordersAndCashier,
+	events.PaymentCancelled: ordersAndCashier, events.PaymentRefundRegistered: ordersAndCashier,
+
+	events.DeliveryCreated: ordersAndCashier, events.DeliveryRequested: ordersAndCashier, events.DeliveryOut: ordersAndCashier,
+	events.DeliveryDelivered: ordersAndCashier, events.DeliveryFailed: ordersAndCashier, events.DeliveryCancelled: ordersAndCashier,
 }
+
+// ordersAndCashier son el panel de pedidos y la caja.
+var ordersAndCashier = []channelKind{channelOrders, channelCashier}
 
 // addressesOf son las direcciones de los canales a los que va un evento.
 func addressesOf(e events.Stored) []string {

@@ -1,0 +1,15 @@
+{
+  "method": "POST",
+  "path": "/v1/branches/{branch_id}/orders/{order_id}/confirm",
+  "status": 422,
+  "content_type": "application/problem+json",
+  "body": {
+    "code": "DELIVERY_FEE_PENDING",
+    "detail": "Este pedido todavía no tiene costo de envío. Ponlo antes de confirmarlo.",
+    "instance": "/v1/branches/019350a4-0000-7000-8000-000000000001/orders/019350a4-0000-7000-8000-000000000002/confirm",
+    "request_id": "req_test",
+    "status": 422,
+    "title": "Falta el costo del envío",
+    "type": "/problems/delivery-fee-pending"
+  }
+}

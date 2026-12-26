@@ -55,7 +55,7 @@ func TestTrackingOpensOnlyItsOwnOrder(t *testing.T) {
 			t.Fatal(err)
 		}
 		if got.Brand.Name != p.company.Name || got.Folio != p.branch.FolioPrefix+"-20261224-001" || got.Revision != 1 ||
-			got.Account == nil || got.Account.CLABE != p.clabe || got.Account.HolderName != p.company.Name || !got.DeliveryDate.Equal(day.AddDate(0, 0, 1)) || got.Notes != nil {
+			got.Account == nil || got.Account.CLABE != p.clabe || got.Account.HolderName != p.company.Name || !got.DeliveryDate.Equal(day.AddDate(0, 0, 1)) {
 			t.Errorf("el enlace de %s = %+v", p.company.Name, got)
 		}
 	}

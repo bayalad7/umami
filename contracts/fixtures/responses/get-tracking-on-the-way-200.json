@@ -1,0 +1,72 @@
+{
+  "method": "GET",
+  "path": "/v1/tracking/{tracking_token}",
+  "status": 200,
+  "content_type": "application/json; charset=utf-8",
+  "body": {
+    "branch": {
+      "address": null,
+      "name": "Centro",
+      "phone": null,
+      "slug": null,
+      "whatsapp_phone": "+523120000000"
+    },
+    "created_at": "2026-12-02T19:40:00Z",
+    "currency": "MXN",
+    "delivery_date": "2026-12-02",
+    "delivery_fee_cents": 6900,
+    "due_cents": 0,
+    "folio": "CEN-20261202-001",
+    "items": [
+      {
+        "line_total_cents": 5000,
+        "options": [
+          {
+            "group_name": "Proteína",
+            "option_name": "Pastor",
+            "quantity": 1
+          },
+          {
+            "group_name": "Tortilla",
+            "option_name": "Maíz",
+            "quantity": 1
+          }
+        ],
+        "product_name": "Taco",
+        "quantity": 2,
+        "variant_name": "Unidad"
+      }
+    ],
+    "items_total_cents": 5000,
+    "now": "2026-12-02T19:40:00Z",
+    "payment": {
+      "method": "transfer",
+      "timing": "prepay"
+    },
+    "promised": {
+      "from": "2026-12-02T19:40:00Z",
+      "to": "2026-12-02T19:40:00Z"
+    },
+    "reason": null,
+    "restaurant": {
+      "brand_color": null,
+      "logo_url": null,
+      "name": "Taquería (ficticia)"
+    },
+    "revision": 15,
+    "scheduled_for": "2026-12-02T19:40:00Z",
+    "service_mode": "delivery",
+    "status": "on_the_way",
+    "steps": {
+      "confirmed_at": "2026-12-02T19:40:00Z",
+      "delivered_at": null,
+      "ended_at": null,
+      "out_at": "2026-12-02T19:40:00Z",
+      "preparing_at": "2026-12-02T19:40:00Z",
+      "ready_at": "2026-12-02T19:40:00Z"
+    },
+    "timezone": "America/Mexico_City",
+    "total_cents": 11900,
+    "transfer_account": null
+  }
+}

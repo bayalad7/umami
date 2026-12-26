@@ -7,6 +7,12 @@ Todos los cambios importantes del proyecto se anotan aquí. Formato basado en
 
 ### Agregado
 
+- Sesión 1.5.2: estados del pedido en línea (ADR-0035). El personal confirma, rechaza, prepara, entrega, cancela y cobra un
+  pedido por la API, con permisos, autorización del administrador en lo delicado, bitácora de auditoría y eventos; las
+  transferencias se confirman, se marcan «aún no llega» o se cambian a efectivo, y las devoluciones quedan pendientes. El
+  cliente ve en su seguimiento la hora estimada, cada paso, lo que le falta pagar y el motivo. Un `403` ya no gasta la
+  `Idempotency-Key` y la autorización se gasta junto con su acción. Contrato 0.13.0, eventos 0.4.0, migración `00020` y
+  escena `estados`. Pendientes P-121 y P-122.
 - Sesión 1.5.1: tiempo real (ADR-0034): WebSocket con boletos de un solo uso, canales por rol, eventos guardados y
   reenvío de lo perdido al reconectar, con un tope de 10 conexiones por sesión o pedido. La página de seguimiento se
   actualiza en vivo. `openRealtime` en `@umami/api-client`. Contrato de eventos 0.3.0 y REST 0.12.0, migración `00019` y

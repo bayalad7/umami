@@ -45,15 +45,16 @@ export function isOff(status: TrackingStatus): boolean {
 
 /** Qué está pasando y qué sigue, en una frase (los textos de CU-003, sin el folio: la pantalla ya lo enseña grande). */
 export function statusMessage(tracking: Tracking): string {
-  // Con lo que hay hoy no se sabe si ya pagó (1.5.2): se le dice qué hacer si lo hizo.
+  // De un pedido que no se va a entregar el servidor no dice si ya estaba pagado (`due_cents` es 0 de todos modos): se le dice
+  // qué hacer si transfirió.
   const byTransfer = tracking.payment.method === 'transfer';
   switch (tracking.status) {
     case 'received':
       return 'El restaurante va a confirmar tu pedido.';
     case 'awaiting_transfer':
-      return tracking.delivery_fee_cents === null
+      return tracking.due_cents === null
         ? 'Tu pedido espera tu transferencia. En cuanto la veamos, lo preparamos.'
-        : `Tu pedido espera tu transferencia de ${formatMoney(tracking.total_cents)}. En cuanto la veamos, lo preparamos.`;
+        : `Tu pedido espera tu transferencia de ${formatMoney(tracking.due_cents)}. En cuanto la veamos, lo preparamos.`;
     case 'confirmed':
       return 'Tu pedido ya está confirmado.';
     case 'preparing':
@@ -73,11 +74,38 @@ export function statusMessage(tracking: Tracking): string {
   }
 }
 
+/** Los estados en que la hora estimada le sirve al cliente. */
+const EXPECTING: readonly TrackingStatus[] = [
+  'confirmed',
+  'preparing',
+  'ready_awaiting_courier',
+  'on_the_way',
+];
+
+/**
+ * La hora estimada: «Llega entre 13:40 y 13:50», con el día si no es hoy; `null` si no hay o ya no viene al caso (lista para
+ * recoger: ya puede pasar; esperando su transferencia: depende de ella).
+ *
+ * `isPast` es si esa hora ya pasó. Entonces se dice en pasado y nada más: a esta página no le consta por qué, y «llega entre
+ * 13:40 y 13:50» a las 14:20 sería falso.
+ */
+export function promiseText(tracking: Tracking, isPast: boolean): string | null {
+  const { promised, status, timezone, now, service_mode } = tracking;
+  if (promised === null || !EXPECTING.includes(status)) return null;
+  const from = localTime(promised.from, timezone);
+  const to = localTime(promised.to, timezone);
+  const hours = from === to ? `cerca de las ${from}` : `entre ${from} y ${to}`;
+  const day = calendarDate(promised.from, timezone);
+  const when = day === calendarDate(now, timezone) ? hours : `el ${longDate(day)} ${hours}`;
+  if (isPast) return `La hora estimada era ${when}.`;
+  return `${service_mode === 'pickup' ? 'Estará listo' : 'Llega'} ${when}.`;
+}
+
 /** Un paso del pedido en la lista del seguimiento. */
 export interface Step {
   readonly label: string;
   readonly done: boolean;
-  /** A qué hora ocurrió; `null` si todavía no, o si no se sabe (las horas de los demás pasos llegan en la 1.5.2). */
+  /** A qué hora ocurrió; `null` si todavía no. */
   readonly time: string | null;
 }
 
@@ -101,12 +129,21 @@ const REACHED: Readonly<Record<TrackingStatus, number>> = {
  */
 export function stepsOf(tracking: Tracking): Step[] {
   if (isOff(tracking.status)) return [];
-  const third = tracking.service_mode === 'pickup' ? 'Listo para recoger' : 'En camino';
-  return ['Recibido', 'En preparación', third, 'Entregado'].map((label, i) => ({
-    label,
-    done: i < REACHED[tracking.status],
-    time: i === 0 ? momentText(tracking, tracking.created_at) : null,
-  }));
+  const { steps } = tracking;
+  // Cada paso con su hora. `[string, string | null][]`: una lista de parejas.
+  const all: [string, string | null][] = [
+    ['Recibido', tracking.created_at],
+    ['En preparación', steps.preparing_at],
+    tracking.service_mode === 'pickup'
+      ? ['Listo para recoger', steps.ready_at]
+      : ['En camino', steps.out_at],
+    ['Entregado', steps.delivered_at],
+  ];
+  return all.map(([label, at], i) => {
+    const done = i < REACHED[tracking.status];
+    // Un pedido que regresó a preparación pudo haber pasado ya por otro paso: sin palomita, no hay hora.
+    return { label, done, time: done && at !== null ? momentText(tracking, at) : null };
+  });
 }
 
 /** Una hora de la sucursal: «13:02», o «23 dic, 13:02» si no fue hoy. */
@@ -148,17 +185,24 @@ export function describeItem(item: Tracking['items'][number]): string {
 }
 
 /**
- * Cómo se llama el total: lo que falta pagar, si falta. Cuánto se ha pagado de verdad lo dirá el servidor en la 1.5.2; hasta
- * entonces, un pedido que se paga por adelantado y ya se está preparando solo dice «Total».
+ * El renglón del total: lo que falta pagar, si falta; si no, el total y si ya se pagó. Lo que falta lo dice el servidor
+ * (`due_cents`), que es quien sabe si la transferencia llegó.
  */
-export function totalLabel(tracking: Tracking): string {
-  const { status, payment, service_mode } = tracking;
-  if (isOff(status) || status === 'delivered') return 'Total';
+export function totalOf(tracking: Tracking): {
+  readonly label: string;
+  readonly cents: number;
+  readonly isPaid: boolean;
+} {
+  const { status, payment, service_mode, due_cents: due, total_cents: total } = tracking;
   // «Total a transferir $35.00» junto a «todavía no transfieras» se contradirían.
-  if (tracking.delivery_fee_cents === null) return 'Total sin el envío';
-  if (payment.timing === 'on_receipt')
-    return `Total a pagar al ${service_mode === 'pickup' ? 'recoger' : 'recibir'}`;
-  return status === 'received' || status === 'awaiting_transfer' ? 'Total a transferir' : 'Total';
+  if (due === null) return { label: 'Total sin el envío', cents: total, isPaid: false };
+  // Rechazado o cancelado tampoco se debe nada, pero eso no quiere decir que se pagó.
+  if (due === 0) return { label: 'Total', cents: total, isPaid: !isOff(status) };
+  if (payment.timing === 'prepay')
+    return { label: 'Total a transferir', cents: due, isPaid: false };
+  if (status === 'delivered') return { label: 'Te falta pagar', cents: due, isPaid: false };
+  const moment = service_mode === 'pickup' ? 'recoger' : 'recibir';
+  return { label: `Total a pagar al ${moment}`, cents: due, isPaid: false };
 }
 
 /** Hasta cuántos caracteres lleva el mensaje de WhatsApp: una dirección muy larga no abre en algunos celulares. */

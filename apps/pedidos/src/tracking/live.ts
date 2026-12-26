@@ -15,8 +15,8 @@ import { useEffect, useState } from 'react';
 import {
   TRACKING_TIMEOUT_MS,
   TrackingError,
-  isFinal,
   isNotFound,
+  isSettled,
   nextRefresh,
   trackingKey,
   trackingQuery,
@@ -49,9 +49,8 @@ export function useTracking(api: UmamiClient, token: string): UseQueryResult<Tra
     refetchInterval: ({ state }) =>
       isLive && state.status === 'success' ? false : nextRefresh(state.data, state.error),
   });
-  // Un pedido que ya terminó no cambia, y un enlace vencido no tiene qué avisar: ninguno necesita conexión.
-  const isOver =
-    isNotFound(result.error) || (result.data !== undefined && isFinal(result.data.status));
+  // Un pedido terminado y pagado no cambia, y un enlace vencido no tiene qué avisar: ninguno necesita conexión.
+  const isOver = isNotFound(result.error) || (result.data !== undefined && isSettled(result.data));
 
   useEffect(() => {
     if (isOver) return;

@@ -10,8 +10,63 @@ import { Button, Card, LinkButton, Money, Notice, SumRow } from '@umami/ui';
 import { useEffect, useState } from 'react';
 
 import { paymentName } from '../order/checkout';
-import { isFinal, isNotFound, type Tracking } from './api';
-import { describeItem, momentText, totalLabel, whatsappLink } from './describe';
+import { isNotFound, isSettled, type Tracking } from './api';
+import {
+  STATUS_VIEW,
+  describeItem,
+  isOff,
+  momentText,
+  promiseText,
+  statusMessage,
+  totalOf,
+  whatsappLink,
+} from './describe';
+
+/** Un día en milisegundos. */
+const DAY_MS = 86_400_000;
+
+/**
+ * Si un instante ya pasó, contando desde la hora del servidor (`now`) y no desde el reloj del celular. Cambia solo al llegar
+ * la hora: con la conexión en vivo la página no vuelve a preguntar mientras nada cambie, y `now` se queda viejo.
+ */
+function useIsPast(instant: string | null, now: string): boolean {
+  const left = instant === null ? null : Date.parse(instant) - Date.parse(now);
+  // Se guarda de cuál espera es, no solo «ya pasó»: si el restaurante cambia la hora, lo anterior deja de valer.
+  const wait = `${String(instant)} ${now}`;
+  const [reached, setReached] = useState<string | null>(null);
+  useEffect(() => {
+    // `setTimeout` no sabe esperar más de 24 días (se dispara al instante). Falta más de un día: no hay prisa.
+    if (left === null || left < 0 || left > DAY_MS) return;
+    const timer = setTimeout(() => {
+      setReached(wait);
+    }, left);
+    return () => {
+      clearTimeout(timer);
+    };
+  }, [left, wait]);
+  return left !== null && (left < 0 || reached === wait);
+}
+
+/** En qué va el pedido, en palabras: qué sigue, a qué hora se espera y, si no se va a entregar, por qué. */
+export function StatusText({ tracking }: { tracking: Tracking }) {
+  const { status, reason, steps } = tracking;
+  const promise = promiseText(tracking, useIsPast(tracking.promised?.to ?? null, tracking.now));
+  return (
+    <>
+      <p>{statusMessage(tracking)}</p>
+      {promise !== null && <p className="font-semibold tabular-nums">{promise}</p>}
+      {isOff(status) && reason !== null && (
+        // Lo escribió una persona: `wrap-anywhere` parte una palabra larguísima en lugar de salirse.
+        <p className="wrap-anywhere">Motivo: {reason}</p>
+      )}
+      {isOff(status) && steps.ended_at !== null && (
+        <p className="text-sm text-ink-secondary tabular-nums">
+          {STATUS_VIEW[status].label} · {momentText(tracking, steps.ended_at)}
+        </p>
+      )}
+    </>
+  );
+}
 
 /** El teléfono del restaurante, para tocarlo y llamar; nada si no lo publicó. */
 export function CallRestaurant({ phone, children }: { phone: string | null; children: string }) {
@@ -57,6 +112,7 @@ export function WhatsappButton({
 /** Lo que se pidió, con cada importe, el envío y el total. */
 export function OrderSummary({ tracking }: { tracking: Tracking }) {
   const { items, service_mode, payment, delivery_fee_cents: fee } = tracking;
+  const total = totalOf(tracking);
   return (
     <Card className="grid gap-3 text-base">
       <ul className="grid gap-3">
@@ -87,8 +143,11 @@ export function OrderSummary({ tracking }: { tracking: Tracking }) {
             )}
           </>
         )}
-        <SumRow label={totalLabel(tracking)} cents={tracking.total_cents} strong />
-        <p className="text-sm text-ink-secondary">{paymentName({ service_mode, ...payment })}</p>
+        <SumRow label={total.label} cents={total.cents} strong />
+        <p className="text-sm text-ink-secondary">
+          {paymentName({ service_mode, ...payment })}
+          {total.isPaid && ' · Ya está pagado'}
+        </p>
       </div>
     </Card>
   );
@@ -143,27 +202,32 @@ function CopyClabe({ clabe }: { clabe: string }) {
  * rechaza o se cancela, deja de mandarla y aquí desaparece en la siguiente vuelta.
  */
 export function TransferDetails({ tracking }: { tracking: Tracking }) {
-  const { payment, status, transfer_account: account, delivery_fee_cents: fee } = tracking;
-  if (payment.method !== 'transfer' || isFinal(status)) return null;
+  const { payment, status, transfer_account: account, due_cents: due } = tracking;
+  // Entregado no basta para quitarla: quien transfiere al recibir la necesita justo entonces.
+  if (payment.method !== 'transfer' || isSettled(tracking)) return null;
   const isPrepay = payment.timing === 'prepay';
+  const isWaiting = status === 'received' || status === 'awaiting_transfer';
   if (account === null) {
     // Sin cuenta puede ser que la sucursal no la haya puesto o que ya no toque pagar: solo lo primero se dice.
-    return isPrepay && (status === 'received' || status === 'awaiting_transfer') ? (
+    return isPrepay && isWaiting ? (
       <Notice>El restaurante te manda los datos para transferir al confirmar tu pedido.</Notice>
     ) : null;
   }
   return (
     <Card className="grid gap-3 text-base">
       <h2 className="text-lg font-bold">Datos para transferir</h2>
-      {fee === null ? (
+      {due === null ? (
         <Notice tone="warning">
           Todavía no transfieras: falta sumar el envío. El restaurante te confirma el total.
         </Notice>
       ) : (
         <p>
-          {isPrepay
-            ? `Transfiere ${formatMoney(tracking.total_cents)}. El restaurante empieza a prepararlo en cuanto la vea.`
-            : `Son ${formatMoney(tracking.total_cents)}. Puedes transferir cuando tengas tu pedido.`}
+          {/* Por adelantado y ya en marcha: el restaurante lo soltó sin esperar el dinero. */}
+          {isPrepay && isWaiting
+            ? `Transfiere ${formatMoney(due)}. El restaurante empieza a prepararlo en cuanto la vea.`
+            : isPrepay || status === 'delivered'
+              ? `Falta tu transferencia de ${formatMoney(due)}.`
+              : `Son ${formatMoney(due)}. Puedes transferir cuando tengas tu pedido.`}
         </p>
       )}
       {/* `<dl>`: una lista de datos con su nombre; el lector de pantalla los lee juntos. */}

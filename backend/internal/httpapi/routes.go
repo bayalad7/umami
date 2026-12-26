@@ -5,6 +5,7 @@ import (
 	"net/http" // Handlers.
 
 	"github.com/bayalad7/umami/backend/internal/identity"
+	"github.com/bayalad7/umami/backend/internal/ordering"
 )
 
 // accessKind dice qué pide una ruta para dejar pasar.
@@ -185,6 +186,27 @@ func routeTable() []routeSpec {
 		{Method: "POST", Path: "/v1/branches/{branch_id}/online-ordering/resume", Access: accessPermission, Permission: identity.PermManageOnlineOrdering, Idempotent: true, handler: withOnlineOrdering(func(h *handlers) http.HandlerFunc { return h.setOnlineOrdersPaused(false) })},
 		{Method: "PUT", Path: "/v1/branches/{branch_id}/online-ordering/closed-days/{date}", Access: accessPermission, Permission: identity.PermManageOnlineOrdering, Idempotent: true, handler: withOnlineOrdering(func(h *handlers) http.HandlerFunc { return h.setClosedDay })},
 		{Method: "DELETE", Path: "/v1/branches/{branch_id}/online-ordering/closed-days/{date}", Access: accessPermission, Permission: identity.PermManageOnlineOrdering, Idempotent: true, handler: withOnlineOrdering(func(h *handlers) http.HandlerFunc { return h.removeClosedDay })},
+
+		// Ver y atender los pedidos (contrato 0.13.0, ADR-0035, 1.5.2). Cada acción es una ruta y su permiso sale del dominio.
+		{Method: "GET", Path: "/v1/branches/{branch_id}/orders", Access: accessPermission, Permission: identity.PermViewOrders, handler: withStaffOrders(func(h *handlers) http.HandlerFunc { return h.listOrders })},
+		{Method: "GET", Path: "/v1/branches/{branch_id}/orders/{order_id}", Access: accessPermission, Permission: identity.PermViewOrders, handler: withStaffOrders(func(h *handlers) http.HandlerFunc { return h.getOrder })},
+		orderActionRoute("confirm", ordering.ActionConfirm, (*handlers).readPromise),
+		orderActionRoute("reject", ordering.ActionReject, (*handlers).readReason),
+		orderActionRoute("promised-time", ordering.ActionChangePromisedTime, (*handlers).readPromise),
+		orderActionRoute("release", ordering.ActionRelease, nil),
+		orderActionRoute("start-preparing", ordering.ActionStartPreparing, nil),
+		orderActionRoute("ready", ordering.ActionMarkReady, nil),
+		orderActionRoute("back-to-preparing", ordering.ActionBackToPreparing, nil),
+		orderActionRoute("request-courier", ordering.ActionRequestCourier, nil),
+		orderActionRoute("send-out", ordering.ActionSendOut, (*handlers).readCash),
+		orderActionRoute("deliver", ordering.ActionDeliver, (*handlers).readCash),
+		orderActionRoute("delivery-failed", ordering.ActionFailDelivery, (*handlers).readReason),
+		orderActionRoute("cancel", ordering.ActionCancel, (*handlers).readReason),
+		orderActionRoute("cash-payment", ordering.ActionCollectCash, nil),
+		orderActionRoute("transfer/confirm", ordering.ActionConfirmTransfer, nil),
+		orderActionRoute("transfer/not-arrived", ordering.ActionTransferNotArrived, nil),
+		orderActionRoute("transfer/switch-to-cash", ordering.ActionSwitchToCash, nil),
+		orderActionRoute("refund/confirm", ordering.ActionConfirmRefund, nil),
 
 		// Seguimiento del pedido (contrato 0.11.0, ADR-0033, CU-003): público para quien tiene el enlace. Sin límite por IP,
 		// como las demás rutas públicas que no revisan una credencial (P-079): el enlace tiene 256 bits.

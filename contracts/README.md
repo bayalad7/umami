@@ -112,7 +112,9 @@ Los dos corren en el job «Contratos» del CI, que también corre cuando cambian
 **Idempotencia (ADR-0013).** Toda escritura (`POST`, `PUT`, `PATCH`, `DELETE`) lleva `Idempotency-Key` (un UUIDv7 que el
 cliente genera por cada intento). Repetirla con el mismo cuerpo devuelve **la misma respuesta**, con
 `Idempotency-Replayed: true`. La misma llave con otro cuerpo es `422 IDEMPOTENCY_KEY_REUSED`; si la primera petición
-sigue en curso, `409 IDEMPOTENCY_IN_PROGRESS` con `Retry-After`. Las llaves caducan a las 24 horas.
+sigue en curso, `409 IDEMPOTENCY_IN_PROGRESS` con `Retry-After`. Las llaves caducan a las 24 horas. Una respuesta `403` o `5xx`
+no gasta la llave, porque no se hizo nada: la petición que pidió autorización se repite con la **misma** llave y su
+`X-Approval-Token`.
 
 **La orden en línea** (`POST /v1/branches/{branch_id}/orders`) también lleva `Idempotency-Key`, pero quien pide no tiene
 sesión: la llave se guarda en la orden, es única en la sucursal y no caduca (CU-034). Repetirla devuelve la misma orden con
@@ -193,6 +195,13 @@ su huella. Así un reintento con la misma llave lleva el mismo enlace y no hay q
 ve el pedido, pero no el nombre, el teléfono, el domicilio ni las notas del cliente. La cuenta para transferir solo sale en
 esa ruta, y solo mientras al cliente le toca pagar. El token nunca se escribe en un registro.
 
+**Atender un pedido (sesión 1.5.2, ADR-0035).** Cada botón del panel es una ruta `POST …/orders/{order_id}/…`, y todas
+responden `OrderProgress`: cómo quedó el pedido y qué puede hacer con él esa persona (`available_actions`, con la autorización
+que pide cada cosa). El panel enseña esos botones y no repite las reglas. `OrderProgress` no trae datos personales porque
+la respuesta se guarda para repetirla con la misma `Idempotency-Key`; el pedido completo lo da `getOrder`. Hasta que haya
+pantalla de cocina (2.3), el pedido se prepara **completo**: no hay acciones por platillo. **La autorización se gasta en la
+misma transacción que la acción:** si la acción no se hizo, el mismo `X-Approval-Token` sigue sirviendo.
+
 **Listas y paginación.** Por cursor: `?limit=` (1 a 100, 25 por omisión) y `?cursor=` (opaco, se devuelve tal cual). La
 respuesta es `{ "data": [ … ], "page": { "next_cursor": "…" | null, "has_more": true } }`. El orden es estable
 (más reciente primero; los UUIDv7 se ordenan por tiempo), así que una página no se «corre» cuando llegan órdenes nuevas.
@@ -225,7 +234,7 @@ respuestas de error de `components/responses`, su `Idempotency-Key` si escribe y
 | `branch.{branch_id}.kitchen.{station_id}` | Comandas y artículos de una estación | `COC`, `BAR`, `ADM` |
 | `branch.{branch_id}.cashier` | Órdenes, cuentas, pagos, entregas y turnos | `CAJ`, `ADM` |
 | `branch.{branch_id}.floor` | Mesas, platillos listos, retrasos y cuentas | `MES`, `CAJ`, `ADM` |
-| `branch.{branch_id}.orders` | El panel de pedidos: nuevos, sin atender, retrasados, entregas | Quien tiene el permiso «Atender pedidos», y `ADM` |
+| `branch.{branch_id}.orders` | El panel de pedidos: nuevos, sin atender, retrasados, sus pagos y sus entregas | Quien tiene el permiso «Atender pedidos», y `ADM` |
 | `branch.{branch_id}.approvals` | Solicitudes de autorización de la sucursal (CU-024) | `ADM` |
 | `user.{user_id}` | Avisos para una persona (por ejemplo, un pedido sin atender para el administrador, o la respuesta a su solicitud de autorización) | La propia persona |
 | `tracking.{tracking_token}` | El seguimiento del pedido de un cliente, sin ids internos | Quien tenga el enlace |
@@ -282,4 +291,6 @@ reales se comprueban contra este contrato: las pruebas de Go las guardan en `fix
 Desde la 1.3.2 también las 29 rutas del menú (el menú público, la cotización, los perfiles de impuestos, el editor del
 menú de la empresa con su historial y restaurar, los ajustes de cada sucursal, las estaciones y los agotados) y el
 middleware de `Idempotency-Key` para las escrituras que lo declaran. Desde la 1.3.4, las 3 rutas de las invitaciones
-(53 de 58). Desde la 1.4.1, las 4 rutas de la página de pedidos (57 de 62). Desde la 1.4.3, las 8 rutas de los pedidos en línea (65 de 70). Todavía no: los boletos del WebSocket (1.5.1) y las autorizaciones remotas (2.2.3). `fixtures/routes.json` dice en `since` en qué sesión llega cada una.
+(53 de 58). Desde la 1.4.1, las 4 rutas de la página de pedidos (57 de 62). Desde la 1.4.3, las 8 rutas de los pedidos en línea (65 de 70); desde la 1.4.5, las del tarifario de envío (71 de 76); desde la 1.4.6, el
+seguimiento (72 de 77); desde la 1.5.1, los boletos del WebSocket, y desde la 1.5.2, las 19 rutas de quien atiende los
+pedidos (94 de 97). Todavía no: las 3 de las autorizaciones remotas (2.2.3). `fixtures/routes.json` dice en `since` en qué sesión llega cada una.

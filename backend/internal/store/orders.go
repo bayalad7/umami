@@ -56,32 +56,33 @@ func orderByKey(ctx context.Context, q *sqlcgen.Queries, companyID, branchID uui
 	if row.DeliveryFeeCents.Valid {
 		out.DeliveryFeeCents = &row.DeliveryFeeCents.Int64
 	}
-	if out.Items, err = orderItems(ctx, q, companyID, branchID, row.ID); err != nil {
+	items, err := orderItems(ctx, q, companyID, branchID, []uuid.UUID{row.ID})
+	if err != nil {
 		return ordering.Order{}, "", err
 	}
+	out.Items = items[row.ID]
 	return out, row.RequestHash.String, nil
 }
 
-// orderItems lee los artículos de una orden con sus opciones, en su orden.
-func orderItems(ctx context.Context, q *sqlcgen.Queries, companyID, branchID, orderID uuid.UUID) ([]ordering.OrderItem, error) {
-	items, err := q.ListOrderItems(ctx, sqlcgen.ListOrderItemsParams{CompanyID: companyID, BranchID: branchID, OrderID: orderID})
+// orderItems lee los artículos de unas órdenes con sus opciones, en su orden, por orden. Una lista de pedidos se lee con las mismas
+// dos consultas que un solo pedido.
+func orderItems(ctx context.Context, q *sqlcgen.Queries, companyID, branchID uuid.UUID, orderIDs []uuid.UUID) (map[uuid.UUID][]ordering.OrderItem, error) {
+	items, err := q.ListOrderItems(ctx, sqlcgen.ListOrderItemsParams{CompanyID: companyID, BranchID: branchID, OrderIds: orderIDs})
 	if err != nil {
 		return nil, err
 	}
-	out := make([]ordering.OrderItem, 0, len(items))
-	at := map[uuid.UUID]int{} // La posición de cada artículo, para colgarle sus opciones.
-	for _, it := range items {
-		at[it.ID] = len(out)
-		out = append(out, ordering.OrderItem{ProductName: it.ProductName, VariantName: it.VariantName, Quantity: int(it.Quantity),
-			UnitPriceCents: it.UnitPriceCents, LineTotalCents: it.LineTotalCents, Notes: textPtr(it.Notes)})
-	}
-	options, err := q.ListOrderItemOptions(ctx, sqlcgen.ListOrderItemOptionsParams{CompanyID: companyID, BranchID: branchID, OrderID: orderID})
+	options, err := q.ListOrderItemOptions(ctx, sqlcgen.ListOrderItemOptionsParams{CompanyID: companyID, BranchID: branchID, OrderIds: orderIDs})
 	if err != nil {
 		return nil, err
 	}
+	optionsOf := map[uuid.UUID][]ordering.OrderOption{}
 	for _, o := range options {
-		item := &out[at[o.OrderItemID]]
-		item.Options = append(item.Options, ordering.OrderOption{GroupName: o.GroupName, OptionName: o.OptionName, Quantity: int(o.Quantity)})
+		optionsOf[o.OrderItemID] = append(optionsOf[o.OrderItemID], ordering.OrderOption{GroupName: o.GroupName, OptionName: o.OptionName, Quantity: int(o.Quantity)})
+	}
+	out := map[uuid.UUID][]ordering.OrderItem{}
+	for _, it := range items {
+		out[it.OrderID] = append(out[it.OrderID], ordering.OrderItem{ProductName: it.ProductName, VariantName: it.VariantName, Quantity: int(it.Quantity),
+			UnitPriceCents: it.UnitPriceCents, LineTotalCents: it.LineTotalCents, Notes: textPtr(it.Notes), Options: optionsOf[it.ID]})
 	}
 	return out, nil
 }

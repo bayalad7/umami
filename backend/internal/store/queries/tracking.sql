@@ -8,9 +8,9 @@ SELECT t.company_id::uuid AS company_id, t.branch_id::uuid AS branch_id, t.order
 FROM open_tracking(sqlc.arg(token_hash)::text) t;
 
 -- name: GetTrackedOrder :one
--- La orden sin los datos de la persona: nombre, teléfono, domicilio y notas no se leen.
-SELECT folio, status, version, service_mode, delivery_date, scheduled_for, payment_method, payment_timing, currency,
-  items_total_cents, delivery_fee_cents, total_cents, created_at
+-- Lo que el cliente ve de su orden además de cómo va (ListOrderProgress). Sin los datos de la persona: nombre, teléfono, domicilio
+-- y notas no se leen.
+SELECT delivery_date, scheduled_for, currency, total_cents, created_at
 FROM orders
 WHERE company_id = $1 AND branch_id = $2 AND id = $3;
 

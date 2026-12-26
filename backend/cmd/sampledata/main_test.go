@@ -43,7 +43,7 @@ func TestSampleDataRunsEveryFlowAndReportsWhatWasStored(t *testing.T) {
 		"bloqueado hasta",
 		// Escena devices (1.2.3).
 		"devices:          1 registrados (1 emparejados, 1 dados de baja",
-		"staff_pins:       temporales 2, definitivos 1", // Jefa y Mario siguen con el temporal; Lupe lo cambió.
+		"staff_pins:       temporales 3, definitivos 1", // Jefa, Mario y Sofía (escena estados) siguen con el temporal; Lupe lo cambió.
 		"approvals:        1 concedidas",
 		"pin_succeeded", "pin_failed", "pin_changed", "device_paired", "device_revoked", "staff_created", "approval_granted",
 		// Escena catalogo (1.3.2): 9 secciones y 16 productos de El Machín, una versión por cambio, el pulpo agotado.
@@ -69,21 +69,28 @@ func TestSampleDataRunsEveryFlowAndReportsWhatWasStored(t *testing.T) {
 		// Escena ordenes (1.4.3): 7 días por 2 modalidades; dos órdenes aunque la primera se envió dos veces.
 		"service_hours:    14 horarios de pedidos en línea en Centro y 1 día cerrado",
 		// Más las dos de cada una de las escenas envios (1.4.5), seguimiento (1.4.6) y eventos (1.5.1).
-		"orders:           8 órdenes con 8 artículos",
+		"orders:           11 órdenes con 11 artículos",
 		"-001 received pickup",
 		"+ envío por confirmar, a Calle Inventada 123, Centro",
 		// Escena envios (1.4.5): el tarifario con lluvia; una entrega con costo, una demasiado lejos y la de ordenes, sin
 		// ubicación. Que cada envío costara lo esperado lo comprueba la escena.
 		"delivery_rate_tables: 2 tablas de envío vigentes en Centro (normal y lluvia) con 4 renglones",
-		"deliveries:       1 con su envío calculado, 1 por confirmar por lejos y 2 sin ubicación", // La 2.ª, de seguimiento.
+		"deliveries:       2 con su envío calculado, 1 por confirmar por lejos y 2 sin ubicación", // La 2.ª, de seguimiento.
 		// Escena seguimiento (1.4.6): qué trae cada enlace lo comprueba la escena.
 		"branch_transfer_accounts: 1 cuenta vigente para transferir; WhatsApp de Centro +523120000000",
-		"orders:           8 con enlace de seguimiento",
+		"orders:           11 con enlace de seguimiento",
 		// Escena eventos (1.5.1): un evento por orden, seguidos. Que al volver llegue el que faltaba lo comprueba la escena.
-		"domain_events:    8 order.received en La Ola; el último número es el 8",
+		"domain_events:    11 order.received en La Ola; el último número es el 34", // Los demás, de los pasos de la escena estados.
 		"(recibe el que se perdió: folio ",
 		"(su conexión se termina: logged_out)",
 		"realtime_tickets: 0 sin usar",
+		// Escena estados: los pedidos que atendió Carla. Ocho siguen sin atender, de las escenas anteriores.
+		"(ve «rejected»: Se terminó el camarón)",
+		"(closed, cocina delivered; sigue: )",
+		"(ve «cancelled»: No se pudo entregar)",
+		"orders:           8 sin atender, 1 cerrada, 1 rechazada y 1 cancelada",
+		"payments:         2 cobros confirmados y 1 devolución hecha",
+		"audit_log:        15 acciones con quién las hizo, el antes y el después; 2 las autorizó el administrador (approvals usadas: 2)",
 	} {
 		if !strings.Contains(report, want) {
 			t.Errorf("el reporte no dice %q:\n%s", want, report)
@@ -135,6 +142,9 @@ func TestSampleDataRunsOnlyTheChosenScenes(t *testing.T) {
 	}
 	if err := run([]string{"--only", "catalogo,eventos"}, env, &bytes.Buffer{}); err == nil || !strings.Contains(err.Error(), "ordenes") {
 		t.Errorf("eventos sin los horarios de ordenes: %v", err)
+	}
+	if err := run([]string{"--only", "catalogo,ordenes,estados"}, env, &bytes.Buffer{}); err == nil || !strings.Contains(err.Error(), "envios") {
+		t.Errorf("estados sin el tarifario de envios: %v", err)
 	}
 	if err := run([]string{"--only", "reparto"}, env, &bytes.Buffer{}); err == nil || !strings.Contains(err.Error(), "reparto") {
 		t.Errorf("escena inexistente: %v", err)

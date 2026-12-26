@@ -283,14 +283,14 @@ const listOrderItemOptions = `-- name: ListOrderItemOptions :many
 SELECT o.order_item_id, o.group_name, o.option_name, o.quantity
 FROM order_item_options o
 JOIN order_items i ON i.company_id = o.company_id AND i.id = o.order_item_id
-WHERE i.company_id = $1 AND i.branch_id = $2 AND i.order_id = $3
-ORDER BY i.seq, o.seq
+WHERE i.company_id = $1 AND i.branch_id = $2 AND i.order_id = ANY($3::uuid[])
+ORDER BY i.order_id, i.seq, o.seq
 `
 
 type ListOrderItemOptionsParams struct {
 	CompanyID uuid.UUID
 	BranchID  uuid.UUID
-	OrderID   uuid.UUID
+	OrderIds  []uuid.UUID
 }
 
 type ListOrderItemOptionsRow struct {
@@ -300,9 +300,9 @@ type ListOrderItemOptionsRow struct {
 	Quantity    int32
 }
 
-// Las opciones de todos los artículos de una orden, por artículo y en su orden.
+// Las opciones de todos los artículos de unas órdenes, por artículo y en su orden.
 func (q *Queries) ListOrderItemOptions(ctx context.Context, arg ListOrderItemOptionsParams) ([]ListOrderItemOptionsRow, error) {
-	rows, err := q.db.Query(ctx, listOrderItemOptions, arg.CompanyID, arg.BranchID, arg.OrderID)
+	rows, err := q.db.Query(ctx, listOrderItemOptions, arg.CompanyID, arg.BranchID, arg.OrderIds)
 	if err != nil {
 		return nil, err
 	}
@@ -327,20 +327,21 @@ func (q *Queries) ListOrderItemOptions(ctx context.Context, arg ListOrderItemOpt
 }
 
 const listOrderItems = `-- name: ListOrderItems :many
-SELECT id, product_name, variant_name, quantity, unit_price_cents, line_total_cents, notes
+SELECT id, order_id, product_name, variant_name, quantity, unit_price_cents, line_total_cents, notes
 FROM order_items
-WHERE company_id = $1 AND branch_id = $2 AND order_id = $3
-ORDER BY seq
+WHERE company_id = $1 AND branch_id = $2 AND order_id = ANY($3::uuid[])
+ORDER BY order_id, seq
 `
 
 type ListOrderItemsParams struct {
 	CompanyID uuid.UUID
 	BranchID  uuid.UUID
-	OrderID   uuid.UUID
+	OrderIds  []uuid.UUID
 }
 
 type ListOrderItemsRow struct {
 	ID             uuid.UUID
+	OrderID        uuid.UUID
 	ProductName    string
 	VariantName    string
 	Quantity       int32
@@ -349,8 +350,9 @@ type ListOrderItemsRow struct {
 	Notes          pgtype.Text
 }
 
+// Los artículos de unas órdenes, por orden y en su orden.
 func (q *Queries) ListOrderItems(ctx context.Context, arg ListOrderItemsParams) ([]ListOrderItemsRow, error) {
-	rows, err := q.db.Query(ctx, listOrderItems, arg.CompanyID, arg.BranchID, arg.OrderID)
+	rows, err := q.db.Query(ctx, listOrderItems, arg.CompanyID, arg.BranchID, arg.OrderIds)
 	if err != nil {
 		return nil, err
 	}
@@ -360,6 +362,7 @@ func (q *Queries) ListOrderItems(ctx context.Context, arg ListOrderItemsParams) 
 		var i ListOrderItemsRow
 		if err := rows.Scan(
 			&i.ID,
+			&i.OrderID,
 			&i.ProductName,
 			&i.VariantName,
 			&i.Quantity,

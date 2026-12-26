@@ -27,9 +27,11 @@ type exportedRoute struct {
 	Permission  string   `json:"permission,omitempty"`
 	AllBranches bool     `json:"all_branches,omitempty"`
 	Roles       []string `json:"roles,omitempty"`
-	LimitByIP   bool     `json:"limit_by_ip,omitempty"`
-	Idempotent  bool     `json:"idempotent,omitempty"`
-	Since       string   `json:"since,omitempty"`
+	// OrderTakers: el permiso también lo da «Atender pedidos», sea cual sea el rol.
+	OrderTakers bool   `json:"order_takers,omitempty"`
+	LimitByIP   bool   `json:"limit_by_ip,omitempty"`
+	Idempotent  bool   `json:"idempotent,omitempty"`
+	Since       string `json:"since,omitempty"`
 }
 
 // TestRouteTableIsExported guarda la tabla de rutas (routes.go) en contracts/fixtures/routes.json, o la compara si
@@ -56,7 +58,7 @@ func TestRouteTableIsExported(t *testing.T) {
 			t.Errorf("%s: AllBranches solo tiene sentido en una ruta con permiso", key)
 		}
 		row := exportedRoute{Method: s.Method, Path: s.Path, Access: string(s.Access), Permission: string(s.Permission),
-			AllBranches: s.AllBranches, LimitByIP: s.LimitByIP, Idempotent: s.Idempotent, Since: s.Since}
+			AllBranches: s.AllBranches, OrderTakers: identity.OrderTakersCan(s.Permission), LimitByIP: s.LimitByIP, Idempotent: s.Idempotent, Since: s.Since}
 		for _, r := range identity.RolesFor(s.Permission) {
 			row.Roles = append(row.Roles, string(r))
 		}

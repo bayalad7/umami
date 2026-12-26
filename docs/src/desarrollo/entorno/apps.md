@@ -174,10 +174,9 @@ Lo que hace la página (ADR-0029):
 - **La conexión en vivo del seguimiento** (ADR-0034) se ve en las herramientas del navegador, en Red, con el filtro «WS»: al abrirla
   llega `hello` y luego un latido cada 25 segundos. Vite la pasa a la API igual que lo demás. Sin ella, la página pregunta cada
   15 segundos.
-- **Para ver otro estado** antes de la 1.5.2, cambia la orden en la base de desarrollo
-  (`UPDATE orders SET status = 'cancelled', version = version + 1 WHERE folio = '…'`, con el usuario `POSTGRES_USER` del
-  contenedor, porque los demás viven bajo RLS) y recarga la página. Un cambio hecho a mano en la base no deja evento, así que la
-  página no se entera sola.
+- **Para ver los demás estados,** abre los enlaces que imprime la escena `estados` de los datos ficticios (`GET /v1/tracking/umr_…`: el
+  enlace es `/seguimiento/umr_…`): uno rechazado con su motivo, uno entregado y uno cancelado. Mientras no haya panel (1.5.3), un pedido se
+  avanza con la API. No cambies la orden a mano en la base: no deja evento, y la página no se entera sola.
 - Para usar otro proveedor de mapas, pon la dirección de su estilo en `VITE_MAP_STYLE_URL` en el `.env` de la raíz y vuelve
   a compilar (o reinicia `dev`): Vite la lee al compilar y queda a la vista en el navegador, así que no lleva llaves secretas.
 - «Usar mi ubicación actual» solo sale con HTTPS (o en `localhost`): sin él, el navegador no da la ubicación. Con

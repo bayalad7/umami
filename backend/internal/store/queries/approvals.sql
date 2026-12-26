@@ -10,7 +10,7 @@ RETURNING id;
 -- name: ConsumeApproval :one
 -- Usa el token de una autorización: solo cambia la fila si es de esa acción, ese objetivo, esa sucursal y esa sesión,
 -- el importe no pasa del autorizado, no venció y no se usó. Una sola sentencia: dos peticiones a la vez no lo usan dos
--- veces. Las acciones delicadas (fase 2) la llaman dentro de su propia transacción. Sin fila si el token no sirve.
+-- veces. Va en la misma transacción que la acción delicada. Devuelve quién autorizó; sin fila si el token no sirve.
 UPDATE approvals SET status = 'used', used_at = sqlc.arg(now)
 WHERE company_id = sqlc.arg(company_id) AND branch_id = sqlc.arg(branch_id) AND token_hash = sqlc.arg(token_hash)
   AND status = 'granted' AND token_expires_at > sqlc.arg(now) AND requested_session_id = sqlc.arg(session_id)
@@ -18,7 +18,7 @@ WHERE company_id = sqlc.arg(company_id) AND branch_id = sqlc.arg(branch_id) AND 
   AND subject_type IS NOT DISTINCT FROM sqlc.narg(subject_type)::text
   AND subject_id IS NOT DISTINCT FROM sqlc.narg(subject_id)::uuid
   AND ((amount_cents IS NULL AND sqlc.narg(amount_cents)::bigint IS NULL) OR sqlc.narg(amount_cents)::bigint <= amount_cents)
-RETURNING id;
+RETURNING id, decided_by;
 
 -- name: ListApprovals :many
 -- Las autorizaciones de una sucursal con ese estado, de la más antigua a la más nueva, con los nombres de quién pidió y

@@ -20,7 +20,7 @@ WHERE company_id = $2 AND branch_id = $3 AND token_hash = $4
   AND subject_type IS NOT DISTINCT FROM $7::text
   AND subject_id IS NOT DISTINCT FROM $8::uuid
   AND ((amount_cents IS NULL AND $9::bigint IS NULL) OR $9::bigint <= amount_cents)
-RETURNING id
+RETURNING id, decided_by
 `
 
 type ConsumeApprovalParams struct {
@@ -35,10 +35,15 @@ type ConsumeApprovalParams struct {
 	AmountCents pgtype.Int8
 }
 
+type ConsumeApprovalRow struct {
+	ID        uuid.UUID
+	DecidedBy *uuid.UUID
+}
+
 // Usa el token de una autorización: solo cambia la fila si es de esa acción, ese objetivo, esa sucursal y esa sesión,
 // el importe no pasa del autorizado, no venció y no se usó. Una sola sentencia: dos peticiones a la vez no lo usan dos
-// veces. Las acciones delicadas (fase 2) la llaman dentro de su propia transacción. Sin fila si el token no sirve.
-func (q *Queries) ConsumeApproval(ctx context.Context, arg ConsumeApprovalParams) (uuid.UUID, error) {
+// veces. Va en la misma transacción que la acción delicada. Devuelve quién autorizó; sin fila si el token no sirve.
+func (q *Queries) ConsumeApproval(ctx context.Context, arg ConsumeApprovalParams) (ConsumeApprovalRow, error) {
 	row := q.db.QueryRow(ctx, consumeApproval,
 		arg.Now,
 		arg.CompanyID,
@@ -50,9 +55,9 @@ func (q *Queries) ConsumeApproval(ctx context.Context, arg ConsumeApprovalParams
 		arg.SubjectID,
 		arg.AmountCents,
 	)
-	var id uuid.UUID
-	err := row.Scan(&id)
-	return id, err
+	var i ConsumeApprovalRow
+	err := row.Scan(&i.ID, &i.DecidedBy)
+	return i, err
 }
 
 const createGrantedApproval = `-- name: CreateGrantedApproval :one

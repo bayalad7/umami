@@ -67,7 +67,8 @@ dispositivo y el cliente lo revisa, elige para cuándo lo quiere y lo envía ([A
 cuánto cuesta el envío ([ADR-0032](../adr/0032-mapa-y-distancia-del-envio.md), CU-044). Desde la 1.4.6, la confirmación trae la
 cuenta para transferir y el botón de WhatsApp, y cada pedido se sigue en `/seguimiento/{enlace}`
 ([ADR-0033](../adr/0033-confirmacion-y-seguimiento-del-pedido.md), CU-003). Desde la 1.5.1, el servidor avisa por WebSocket en cuanto algo cambia, y el seguimiento lo usa
-([ADR-0034](../adr/0034-tiempo-real-eventos-y-reconexion.md); «Tiempo real», abajo).
+([ADR-0034](../adr/0034-tiempo-real-eventos-y-reconexion.md); «Tiempo real», abajo). Desde la 1.5.2, la API lleva un pedido desde que llega hasta que
+se entrega y se cobra ([ADR-0035](../adr/0035-estados-del-pedido-pagos-y-bitacora.md); «Atender un pedido», abajo); su panel llega en la 1.5.3.
 En desarrollo, la web de pedidos la sirve Vite; con `UMAMI_PEDIDOS_DIR`, la sirve la API ya compilada, con el título, las etiquetas `og:`
 para WhatsApp y los datos dentro del HTML (`httpapi.PedidosApp`, fuera del contrato; ver «La página de pedidos» abajo).
 Las flechas punteadas son relaciones indirectas: una interfaz, o una prueba que compara dos cosas.
@@ -104,7 +105,7 @@ flowchart TB
             ID["identity<br/>roles y permisos"]
             CAT["catalog<br/>precio, precio desde, agotados,<br/>menú de la sucursal, validación y plan del editor"]
             SF["storefront<br/>dirección pública y marca"]
-            ORD["ordering<br/>horarios, creación de la orden<br/>y lo que ve el cliente al seguirla"]
+            ORD["ordering<br/>horarios, creación de la orden, sus estados<br/>y pagos, y lo que ve el cliente al seguirla"]
             DEL["delivery<br/>distancia, tarifario y lluvia"]
             RT["realtime<br/>conexiones, canales y reenvío"]
             EV["events<br/>tipos de evento y avisos"]
@@ -117,7 +118,7 @@ flowchart TB
     end
 
     subgraph pg["PostgreSQL 19 (umami-db-1)"]
-        PUB["esquema public<br/>53 tablas, RLS en las de negocio"]
+        PUB["esquema public<br/>55 tablas, RLS en las de negocio"]
         AUTHS["esquema auth<br/>34 funciones SECURITY DEFINER"]
     end
 
@@ -273,6 +274,45 @@ sequenceDiagram
     Note over O,P: Antes de rechazar un pedido se busca la llave otra vez:<br/>el primer envío pudo terminar mientras tanto.
 ```
 
+## Atender un pedido: todo o nada
+
+Cada botón del panel es una petición. El servidor decide con el pedido **apartado** (`FOR UPDATE`) y guarda en una sola transacción lo que
+cambió, quién lo hizo y el aviso ([ADR-0035](../adr/0035-estados-del-pedido-pagos-y-bitacora.md)). Implementado en la 1.5.2; el panel llega en la
+1.5.3.
+
+```mermaid
+sequenceDiagram
+    participant T as Pantalla del personal
+    participant H as httpapi
+    participant S as store.ApplyToOrder
+    participant O as ordering.Progress
+    participant P as PostgreSQL
+
+    T->>H: POST …/orders/{id}/cancel con su llave y el motivo
+    H->>H: sesión, permiso en la sucursal, Idempotency-Key
+    H->>S: ApplyToOrder
+    S->>P: BEGIN, SELECT … FOR UPDATE
+    Note over S,P: otra persona con el mismo pedido espera aquí
+    S->>O: ¿qué autorización pide?
+    alt pide una y no viene
+        S->>P: ROLLBACK
+        H-->>T: 403 AUTHORIZATION_REQUIRED (la llave no se gasta)
+        T->>H: la misma petición con X-Approval-Token
+    else ya no se puede
+        S->>P: ROLLBACK
+        H-->>T: 409 INVALID_STATE_TRANSITION
+    else se puede
+        S->>P: gasta la autorización
+        S->>O: Apply, que devuelve cómo queda, sus pagos y sus eventos
+        S->>P: pedido, artículos, entrega, pagos, bitácora y eventos
+        S->>P: COMMIT
+        H-->>T: 200, cómo quedó y qué sigue (available_actions)
+    end
+```
+
+Las reglas están en `ordering` y no saben de HTTP ni de SQL: reciben cómo está el pedido y devuelven cómo queda. Por eso se prueban todas
+sin base de datos.
+
 ## El costo del envío: el servidor lo calcula dos veces
 
 El cliente marca su domicilio y ve cuánto cuesta antes de enviar. El servidor lo vuelve a calcular al crear la orden, porque
@@ -351,8 +391,8 @@ flowchart LR
     K -->|"falta o mal formada"| E400["400"]
     K -->|sí| C{"Tomar la llave<br/>(huella del cuerpo)"}
     C -->|"la tomó"| H["Handler"]
-    H -->|"2xx a 4xx"| G["Guardar respuesta"]
-    H -->|"5xx"| F["Marcar fallida<br/>(el reintento corre)"]
+    H -->|"2xx y 4xx, menos 403"| G["Guardar respuesta"]
+    H -->|"403 o 5xx"| F["Marcar fallida<br/>(el reintento corre)"]
     C -->|"misma huella, terminada"| RP["Repetir respuesta<br/>Idempotency-Replayed: true"]
     C -->|"misma huella, en curso"| E409["409 + Retry-After"]
     C -->|"otra huella"| E422["422 IDEMPOTENCY_KEY_REUSED"]
@@ -391,8 +431,8 @@ se ve antes de llegar al CI (ADR-0024).
 ## Tiempo real
 
 Una pantalla no pregunta «¿hay algo nuevo?» cada pocos segundos: el servidor le avisa. **Implementado en la 1.5.1**
-([ADR-0034](../adr/0034-tiempo-real-eventos-y-reconexion.md)), por ahora con un solo evento, `order.received`. Los demás estados del
-pedido llegan en la 1.5.2, el panel que los usa y los avisos del menú en la 1.5.3, y los de sala, cocina y caja en la fase 2.
+([ADR-0034](../adr/0034-tiempo-real-eventos-y-reconexion.md)). Desde la 1.5.2 cada paso de un pedido, su pago y su entrega
+tiene su evento (23 tipos). El panel que los usa y los avisos del menú llegan en la 1.5.3, y los de sala, cocina y caja, en la fase 2.
 
 ```mermaid
 sequenceDiagram

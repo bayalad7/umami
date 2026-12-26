@@ -18,8 +18,8 @@ import { isNotFound, type Tracking } from './api';
 import {
   STATUS_VIEW,
   modeName,
+  promiseText,
   questionMessage,
-  statusMessage,
   stepsOf,
   trackingTitle,
   whenOf,
@@ -29,6 +29,7 @@ import {
   CallRestaurant,
   OrderSummary,
   StaleNotice,
+  StatusText,
   TransferDetails,
   WhatsappButton,
 } from './parts';
@@ -133,10 +134,14 @@ function TrackedOrder({
           {/* `status`: cuando el estado cambia solo, el lector de pantalla lo dice sin mover el foco. */}
           <div role="status" className="grid justify-items-center gap-2">
             <StatusBadge status={view.status} label={view.label} icon={view.icon} size="lg" />
-            <p className="text-lg">{statusMessage(tracking)}</p>
+            <div className="grid gap-1 text-lg">
+              <StatusText tracking={tracking} />
+            </div>
           </div>
           <p className="text-base text-ink-secondary">
-            {modeName(tracking.service_mode)} · {whenOf(tracking)}
+            {modeName(tracking.service_mode)}
+            {/* Con la hora estimada a la vista, la que pidió sobra: dos horas distintas confunden. */}
+            {promiseText(tracking, false) === null && ` · ${whenOf(tracking)}`}
           </p>
         </Card>
         {steps.length > 0 && (

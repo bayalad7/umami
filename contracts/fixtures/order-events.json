@@ -1,0 +1,500 @@
+[
+  {
+    "message": "order_event",
+    "payload": {
+      "actor_id": null,
+      "aggregate_id": "019350a4-0000-7000-8000-000000000001",
+      "aggregate_type": "order",
+      "branch_id": "019350a4-0000-7000-8000-000000000002",
+      "data": {
+        "channel": "web",
+        "folio": "CEN-20261202-001",
+        "order_id": "019350a4-0000-7000-8000-000000000001",
+        "service_mode": "delivery",
+        "status": "received"
+      },
+      "id": "019350a4-0000-7000-8000-000000000003",
+      "occurred_at": "2026-12-02T19:40:00Z",
+      "seq": 1,
+      "type": "order.received",
+      "version": 1
+    }
+  },
+  {
+    "message": "order_event",
+    "payload": {
+      "actor_id": "019350a4-0000-7000-8000-000000000004",
+      "aggregate_id": "019350a4-0000-7000-8000-000000000001",
+      "aggregate_type": "order",
+      "branch_id": "019350a4-0000-7000-8000-000000000002",
+      "data": {
+        "channel": "web",
+        "folio": "CEN-20261202-001",
+        "order_id": "019350a4-0000-7000-8000-000000000001",
+        "promised_from": "2026-12-02T19:40:00Z",
+        "promised_to": "2026-12-02T19:40:00Z",
+        "service_mode": "delivery",
+        "status": "open",
+        "taken_by": "019350a4-0000-7000-8000-000000000004"
+      },
+      "id": "019350a4-0000-7000-8000-000000000005",
+      "occurred_at": "2026-12-02T19:40:00Z",
+      "seq": 2,
+      "type": "order.confirmed",
+      "version": 1
+    }
+  },
+  {
+    "message": "order_event",
+    "payload": {
+      "actor_id": "019350a4-0000-7000-8000-000000000004",
+      "aggregate_id": "019350a4-0000-7000-8000-000000000006",
+      "aggregate_type": "order",
+      "branch_id": "019350a4-0000-7000-8000-000000000002",
+      "data": {
+        "channel": "web",
+        "folio": "CEN-20261202-002",
+        "order_id": "019350a4-0000-7000-8000-000000000006",
+        "reason": "El cliente no contesta",
+        "service_mode": "pickup",
+        "status": "rejected"
+      },
+      "id": "019350a4-0000-7000-8000-000000000007",
+      "occurred_at": "2026-12-02T19:40:00Z",
+      "seq": 22,
+      "type": "order.rejected",
+      "version": 1
+    }
+  },
+  {
+    "message": "order_event",
+    "payload": {
+      "actor_id": "019350a4-0000-7000-8000-000000000004",
+      "aggregate_id": "019350a4-0000-7000-8000-000000000001",
+      "aggregate_type": "order",
+      "branch_id": "019350a4-0000-7000-8000-000000000002",
+      "data": {
+        "channel": "web",
+        "folio": "CEN-20261202-001",
+        "order_id": "019350a4-0000-7000-8000-000000000001",
+        "service_mode": "delivery",
+        "status": "closed"
+      },
+      "id": "019350a4-0000-7000-8000-000000000008",
+      "occurred_at": "2026-12-02T19:40:00Z",
+      "seq": 20,
+      "type": "order.closed",
+      "version": 1
+    }
+  },
+  {
+    "message": "order_event",
+    "payload": {
+      "actor_id": "019350a4-0000-7000-8000-000000000004",
+      "aggregate_id": "019350a4-0000-7000-8000-000000000009",
+      "aggregate_type": "order",
+      "branch_id": "019350a4-0000-7000-8000-000000000002",
+      "data": {
+        "authorized_by": "019350a4-0000-7000-8000-000000000010",
+        "channel": "web",
+        "folio": "CEN-20261202-004",
+        "order_id": "019350a4-0000-7000-8000-000000000009",
+        "reason": "El cliente no contesta",
+        "service_mode": "delivery",
+        "status": "cancelled"
+      },
+      "id": "019350a4-0000-7000-8000-000000000011",
+      "occurred_at": "2026-12-02T19:40:00Z",
+      "seq": 43,
+      "type": "order.cancelled",
+      "version": 1
+    }
+  },
+  {
+    "message": "order_event",
+    "payload": {
+      "actor_id": "019350a4-0000-7000-8000-000000000004",
+      "aggregate_id": "019350a4-0000-7000-8000-000000000001",
+      "aggregate_type": "order",
+      "branch_id": "019350a4-0000-7000-8000-000000000002",
+      "data": {
+        "channel": "web",
+        "folio": "CEN-20261202-001",
+        "order_id": "019350a4-0000-7000-8000-000000000001",
+        "service_mode": "delivery",
+        "status": "open"
+      },
+      "id": "019350a4-0000-7000-8000-000000000012",
+      "occurred_at": "2026-12-02T19:40:00Z",
+      "seq": 3,
+      "type": "order.held",
+      "version": 1
+    }
+  },
+  {
+    "message": "order_event",
+    "payload": {
+      "actor_id": "019350a4-0000-7000-8000-000000000004",
+      "aggregate_id": "019350a4-0000-7000-8000-000000000001",
+      "aggregate_type": "order",
+      "branch_id": "019350a4-0000-7000-8000-000000000002",
+      "data": {
+        "authorized_by": "019350a4-0000-7000-8000-000000000010",
+        "channel": "web",
+        "folio": "CEN-20261202-001",
+        "order_id": "019350a4-0000-7000-8000-000000000001",
+        "service_mode": "delivery",
+        "status": "open"
+      },
+      "id": "019350a4-0000-7000-8000-000000000013",
+      "occurred_at": "2026-12-02T19:40:00Z",
+      "seq": 7,
+      "type": "order.released",
+      "version": 1
+    }
+  },
+  {
+    "message": "order_event",
+    "payload": {
+      "actor_id": "019350a4-0000-7000-8000-000000000004",
+      "aggregate_id": "019350a4-0000-7000-8000-000000000001",
+      "aggregate_type": "order",
+      "branch_id": "019350a4-0000-7000-8000-000000000002",
+      "data": {
+        "channel": "web",
+        "folio": "CEN-20261202-001",
+        "order_id": "019350a4-0000-7000-8000-000000000001",
+        "promised_from": "2026-12-02T19:40:00Z",
+        "promised_to": "2026-12-02T19:40:00Z",
+        "service_mode": "delivery",
+        "status": "open"
+      },
+      "id": "019350a4-0000-7000-8000-000000000014",
+      "occurred_at": "2026-12-02T19:40:00Z",
+      "seq": 8,
+      "type": "order.promised_changed",
+      "version": 1
+    }
+  },
+  {
+    "message": "order_event",
+    "payload": {
+      "actor_id": "019350a4-0000-7000-8000-000000000004",
+      "aggregate_id": "019350a4-0000-7000-8000-000000000001",
+      "aggregate_type": "order",
+      "branch_id": "019350a4-0000-7000-8000-000000000002",
+      "data": {
+        "channel": "web",
+        "folio": "CEN-20261202-001",
+        "order_id": "019350a4-0000-7000-8000-000000000001",
+        "service_mode": "delivery",
+        "status": "open"
+      },
+      "id": "019350a4-0000-7000-8000-000000000015",
+      "occurred_at": "2026-12-02T19:40:00Z",
+      "seq": 9,
+      "type": "order.preparing",
+      "version": 1
+    }
+  },
+  {
+    "message": "order_event",
+    "payload": {
+      "actor_id": "019350a4-0000-7000-8000-000000000004",
+      "aggregate_id": "019350a4-0000-7000-8000-000000000001",
+      "aggregate_type": "order",
+      "branch_id": "019350a4-0000-7000-8000-000000000002",
+      "data": {
+        "channel": "web",
+        "folio": "CEN-20261202-001",
+        "order_id": "019350a4-0000-7000-8000-000000000001",
+        "service_mode": "delivery",
+        "status": "open"
+      },
+      "id": "019350a4-0000-7000-8000-000000000016",
+      "occurred_at": "2026-12-02T19:40:00Z",
+      "seq": 10,
+      "type": "order.ready",
+      "version": 1
+    }
+  },
+  {
+    "message": "order_event",
+    "payload": {
+      "actor_id": "019350a4-0000-7000-8000-000000000004",
+      "aggregate_id": "019350a4-0000-7000-8000-000000000001",
+      "aggregate_type": "order",
+      "branch_id": "019350a4-0000-7000-8000-000000000002",
+      "data": {
+        "channel": "web",
+        "folio": "CEN-20261202-001",
+        "order_id": "019350a4-0000-7000-8000-000000000001",
+        "service_mode": "delivery",
+        "status": "open"
+      },
+      "id": "019350a4-0000-7000-8000-000000000017",
+      "occurred_at": "2026-12-02T19:40:00Z",
+      "seq": 11,
+      "type": "order.reverted",
+      "version": 1
+    }
+  },
+  {
+    "message": "order_event",
+    "payload": {
+      "actor_id": "019350a4-0000-7000-8000-000000000004",
+      "aggregate_id": "019350a4-0000-7000-8000-000000000018",
+      "aggregate_type": "order",
+      "branch_id": "019350a4-0000-7000-8000-000000000002",
+      "data": {
+        "channel": "web",
+        "folio": "CEN-20261202-003",
+        "order_id": "019350a4-0000-7000-8000-000000000018",
+        "service_mode": "pickup",
+        "status": "open"
+      },
+      "id": "019350a4-0000-7000-8000-000000000019",
+      "occurred_at": "2026-12-02T19:40:00Z",
+      "seq": 27,
+      "type": "order.delivered",
+      "version": 1
+    }
+  },
+  {
+    "message": "payment_event",
+    "payload": {
+      "actor_id": "019350a4-0000-7000-8000-000000000004",
+      "aggregate_id": "019350a4-0000-7000-8000-000000000020",
+      "aggregate_type": "payment",
+      "branch_id": "019350a4-0000-7000-8000-000000000002",
+      "data": {
+        "amount_cents": 5000,
+        "delivery_fee_cents": 6900,
+        "kind": "sale",
+        "method": "transfer",
+        "order_id": "019350a4-0000-7000-8000-000000000001",
+        "payment_id": "019350a4-0000-7000-8000-000000000020",
+        "status": "pending"
+      },
+      "id": "019350a4-0000-7000-8000-000000000021",
+      "occurred_at": "2026-12-02T19:40:00Z",
+      "seq": 4,
+      "type": "payment.registered",
+      "version": 1
+    }
+  },
+  {
+    "message": "payment_event",
+    "payload": {
+      "actor_id": "019350a4-0000-7000-8000-000000000022",
+      "aggregate_id": "019350a4-0000-7000-8000-000000000020",
+      "aggregate_type": "payment",
+      "branch_id": "019350a4-0000-7000-8000-000000000002",
+      "data": {
+        "amount_cents": 5000,
+        "delivery_fee_cents": 6900,
+        "kind": "sale",
+        "method": "transfer",
+        "order_id": "019350a4-0000-7000-8000-000000000001",
+        "payment_id": "019350a4-0000-7000-8000-000000000020",
+        "status": "confirmed"
+      },
+      "id": "019350a4-0000-7000-8000-000000000023",
+      "occurred_at": "2026-12-02T19:40:00Z",
+      "seq": 16,
+      "type": "payment.confirmed",
+      "version": 1
+    }
+  },
+  {
+    "message": "payment_event",
+    "payload": {
+      "actor_id": "019350a4-0000-7000-8000-000000000022",
+      "aggregate_id": "019350a4-0000-7000-8000-000000000020",
+      "aggregate_type": "payment",
+      "branch_id": "019350a4-0000-7000-8000-000000000002",
+      "data": {
+        "amount_cents": 5000,
+        "delivery_fee_cents": 6900,
+        "kind": "sale",
+        "method": "transfer",
+        "order_id": "019350a4-0000-7000-8000-000000000001",
+        "payment_id": "019350a4-0000-7000-8000-000000000020",
+        "status": "pending"
+      },
+      "id": "019350a4-0000-7000-8000-000000000024",
+      "occurred_at": "2026-12-02T19:40:00Z",
+      "seq": 6,
+      "type": "payment.not_arrived",
+      "version": 1
+    }
+  },
+  {
+    "message": "payment_event",
+    "payload": {
+      "actor_id": "019350a4-0000-7000-8000-000000000022",
+      "aggregate_id": "019350a4-0000-7000-8000-000000000025",
+      "aggregate_type": "payment",
+      "branch_id": "019350a4-0000-7000-8000-000000000002",
+      "data": {
+        "amount_cents": 5000,
+        "delivery_fee_cents": 6900,
+        "kind": "sale",
+        "method": "transfer",
+        "order_id": "019350a4-0000-7000-8000-000000000009",
+        "payment_id": "019350a4-0000-7000-8000-000000000025",
+        "status": "cancelled"
+      },
+      "id": "019350a4-0000-7000-8000-000000000026",
+      "occurred_at": "2026-12-02T19:40:00Z",
+      "seq": 35,
+      "type": "payment.cancelled",
+      "version": 1
+    }
+  },
+  {
+    "message": "payment_event",
+    "payload": {
+      "actor_id": "019350a4-0000-7000-8000-000000000004",
+      "aggregate_id": "019350a4-0000-7000-8000-000000000027",
+      "aggregate_type": "payment",
+      "branch_id": "019350a4-0000-7000-8000-000000000002",
+      "data": {
+        "amount_cents": 5000,
+        "authorized_by": "019350a4-0000-7000-8000-000000000010",
+        "delivery_fee_cents": 0,
+        "kind": "refund",
+        "method": "cash",
+        "order_id": "019350a4-0000-7000-8000-000000000009",
+        "payment_id": "019350a4-0000-7000-8000-000000000027",
+        "status": "pending"
+      },
+      "id": "019350a4-0000-7000-8000-000000000028",
+      "occurred_at": "2026-12-02T19:40:00Z",
+      "seq": 45,
+      "type": "payment.refund_registered",
+      "version": 1
+    }
+  },
+  {
+    "message": "delivery_event",
+    "payload": {
+      "actor_id": "019350a4-0000-7000-8000-000000000004",
+      "aggregate_id": "019350a4-0000-7000-8000-000000000029",
+      "aggregate_type": "delivery",
+      "branch_id": "019350a4-0000-7000-8000-000000000002",
+      "data": {
+        "delivery_id": "019350a4-0000-7000-8000-000000000029",
+        "order_id": "019350a4-0000-7000-8000-000000000001",
+        "status": "pending"
+      },
+      "id": "019350a4-0000-7000-8000-000000000030",
+      "occurred_at": "2026-12-02T19:40:00Z",
+      "seq": 5,
+      "type": "delivery.created",
+      "version": 1
+    }
+  },
+  {
+    "message": "delivery_event",
+    "payload": {
+      "actor_id": "019350a4-0000-7000-8000-000000000004",
+      "aggregate_id": "019350a4-0000-7000-8000-000000000029",
+      "aggregate_type": "delivery",
+      "branch_id": "019350a4-0000-7000-8000-000000000002",
+      "data": {
+        "attempt": 1,
+        "delivery_id": "019350a4-0000-7000-8000-000000000029",
+        "order_id": "019350a4-0000-7000-8000-000000000001",
+        "status": "requested"
+      },
+      "id": "019350a4-0000-7000-8000-000000000031",
+      "occurred_at": "2026-12-02T19:40:00Z",
+      "seq": 13,
+      "type": "delivery.requested",
+      "version": 1
+    }
+  },
+  {
+    "message": "delivery_event",
+    "payload": {
+      "actor_id": "019350a4-0000-7000-8000-000000000004",
+      "aggregate_id": "019350a4-0000-7000-8000-000000000029",
+      "aggregate_type": "delivery",
+      "branch_id": "019350a4-0000-7000-8000-000000000002",
+      "data": {
+        "attempt": 1,
+        "delivery_id": "019350a4-0000-7000-8000-000000000029",
+        "order_id": "019350a4-0000-7000-8000-000000000001",
+        "status": "out"
+      },
+      "id": "019350a4-0000-7000-8000-000000000032",
+      "occurred_at": "2026-12-02T19:40:00Z",
+      "seq": 14,
+      "type": "delivery.out",
+      "version": 1
+    }
+  },
+  {
+    "message": "delivery_event",
+    "payload": {
+      "actor_id": "019350a4-0000-7000-8000-000000000004",
+      "aggregate_id": "019350a4-0000-7000-8000-000000000029",
+      "aggregate_type": "delivery",
+      "branch_id": "019350a4-0000-7000-8000-000000000002",
+      "data": {
+        "attempt": 2,
+        "delivery_id": "019350a4-0000-7000-8000-000000000029",
+        "order_id": "019350a4-0000-7000-8000-000000000001",
+        "status": "delivered"
+      },
+      "id": "019350a4-0000-7000-8000-000000000033",
+      "occurred_at": "2026-12-02T19:40:00Z",
+      "seq": 19,
+      "type": "delivery.delivered",
+      "version": 1
+    }
+  },
+  {
+    "message": "delivery_event",
+    "payload": {
+      "actor_id": "019350a4-0000-7000-8000-000000000004",
+      "aggregate_id": "019350a4-0000-7000-8000-000000000029",
+      "aggregate_type": "delivery",
+      "branch_id": "019350a4-0000-7000-8000-000000000002",
+      "data": {
+        "attempt": 1,
+        "delivery_id": "019350a4-0000-7000-8000-000000000029",
+        "order_id": "019350a4-0000-7000-8000-000000000001",
+        "reason": "El cliente no contesta",
+        "status": "failed"
+      },
+      "id": "019350a4-0000-7000-8000-000000000034",
+      "occurred_at": "2026-12-02T19:40:00Z",
+      "seq": 15,
+      "type": "delivery.failed",
+      "version": 1
+    }
+  },
+  {
+    "message": "delivery_event",
+    "payload": {
+      "actor_id": "019350a4-0000-7000-8000-000000000004",
+      "aggregate_id": "019350a4-0000-7000-8000-000000000035",
+      "aggregate_type": "delivery",
+      "branch_id": "019350a4-0000-7000-8000-000000000002",
+      "data": {
+        "attempt": 1,
+        "delivery_id": "019350a4-0000-7000-8000-000000000035",
+        "order_id": "019350a4-0000-7000-8000-000000000009",
+        "reason": "El cliente no contesta",
+        "status": "cancelled"
+      },
+      "id": "019350a4-0000-7000-8000-000000000036",
+      "occurred_at": "2026-12-02T19:40:00Z",
+      "seq": 44,
+      "type": "delivery.cancelled",
+      "version": 1
+    }
+  }
+]

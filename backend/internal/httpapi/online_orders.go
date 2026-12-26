@@ -94,16 +94,21 @@ type onlineOrderJSON struct {
 
 // toOnlineOrderJSON convierte la orden a la forma del contrato.
 func toOnlineOrderJSON(o ordering.Order) onlineOrderJSON {
-	out := onlineOrderJSON{Folio: o.Folio, Status: o.Status, ServiceMode: o.Mode, ScheduledFor: o.ScheduledFor, Payment: o.Payment,
+	return onlineOrderJSON{Folio: o.Folio, Status: o.Status, ServiceMode: o.Mode, ScheduledFor: o.ScheduledFor, Payment: o.Payment,
 		Notes: o.Notes, Currency: o.Currency, ItemsTotalCents: o.ItemsTotalCents, DeliveryFeeCents: o.DeliveryFeeCents,
-		TotalCents: o.TotalCents, CreatedAt: o.CreatedAt, Items: make([]onlineOrderItemJSON, 0, len(o.Items))}
-	for _, it := range o.Items {
+		TotalCents: o.TotalCents, CreatedAt: o.CreatedAt, Items: toOnlineOrderItemsJSON(o.Items)}
+}
+
+// toOnlineOrderItemsJSON convierte los artículos de una orden. La usan la respuesta del cliente y el pedido que ve el personal.
+func toOnlineOrderItemsJSON(items []ordering.OrderItem) []onlineOrderItemJSON {
+	out := make([]onlineOrderItemJSON, 0, len(items))
+	for _, it := range items {
 		ij := onlineOrderItemJSON{ProductName: it.ProductName, VariantName: it.VariantName, Quantity: it.Quantity, UnitPriceCents: it.UnitPriceCents,
 			LineTotalCents: it.LineTotalCents, Notes: it.Notes, Options: make([]onlineOrderOptionJSON, 0, len(it.Options))}
 		for _, opt := range it.Options {
 			ij.Options = append(ij.Options, onlineOrderOptionJSON(opt)) // Los dos structs tienen los mismos campos: se convierte directo.
 		}
-		out.Items = append(out.Items, ij)
+		out = append(out, ij)
 	}
 	return out
 }

@@ -1,0 +1,35 @@
+{
+  "method": "POST",
+  "path": "/v1/branches/{branch_id}/orders/{order_id}/confirm",
+  "status": 200,
+  "content_type": "application/json; charset=utf-8",
+  "body": {
+    "available_actions": [
+      {
+        "action": "change_promised_time",
+        "requires_approval": null
+      },
+      {
+        "action": "release",
+        "requires_approval": "prepare_before_transfer_confirmed"
+      },
+      {
+        "action": "cancel",
+        "requires_approval": null
+      }
+    ],
+    "balance_cents": 11900,
+    "delivery_status": "pending",
+    "folio": "CEN-20261202-001",
+    "held": true,
+    "id": "019350a4-0000-7000-8000-000000000001",
+    "kitchen_status": "draft",
+    "promised": {
+      "from": "2026-12-02T19:40:00Z",
+      "to": "2026-12-02T19:40:00Z"
+    },
+    "refund_cents": 0,
+    "revision": 2,
+    "status": "open"
+  }
+}

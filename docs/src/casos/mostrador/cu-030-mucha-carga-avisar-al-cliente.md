@@ -23,6 +23,12 @@ aviso** son uno de los problemas que se repiten.
 - Cancelar porque el cliente no esperó no pide autorización si aún no se preparó; si ya se preparó, sí (CU-024).
 - Si el cliente ya transfirió, la cancelación deja pendiente la devolución y aparece en el corte.
 
+## Qué existe hoy
+
+La API cambia la hora estimada (un rango de hasta 3 horas), guarda la anterior y la nueva en la bitácora, y cancela con motivo: con autorización si ya se preparó, y con la
+devolución pendiente si ya se había pagado (1.5.2, [ADR-0035](../../adr/0035-estados-del-pedido-pagos-y-bitacora.md)). El cliente ve la hora nueva en su
+seguimiento. Faltan el mensaje, la marca «Avisar al cliente» y «Retrasado» (1.5.3).
+
 ## Qué puede salir mal
 
 - La hora estimada se cambió pero no se avisó: el panel marca la orden «Avisar al cliente» hasta que se mande el

@@ -1,7 +1,7 @@
 # CU-003 · Seguir el pedido y recibir avisos
 
 - **Rol:** Cliente · **Canal / modalidad:** web y WhatsApp / recoger y domicilio · **Sprint:** 1.4 y 1.5 · **Estado:** Validado con El
-  Machín; la página, implementada en la 1.4.6 (los estados de cocina y reparto, en la 1.5.2)
+  Machín; la página, implementada en la 1.4.6 y completa desde la 1.5.2; los mensajes de WhatsApp, en la 1.5.3
 
 ## Situación
 
@@ -39,7 +39,11 @@ recoger o cuando se va a tardar. Con Umami, la página de seguimiento y los mens
 - La página cambia sola en cuanto cambia el pedido (desde la 1.5.1, [ADR-0034](../../adr/0034-tiempo-real-eventos-y-reconexion.md)). Si
   la red no deja abrir esa conexión, pregunta cada 15 segundos mientras está a la vista, o cada minuto si el pedido es para otro
   día.
-- **Hoy** el paso «Recibido» es el único con hora, y no hay hora estimada (P-114).
+- **La hora estimada** se ve desde que el restaurante confirma, con el día si no es hoy. Mientras espera la transferencia no se enseña, y si
+  ya pasó, dice «La hora estimada era…»: la página no promete algo falso ni inventa por qué.
+- **Lo que falta pagar** lo dice el servidor. Quien transfiere al recibir su pedido ve la cuenta hasta que se confirma su pago, también ya
+  entregado; con todo pagado dice «Ya está pagado».
+- **El motivo** de un rechazo o una cancelación se ve como lo escribió el restaurante. El de una entrega que falló, no.
 
 ## Qué puede salir mal
 
@@ -56,5 +60,6 @@ recoger o cuando se va a tardar. Con Umami, la página de seguimiento y los mens
 - `httpapi/tracking_test.go` y `store/tracking_test.go`: el enlace con PostgreSQL real, qué no trae, cuándo sale la cuenta y
   cuándo vence.
 - `TrackingPage.test.tsx` y `describe.test.ts`: cada estado en palabras, en las dos modalidades, y la respuesta atrasada.
+- `transitions_test.go` (`TestOrdersFromStartToEnd`): qué ve el cliente y qué debe después de cada paso.
 - `live.test.tsx`: con conexión en vivo no pregunta; sin ella, sí.
 - `realtime_test.go` (`TestCustomerOnlyHearsAboutTheirOwnOrder`): al cliente solo le llega lo de su pedido.

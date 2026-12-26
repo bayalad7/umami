@@ -1,0 +1,15 @@
+{
+  "method": "POST",
+  "path": "/v1/branches/{branch_id}/orders/{order_id}/start-preparing",
+  "status": 409,
+  "content_type": "application/problem+json",
+  "body": {
+    "code": "INVALID_STATE_TRANSITION",
+    "detail": "Este pedido ya cambió o todavía no está listo para esto. Actualízalo para ver cómo va.",
+    "instance": "/v1/branches/019350a4-0000-7000-8000-000000000001/orders/019350a4-0000-7000-8000-000000000002/start-preparing",
+    "request_id": "req_test",
+    "status": 409,
+    "title": "La acción no se puede hacer en el estado actual",
+    "type": "/problems/invalid-state-transition"
+  }
+}

@@ -45,6 +45,8 @@ en `localStorage`.
 - **La API nunca borra llaves:** una respuesta 5xx deja la llave `failed` y el reintento la vuelve a tomar
   (`INSERT … ON CONFLICT DO UPDATE`), igual que una caducada o una abandonada. Borrar las viejas queda para el trabajo
   diario de River (P-068).
+- **Un `403` tampoco gasta la llave** (desde la 1.5.2, [ADR-0035 §5](0035-estados-del-pedido-pagos-y-bitacora.md)): la petición no hizo nada, y se
+  repite igual, con la misma llave, cuando ya trae la autorización del administrador.
 - **Limitación aceptada (decisión de Benjamín):** la llave se guarda en una transacción aparte de la acción. Si el
   servidor se cae entre las dos, la llave queda «en curso»: durante 60 segundos el reintento recibe `409` con
   `Retry-After`, y después la acción vuelve a correr. Meterla en la transacción de cada acción complicaría todos los

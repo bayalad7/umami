@@ -33,6 +33,12 @@ lugar y cada uno sabe cuáles son de sus clientes.
 - «Quién atendió» reemplaza a los «grupos» de la app provisional: sirve para saber de quién es el cliente, no para
   repartir el dinero.
 
+## Qué existe hoy
+
+La API confirma y rechaza (1.5.2, [ADR-0035](../../adr/0035-estados-del-pedido-pagos-y-bitacora.md)): exige la hora estimada o el motivo, guarda quién
+atendió y deja pasar a una sola persona (`TestOnlyOneOfManyPeopleConfirms`). Un pedido con el envío por confirmar solo se puede rechazar hasta
+la 1.5.5. Faltan el panel, el aviso sonoro y el mensaje al cliente (1.5.3).
+
 ## Qué puede salir mal
 
 - Dos personas tocan «Confirmar» al mismo tiempo: solo una lo logra; la otra ve «Este pedido ya lo confirmó otra

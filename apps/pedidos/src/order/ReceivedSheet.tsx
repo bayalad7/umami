@@ -14,15 +14,15 @@ import type { UmamiClient } from '@umami/api-client';
 import { Button, Card, Notice, Sheet, StatusBadge, SumRow } from '@umami/ui';
 
 import { isFinal, isNotFound } from '../tracking/api';
-import {
-  STATUS_VIEW,
-  modeName,
-  orderMessage,
-  questionMessage,
-  statusMessage,
-} from '../tracking/describe';
+import { STATUS_VIEW, isOff, modeName, orderMessage, questionMessage } from '../tracking/describe';
 import { useTracking } from '../tracking/live';
-import { OrderSummary, StaleNotice, TransferDetails, WhatsappButton } from '../tracking/parts';
+import {
+  OrderSummary,
+  StaleNotice,
+  StatusText,
+  TransferDetails,
+  WhatsappButton,
+} from '../tracking/parts';
 import { RetryButton } from './checkout-parts';
 import { paymentName } from './checkout';
 import type { ReceivedOrder } from './sending';
@@ -91,10 +91,12 @@ export function ReceivedSheet({ api, received, onClose, onFollow }: ReceivedShee
       </Card>
       {/* Sin respuesta todavía se dice lo mismo que en `received`: el pedido llegó y falta que lo confirmen. */}
       {!isGone && (
-        <Notice tone={tracking !== undefined && isFinal(tracking.status) ? 'warning' : 'info'}>
-          {tracking === undefined
-            ? 'El restaurante va a confirmar tu pedido.'
-            : statusMessage(tracking)}
+        <Notice tone={tracking !== undefined && isOff(tracking.status) ? 'warning' : 'info'}>
+          {tracking === undefined ? (
+            'El restaurante va a confirmar tu pedido.'
+          ) : (
+            <StatusText tracking={tracking} />
+          )}
         </Notice>
       )}
       {tracking !== undefined && result.isError && (

@@ -51,9 +51,19 @@ func (h *handlers) requirePermission(p identity.Permission, next http.HandlerFun
 			writeProblem(w, r, h.logger, Problem{Status: http.StatusForbidden, Code: CodeForbidden, Title: "No permitido",
 				Detail: "Tu rol en esta sucursal no permite esta acción."})
 		default:
-			next(w, r)
+			next(w, r.WithContext(context.WithValue(r.Context(), accessKey{}, acc)))
 		}
 	}
+}
+
+// accessKey es la llave del contexto para los permisos de la persona, que requirePermission ya leyó.
+type accessKey struct{}
+
+// canIn devuelve la función que dice si la persona tiene un permiso en esa sucursal, con los permisos que ya leyó requirePermission:
+// quien arma la lista de lo que puede hacer no los vuelve a pedir a la base. Sin ese middleware no permite nada.
+func canIn(r *http.Request, branchID uuid.UUID) func(identity.Permission) bool {
+	acc, _ := r.Context().Value(accessKey{}).(identity.Access) // El Access vacío no da ningún permiso.
+	return func(p identity.Permission) bool { return acc.Can(branchID, p) }
 }
 
 // requireCompanyPermission es el middleware de las rutas con permiso que son de la empresa y no llevan {branch_id}

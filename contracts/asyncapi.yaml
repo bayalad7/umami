@@ -7,7 +7,7 @@ asyncapi: 3.1.0
 
 info:
   title: Eventos en tiempo real de Umami
-  version: 0.3.0
+  version: 0.4.0
   description: |
     Cada sucursal tiene canales por rol. El backend publica un evento cuando cambia algo (un artículo enviado a cocina,
     un pedido en línea nuevo, un pago confirmado) y las apps se suscriben a los canales que su rol permite.
@@ -135,7 +135,7 @@ channels:
   orders:
     address: 'branch.{branch_id}.orders'
     description: |
-      El panel de pedidos (CU-004): pedidos nuevos, sin atender, retrasados y entregas. Es para **cualquier persona con el
+      El panel de pedidos (CU-004): pedidos nuevos, sin atender, retrasados, sus pagos y sus entregas. Es para **cualquier persona con el
       permiso «Atender pedidos»**, sea cual sea su rol, por eso es un canal aparte del de caja.
     parameters:
       branch_id:
@@ -143,6 +143,8 @@ channels:
     messages:
       orderEvent:
         $ref: '#/components/messages/OrderEvent'
+      paymentEvent:
+        $ref: '#/components/messages/PaymentEvent'
       deliveryEvent:
         $ref: '#/components/messages/DeliveryEvent'
 
@@ -270,6 +272,7 @@ operations:
     x-subscribers: ['permiso «Atender pedidos»', ADM]
     messages:
       - $ref: '#/channels/orders/messages/orderEvent'
+      - $ref: '#/channels/orders/messages/paymentEvent'
       - $ref: '#/channels/orders/messages/deliveryEvent'
   sendUserEvents:
     action: send
@@ -910,13 +913,14 @@ components:
           $ref: 'openapi.yaml#/components/schemas/Uuid'
     PaymentEventData:
       type: object
-      required: [payment_id, check_id, order_id, status, kind]
+      required: [payment_id, order_id, status, kind]
       additionalProperties: false
       properties:
         payment_id:
           $ref: 'openapi.yaml#/components/schemas/Uuid'
         check_id:
           $ref: 'openapi.yaml#/components/schemas/Uuid'
+          description: La cuenta que se paga. No viene en los pedidos en línea mientras no existan las cuentas (2.4).
         order_id:
           $ref: 'openapi.yaml#/components/schemas/Uuid'
         status:
@@ -1015,6 +1019,10 @@ components:
                 - order.confirmed
                 - order.rejected
                 - order.released
+                - order.preparing
+                - order.ready
+                - order.reverted
+                - order.delivered
                 - order.held
                 - order.cancelled
                 - order.closed
@@ -1098,6 +1106,7 @@ components:
               enum:
                 - payment.registered
                 - payment.confirmed
+                - payment.not_arrived
                 - payment.cancelled
                 - payment.voided
                 - payment.refund_registered

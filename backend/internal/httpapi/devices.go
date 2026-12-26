@@ -147,22 +147,16 @@ type pinResetRequest struct {
 // codificada: las listas de esta sesión son cortas (dispositivos y personal de una sucursal) y se leen completas; si
 // algún día crecen, el cursor pasa a ser por llave sin cambiar el contrato. Devuelve false si respondió un error.
 func paginate[T any](h *handlers, w http.ResponseWriter, r *http.Request, items []T) (listJSON[T], bool) {
-	limit := 25
-	if v := r.URL.Query().Get("limit"); v != "" {
-		n, err := strconv.Atoi(v)
-		if err != nil || n < 1 || n > 100 {
-			h.badRequest(w, r, FieldError{Pointer: "limit", Code: CodeValidationFailed, Message: "limit va de 1 a 100."})
-			return listJSON[T]{}, false
-		}
-		limit = n
+	limit, ok := h.pageLimit(w, r)
+	if !ok {
+		return listJSON[T]{}, false
 	}
 	start := 0
 	if c := r.URL.Query().Get("cursor"); c != "" {
 		raw, err := base64.RawURLEncoding.DecodeString(c)
 		n, convErr := strconv.Atoi(strings.TrimPrefix(string(raw), "o:"))
 		if err != nil || convErr != nil || !strings.HasPrefix(string(raw), "o:") || n < 0 || n > len(items) {
-			writeProblem(w, r, h.logger, Problem{Status: http.StatusBadRequest, Code: "INVALID_CURSOR", Title: "Cursor inválido",
-				Detail: "El cursor no es válido o caducó: pide la lista desde el principio."})
+			h.invalidCursor(w, r)
 			return listJSON[T]{}, false
 		}
 		start = n
@@ -174,6 +168,26 @@ func paginate[T any](h *handlers, w http.ResponseWriter, r *http.Request, items 
 		out.Page = pageJSON{NextCursor: &next, HasMore: true}
 	}
 	return out, true
+}
+
+// pageLimit lee ?limit= (de 1 a 100; 25 si no viene). Devuelve false si respondió un error.
+func (h *handlers) pageLimit(w http.ResponseWriter, r *http.Request) (int, bool) {
+	v := r.URL.Query().Get("limit")
+	if v == "" {
+		return 25, true
+	}
+	n, err := strconv.Atoi(v)
+	if err != nil || n < 1 || n > 100 {
+		h.badRequest(w, r, FieldError{Pointer: "limit", Code: CodeValidationFailed, Message: "limit va de 1 a 100."})
+		return 0, false
+	}
+	return n, true
+}
+
+// invalidCursor responde 400 INVALID_CURSOR.
+func (h *handlers) invalidCursor(w http.ResponseWriter, r *http.Request) {
+	writeProblem(w, r, h.logger, Problem{Status: http.StatusBadRequest, Code: CodeInvalidCursor, Title: "Cursor inválido",
+		Detail: "El cursor no es válido o caducó: pide la lista desde el principio."})
 }
 
 // ---------------------------------------------------------------------------------------------------------------

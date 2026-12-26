@@ -69,8 +69,7 @@ func (q *Queries) GetTrackedBranch(ctx context.Context, arg GetTrackedBranchPara
 }
 
 const getTrackedOrder = `-- name: GetTrackedOrder :one
-SELECT folio, status, version, service_mode, delivery_date, scheduled_for, payment_method, payment_timing, currency,
-  items_total_cents, delivery_fee_cents, total_cents, created_at
+SELECT delivery_date, scheduled_for, currency, total_cents, created_at
 FROM orders
 WHERE company_id = $1 AND branch_id = $2 AND id = $3
 `
@@ -82,37 +81,22 @@ type GetTrackedOrderParams struct {
 }
 
 type GetTrackedOrderRow struct {
-	Folio            string
-	Status           string
-	Version          int32
-	ServiceMode      string
-	DeliveryDate     pgtype.Date
-	ScheduledFor     pgtype.Timestamptz
-	PaymentMethod    pgtype.Text
-	PaymentTiming    pgtype.Text
-	Currency         string
-	ItemsTotalCents  int64
-	DeliveryFeeCents pgtype.Int8
-	TotalCents       int64
-	CreatedAt        pgtype.Timestamptz
+	DeliveryDate pgtype.Date
+	ScheduledFor pgtype.Timestamptz
+	Currency     string
+	TotalCents   int64
+	CreatedAt    pgtype.Timestamptz
 }
 
-// La orden sin los datos de la persona: nombre, teléfono, domicilio y notas no se leen.
+// Lo que el cliente ve de su orden además de cómo va (ListOrderProgress). Sin los datos de la persona: nombre, teléfono, domicilio
+// y notas no se leen.
 func (q *Queries) GetTrackedOrder(ctx context.Context, arg GetTrackedOrderParams) (GetTrackedOrderRow, error) {
 	row := q.db.QueryRow(ctx, getTrackedOrder, arg.CompanyID, arg.BranchID, arg.ID)
 	var i GetTrackedOrderRow
 	err := row.Scan(
-		&i.Folio,
-		&i.Status,
-		&i.Version,
-		&i.ServiceMode,
 		&i.DeliveryDate,
 		&i.ScheduledFor,
-		&i.PaymentMethod,
-		&i.PaymentTiming,
 		&i.Currency,
-		&i.ItemsTotalCents,
-		&i.DeliveryFeeCents,
 		&i.TotalCents,
 		&i.CreatedAt,
 	)

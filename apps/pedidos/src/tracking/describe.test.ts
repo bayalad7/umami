@@ -2,7 +2,7 @@
 
 import { describe, expect, it } from 'vitest';
 
-import { savedTracking } from '../test/fixtures';
+import { savedOnTheWay, savedRejected, savedTracking } from '../test/fixtures';
 import {
   TRACKING_LATER_REFRESH_MS,
   TRACKING_REFRESH_MS,
@@ -15,9 +15,10 @@ import {
   describeItem,
   momentText,
   orderMessage,
+  promiseText,
   statusMessage,
   stepsOf,
-  totalLabel,
+  totalOf,
   whatsappLink,
   whenOf,
 } from './describe';
@@ -39,7 +40,12 @@ describe('cada cuánto se pregunta', () => {
     ['es para otro día', { delivery_date: '2026-12-03' }, TRACKING_LATER_REFRESH_MS],
     // Las 23:30 del día 2 en la sucursal ya son el día 3 en UTC: manda la zona de la sucursal.
     ['«hoy» es el de la sucursal', { now: '2026-12-03T05:30:00Z' }, TRACKING_REFRESH_MS],
-    ['ya se entregó', { status: 'delivered' }, false],
+    ['ya se entregó y se pagó', { status: 'delivered', due_cents: 0 }, false],
+    [
+      'se entregó y falta la transferencia',
+      { status: 'delivered', due_cents: 5000 },
+      TRACKING_REFRESH_MS,
+    ],
     ['lo rechazaron', { status: 'rejected' }, false],
     ['se canceló', { status: 'cancelled' }, false],
   ])('%s', (_, change, expected) => {
@@ -48,8 +54,8 @@ describe('cada cuánto se pregunta', () => {
 });
 
 describe('qué se dice de cada estado', () => {
-  const priced = { delivery_fee_cents: 6000 };
-  const pickup = { service_mode: 'pickup' as const, delivery_fee_cents: 0 };
+  const priced = { delivery_fee_cents: 6000, total_cents: 19000, due_cents: 19000 };
+  const pickup = { service_mode: 'pickup' as const, delivery_fee_cents: 0, due_cents: 13000 };
   it.each<[TrackingStatus, Partial<Tracking>, string, number]>([
     ['received', {}, 'El restaurante va a confirmar tu pedido.', 1],
     ['confirmed', {}, 'Tu pedido ya está confirmado.', 1],
@@ -75,11 +81,14 @@ describe('qué se dice de cada estado', () => {
       status: 'awaiting_transfer',
       delivery_fee_cents: 6000,
       total_cents: 71000,
+      due_cents: 71000,
     });
     expect(statusMessage(tracking)).toBe(
       'Tu pedido espera tu transferencia de $710.00. En cuanto la veamos, lo preparamos.',
     );
-    expect(statusMessage({ ...tracking, delivery_fee_cents: null })).not.toContain('$');
+    expect(statusMessage({ ...tracking, delivery_fee_cents: null, due_cents: null })).not.toContain(
+      '$',
+    );
   });
 
   it('rechazado o cancelado no enseña pasos, y a quien paga por transferencia le dice qué hacer', () => {
@@ -96,18 +105,91 @@ describe('qué se dice de cada estado', () => {
     expect(stepsOf(order(pickup))[2]?.label).toBe('Listo para recoger');
   });
 
-  it.each<[Partial<Tracking>, string]>([
-    [{}, 'Total sin el envío'],
-    [{ ...priced }, 'Total a transferir'],
-    [{ ...priced, status: 'preparing' }, 'Total'],
-    [{ status: 'cancelled' }, 'Total'],
-    [{ ...priced, payment: { method: 'cash', timing: 'on_receipt' } }, 'Total a pagar al recibir'],
+  it('cada paso hecho lleva su hora, y los que faltan no', () => {
+    const steps = {
+      ...savedTracking.steps,
+      confirmed_at: '2026-12-02T19:41:00Z',
+      preparing_at: '2026-12-02T19:45:00Z',
+      ready_at: '2026-12-02T20:01:00Z',
+      out_at: '2026-12-02T20:05:00Z',
+    };
+    const times = (change: Partial<Tracking>) =>
+      stepsOf(order({ steps, ...change })).map((s) => s.time);
+    expect(times({ status: 'on_the_way' })).toEqual(['13:40', '13:45', '14:05', null]);
+    expect(times({ ...pickup, status: 'ready_for_pickup' })).toEqual([
+      '13:40',
+      '13:45',
+      '14:01',
+      null,
+    ]);
+    // Listo, pero todavía no sale: «En camino» sigue pendiente.
+    expect(times({ status: 'ready_awaiting_courier' })).toEqual(['13:40', '13:45', null, null]);
+  });
+
+  const cash = { payment: { method: 'cash', timing: 'on_receipt' } } as const;
+  const later = { payment: { method: 'transfer', timing: 'on_receipt' } } as const;
+  it.each<[string, Partial<Tracking>, string, number, boolean]>([
+    ['sin saber el envío', {}, 'Total sin el envío', 13000, false],
+    ['por adelantado', priced, 'Total a transferir', 19000, false],
     [
-      { ...pickup, status: 'preparing', payment: { method: 'cash', timing: 'on_receipt' } },
-      'Total a pagar al recoger',
+      'en marcha sin haber pagado',
+      { ...priced, status: 'preparing' },
+      'Total a transferir',
+      19000,
+      false,
     ],
-  ])('el total se llama según lo que falta pagar (%j)', (change, label) => {
-    expect(totalLabel(order(change))).toBe(label);
+    ['ya pagado', { ...priced, status: 'preparing', due_cents: 0 }, 'Total', 19000, true],
+    ['cancelado', { ...priced, status: 'cancelled', due_cents: 0 }, 'Total', 19000, false],
+    ['en efectivo a domicilio', { ...priced, ...cash }, 'Total a pagar al recibir', 19000, false],
+    ['en efectivo al recoger', { ...pickup, ...cash }, 'Total a pagar al recoger', 13000, false],
+    [
+      'entregado sin transferir',
+      { ...priced, ...later, status: 'delivered' },
+      'Te falta pagar',
+      19000,
+      false,
+    ],
+  ])('el total dice lo que falta pagar: %s', (_, change, label, cents, isPaid) => {
+    expect(totalOf(order(change))).toEqual({ label, cents, isPaid });
+  });
+});
+
+describe('la hora estimada', () => {
+  const promised = { from: '2026-12-02T20:00:00Z', to: '2026-12-02T20:10:00Z' };
+  const tomorrow = { from: '2026-12-03T19:30:00Z', to: '2026-12-03T19:40:00Z' };
+  const pickup = { service_mode: 'pickup' } as const;
+  it.each<[TrackingStatus, Partial<Tracking>, boolean, string | null]>([
+    ['confirmed', {}, false, 'Llega entre 14:00 y 14:10.'],
+    ['on_the_way', {}, false, 'Llega entre 14:00 y 14:10.'],
+    ['preparing', pickup, false, 'Estará listo entre 14:00 y 14:10.'],
+    [
+      'confirmed',
+      { promised: tomorrow },
+      false,
+      'Llega el jueves 3 de diciembre entre 13:30 y 13:40.',
+    ],
+    [
+      'confirmed',
+      { promised: { ...promised, to: promised.from } },
+      false,
+      'Llega cerca de las 14:00.',
+    ],
+    ['on_the_way', {}, true, 'La hora estimada era entre 14:00 y 14:10.'],
+    ['confirmed', { promised: null }, false, null],
+    ['awaiting_transfer', {}, false, null],
+    ['ready_for_pickup', pickup, false, null],
+    ['delivered', {}, true, null],
+    ['cancelled', {}, false, null],
+  ])('%s %j, pasada: %s', (status, change, isPast, text) => {
+    expect(promiseText(order({ promised, ...change, status }), isPast)).toBe(text);
+  });
+
+  it('los pedidos guardados del servidor traen lo que la página enseña', () => {
+    expect(promiseText(savedOnTheWay, false)).toBe('Llega cerca de las 13:40.');
+    expect(stepsOf(savedOnTheWay).map((s) => s.time)).toEqual(['13:40', '13:40', '13:40', null]);
+    expect(totalOf(savedOnTheWay)).toEqual({ label: 'Total', cents: 11900, isPaid: true });
+    expect(savedRejected.reason).toBe('El cliente no contesta');
+    expect(totalOf(savedRejected).isPaid).toBe(false);
   });
 });
 

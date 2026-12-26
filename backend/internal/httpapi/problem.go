@@ -5,6 +5,8 @@ import (
 	"log/slog"      // Registro estructurado.
 	"net/http"      // Códigos y tipos HTTP.
 	"strings"       // strings.ToLower y ReplaceAll para armar el «type» del problema.
+
+	"github.com/bayalad7/umami/backend/internal/identity"
 )
 
 // ErrorCode es el código estable de un error, el mismo de ErrorCode en contracts/openapi.yaml.
@@ -65,6 +67,11 @@ const (
 	CodeDeliveryFeeChanged    ErrorCode = "DELIVERY_FEE_CHANGED"
 	CodeRainRateNotConfigured ErrorCode = "RAIN_RATE_NOT_CONFIGURED"
 	CodeBandsNotAscending     ErrorCode = "BANDS_NOT_ASCENDING"
+	// Desde la 1.5.2 (atender los pedidos, ADR-0035).
+	CodeAuthorizationRequired ErrorCode = "AUTHORIZATION_REQUIRED"
+	CodeOrderHeld             ErrorCode = "ORDER_HELD"
+	CodeDeliveryFeePending    ErrorCode = "DELIVERY_FEE_PENDING"
+	CodeInvalidCursor         ErrorCode = "INVALID_CURSOR"
 )
 
 // FieldError es un dato inválido de la petición (FieldError del contrato).
@@ -98,6 +105,8 @@ type Problem struct {
 	OrderSlots *orderSlotsJSON `json:"order_slots,omitempty"`
 	// DeliveryQuote es la cotización nueva del envío: con DELIVERY_FEE_CHANGED, o con PRICE_CHANGED si también cambió.
 	DeliveryQuote *deliveryQuoteJSON `json:"delivery_quote,omitempty"`
+	// RequiredRole es quién tiene que autorizar, con AUTHORIZATION_REQUIRED: siempre el administrador (CU-024).
+	RequiredRole identity.Role `json:"required_role,omitempty"`
 }
 
 // problemType arma el «type» del problema a partir del código: INVALID_CREDENTIALS se vuelve

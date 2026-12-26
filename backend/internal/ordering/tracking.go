@@ -4,8 +4,6 @@ import (
 	"errors" // Un error con nombre.
 	"time"   // El día de entrega y el vencimiento.
 
-	"uuid" // Ids.
-
 	"github.com/bayalad7/umami/backend/internal/businessday"
 	"github.com/bayalad7/umami/backend/internal/storefront"
 )
@@ -26,23 +24,18 @@ var (
 // la orden, su cocina y su entrega («La orden hacia el cliente» en estados.md).
 type TrackingStatus string
 
-// Lo que ve el cliente hoy. En preparación, listo y en camino salen de la cocina y de la entrega, y llegan en la 1.5.2.
+// Lo que ve el cliente: los diez estados del contrato.
 const (
-	TrackReceived         TrackingStatus = "received"
-	TrackRejected         TrackingStatus = "rejected"
-	TrackAwaitingTransfer TrackingStatus = "awaiting_transfer"
-	TrackConfirmed        TrackingStatus = "confirmed"
-	TrackDelivered        TrackingStatus = "delivered"
-	TrackCancelled        TrackingStatus = "cancelled"
-)
-
-// Los estados de una orden después de recibida (estados.md §Orden). Las transiciones llegan en la 1.5.2; aquí ya se
-// traducen, para que la página los entienda en cuanto existan.
-const (
-	Open      Status = "open"
-	Closed    Status = "closed"
-	Rejected  Status = "rejected"
-	Cancelled Status = "cancelled"
+	TrackReceived             TrackingStatus = "received"
+	TrackRejected             TrackingStatus = "rejected"
+	TrackAwaitingTransfer     TrackingStatus = "awaiting_transfer"
+	TrackConfirmed            TrackingStatus = "confirmed"
+	TrackPreparing            TrackingStatus = "preparing"
+	TrackReadyForPickup       TrackingStatus = "ready_for_pickup"
+	TrackReadyAwaitingCourier TrackingStatus = "ready_awaiting_courier"
+	TrackOnTheWay             TrackingStatus = "on_the_way"
+	TrackDelivered            TrackingStatus = "delivered"
+	TrackCancelled            TrackingStatus = "cancelled"
 )
 
 // TrackedBranch es la sucursal que prepara el pedido, como la ve el cliente.
@@ -56,57 +49,29 @@ type TrackedBranch struct {
 	DayStart       time.Duration
 }
 
-// Tracking es un pedido con lo que necesita su página de seguimiento. Order no trae las notas del cliente.
+// Tracking es un pedido con lo que necesita su página de seguimiento. Los ids, quién lo atendió y el motivo de una entrega
+// fallida vienen en Progress para el servidor: el cliente no los ve. Tampoco trae las notas.
 type Tracking struct {
-	Order
-	// CompanyID, BranchID y OrderID dicen cuál es. Son para el servidor: el cliente no los ve.
-	CompanyID, BranchID, OrderID uuid.UUID
-	DeliveryDate                 time.Time
-	// Revision sube con cada cambio de la orden: la pantalla descarta una respuesta más vieja que la que enseña.
-	Revision int
-	Brand    storefront.Brand
-	Branch   TrackedBranch
+	Progress
+	DeliveryDate time.Time
+	ScheduledFor *time.Time
+	Currency     string
+	TotalCents   int64
+	CreatedAt    time.Time
+	Items        []OrderItem
+	Brand        storefront.Brand
+	Branch       TrackedBranch
 	// Account es la cuenta vigente de la sucursal; nil si no ha puesto ninguna. Lo que ve el cliente es TransferAccount().
 	Account *TransferAccount
-}
-
-// CustomerStatus traduce el estado de la orden a lo que ve el cliente.
-//
-// Una orden abierta que se paga por adelantado espera su transferencia: todavía no hay forma de registrar un pago (llega
-// en la 1.5.2), y decir «confirmado» sería asegurar que el dinero ya llegó.
-func (t Tracking) CustomerStatus() TrackingStatus {
-	switch t.Status {
-	case Open:
-		if t.Payment.Timing == Prepay {
-			return TrackAwaitingTransfer
-		}
-		return TrackConfirmed
-	case Closed:
-		return TrackDelivered
-	case Rejected:
-		return TrackRejected
-	case Cancelled:
-		return TrackCancelled
-	default:
-		return TrackReceived
-	}
 }
 
 // TransferAccount es la cuenta que se le enseña al cliente: solo si paga por transferencia y todavía le toca pagar. nil si
 // no. A quien ya le rechazaron el pedido no se le enseña a dónde mandar dinero.
 func (t Tracking) TransferAccount() *TransferAccount {
-	if t.Payment.Method != Transfer {
+	if t.Payment.Method != Transfer || t.Status == Closed || t.BalanceCents() == 0 {
 		return nil
 	}
-	switch t.CustomerStatus() {
-	case TrackReceived, TrackAwaitingTransfer:
-		return t.Account
-	case TrackConfirmed:
-		if t.Payment.Timing == OnReceipt {
-			return t.Account
-		}
-	}
-	return nil
+	return t.Account
 }
 
 // Expired dice si el enlace ya venció: TrackingDays días de operación después del de entrega.

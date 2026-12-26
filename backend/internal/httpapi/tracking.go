@@ -68,6 +68,10 @@ type orderTrackingJSON struct {
 	DeliveryFeeCents *int64                    `json:"delivery_fee_cents"`
 	TotalCents       int64                     `json:"total_cents"`
 	Items            []trackedItemJSON         `json:"items"`
+	Promised         *timeRangeJSON            `json:"promised"`
+	DueCents         *int64                    `json:"due_cents"`
+	Reason           *string                   `json:"reason"`
+	Steps            orderStepsJSON            `json:"steps"`
 }
 
 // toOrderTrackingJSON convierte el pedido a la forma del contrato. Cada campo se escribe a mano, y no incrustando la orden,
@@ -79,7 +83,8 @@ func toOrderTrackingJSON(t ordering.Tracking, now time.Time) orderTrackingJSON {
 		Branch: trackedBranchJSON{Name: t.Branch.Name, Slug: t.Branch.Slug, Address: t.Branch.Address, Phone: t.Branch.Phone,
 			WhatsappPhone: t.Branch.WhatsappPhone},
 		Payment: t.Payment, TransferAccount: t.TransferAccount(), Currency: t.Currency, ItemsTotalCents: t.ItemsTotalCents,
-		DeliveryFeeCents: t.DeliveryFeeCents, TotalCents: t.TotalCents, Items: make([]trackedItemJSON, 0, len(t.Items))}
+		DeliveryFeeCents: t.DeliveryFeeCents, TotalCents: t.TotalCents, Items: make([]trackedItemJSON, 0, len(t.Items)),
+		Promised: toTimeRangeJSON(t.Promised), DueCents: t.DueCents(), Reason: t.Reason, Steps: toOrderStepsJSON(t.Steps)}
 	for _, it := range t.Items {
 		ij := trackedItemJSON{ProductName: it.ProductName, VariantName: it.VariantName, Quantity: it.Quantity,
 			LineTotalCents: it.LineTotalCents, Options: make([]onlineOrderOptionJSON, 0, len(it.Options))}

@@ -54,6 +54,7 @@ type handlers struct {
 	ordering    OnlineOrderingStore // Los pedidos en línea de cada sucursal (1.4.3, ADR-0030).
 	delivery    DeliveryStore       // El envío de cada sucursal (1.4.5, ADR-0032).
 	orders      *ordering.Service   // Crea las órdenes en línea (1.4.3).
+	staffOrders StaffOrderStore     // Ver y atender los pedidos (1.5.2, ADR-0035).
 	tracking    TrackingStore       // El seguimiento de un pedido por su enlace (1.4.6, ADR-0033).
 	realtime    *realtime.Hub       // Las conexiones de WebSocket (1.5.1, ADR-0034).
 	tickets     *auth.TicketService // Los boletos para abrirlas.

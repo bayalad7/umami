@@ -1579,7 +1579,17 @@ export interface paths {
             };
             cookie?: never;
         };
-        get?: never;
+        /**
+         * Los pedidos de la sucursal
+         * @description Permiso `ViewOrders` en la sucursal (CU-004). Para el panel de pedidos, del más nuevo al más viejo.
+         *
+         *     - **Sin `delivery_date`:** los que siguen vivos (`received` y `open`), sean para el día que sean. Un pedido para
+         *       mañana que nadie ha confirmado sale aquí.
+         *     - **Con `delivery_date`:** todos los que se entregan ese día de operación, en cualquier estado.
+         *
+         *     Trae datos personales del cliente: la respuesta no se guarda en caché (`Cache-Control: no-store`).
+         */
+        get: operations["listOrders"];
         put?: never;
         /**
          * Enviar un pedido desde la web
@@ -1621,6 +1631,497 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/branches/{branch_id}/orders/{order_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Sucursal. Todo lo que es de una sucursal (órdenes, caja, cocina) va bajo `/v1/branches/{branch_id}`. */
+                branch_id: components["parameters"]["BranchId"];
+                /** @description El pedido (no es el folio). Uno de otra sucursal responde `404`. */
+                order_id: components["parameters"]["OrderId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Un pedido completo
+         * @description Permiso `ViewOrders` en la sucursal (CU-004). El pedido con su cliente, su domicilio, sus pagos y lo que esta persona
+         *     puede hacer con él ahora (`available_actions`). No se guarda en caché (`Cache-Control: no-store`).
+         */
+        get: operations["getOrder"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/branches/{branch_id}/orders/{order_id}/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Sucursal. Todo lo que es de una sucursal (órdenes, caja, cocina) va bajo `/v1/branches/{branch_id}`. */
+                branch_id: components["parameters"]["BranchId"];
+                /** @description El pedido (no es el folio). Uno de otra sucursal responde `404`. */
+                order_id: components["parameters"]["OrderId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Confirmar un pedido
+         * @description Permiso `TakeOrders` en la sucursal (CU-004, O3 de `estados.md`): `received` → `open`. Guarda la hora estimada y a quien
+         *     confirma como «quién atendió». Si dos personas confirman a la vez, una lo logra y la otra recibe
+         *     `409 INVALID_STATE_TRANSITION`.
+         *
+         *     Si se paga por transferencia, registra el pago por confirmar. **Por adelantado**, el pedido queda retenido (`held`): sus
+         *     artículos no pasan a cocina hasta confirmar la transferencia o soltarlo (`release`).
+         *
+         *     A domicilio sin costo de envío no se confirma (`422 DELIVERY_FEE_PENDING`): el cliente no sabría cuánto va a pagar.
+         */
+        post: operations["confirmOrder"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/branches/{branch_id}/orders/{order_id}/reject": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Sucursal. Todo lo que es de una sucursal (órdenes, caja, cocina) va bajo `/v1/branches/{branch_id}`. */
+                branch_id: components["parameters"]["BranchId"];
+                /** @description El pedido (no es el folio). Uno de otra sucursal responde `404`. */
+                order_id: components["parameters"]["OrderId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Rechazar un pedido
+         * @description Permiso `TakeOrders` en la sucursal (CU-004, O4): `received` → `rejected`, final. **El cliente ve el motivo** en su
+         *     seguimiento. A domicilio, su entrega queda `cancelled`.
+         */
+        post: operations["rejectOrder"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/branches/{branch_id}/orders/{order_id}/promised-time": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Sucursal. Todo lo que es de una sucursal (órdenes, caja, cocina) va bajo `/v1/branches/{branch_id}`. */
+                branch_id: components["parameters"]["BranchId"];
+                /** @description El pedido (no es el folio). Uno de otra sucursal responde `404`. */
+                order_id: components["parameters"]["OrderId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cambiar la hora estimada
+         * @description Permiso `TakeOrders` en la sucursal (CU-030). Solo con el pedido `open` y sin entregar. No cambia el estado; el cliente ve la
+         *     hora nueva en su seguimiento y la bitácora guarda las dos.
+         */
+        post: operations["changePromisedTime"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/branches/{branch_id}/orders/{order_id}/release": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Sucursal. Todo lo que es de una sucursal (órdenes, caja, cocina) va bajo `/v1/branches/{branch_id}`. */
+                branch_id: components["parameters"]["BranchId"];
+                /** @description El pedido (no es el folio). Uno de otra sucursal responde `404`. */
+                order_id: components["parameters"]["OrderId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Preparar sin confirmar la transferencia
+         * @description Permiso `TakeOrders` en la sucursal (CU-031). Pide la autorización del administrador
+         *     (`prepare_before_transfer_confirmed`, con `subject` = esta orden). Los artículos pasan a la cocina y la transferencia sigue
+         *     por confirmar.
+         */
+        post: operations["releaseOrder"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/branches/{branch_id}/orders/{order_id}/start-preparing": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Sucursal. Todo lo que es de una sucursal (órdenes, caja, cocina) va bajo `/v1/branches/{branch_id}`. */
+                branch_id: components["parameters"]["BranchId"];
+                /** @description El pedido (no es el folio). Uno de otra sucursal responde `404`. */
+                order_id: components["parameters"]["OrderId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Empezar a preparar
+         * @description Permiso `TakeOrders` en la sucursal (CU-009). Pasa **todo el pedido** a `preparing`. Hasta que haya pantalla de cocina (2.3) lo
+         *     marca quien atiende. Un pedido retenido por su transferencia responde `409 ORDER_HELD`.
+         */
+        post: operations["startPreparingOrder"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/branches/{branch_id}/orders/{order_id}/ready": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Sucursal. Todo lo que es de una sucursal (órdenes, caja, cocina) va bajo `/v1/branches/{branch_id}`. */
+                branch_id: components["parameters"]["BranchId"];
+                /** @description El pedido (no es el folio). Uno de otra sucursal responde `404`. */
+                order_id: components["parameters"]["OrderId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Marcar listo
+         * @description Permiso `TakeOrders` en la sucursal (CU-009). Todo el pedido pasa de `preparing` a `ready`.
+         */
+        post: operations["markOrderReady"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/branches/{branch_id}/orders/{order_id}/back-to-preparing": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Sucursal. Todo lo que es de una sucursal (órdenes, caja, cocina) va bajo `/v1/branches/{branch_id}`. */
+                branch_id: components["parameters"]["BranchId"];
+                /** @description El pedido (no es el folio). Uno de otra sucursal responde `404`. */
+                order_id: components["parameters"]["OrderId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Regresar a preparación
+         * @description Permiso `TakeOrders` en la sucursal (CU-009): se marcó listo por error. No se puede si ya salió o ya se entregó.
+         */
+        post: operations["returnOrderToPreparing"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/branches/{branch_id}/orders/{order_id}/request-courier": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Sucursal. Todo lo que es de una sucursal (órdenes, caja, cocina) va bajo `/v1/branches/{branch_id}`. */
+                branch_id: components["parameters"]["BranchId"];
+                /** @description El pedido (no es el folio). Uno de otra sucursal responde `404`. */
+                order_id: components["parameters"]["OrderId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Pedir repartidor
+         * @description Permiso `DeliverOrders` en la sucursal (CU-017, E2 y E7): la entrega pasa de `pending` a `requested`. También después de una
+         *     que no se pudo hacer (`failed`), y cuenta como un intento nuevo. Se puede pedir antes de que el pedido esté listo. Solo
+         *     registra que se pidió: el mensaje lo manda la persona.
+         */
+        post: operations["requestCourier"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/branches/{branch_id}/orders/{order_id}/send-out": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Sucursal. Todo lo que es de una sucursal (órdenes, caja, cocina) va bajo `/v1/branches/{branch_id}`. */
+                branch_id: components["parameters"]["BranchId"];
+                /** @description El pedido (no es el folio). Uno de otra sucursal responde `404`. */
+                order_id: components["parameters"]["OrderId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Salió a entregar
+         * @description Permiso `DeliverOrders` en la sucursal (CU-017, CU-018, E3): la entrega pasa de `requested` a `out`. El pedido tiene que estar
+         *     `ready`.
+         *
+         *     **El dinero.** En efectivo, `cash_received` dice si el repartidor pagó el pedido (sin el envío, que cobra él): `true` lo
+         *     guarda como pago. Con `false`, o con una transferencia por adelantado sin confirmar, pide la autorización del administrador
+         *     (`dispatch_without_payment`). En un reintento con el pedido ya cobrado no hace falta.
+         */
+        post: operations["sendOrderOut"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/branches/{branch_id}/orders/{order_id}/deliver": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Sucursal. Todo lo que es de una sucursal (órdenes, caja, cocina) va bajo `/v1/branches/{branch_id}`. */
+                branch_id: components["parameters"]["BranchId"];
+                /** @description El pedido (no es el folio). Uno de otra sucursal responde `404`. */
+                order_id: components["parameters"]["OrderId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Entregado
+         * @description Permiso `DeliverOrders` en la sucursal. Para recoger, el pedido `ready` se le da al cliente (A7); a domicilio, la entrega pasa
+         *     de `out` a `delivered` (E4).
+         *
+         *     Para recoger y en efectivo, `cash_received` dice si se cobró: con `false` el pedido queda entregado y por cobrar, y se cobra
+         *     después con `cash-payment`. En los demás casos no se toma en cuenta. Entregado y cobrado, el pedido se cierra solo (O5).
+         */
+        post: operations["deliverOrder"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/branches/{branch_id}/orders/{order_id}/delivery-failed": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Sucursal. Todo lo que es de una sucursal (órdenes, caja, cocina) va bajo `/v1/branches/{branch_id}`. */
+                branch_id: components["parameters"]["BranchId"];
+                /** @description El pedido (no es el folio). Uno de otra sucursal responde `404`. */
+                order_id: components["parameters"]["OrderId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * No se pudo entregar
+         * @description Permiso `DeliverOrders` en la sucursal (CU-039, E5): la entrega pasa de `out` a `failed`, con motivo. El pedido sigue `open`
+         *     hasta volver a pedir repartidor o cancelarlo. El motivo es para el personal: el cliente no lo ve.
+         */
+        post: operations["failDelivery"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/branches/{branch_id}/orders/{order_id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Sucursal. Todo lo que es de una sucursal (órdenes, caja, cocina) va bajo `/v1/branches/{branch_id}`. */
+                branch_id: components["parameters"]["BranchId"];
+                /** @description El pedido (no es el folio). Uno de otra sucursal responde `404`. */
+                order_id: components["parameters"]["OrderId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cancelar un pedido
+         * @description Permiso `DeliverOrders` en la sucursal (CU-030, CU-031, O6): `open` → `cancelled`, final. **El cliente ve el motivo.**
+         *
+         *     Pide la autorización del administrador si ya se empezó a preparar (`cancel_prepared_item`) o si la entrega no se pudo hacer
+         *     (`void_failed_delivery`), con `subject` = esta orden. Con la entrega en camino no se puede: primero se marca que no se pudo
+         *     entregar.
+         *
+         *     Una transferencia por confirmar se cancela. Si ya se había recibido dinero, queda una **devolución pendiente**
+         *     (`refund_cents`).
+         */
+        post: operations["cancelOrder"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/branches/{branch_id}/orders/{order_id}/cash-payment": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Sucursal. Todo lo que es de una sucursal (órdenes, caja, cocina) va bajo `/v1/branches/{branch_id}`. */
+                branch_id: components["parameters"]["BranchId"];
+                /** @description El pedido (no es el folio). Uno de otra sucursal responde `404`. */
+                order_id: components["parameters"]["OrderId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cobrar el efectivo que faltaba
+         * @description Permiso `DeliverOrders` en la sucursal. Para un pedido en efectivo que ya salió o se entregó sin cobrar: guarda como recibido
+         *     todo lo que falta (`balance_cents`). El cambio, la propina y los pagos parciales llegan con la caja (2.4).
+         */
+        post: operations["collectCash"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/branches/{branch_id}/orders/{order_id}/transfer/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Sucursal. Todo lo que es de una sucursal (órdenes, caja, cocina) va bajo `/v1/branches/{branch_id}`. */
+                branch_id: components["parameters"]["BranchId"];
+                /** @description El pedido (no es el folio). Uno de otra sucursal responde `404`. */
+                order_id: components["parameters"]["OrderId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Confirmar la transferencia
+         * @description Permiso `ConfirmTransfers` en la sucursal (CU-013, CU-031, P3), después de verla en la app del banco: la captura del cliente no
+         *     la confirma. Si el pedido estaba retenido, pasa a la cocina. Hasta que haya turnos de caja (2.1) no pide uno abierto; guarda
+         *     quién y cuándo.
+         */
+        post: operations["confirmTransfer"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/branches/{branch_id}/orders/{order_id}/transfer/not-arrived": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Sucursal. Todo lo que es de una sucursal (órdenes, caja, cocina) va bajo `/v1/branches/{branch_id}`. */
+                branch_id: components["parameters"]["BranchId"];
+                /** @description El pedido (no es el folio). Uno de otra sucursal responde `404`. */
+                order_id: components["parameters"]["OrderId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * La transferencia aún no llega
+         * @description Permiso `ConfirmTransfers` en la sucursal (CU-031): se revisó el banco y no está. No cambia el estado del pago; guarda quién
+         *     revisó y cuándo (`last_checked_at`), para que nadie más lo haga dos veces y se le pueda pedir el comprobante al cliente.
+         */
+        post: operations["markTransferNotArrived"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/branches/{branch_id}/orders/{order_id}/transfer/switch-to-cash": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Sucursal. Todo lo que es de una sucursal (órdenes, caja, cocina) va bajo `/v1/branches/{branch_id}`. */
+                branch_id: components["parameters"]["BranchId"];
+                /** @description El pedido (no es el folio). Uno de otra sucursal responde `404`. */
+                order_id: components["parameters"]["OrderId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cambiar a efectivo
+         * @description Permiso `ConfirmTransfers` en la sucursal (CU-031, P4): el cliente va a pagar en efectivo al recibir. La transferencia por
+         *     confirmar se cancela, y si el pedido estaba retenido pasa a la cocina.
+         *
+         *     A domicilio, solo mientras no se haya entregado: el efectivo lo cobra el repartidor en la puerta. Después responde
+         *     `409 INVALID_STATE_TRANSITION` y el pedido sigue por cobrar.
+         */
+        post: operations["switchTransferToCash"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/branches/{branch_id}/orders/{order_id}/refund/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Sucursal. Todo lo que es de una sucursal (órdenes, caja, cocina) va bajo `/v1/branches/{branch_id}`. */
+                branch_id: components["parameters"]["BranchId"];
+                /** @description El pedido (no es el folio). Uno de otra sucursal responde `404`. */
+                order_id: components["parameters"]["OrderId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Registrar que se devolvió el dinero
+         * @description Permiso `ConfirmTransfers` en la sucursal (CU-030, P6). Pide la autorización del administrador (`refund`, con `subject` = esta
+         *     orden y `amount_cents` = su `refund_cents`). Cierra la devolución pendiente de un pedido cancelado.
+         */
+        post: operations["confirmRefund"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/tracking/{tracking_token}": {
         parameters: {
             query?: never;
@@ -1634,14 +2135,14 @@ export interface paths {
         /**
          * El pedido de un cliente, por su enlace de seguimiento
          * @description Público (CU-003, ADR-0033). Cómo va el pedido y qué lleva, para la confirmación y la página de seguimiento. La
-         *     pantalla lo pide cada cierto tiempo hasta que exista el tiempo real (1.5).
+         *     pantalla lo vuelve a pedir cuando le llega `tracking.updated` y, sin conexión en vivo, cada cierto tiempo (ADR-0034).
          *
          *     **Qué no trae:** el nombre, el teléfono, el domicilio y las notas del cliente, ni ids internos. El enlace se puede
          *     reenviar, y quien lo reciba no tiene por qué ver esos datos.
          *
          *     **La cuenta para transferir** (`transfer_account`) es la que tiene la sucursal en ese momento, y solo viene si el
-         *     cliente paga por transferencia y todavía le toca pagar: por adelantado, mientras el pedido está `received` o
-         *     `awaiting_transfer`; al recibir, hasta que se entrega. Rechazado o cancelado, no viene.
+         *     cliente paga por transferencia y todavía le toca pagar: hasta que el restaurante la confirma. Rechazado o cancelado,
+         *     no viene.
          *
          *     **Vence** 7 días después del día de entrega. Un enlace mal escrito, que no existe o que ya venció es siempre
          *     `404 NOT_FOUND`. La respuesta no se guarda en caché (`Cache-Control: no-store`).
@@ -2317,7 +2818,7 @@ export interface components {
          * @description Las acciones delicadas que necesitan la autorización del administrador (CU-024).
          * @enum {string}
          */
-        ApprovalAction: "cancel_prepared_item" | "apply_discount" | "reopen_paid_check" | "cash_out" | "close_shift_with_difference" | "reopen_shift" | "prepare_before_transfer_confirmed" | "void_failed_delivery" | "move_sent_item" | "refund";
+        ApprovalAction: "cancel_prepared_item" | "apply_discount" | "reopen_paid_check" | "cash_out" | "close_shift_with_difference" | "reopen_shift" | "prepare_before_transfer_confirmed" | "dispatch_without_payment" | "void_failed_delivery" | "move_sent_item" | "refund";
         /** @description Lo que la acción va a tocar. La autorización solo sirve para eso. */
         ApprovalSubject: {
             /** @enum {string} */
@@ -3300,10 +3801,195 @@ export interface components {
             quantity: number;
             line_total_cents: components["schemas"]["Cents"];
         };
+        /** @description La hora estimada, como un rango («entre 14:00 y 14:10») de hasta 3 horas. `to` no puede ser antes que `from` ni haber pasado ya. */
+        PromisedTime: {
+            from: components["schemas"]["Timestamp"];
+            to: components["schemas"]["Timestamp"];
+        };
+        OrderPromiseInput: {
+            promised: components["schemas"]["PromisedTime"];
+        };
+        OrderReasonInput: {
+            /** @description Por qué, en una frase. Cada ruta dice si el cliente la ve. */
+            reason: string;
+        };
+        CashInput: {
+            /** @description Si ya se recibió el efectivo del pedido. Solo cuenta en un pedido que se paga en efectivo. */
+            cash_received: boolean;
+        };
         /**
-         * @description El pedido como lo ve quien tiene su enlace (`getOrderTracking`): sin datos de la persona ni ids internos. La hora
-         *     prometida, lo que falta pagar, el motivo de un rechazo y la hora de cada paso se agregan en la 1.5.2.
+         * @description Lo que se puede hacer con un pedido; cada una es una ruta `POST …/orders/{order_id}/…`.
+         * @enum {string}
          */
+        OrderAction: "confirm" | "reject" | "change_promised_time" | "release" | "start_preparing" | "mark_ready" | "back_to_preparing" | "request_courier" | "send_out" | "deliver" | "fail_delivery" | "cancel" | "collect_cash" | "confirm_transfer" | "transfer_not_arrived" | "switch_to_cash" | "confirm_refund";
+        /** @description Algo que esta persona puede hacer ahora con el pedido. */
+        AvailableAction: {
+            action: components["schemas"]["OrderAction"];
+            /**
+             * @description La autorización del administrador que pide; `null` si ninguna. En `send_out` es la que pide si no se ha recibido el
+             *     dinero.
+             */
+            requires_approval: components["schemas"]["ApprovalAction"] | null;
+        };
+        /**
+         * @description Cómo va un pedido, sin datos personales: es lo que responde cada acción, y esa respuesta se guarda para repetirla
+         *     (`Idempotency-Key`). El pedido completo lo da `getOrder`.
+         */
+        OrderProgress: {
+            id: components["schemas"]["Uuid"];
+            folio: string;
+            status: components["schemas"]["OrderStatus"];
+            /**
+             * @description Sube con cada cambio del pedido, de su entrega o de sus pagos. La pantalla descarta una respuesta con una menor a la que
+             *     ya enseña.
+             */
+            revision: number;
+            /**
+             * @description Cómo va su preparación. Hasta la 2.3 todos los artículos avanzan juntos, así que es el estado de todos. `draft` es que
+             *     todavía no se manda a preparar.
+             */
+            kitchen_status: components["schemas"]["OrderItemStatus"];
+            /** @description Cómo va su entrega; `null` si es para recoger. */
+            delivery_status: components["schemas"]["DeliveryStatus"] | null;
+            /** @description Si espera su transferencia por adelantado («Esperando transferencia»). Es una condición, no un estado. */
+            held: boolean;
+            /** @description La hora estimada; `null` hasta que se confirma. */
+            promised: components["schemas"]["PromisedTime"] | null;
+            /**
+             * @description Lo que le falta recibir al restaurante. A domicilio y en efectivo no incluye el envío, que cobra el repartidor (CU-018). En
+             *     un pedido rechazado o cancelado es `0`.
+             */
+            balance_cents: components["schemas"]["Cents"];
+            /** @description Lo que falta devolverle al cliente de un pedido cancelado que ya se había pagado. */
+            refund_cents: components["schemas"]["Cents"];
+            /** @description Lo que esta persona puede hacer ahora con el pedido, según su estado y sus permisos. */
+            available_actions: components["schemas"]["AvailableAction"][];
+        };
+        /**
+         * @description Un pedido completo, para el personal (`getOrder`, `listOrders`). Trae datos personales del cliente. Los primeros campos son
+         *     los de `OrderProgress`.
+         */
+        StaffOrder: {
+            id: components["schemas"]["Uuid"];
+            folio: string;
+            status: components["schemas"]["OrderStatus"];
+            /**
+             * @description Sube con cada cambio del pedido, de su entrega o de sus pagos. La pantalla descarta una respuesta con una menor a la que
+             *     ya enseña.
+             */
+            revision: number;
+            /**
+             * @description Cómo va su preparación. Hasta la 2.3 todos los artículos avanzan juntos, así que es el estado de todos. `draft` es que
+             *     todavía no se manda a preparar.
+             */
+            kitchen_status: components["schemas"]["OrderItemStatus"];
+            /** @description Cómo va su entrega; `null` si es para recoger. */
+            delivery_status: components["schemas"]["DeliveryStatus"] | null;
+            /** @description Si espera su transferencia por adelantado («Esperando transferencia»). Es una condición, no un estado. */
+            held: boolean;
+            /** @description La hora estimada; `null` hasta que se confirma. */
+            promised: components["schemas"]["PromisedTime"] | null;
+            /**
+             * @description Lo que le falta recibir al restaurante. A domicilio y en efectivo no incluye el envío, que cobra el repartidor (CU-018). En
+             *     un pedido rechazado o cancelado es `0`.
+             */
+            balance_cents: components["schemas"]["Cents"];
+            /** @description Lo que falta devolverle al cliente de un pedido cancelado que ya se había pagado. */
+            refund_cents: components["schemas"]["Cents"];
+            /** @description Lo que esta persona puede hacer ahora con el pedido, según su estado y sus permisos. */
+            available_actions: components["schemas"]["AvailableAction"][];
+            channel: components["schemas"]["Channel"];
+            service_mode: components["schemas"]["ServiceMode"];
+            created_at: components["schemas"]["Timestamp"];
+            /** @description El día de operación en que se entrega. */
+            delivery_date: components["schemas"]["BusinessDate"];
+            /** @description La hora elegida por el cliente; `null` si es lo antes posible. */
+            scheduled_for: components["schemas"]["Timestamp"] | null;
+            /**
+             * @description La hora que se propone al confirmar: la que eligió el cliente, o ahora más los minutos de preparación de la sucursal.
+             *     `null` si ya se confirmó.
+             */
+            suggested_time: components["schemas"]["PromisedTime"] | null;
+            /** @description La zona horaria de la sucursal (IANA). */
+            timezone: string;
+            customer: components["schemas"]["OrderCustomer"];
+            notes: components["schemas"]["OrderNotes"];
+            payment: components["schemas"]["PaymentChoice"];
+            currency: components["schemas"]["Currency"];
+            items_total_cents: components["schemas"]["Cents"];
+            /** @description El envío; `null` mientras esté por confirmar y `0` para recoger. */
+            delivery_fee_cents: components["schemas"]["Cents"] | null;
+            /** @description Los artículos más el envío, si ya se conoce. */
+            total_cents: components["schemas"]["Cents"];
+            items: components["schemas"]["OnlineOrderItem"][];
+            /** @description A dónde va; `null` si es para recoger. */
+            delivery: components["schemas"]["OrderDelivery"] | null;
+            /** @description Los cobros y las devoluciones, del más viejo al más nuevo. */
+            payments: components["schemas"]["OrderPayment"][];
+            /** @description Quién lo confirmó («quién atendió»); `null` hasta entonces. */
+            taken_by: components["schemas"]["PersonRef"] | null;
+            /** @description Por qué se rechazó o se canceló. */
+            reason: string | null;
+            steps: components["schemas"]["OrderSteps"];
+        };
+        /** @description Quién pide, como lo escribió. Datos personales. */
+        OrderCustomer: {
+            name: string;
+            phone: string;
+        };
+        /** @description A dónde se lleva y cómo salió su costo. El domicilio y el punto son datos personales. */
+        OrderDelivery: {
+            address: string;
+            references: string | null;
+            /** @description El punto que marcó el cliente; `null` si no lo marcó. */
+            location: components["schemas"]["GeoPoint"] | null;
+            distance_m: number | null;
+            charged_km: number | null;
+            /** @description Con qué tarifa se calculó; `null` si no se pudo calcular. */
+            rate: ("normal" | "rain") | null;
+            /** @description Cuántas veces se ha pedido repartidor. */
+            attempts: number;
+            /** @description Por qué no se pudo entregar la última vez. */
+            failure_reason: string | null;
+        };
+        /** @description Un cobro (`sale`) o una devolución (`refund`) del pedido. */
+        OrderPayment: {
+            id: components["schemas"]["Uuid"];
+            /** @enum {string} */
+            kind: "sale" | "refund";
+            method: components["schemas"]["PaymentMethod"];
+            status: components["schemas"]["PaymentStatus"];
+            /** @description La parte del consumo. */
+            amount_cents: components["schemas"]["Cents"];
+            /** @description La parte del envío, que se le paga al repartidor (CU-018). */
+            delivery_fee_cents: components["schemas"]["Cents"];
+            /**
+             * @description Quién entregó el dinero; en una devolución, a quién se le regresa.
+             * @enum {string}
+             */
+            received_from: "customer" | "courier";
+            created_at: components["schemas"]["Timestamp"];
+            confirmed_by: components["schemas"]["PersonRef"] | null;
+            confirmed_at: components["schemas"]["Timestamp"] | null;
+            /** @description Cuándo se revisó el banco por última vez sin encontrarla («Aún no llega»). */
+            last_checked_at: components["schemas"]["Timestamp"] | null;
+        };
+        /** @description A qué hora pasó cada paso; `null` si todavía no. */
+        OrderSteps: {
+            /** @description Cuándo se confirmó. */
+            confirmed_at: components["schemas"]["Timestamp"] | null;
+            /** @description Cuándo se empezó a preparar. */
+            preparing_at: components["schemas"]["Timestamp"] | null;
+            /** @description Cuándo estuvo listo. */
+            ready_at: components["schemas"]["Timestamp"] | null;
+            /** @description Cuándo salió a entregarse; siempre `null` para recoger. */
+            out_at: components["schemas"]["Timestamp"] | null;
+            /** @description Cuándo se entregó. */
+            delivered_at: components["schemas"]["Timestamp"] | null;
+            /** @description Cuándo se rechazó o se canceló. */
+            ended_at: components["schemas"]["Timestamp"] | null;
+        };
+        /** @description El pedido como lo ve quien tiene su enlace (`getOrderTracking`): sin datos de la persona ni ids internos. */
         OrderTracking: {
             folio: string;
             status: components["schemas"]["TrackingStatus"];
@@ -3334,6 +4020,17 @@ export interface components {
             /** @description Los artículos más el envío, si ya se conoce. */
             total_cents: components["schemas"]["Cents"];
             items: components["schemas"]["TrackedItem"][];
+            /** @description La hora estimada; `null` hasta que el restaurante confirma. */
+            promised: components["schemas"]["PromisedTime"] | null;
+            /**
+             * @description Lo que le falta pagar al cliente, a quien le toque recibirlo: en efectivo a domicilio es el total hasta que se entrega,
+             *     aunque el repartidor ya le haya pagado al restaurante. `null` mientras el envío esté por confirmar; `0` si ya pagó o si
+             *     el pedido se rechazó o se canceló.
+             */
+            due_cents: components["schemas"]["Cents"] | null;
+            /** @description Por qué se rechazó o se canceló, como lo escribió el restaurante. */
+            reason: string | null;
+            steps: components["schemas"]["OrderSteps"];
         };
         /**
          * @description Un punto del mapa en grados (WGS 84), como lo dan el GPS y los mapas. Se guarda con 6 decimales (unos 11 cm). El de un
@@ -3444,7 +4141,7 @@ export interface components {
          *     en español y pueden cambiar). Cada endpoint nuevo agrega los suyos aquí.
          * @enum {string}
          */
-        ErrorCode: "VALIDATION_FAILED" | "INVALID_CURSOR" | "UNAUTHENTICATED" | "FORBIDDEN" | "AUTHORIZATION_REQUIRED" | "NOT_FOUND" | "METHOD_NOT_ALLOWED" | "INVALID_STATE_TRANSITION" | "IDEMPOTENCY_KEY_REQUIRED" | "IDEMPOTENCY_KEY_REUSED" | "IDEMPOTENCY_IN_PROGRESS" | "RATE_LIMITED" | "INTERNAL_ERROR" | "SERVICE_UNAVAILABLE" | "INVALID_CREDENTIALS" | "MULTIPLE_CREDENTIALS" | "COMPANY_NOT_SELECTED" | "INVALID_PAIRING_CODE" | "INVALID_PIN" | "PIN_LOCKED" | "PIN_DISABLED" | "PIN_CHANGE_REQUIRED" | "APPROVAL_INVALID" | "PASSWORD_TOO_SHORT" | "PASSWORD_TOO_LONG" | "PASSWORD_TOO_COMMON" | "PIN_INVALID_FORMAT" | "PIN_TOO_SIMPLE" | "UNKNOWN_PRODUCT" | "UNKNOWN_BRANCH" | "INVALID_QUANTITY" | "MISSING_VARIANT" | "UNKNOWN_VARIANT" | "UNKNOWN_GROUP" | "UNKNOWN_OPTION" | "DUPLICATE_OPTION" | "OPTION_NOT_APPLICABLE" | "MISSING_REQUIRED_OPTION" | "TOO_MANY_OPTIONS" | "NOT_OFFERED" | "AMBIGUOUS_RULES" | "ONLINE_ORDERS_PAUSED" | "OUTSIDE_SERVICE_HOURS" | "PRODUCT_UNAVAILABLE" | "PRICE_CHANGED" | "PAYMENT_NOT_ACCEPTED" | "HOURS_OVERLAP" | "DELIVERY_FEE_CHANGED" | "RAIN_RATE_NOT_CONFIGURED" | "BANDS_NOT_ASCENDING" | "MENU_INVALID" | "MENU_VERSION_NOT_RESTORABLE" | "EDIT_CONFLICT" | "IF_MATCH_REQUIRED" | "CATEGORY_NOT_EMPTY" | "STATION_IN_USE" | "NAME_IN_USE" | "ID_IN_USE" | "SLUG_INVALID" | "SLUG_RESERVED" | "SLUG_IN_USE";
+        ErrorCode: "VALIDATION_FAILED" | "INVALID_CURSOR" | "UNAUTHENTICATED" | "FORBIDDEN" | "AUTHORIZATION_REQUIRED" | "NOT_FOUND" | "METHOD_NOT_ALLOWED" | "INVALID_STATE_TRANSITION" | "IDEMPOTENCY_KEY_REQUIRED" | "IDEMPOTENCY_KEY_REUSED" | "IDEMPOTENCY_IN_PROGRESS" | "RATE_LIMITED" | "INTERNAL_ERROR" | "SERVICE_UNAVAILABLE" | "INVALID_CREDENTIALS" | "MULTIPLE_CREDENTIALS" | "COMPANY_NOT_SELECTED" | "INVALID_PAIRING_CODE" | "INVALID_PIN" | "PIN_LOCKED" | "PIN_DISABLED" | "PIN_CHANGE_REQUIRED" | "APPROVAL_INVALID" | "PASSWORD_TOO_SHORT" | "PASSWORD_TOO_LONG" | "PASSWORD_TOO_COMMON" | "PIN_INVALID_FORMAT" | "PIN_TOO_SIMPLE" | "UNKNOWN_PRODUCT" | "UNKNOWN_BRANCH" | "INVALID_QUANTITY" | "MISSING_VARIANT" | "UNKNOWN_VARIANT" | "UNKNOWN_GROUP" | "UNKNOWN_OPTION" | "DUPLICATE_OPTION" | "OPTION_NOT_APPLICABLE" | "MISSING_REQUIRED_OPTION" | "TOO_MANY_OPTIONS" | "NOT_OFFERED" | "AMBIGUOUS_RULES" | "ONLINE_ORDERS_PAUSED" | "OUTSIDE_SERVICE_HOURS" | "PRODUCT_UNAVAILABLE" | "PRICE_CHANGED" | "PAYMENT_NOT_ACCEPTED" | "HOURS_OVERLAP" | "DELIVERY_FEE_CHANGED" | "RAIN_RATE_NOT_CONFIGURED" | "DELIVERY_FEE_PENDING" | "ORDER_HELD" | "BANDS_NOT_ASCENDING" | "MENU_INVALID" | "MENU_VERSION_NOT_RESTORABLE" | "EDIT_CONFLICT" | "IF_MATCH_REQUIRED" | "CATEGORY_NOT_EMPTY" | "STATION_IN_USE" | "NAME_IN_USE" | "ID_IN_USE" | "SLUG_INVALID" | "SLUG_RESERVED" | "SLUG_IN_USE";
         /** @description Un dato inválido de una petición, con la ruta exacta del campo. */
         FieldError: {
             /**
@@ -3586,7 +4283,7 @@ export interface components {
         };
         /**
          * @description El estado actual no permite la acción (`INVALID_STATE_TRANSITION`: otra persona ya confirmó el pedido, la cuenta
-         *     ya estaba pagada…), algo que todavía se usa (`CATEGORY_NOT_EMPTY`, `STATION_IN_USE`) o la llave de idempotencia sigue en uso (`IDEMPOTENCY_IN_PROGRESS`, con `Retry-After`).
+         *     ya estaba pagada…), un pedido que espera su transferencia (`ORDER_HELD`), algo que todavía se usa (`CATEGORY_NOT_EMPTY`, `STATION_IN_USE`) o la llave de idempotencia sigue en uso (`IDEMPOTENCY_IN_PROGRESS`, con `Retry-After`).
          */
         Conflict: {
             headers: {
@@ -3698,6 +4395,8 @@ export interface components {
         DeviceId: components["schemas"]["Uuid"];
         /** @description La persona (users.id). */
         UserId: components["schemas"]["Uuid"];
+        /** @description El pedido (no es el folio). Uno de otra sucursal responde `404`. */
+        OrderId: components["schemas"]["Uuid"];
         /** @description Solicitud de autorización. */
         ApprovalId: components["schemas"]["Uuid"];
         /** @description El token del enlace de la invitación. No se puede adivinar; el servidor solo guarda su huella. */
@@ -6017,6 +6716,48 @@ export interface operations {
             500: components["responses"]["InternalError"];
         };
     };
+    listOrders: {
+        parameters: {
+            query?: {
+                /** @description Día de operación en que se entrega. Puede ser anterior a hoy. */
+                delivery_date?: components["schemas"]["BusinessDate"];
+                /** @description Cuántos elementos devolver como máximo. */
+                limit?: components["parameters"]["Limit"];
+                /**
+                 * @description Cursor opaco de la respuesta anterior (`page.next_cursor`). No se interpreta ni se construye: solo se devuelve
+                 *     tal cual. Un cursor caducado o inválido responde `400` con `code = INVALID_CURSOR`.
+                 */
+                cursor?: components["parameters"]["Cursor"];
+            };
+            header?: never;
+            path: {
+                /** @description Sucursal. Todo lo que es de una sucursal (órdenes, caja, cocina) va bajo `/v1/branches/{branch_id}`. */
+                branch_id: components["parameters"]["BranchId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Los pedidos. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["StaffOrder"][];
+                        page: components["schemas"]["Page"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["InternalError"];
+        };
+    };
     createOnlineOrder: {
         parameters: {
             query?: never;
@@ -6081,6 +6822,806 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
+            500: components["responses"]["InternalError"];
+        };
+    };
+    getOrder: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Sucursal. Todo lo que es de una sucursal (órdenes, caja, cocina) va bajo `/v1/branches/{branch_id}`. */
+                branch_id: components["parameters"]["BranchId"];
+                /** @description El pedido (no es el folio). Uno de otra sucursal responde `404`. */
+                order_id: components["parameters"]["OrderId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description El pedido. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StaffOrder"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    confirmOrder: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Llave que el cliente genera por cada intento de escritura (se recomienda un UUIDv7). Repetir la petición con la
+                 *     misma llave y el mismo cuerpo devuelve la misma respuesta (con `Idempotency-Replayed: true`) sin repetir el
+                 *     efecto; la misma llave con otro cuerpo es un error (`IDEMPOTENCY_KEY_REUSED`). Caduca a las 24 horas (ADR-0013).
+                 */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                /** @description Sucursal. Todo lo que es de una sucursal (órdenes, caja, cocina) va bajo `/v1/branches/{branch_id}`. */
+                branch_id: components["parameters"]["BranchId"];
+                /** @description El pedido (no es el folio). Uno de otra sucursal responde `404`. */
+                order_id: components["parameters"]["OrderId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OrderPromiseInput"];
+            };
+        };
+        responses: {
+            /** @description Cómo quedó el pedido. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Idempotency-Replayed": components["headers"]["IdempotencyReplayed"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrderProgress"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            /**
+             * @description El envío está por confirmar (`DELIVERY_FEE_PENDING`) o la llave se usó con otra petición
+             *     (`IDEMPOTENCY_KEY_REUSED`).
+             */
+            422: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            500: components["responses"]["InternalError"];
+        };
+    };
+    rejectOrder: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Llave que el cliente genera por cada intento de escritura (se recomienda un UUIDv7). Repetir la petición con la
+                 *     misma llave y el mismo cuerpo devuelve la misma respuesta (con `Idempotency-Replayed: true`) sin repetir el
+                 *     efecto; la misma llave con otro cuerpo es un error (`IDEMPOTENCY_KEY_REUSED`). Caduca a las 24 horas (ADR-0013).
+                 */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                /** @description Sucursal. Todo lo que es de una sucursal (órdenes, caja, cocina) va bajo `/v1/branches/{branch_id}`. */
+                branch_id: components["parameters"]["BranchId"];
+                /** @description El pedido (no es el folio). Uno de otra sucursal responde `404`. */
+                order_id: components["parameters"]["OrderId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OrderReasonInput"];
+            };
+        };
+        responses: {
+            /** @description Cómo quedó el pedido. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Idempotency-Replayed": components["headers"]["IdempotencyReplayed"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrderProgress"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["UnprocessableEntity"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    changePromisedTime: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Llave que el cliente genera por cada intento de escritura (se recomienda un UUIDv7). Repetir la petición con la
+                 *     misma llave y el mismo cuerpo devuelve la misma respuesta (con `Idempotency-Replayed: true`) sin repetir el
+                 *     efecto; la misma llave con otro cuerpo es un error (`IDEMPOTENCY_KEY_REUSED`). Caduca a las 24 horas (ADR-0013).
+                 */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                /** @description Sucursal. Todo lo que es de una sucursal (órdenes, caja, cocina) va bajo `/v1/branches/{branch_id}`. */
+                branch_id: components["parameters"]["BranchId"];
+                /** @description El pedido (no es el folio). Uno de otra sucursal responde `404`. */
+                order_id: components["parameters"]["OrderId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OrderPromiseInput"];
+            };
+        };
+        responses: {
+            /** @description Cómo quedó el pedido. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Idempotency-Replayed": components["headers"]["IdempotencyReplayed"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrderProgress"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["UnprocessableEntity"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    releaseOrder: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Llave que el cliente genera por cada intento de escritura (se recomienda un UUIDv7). Repetir la petición con la
+                 *     misma llave y el mismo cuerpo devuelve la misma respuesta (con `Idempotency-Replayed: true`) sin repetir el
+                 *     efecto; la misma llave con otro cuerpo es un error (`IDEMPOTENCY_KEY_REUSED`). Caduca a las 24 horas (ADR-0013).
+                 */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+                /**
+                 * @description Autorización de un solo uso del administrador para una acción delicada (CU-024), `uma_…`. Se obtiene con
+                 *     `POST /v1/branches/{branch_id}/approvals` (o `…/claim` si se aprobó desde otro dispositivo), dura 2 minutos y
+                 *     solo sirve para esa acción, lo que toca, su importe, su sucursal y la sesión que la pidió. Si la acción lo exige
+                 *     y falta, la respuesta es `403 AUTHORIZATION_REQUIRED` con `required_role`; si no sirve (otra acción, usada o
+                 *     vencida), `403 APPROVAL_INVALID`.
+                 */
+                "X-Approval-Token"?: components["parameters"]["ApprovalToken"];
+            };
+            path: {
+                /** @description Sucursal. Todo lo que es de una sucursal (órdenes, caja, cocina) va bajo `/v1/branches/{branch_id}`. */
+                branch_id: components["parameters"]["BranchId"];
+                /** @description El pedido (no es el folio). Uno de otra sucursal responde `404`. */
+                order_id: components["parameters"]["OrderId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Cómo quedó el pedido. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Idempotency-Replayed": components["headers"]["IdempotencyReplayed"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrderProgress"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["UnprocessableEntity"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    startPreparingOrder: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Llave que el cliente genera por cada intento de escritura (se recomienda un UUIDv7). Repetir la petición con la
+                 *     misma llave y el mismo cuerpo devuelve la misma respuesta (con `Idempotency-Replayed: true`) sin repetir el
+                 *     efecto; la misma llave con otro cuerpo es un error (`IDEMPOTENCY_KEY_REUSED`). Caduca a las 24 horas (ADR-0013).
+                 */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                /** @description Sucursal. Todo lo que es de una sucursal (órdenes, caja, cocina) va bajo `/v1/branches/{branch_id}`. */
+                branch_id: components["parameters"]["BranchId"];
+                /** @description El pedido (no es el folio). Uno de otra sucursal responde `404`. */
+                order_id: components["parameters"]["OrderId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Cómo quedó el pedido. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Idempotency-Replayed": components["headers"]["IdempotencyReplayed"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrderProgress"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["UnprocessableEntity"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    markOrderReady: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Llave que el cliente genera por cada intento de escritura (se recomienda un UUIDv7). Repetir la petición con la
+                 *     misma llave y el mismo cuerpo devuelve la misma respuesta (con `Idempotency-Replayed: true`) sin repetir el
+                 *     efecto; la misma llave con otro cuerpo es un error (`IDEMPOTENCY_KEY_REUSED`). Caduca a las 24 horas (ADR-0013).
+                 */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                /** @description Sucursal. Todo lo que es de una sucursal (órdenes, caja, cocina) va bajo `/v1/branches/{branch_id}`. */
+                branch_id: components["parameters"]["BranchId"];
+                /** @description El pedido (no es el folio). Uno de otra sucursal responde `404`. */
+                order_id: components["parameters"]["OrderId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Cómo quedó el pedido. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Idempotency-Replayed": components["headers"]["IdempotencyReplayed"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrderProgress"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["UnprocessableEntity"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    returnOrderToPreparing: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Llave que el cliente genera por cada intento de escritura (se recomienda un UUIDv7). Repetir la petición con la
+                 *     misma llave y el mismo cuerpo devuelve la misma respuesta (con `Idempotency-Replayed: true`) sin repetir el
+                 *     efecto; la misma llave con otro cuerpo es un error (`IDEMPOTENCY_KEY_REUSED`). Caduca a las 24 horas (ADR-0013).
+                 */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                /** @description Sucursal. Todo lo que es de una sucursal (órdenes, caja, cocina) va bajo `/v1/branches/{branch_id}`. */
+                branch_id: components["parameters"]["BranchId"];
+                /** @description El pedido (no es el folio). Uno de otra sucursal responde `404`. */
+                order_id: components["parameters"]["OrderId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Cómo quedó el pedido. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Idempotency-Replayed": components["headers"]["IdempotencyReplayed"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrderProgress"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["UnprocessableEntity"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    requestCourier: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Llave que el cliente genera por cada intento de escritura (se recomienda un UUIDv7). Repetir la petición con la
+                 *     misma llave y el mismo cuerpo devuelve la misma respuesta (con `Idempotency-Replayed: true`) sin repetir el
+                 *     efecto; la misma llave con otro cuerpo es un error (`IDEMPOTENCY_KEY_REUSED`). Caduca a las 24 horas (ADR-0013).
+                 */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                /** @description Sucursal. Todo lo que es de una sucursal (órdenes, caja, cocina) va bajo `/v1/branches/{branch_id}`. */
+                branch_id: components["parameters"]["BranchId"];
+                /** @description El pedido (no es el folio). Uno de otra sucursal responde `404`. */
+                order_id: components["parameters"]["OrderId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Cómo quedó el pedido. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Idempotency-Replayed": components["headers"]["IdempotencyReplayed"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrderProgress"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["UnprocessableEntity"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    sendOrderOut: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Llave que el cliente genera por cada intento de escritura (se recomienda un UUIDv7). Repetir la petición con la
+                 *     misma llave y el mismo cuerpo devuelve la misma respuesta (con `Idempotency-Replayed: true`) sin repetir el
+                 *     efecto; la misma llave con otro cuerpo es un error (`IDEMPOTENCY_KEY_REUSED`). Caduca a las 24 horas (ADR-0013).
+                 */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+                /**
+                 * @description Autorización de un solo uso del administrador para una acción delicada (CU-024), `uma_…`. Se obtiene con
+                 *     `POST /v1/branches/{branch_id}/approvals` (o `…/claim` si se aprobó desde otro dispositivo), dura 2 minutos y
+                 *     solo sirve para esa acción, lo que toca, su importe, su sucursal y la sesión que la pidió. Si la acción lo exige
+                 *     y falta, la respuesta es `403 AUTHORIZATION_REQUIRED` con `required_role`; si no sirve (otra acción, usada o
+                 *     vencida), `403 APPROVAL_INVALID`.
+                 */
+                "X-Approval-Token"?: components["parameters"]["ApprovalToken"];
+            };
+            path: {
+                /** @description Sucursal. Todo lo que es de una sucursal (órdenes, caja, cocina) va bajo `/v1/branches/{branch_id}`. */
+                branch_id: components["parameters"]["BranchId"];
+                /** @description El pedido (no es el folio). Uno de otra sucursal responde `404`. */
+                order_id: components["parameters"]["OrderId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CashInput"];
+            };
+        };
+        responses: {
+            /** @description Cómo quedó el pedido. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Idempotency-Replayed": components["headers"]["IdempotencyReplayed"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrderProgress"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["UnprocessableEntity"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    deliverOrder: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Llave que el cliente genera por cada intento de escritura (se recomienda un UUIDv7). Repetir la petición con la
+                 *     misma llave y el mismo cuerpo devuelve la misma respuesta (con `Idempotency-Replayed: true`) sin repetir el
+                 *     efecto; la misma llave con otro cuerpo es un error (`IDEMPOTENCY_KEY_REUSED`). Caduca a las 24 horas (ADR-0013).
+                 */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                /** @description Sucursal. Todo lo que es de una sucursal (órdenes, caja, cocina) va bajo `/v1/branches/{branch_id}`. */
+                branch_id: components["parameters"]["BranchId"];
+                /** @description El pedido (no es el folio). Uno de otra sucursal responde `404`. */
+                order_id: components["parameters"]["OrderId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CashInput"];
+            };
+        };
+        responses: {
+            /** @description Cómo quedó el pedido. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Idempotency-Replayed": components["headers"]["IdempotencyReplayed"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrderProgress"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["UnprocessableEntity"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    failDelivery: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Llave que el cliente genera por cada intento de escritura (se recomienda un UUIDv7). Repetir la petición con la
+                 *     misma llave y el mismo cuerpo devuelve la misma respuesta (con `Idempotency-Replayed: true`) sin repetir el
+                 *     efecto; la misma llave con otro cuerpo es un error (`IDEMPOTENCY_KEY_REUSED`). Caduca a las 24 horas (ADR-0013).
+                 */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                /** @description Sucursal. Todo lo que es de una sucursal (órdenes, caja, cocina) va bajo `/v1/branches/{branch_id}`. */
+                branch_id: components["parameters"]["BranchId"];
+                /** @description El pedido (no es el folio). Uno de otra sucursal responde `404`. */
+                order_id: components["parameters"]["OrderId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OrderReasonInput"];
+            };
+        };
+        responses: {
+            /** @description Cómo quedó el pedido. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Idempotency-Replayed": components["headers"]["IdempotencyReplayed"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrderProgress"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["UnprocessableEntity"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    cancelOrder: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Llave que el cliente genera por cada intento de escritura (se recomienda un UUIDv7). Repetir la petición con la
+                 *     misma llave y el mismo cuerpo devuelve la misma respuesta (con `Idempotency-Replayed: true`) sin repetir el
+                 *     efecto; la misma llave con otro cuerpo es un error (`IDEMPOTENCY_KEY_REUSED`). Caduca a las 24 horas (ADR-0013).
+                 */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+                /**
+                 * @description Autorización de un solo uso del administrador para una acción delicada (CU-024), `uma_…`. Se obtiene con
+                 *     `POST /v1/branches/{branch_id}/approvals` (o `…/claim` si se aprobó desde otro dispositivo), dura 2 minutos y
+                 *     solo sirve para esa acción, lo que toca, su importe, su sucursal y la sesión que la pidió. Si la acción lo exige
+                 *     y falta, la respuesta es `403 AUTHORIZATION_REQUIRED` con `required_role`; si no sirve (otra acción, usada o
+                 *     vencida), `403 APPROVAL_INVALID`.
+                 */
+                "X-Approval-Token"?: components["parameters"]["ApprovalToken"];
+            };
+            path: {
+                /** @description Sucursal. Todo lo que es de una sucursal (órdenes, caja, cocina) va bajo `/v1/branches/{branch_id}`. */
+                branch_id: components["parameters"]["BranchId"];
+                /** @description El pedido (no es el folio). Uno de otra sucursal responde `404`. */
+                order_id: components["parameters"]["OrderId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OrderReasonInput"];
+            };
+        };
+        responses: {
+            /** @description Cómo quedó el pedido. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Idempotency-Replayed": components["headers"]["IdempotencyReplayed"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrderProgress"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["UnprocessableEntity"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    collectCash: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Llave que el cliente genera por cada intento de escritura (se recomienda un UUIDv7). Repetir la petición con la
+                 *     misma llave y el mismo cuerpo devuelve la misma respuesta (con `Idempotency-Replayed: true`) sin repetir el
+                 *     efecto; la misma llave con otro cuerpo es un error (`IDEMPOTENCY_KEY_REUSED`). Caduca a las 24 horas (ADR-0013).
+                 */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                /** @description Sucursal. Todo lo que es de una sucursal (órdenes, caja, cocina) va bajo `/v1/branches/{branch_id}`. */
+                branch_id: components["parameters"]["BranchId"];
+                /** @description El pedido (no es el folio). Uno de otra sucursal responde `404`. */
+                order_id: components["parameters"]["OrderId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Cómo quedó el pedido. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Idempotency-Replayed": components["headers"]["IdempotencyReplayed"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrderProgress"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["UnprocessableEntity"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    confirmTransfer: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Llave que el cliente genera por cada intento de escritura (se recomienda un UUIDv7). Repetir la petición con la
+                 *     misma llave y el mismo cuerpo devuelve la misma respuesta (con `Idempotency-Replayed: true`) sin repetir el
+                 *     efecto; la misma llave con otro cuerpo es un error (`IDEMPOTENCY_KEY_REUSED`). Caduca a las 24 horas (ADR-0013).
+                 */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                /** @description Sucursal. Todo lo que es de una sucursal (órdenes, caja, cocina) va bajo `/v1/branches/{branch_id}`. */
+                branch_id: components["parameters"]["BranchId"];
+                /** @description El pedido (no es el folio). Uno de otra sucursal responde `404`. */
+                order_id: components["parameters"]["OrderId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Cómo quedó el pedido. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Idempotency-Replayed": components["headers"]["IdempotencyReplayed"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrderProgress"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["UnprocessableEntity"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    markTransferNotArrived: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Llave que el cliente genera por cada intento de escritura (se recomienda un UUIDv7). Repetir la petición con la
+                 *     misma llave y el mismo cuerpo devuelve la misma respuesta (con `Idempotency-Replayed: true`) sin repetir el
+                 *     efecto; la misma llave con otro cuerpo es un error (`IDEMPOTENCY_KEY_REUSED`). Caduca a las 24 horas (ADR-0013).
+                 */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                /** @description Sucursal. Todo lo que es de una sucursal (órdenes, caja, cocina) va bajo `/v1/branches/{branch_id}`. */
+                branch_id: components["parameters"]["BranchId"];
+                /** @description El pedido (no es el folio). Uno de otra sucursal responde `404`. */
+                order_id: components["parameters"]["OrderId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Cómo quedó el pedido. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Idempotency-Replayed": components["headers"]["IdempotencyReplayed"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrderProgress"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["UnprocessableEntity"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    switchTransferToCash: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Llave que el cliente genera por cada intento de escritura (se recomienda un UUIDv7). Repetir la petición con la
+                 *     misma llave y el mismo cuerpo devuelve la misma respuesta (con `Idempotency-Replayed: true`) sin repetir el
+                 *     efecto; la misma llave con otro cuerpo es un error (`IDEMPOTENCY_KEY_REUSED`). Caduca a las 24 horas (ADR-0013).
+                 */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                /** @description Sucursal. Todo lo que es de una sucursal (órdenes, caja, cocina) va bajo `/v1/branches/{branch_id}`. */
+                branch_id: components["parameters"]["BranchId"];
+                /** @description El pedido (no es el folio). Uno de otra sucursal responde `404`. */
+                order_id: components["parameters"]["OrderId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Cómo quedó el pedido. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Idempotency-Replayed": components["headers"]["IdempotencyReplayed"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrderProgress"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["UnprocessableEntity"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    confirmRefund: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Llave que el cliente genera por cada intento de escritura (se recomienda un UUIDv7). Repetir la petición con la
+                 *     misma llave y el mismo cuerpo devuelve la misma respuesta (con `Idempotency-Replayed: true`) sin repetir el
+                 *     efecto; la misma llave con otro cuerpo es un error (`IDEMPOTENCY_KEY_REUSED`). Caduca a las 24 horas (ADR-0013).
+                 */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+                /**
+                 * @description Autorización de un solo uso del administrador para una acción delicada (CU-024), `uma_…`. Se obtiene con
+                 *     `POST /v1/branches/{branch_id}/approvals` (o `…/claim` si se aprobó desde otro dispositivo), dura 2 minutos y
+                 *     solo sirve para esa acción, lo que toca, su importe, su sucursal y la sesión que la pidió. Si la acción lo exige
+                 *     y falta, la respuesta es `403 AUTHORIZATION_REQUIRED` con `required_role`; si no sirve (otra acción, usada o
+                 *     vencida), `403 APPROVAL_INVALID`.
+                 */
+                "X-Approval-Token"?: components["parameters"]["ApprovalToken"];
+            };
+            path: {
+                /** @description Sucursal. Todo lo que es de una sucursal (órdenes, caja, cocina) va bajo `/v1/branches/{branch_id}`. */
+                branch_id: components["parameters"]["BranchId"];
+                /** @description El pedido (no es el folio). Uno de otra sucursal responde `404`. */
+                order_id: components["parameters"]["OrderId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Cómo quedó el pedido. */
+            200: {
+                headers: {
+                    "X-Request-Id": components["headers"]["RequestId"];
+                    "Idempotency-Replayed": components["headers"]["IdempotencyReplayed"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrderProgress"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["UnprocessableEntity"];
             500: components["responses"]["InternalError"];
         };
     };

@@ -20,6 +20,16 @@ El cliente dice que ya transfirió (o manda una captura), pero en la app del ban
 - La captura de pantalla del cliente **no** confirma el pago; solo lo confirma quien revisa el banco.
 - Para un pedido de cliente conocido, el administrador puede autorizar que se prepare antes de confirmar.
 
+## Qué existe hoy
+
+En la API (1.5.2, [ADR-0035](../../adr/0035-estados-del-pedido-pagos-y-bitacora.md)): «Confirmar transferencia», «Aún no llega» (guarda quién revisó y cuándo),
+cambiar a efectivo, preparar antes con autorización y cancelar. Las hacen el administrador y el cajero, no quien solo tiene «Atender pedidos».
+Hasta la 2.1 no piden turno abierto. Faltan sus botones y el mensaje (1.5.3). Qué hacer si el dinero llega cuando el pedido ya se rechazó o se
+canceló está por decidirse (P-121).
+
+A domicilio, cambiar a efectivo solo se puede antes de entregar, porque lo cobra el repartidor en la puerta. Si ya se entregó, el pedido sigue
+por cobrar. Recibir después ese efectivo, y que alguien que eligió efectivo termine transfiriendo, llegan con la caja (P-122, sesión 2.4.2).
+
 ## Qué puede salir mal
 
 - Se confirmó una transferencia que no llegó: se ve en el corte (CU-016, CU-032).

@@ -345,14 +345,14 @@ go test ./backend/internal/store -run TestSchemaSnapshot -update
 El SQL completo, con el código de cada función, está en `backend/internal/store/schema/schema.sql`. El **diseño**
 (lo que se quiere, también lo que falta) vive en [Modelo de datos](../../conceptos/modelo-de-datos.md).
 
-**Última migración aplicada:** `00019_events.sql`. **Extensiones:** `plpgsql` 1.0.
+**Última migración aplicada:** `00020_order_progress.sql`. **Extensiones:** `plpgsql` 1.0.
 
 ### Resumen por esquema
 
 | Esquema | Dueño | Tablas | Funciones | Procedimientos | Para qué |
 |---|---|---|---|---|---|
 | `auth` | `umami_owner` | 0 | 34 | 0 | Funciones SECURITY DEFINER de la autenticación: la única puerta para leer credenciales y sesiones antes de saber la empresa (ADR-0026, ADR-0011). Cada función hace una sola cosa; la lógica está en Go. |
-| `public` | `pg_database_owner` | 53 | 4 | 0 | Las tablas de negocio de Umami (empresas, sucursales, personal, catálogo…) con Row Level Security por empresa, y los catálogos del SAT. Las funciones de la autenticación viven en el esquema auth. |
+| `public` | `pg_database_owner` | 55 | 4 | 0 | Las tablas de negocio de Umami (empresas, sucursales, personal, catálogo…) con Row Level Security por empresa, y los catálogos del SAT. Las funciones de la autenticación viven en el esquema auth. |
 
 Vistas: ninguna. Triggers: ninguno. Tipos propios (enumerados o dominios): 0. Secuencias: 1 (los ids son UUIDv7).
 
@@ -404,6 +404,7 @@ Sin tablas.
 | Tabla | RLS | Qué guarda |
 |---|---|---|
 | `approvals` | forzado | Autorización del administrador para una acción delicada (CU-024): la solicitud y el registro de quién pidió y quién autorizó. Su token es de un solo uso, dura 2 minutos y solo sirve para esa acción, objetivo, importe, sucursal y sesión. RLS por empresa. |
+| `audit_log` | forzado | La bitácora de auditoría: quién hizo qué, cuándo, con qué motivo y quién lo autorizó. Se escribe en la misma transacción que el cambio y no se modifica ni se borra. RLS por empresa. |
 | `auth_events` | forzado | Registro de accesos (ADR-0026 §10): inicios, fallos, bloqueos, cierres y cambios de contraseña. Nunca contraseñas ni tokens. Se guarda 12 meses. RLS forzado solo para umami_owner; leerlo desde la API llega con la pantalla de accesos. |
 | `availability_blocks` | forzado | Un producto o una opción agotados en una sucursal, por día de entrega: «agotado por hoy» no bloquea un pedido programado para otro día (H6). Lo que no tiene precio no se bloquea aquí: no se ofrece por la regla de precio. RLS por empresa. |
 | `branch_payment_options` | forzado | Formas de pago que una sucursal acepta en los pedidos en línea, por modalidad. Dejar de aceptar una la archiva; volver a aceptarla reactiva la misma fila. RLS por empresa. |
@@ -439,6 +440,7 @@ Sin tablas.
 | `order_item_taxes` | forzado | Los impuestos que traslada un artículo, copiados del perfil del producto al pedir: si la tasa cambia después, esta venta se desglosa y se factura con la suya (3.1). RLS por empresa. |
 | `order_items` | forzado | Un artículo de la orden, con id propio: dos aguachiles con distinto picor son dos filas. Los nombres y el precio son los del momento en que se pidió. RLS por empresa. |
 | `orders` | forzado | La orden: un servicio completo (una mesa, una venta de mostrador o un pedido). Desde la 1.4.3, los pedidos de la web. Trae datos personales del cliente (nombre y teléfono). RLS por empresa. |
+| `payments` | forzado | El dinero de un pedido: cobros y devoluciones (estados.md §Pago). Cómo dijo el cliente que paga está en orders.payment_method; aquí, lo que de verdad pasó. Su turno (2.1) y su cuenta (2.4) llegan después. RLS por empresa. |
 | `price_rule_conditions` | forzado | Una condición de una regla de precio. La regla coincide si se cumplen todas las suyas; una regla sin condiciones coincide siempre (para su presentación). No se modifican ni se borran: son parte de la regla. RLS por empresa. |
 | `price_rules` | forzado | Cuánto cuesta una combinación de un producto: si se cumplen todas sus condiciones (price_rule_conditions), cuesta price_cents. Con cada combinación completa coincide exactamente una regla activa (ADR-0022). Sus condiciones no se editan: para cambiarlas se desactiva la regla y se crea otra, así un artículo ya pedido conserva la regla con la que se calculó. RLS por empresa. |
 | `products` | forzado | Lo que vende una empresa (ceviche, michelada, Coca Cola). El menú es de la empresa; cada sucursal solo lo ajusta (branch_products). RLS por empresa. |
@@ -466,7 +468,7 @@ Autorización del administrador para una acción delicada (CU-024): la solicitud
 | `id` | `uuid` | no | `uuidv7()` | Identificador de la autorización (UUIDv7). |
 | `company_id` | `uuid` | no | — | Empresa (companies.id). |
 | `branch_id` | `uuid` | no | — | Sucursal donde se hace la acción (branches.id, de la misma empresa). |
-| `action` | `text` | no | — | La acción delicada (ApprovalAction del contrato): cancelar un platillo preparado, descuento, reabrir cuenta, salida de caja, corte con diferencia, reabrir turno, preparar antes de confirmar la transferencia, anular una entrega, mover un artículo enviado o devolver dinero. |
+| `action` | `text` | no | — | La acción delicada (ApprovalAction del contrato): cancelar un platillo preparado, descuento, reabrir cuenta, salida de caja, corte con diferencia, reabrir turno, preparar antes de confirmar la transferencia, anular una entrega, mover un artículo enviado, devolver dinero o mandar un pedido sin haber recibido el dinero. |
 | `subject_type` | `text` | sí | — | Qué tipo de cosa toca la acción (order, order_item, check, payment, delivery, shift); nulo si crea algo nuevo (una salida de caja). |
 | `subject_id` | `uuid` | sí | — | El id de lo que toca la acción; nulo junto con subject_type. |
 | `amount_cents` | `bigint` | sí | — | Importe autorizado en centavos (descuento, salida, devolución): la acción no puede usar uno mayor. Nulo si la acción no tiene importe. |
@@ -485,12 +487,13 @@ Autorización del administrador para una acción delicada (CU-024): la solicitud
 
 **Restricciones:**
 
-- `approvals_action_check`: `CHECK ((action = ANY (ARRAY['cancel_prepared_item'::text, 'apply_discount'::text, 'reopen_paid_check'::text, 'cash_out'::text, 'close_shift_with_difference'::text, 'reopen_shift'::text, 'prepare_before_transfer_confirmed'::text, 'void_failed_delivery'::text, 'move_sent_item'::text, 'refund'::text])))`
+- `approvals_action_check`: `CHECK ((action = ANY (ARRAY['cancel_prepared_item'::text, 'apply_discount'::text, 'reopen_paid_check'::text, 'cash_out'::text, 'close_shift_with_difference'::text, 'reopen_shift'::text, 'prepare_before_transfer_confirmed'::text, 'void_failed_delivery'::text, 'move_sent_item'::text, 'refund'::text, 'dispatch_without_payment'::text])))`
 - `approvals_amount_cents_check`: `CHECK ((amount_cents >= 0))`
 - `approvals_check`: `CHECK (((subject_type IS NULL) = (subject_id IS NULL)))`
 - `approvals_check1`: `CHECK (((status <> ALL (ARRAY['granted'::text, 'used'::text])) OR ((decided_by IS NOT NULL) AND (token_hash IS NOT NULL) AND (token_expires_at IS NOT NULL))))`
 - `approvals_check2`: `CHECK (((status = 'used'::text) = (used_at IS NOT NULL)))`
 - `approvals_company_id_branch_id_fkey`: `FOREIGN KEY (company_id, branch_id) REFERENCES branches(company_id, id)`
+- `approvals_company_id_id_key`: `UNIQUE (company_id, id)`
 - `approvals_company_id_requested_session_id_fkey`: `FOREIGN KEY (company_id, requested_session_id) REFERENCES sessions(company_id, id)`
 - `approvals_decided_by_fkey`: `FOREIGN KEY (decided_by) REFERENCES users(id)`
 - `approvals_mode_check`: `CHECK ((mode = ANY (ARRAY['local'::text, 'remote'::text])))`
@@ -511,6 +514,54 @@ Autorización del administrador para una acción delicada (CU-024): la solicitud
 - `company_isolation` (permissive, ALL, para public): usa `(company_id = current_company_id())`; al escribir, `(company_id = current_company_id())`
 
 **Dueño:** `umami_owner`. **Permisos:** `umami_app`: INSERT, SELECT, UPDATE.
+
+#### `public.audit_log`
+
+La bitácora de auditoría: quién hizo qué, cuándo, con qué motivo y quién lo autorizó. Se escribe en la misma transacción que el cambio y no se modifica ni se borra. RLS por empresa.
+
+| Columna | Tipo | Nula | Por omisión | Qué guarda |
+|---|---|---|---|---|
+| `id` | `uuid` | no | `uuidv7()` | Identificador (UUIDv7). |
+| `company_id` | `uuid` | no | — | Empresa (companies.id). |
+| `branch_id` | `uuid` | sí | — | Sucursal (branches.id, de la misma empresa); nula si la acción fue de toda la empresa. |
+| `actor_id` | `uuid` | sí | — | Quién lo hizo (users.id); nulo si fue el sistema. |
+| `device_id` | `uuid` | sí | — | Desde qué dispositivo emparejado (devices.id); nulo si fue con una sesión de correo y contraseña. |
+| `action` | `text` | no | — | Qué se hizo, con el mismo nombre que su evento: order.cancelled, payment.confirmed… |
+| `entity_type` | `text` | no | — | Qué tipo de cosa cambió: order, payment, delivery… |
+| `entity_id` | `uuid` | no | — | El id de lo que cambió, en la tabla de su tipo. |
+| `before` | `jsonb` | no | — | Solo los datos que cambiaron, con su valor de antes. Sin datos personales del cliente: esto no se puede borrar. |
+| `after` | `jsonb` | no | — | Los mismos datos con su valor de después. |
+| `reason` | `text` | sí | — | El motivo que escribió quien lo hizo; nulo si la acción no lo pide. Es texto libre: puede traer datos del cliente aunque se pida no escribirlos (P-007). |
+| `approval_id` | `uuid` | sí | — | La autorización que se usó (approvals.id, CU-024); nula si no hizo falta. |
+| `authorized_by` | `uuid` | sí | — | El administrador que autorizó con su PIN (users.id); nulo si no hizo falta. |
+| `request_id` | `text` | sí | — | El X-Request-Id de la petición, para encontrarla en los registros del servidor. |
+| `occurred_at` | `timestamp with time zone` | no | — | Cuándo pasó (UTC). |
+
+**Restricciones:**
+
+- `audit_log_action_check`: `CHECK ((action ~ '^[a-z_]+\.[a-z_]+$'::text))`
+- `audit_log_actor_id_fkey`: `FOREIGN KEY (actor_id) REFERENCES users(id)`
+- `audit_log_after_check`: `CHECK ((jsonb_typeof(after) = 'object'::text))`
+- `audit_log_authorized_by_fkey`: `FOREIGN KEY (authorized_by) REFERENCES users(id)`
+- `audit_log_before_check`: `CHECK ((jsonb_typeof(before) = 'object'::text))`
+- `audit_log_check`: `CHECK (((approval_id IS NULL) = (authorized_by IS NULL)))`
+- `audit_log_company_id_approval_id_fkey`: `FOREIGN KEY (company_id, approval_id) REFERENCES approvals(company_id, id)`
+- `audit_log_company_id_branch_id_fkey`: `FOREIGN KEY (company_id, branch_id) REFERENCES branches(company_id, id)`
+- `audit_log_company_id_device_id_fkey`: `FOREIGN KEY (company_id, device_id) REFERENCES devices(company_id, id)`
+- `audit_log_company_id_fkey`: `FOREIGN KEY (company_id) REFERENCES companies(id)`
+- `audit_log_entity_type_check`: `CHECK ((entity_type ~ '^[a-z_]+$'::text))`
+- `audit_log_pkey`: `PRIMARY KEY (id)`
+- `audit_log_reason_check`: `CHECK ((reason <> ''::text))`
+
+**Índices:**
+
+- `CREATE INDEX audit_log_entity_idx ON public.audit_log USING btree (company_id, entity_type, entity_id, occurred_at)`
+
+**Políticas de RLS:**
+
+- `company_isolation` (permissive, ALL, para public): usa `(company_id = current_company_id())`; al escribir, `(company_id = current_company_id())`
+
+**Dueño:** `umami_owner`. **Permisos:** `umami_app`: INSERT, SELECT.
 
 #### `public.auth_events`
 
@@ -942,6 +993,11 @@ La entrega de una orden a domicilio, una por orden: a dónde va y cómo se calcu
 | `distance_m` | `integer` | sí | — | Metros por calle con que se calculó el envío: la línea recta por el factor de calles. Nulo si no se pudo calcular. |
 | `charged_km` | `integer` | sí | — | Kilómetros cobrados. Nulo si no se pudo calcular. |
 | `rate_kind` | `text` | sí | — | Tarifa que aplicó al pedir: normal o rain (lluvia). Nula si no se pudo calcular. |
+| `attempts` | `integer` | no | `0` | Cuántas veces se ha pedido repartidor. El detalle de cada viaje (quién y cuánto cobró) llega en la 3.4. |
+| `requested_at` | `timestamp with time zone` | sí | — | Cuándo se pidió repartidor por última vez (UTC). |
+| `out_at` | `timestamp with time zone` | sí | — | Cuándo salió (UTC). Vuelve a ser nulo si no se pudo entregar. |
+| `delivered_at` | `timestamp with time zone` | sí | — | Cuándo se entregó (UTC). |
+| `failure_reason` | `text` | sí | — | Por qué no se pudo entregar la última vez (hasta 200 caracteres). Es para el personal: el cliente no lo ve. |
 
 **Restricciones:**
 
@@ -949,9 +1005,11 @@ La entrega de una orden a domicilio, una por orden: a dónde va y cómo se calcu
 - `deliveries_address_lng_check`: `CHECK (((address_lng >= ('-180'::integer)::numeric) AND (address_lng <= (180)::numeric)))`
 - `deliveries_address_references_check`: `CHECK (((address_references <> ''::text) AND (char_length(address_references) <= 200)))`
 - `deliveries_address_text_check`: `CHECK (((address_text <> ''::text) AND (char_length(address_text) <= 300)))`
+- `deliveries_attempts_check`: `CHECK ((attempts >= 0))`
 - `deliveries_charged_km_check`: `CHECK ((charged_km >= 1))`
 - `deliveries_company_id_branch_id_order_id_fkey`: `FOREIGN KEY (company_id, branch_id, order_id) REFERENCES orders(company_id, branch_id, id)`
 - `deliveries_distance_m_check`: `CHECK ((distance_m >= 0))`
+- `deliveries_failure_reason_check`: `CHECK (((failure_reason <> ''::text) AND (char_length(failure_reason) <= 200)))`
 - `deliveries_location_check`: `CHECK (((address_lat IS NULL) = (address_lng IS NULL)))`
 - `deliveries_order_id_key`: `UNIQUE (order_id)`
 - `deliveries_pkey`: `PRIMARY KEY (id)`
@@ -1651,6 +1709,10 @@ Un artículo de la orden, con id propio: dos aguachiles con distinto picor son d
 | `version` | `integer` | no | `1` | Control de concurrencia: sube con cada cambio del artículo. |
 | `created_at` | `timestamp with time zone` | no | `now()` | Cuándo se creó la fila (UTC). |
 | `updated_at` | `timestamp with time zone` | no | `now()` | Última modificación de la fila (UTC). |
+| `sent_at` | `timestamp with time zone` | sí | — | Cuándo pasó a la cocina (UTC); nulo mientras no se ha enviado (draft). |
+| `started_at` | `timestamp with time zone` | sí | — | Cuándo se empezó a preparar (UTC). |
+| `ready_at` | `timestamp with time zone` | sí | — | Cuándo se marcó listo (UTC). Vuelve a ser nulo si se regresa a preparación. |
+| `delivered_at` | `timestamp with time zone` | sí | — | Cuándo se entregó (UTC). |
 
 **Restricciones:**
 
@@ -1694,7 +1756,7 @@ La orden: un servicio completo (una mesa, una venta de mostrador o un pedido). D
 | `service_mode` | `text` | no | — | Modalidad: dine_in (comer aquí), pickup (para recoger) o delivery (a domicilio). |
 | `status` | `text` | no | — | Estado (estados.md §Orden): received (recibida), open (abierta), closed (cerrada), rejected (rechazada) o cancelled (cancelada). |
 | `scheduled_for` | `timestamp with time zone` | sí | — | Hora elegida por el cliente (UTC); nula si es lo antes posible. |
-| `payment_method` | `text` | sí | — | Cómo dijo que va a pagar: cash (efectivo) o transfer (transferencia). No es un pago: eso llega en la 2.4. |
+| `payment_method` | `text` | sí | — | Cómo paga: cash (efectivo) o transfer (transferencia). Es lo que eligió el cliente; cambia a cash si su transferencia no llegó y paga al recibir (CU-031). Lo que ya pagó está en payments. |
 | `payment_timing` | `text` | sí | — | Cuándo paga: prepay (por adelantado: la orden espera la transferencia) u on_receipt (al recibir). |
 | `customer_name` | `text` | sí | — | Nombre de quien pide, como lo escribió. Dato personal. |
 | `customer_phone` | `text` | sí | — | Teléfono de quien pide, como lo escribió. Dato personal. |
@@ -1711,6 +1773,15 @@ La orden: un servicio completo (una mesa, una venta de mostrador o un pedido). D
 | `created_at` | `timestamp with time zone` | no | `now()` | Cuándo se recibió (UTC). |
 | `updated_at` | `timestamp with time zone` | no | `now()` | Última modificación de la fila (UTC). |
 | `tracking_token_hash` | `character(64)` | sí | — | Huella SHA-256 (hexadecimal) del enlace de seguimiento del cliente (umr_…), única en todo Umami. El enlace no se guarda. Nula si la orden no vino de la web o si es anterior a la sesión 1.4.6. ADR-0033. |
+| `promised_from` | `timestamp with time zone` | sí | — | Hora estimada, desde (UTC): «entre 14:00 y 14:10». Se pone al confirmar y se puede cambiar (CU-030); nula antes. |
+| `promised_to` | `timestamp with time zone` | sí | — | Hora estimada, hasta (UTC). Va siempre con promised_from. |
+| `taken_by` | `uuid` | sí | — | Quién atendió: la persona que confirmó el pedido (users.id, CU-004); nulo hasta entonces. |
+| `confirmed_at` | `timestamp with time zone` | sí | — | Cuándo se confirmó (UTC): pasó de received a open. |
+| `released_at` | `timestamp with time zone` | sí | — | Cuándo dejó de esperar su transferencia por adelantado y pasó a la cocina (UTC); nulo si nunca esperó o sigue esperando. |
+| `closed_at` | `timestamp with time zone` | sí | — | Cuándo quedó entregado y pagado (UTC). |
+| `ended_at` | `timestamp with time zone` | sí | — | Cuándo se rechazó o se canceló (UTC); nulo en los demás estados. |
+| `ended_by` | `uuid` | sí | — | Quién lo rechazó o lo canceló (users.id). Quién lo autorizó está en audit_log. |
+| `reason` | `text` | sí | — | Por qué se rechazó o se canceló (hasta 200 caracteres). El cliente lo ve en su seguimiento. |
 
 **Restricciones:**
 
@@ -1725,6 +1796,8 @@ La orden: un servicio completo (una mesa, una venta de mostrador o un pedido). D
 - `orders_customer_phone_check`: `CHECK ((customer_phone <> ''::text))`
 - `orders_customer_phone_key_check`: `CHECK ((customer_phone_key ~ '^[0-9]{10}$'::text))`
 - `orders_delivery_fee_cents_check`: `CHECK ((delivery_fee_cents >= 0))`
+- `orders_ended_by_fkey`: `FOREIGN KEY (ended_by) REFERENCES users(id)`
+- `orders_ended_check`: `CHECK ((num_nonnulls(ended_at, ended_by, reason) = CASE WHEN (status = ANY (ARRAY['rejected'::text, 'cancelled'::text])) THEN 3 ELSE 0 END))`
 - `orders_folio_check`: `CHECK ((folio <> ''::text))`
 - `orders_folio_key`: `UNIQUE (branch_id, folio)`
 - `orders_idempotency_key`: `UNIQUE (branch_id, idempotency_key)`
@@ -1734,16 +1807,76 @@ La orden: un servicio completo (una mesa, una venta de mostrador o un pedido). D
 - `orders_payment_method_check`: `CHECK ((payment_method = ANY (ARRAY['cash'::text, 'transfer'::text])))`
 - `orders_payment_timing_check`: `CHECK ((payment_timing = ANY (ARRAY['prepay'::text, 'on_receipt'::text])))`
 - `orders_pkey`: `PRIMARY KEY (id)`
+- `orders_promised_check`: `CHECK ((((promised_from IS NULL) = (promised_to IS NULL)) AND (promised_from <= promised_to)))`
+- `orders_reason_check`: `CHECK (((reason <> ''::text) AND (char_length(reason) <= 200)))`
 - `orders_service_mode_check`: `CHECK ((service_mode = ANY (ARRAY['dine_in'::text, 'pickup'::text, 'delivery'::text])))`
 - `orders_status_check`: `CHECK ((status = ANY (ARRAY['received'::text, 'open'::text, 'closed'::text, 'rejected'::text, 'cancelled'::text])))`
+- `orders_taken_by_fkey`: `FOREIGN KEY (taken_by) REFERENCES users(id)`
 - `orders_tracking_token_hash_check`: `CHECK ((tracking_token_hash ~ '^[0-9a-f]{64}$'::text))`
 - `orders_tracking_token_key`: `UNIQUE (tracking_token_hash)`
 - `orders_version_check`: `CHECK ((version > 0))`
+
+**Índices:**
+
+- `CREATE INDEX orders_delivery_date_idx ON public.orders USING btree (branch_id, delivery_date, id)`
+- `CREATE INDEX orders_live_idx ON public.orders USING btree (branch_id, id) WHERE (status = ANY (ARRAY['received'::text, 'open'::text]))`
 
 **Políticas de RLS:**
 
 - `company_isolation` (permissive, ALL, para public): usa `(company_id = current_company_id())`; al escribir, `(company_id = current_company_id())`
 - `definer_functions_read` (permissive, SELECT, para umami_owner): usa `true`
+
+**Dueño:** `umami_owner`. **Permisos:** `umami_app`: INSERT, SELECT, UPDATE.
+
+#### `public.payments`
+
+El dinero de un pedido: cobros y devoluciones (estados.md §Pago). Cómo dijo el cliente que paga está en orders.payment_method; aquí, lo que de verdad pasó. Su turno (2.1) y su cuenta (2.4) llegan después. RLS por empresa.
+
+| Columna | Tipo | Nula | Por omisión | Qué guarda |
+|---|---|---|---|---|
+| `id` | `uuid` | no | `uuidv7()` | Identificador (UUIDv7). |
+| `company_id` | `uuid` | no | — | Empresa (companies.id). |
+| `branch_id` | `uuid` | no | — | Sucursal (branches.id, de la misma empresa). |
+| `order_id` | `uuid` | no | — | El pedido (orders.id, de la misma sucursal). |
+| `kind` | `text` | no | — | sale (cobro) o refund (devolución). El importe siempre es positivo: esto dice si entra o sale. |
+| `method` | `text` | no | — | cash (efectivo, 01 del catálogo c_FormaPago del SAT) o transfer (transferencia, 03). |
+| `status` | `text` | no | — | pending (por confirmar; en una devolución, por devolver), confirmed o cancelled. |
+| `currency` | `character(3)` | no | — | Moneda, copiada de la orden (currencies.code, catálogo c_Moneda del SAT). |
+| `amount_cents` | `bigint` | no | — | La parte del consumo, en centavos y con IVA. |
+| `delivery_fee_cents` | `bigint` | no | `0` | La parte del envío, en centavos: dinero que se le paga al repartidor (CU-018). En efectivo es 0, porque lo cobra él. |
+| `received_from` | `text` | no | — | Quién entregó el dinero: customer (el cliente) o courier (el repartidor, que paga el pedido al recogerlo). En una devolución, a quién se le regresa. |
+| `confirmed_by` | `uuid` | sí | — | Quién recibió el efectivo, vio la transferencia en el banco o devolvió el dinero (users.id). |
+| `confirmed_at` | `timestamp with time zone` | sí | — | Cuándo se confirmó (UTC). |
+| `last_checked_by` | `uuid` | sí | — | Quién revisó el banco por última vez sin encontrar la transferencia (users.id, CU-031). |
+| `last_checked_at` | `timestamp with time zone` | sí | — | Cuándo fue esa revisión (UTC). |
+| `created_at` | `timestamp with time zone` | no | — | Cuándo se registró (UTC). |
+| `updated_at` | `timestamp with time zone` | no | — | Cuándo cambió por última vez (UTC). |
+
+**Restricciones:**
+
+- `payments_amount_cents_check`: `CHECK ((amount_cents >= 0))`
+- `payments_check`: `CHECK (((amount_cents + delivery_fee_cents) > 0))`
+- `payments_check1`: `CHECK ((num_nonnulls(confirmed_by, confirmed_at) = CASE WHEN (status = 'confirmed'::text) THEN 2 ELSE 0 END))`
+- `payments_check2`: `CHECK (((last_checked_by IS NULL) = (last_checked_at IS NULL)))`
+- `payments_company_id_branch_id_id_key`: `UNIQUE (company_id, branch_id, id)`
+- `payments_company_id_branch_id_order_id_fkey`: `FOREIGN KEY (company_id, branch_id, order_id) REFERENCES orders(company_id, branch_id, id)`
+- `payments_confirmed_by_fkey`: `FOREIGN KEY (confirmed_by) REFERENCES users(id)`
+- `payments_currency_fkey`: `FOREIGN KEY (currency) REFERENCES currencies(code)`
+- `payments_delivery_fee_cents_check`: `CHECK ((delivery_fee_cents >= 0))`
+- `payments_kind_check`: `CHECK ((kind = ANY (ARRAY['sale'::text, 'refund'::text])))`
+- `payments_last_checked_by_fkey`: `FOREIGN KEY (last_checked_by) REFERENCES users(id)`
+- `payments_method_check`: `CHECK ((method = ANY (ARRAY['cash'::text, 'transfer'::text])))`
+- `payments_pkey`: `PRIMARY KEY (id)`
+- `payments_received_from_check`: `CHECK ((received_from = ANY (ARRAY['customer'::text, 'courier'::text])))`
+- `payments_status_check`: `CHECK ((status = ANY (ARRAY['pending'::text, 'confirmed'::text, 'cancelled'::text])))`
+
+**Índices:**
+
+- `CREATE INDEX payments_order_id_idx ON public.payments USING btree (order_id)`
+
+**Políticas de RLS:**
+
+- `company_isolation` (permissive, ALL, para public): usa `(company_id = current_company_id())`; al escribir, `(company_id = current_company_id())`
 
 **Dueño:** `umami_owner`. **Permisos:** `umami_app`: INSERT, SELECT, UPDATE.
 

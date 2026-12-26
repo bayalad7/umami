@@ -66,7 +66,11 @@ func (h *handlers) idempotencyKey(w http.ResponseWriter, r *http.Request) (strin
 //  2. Lee el cuerpo completo (para su huella) y lo vuelve a poner en la petición para el handler.
 //  3. Toma la llave. Si no la puede tomar, idempotency.Decide dice qué responder: la respuesta guardada (con
 //     Idempotency-Replayed: true), 409 IDEMPOTENCY_IN_PROGRESS con Retry-After o 422 IDEMPOTENCY_KEY_REUSED.
-//  4. Si la tomó, corre el handler copiando su respuesta: un 5xx deja la llave libre; cualquier otra se guarda.
+//  4. Si la tomó, corre el handler copiando su respuesta: un 5xx o un 403 dejan la llave libre; cualquier otra se guarda.
+//
+// Por qué un 403 no se guarda: aquí adentro solo quiere decir que falta la autorización del administrador, o que la que se mandó
+// no sirve (CU-024). No se hizo nada, y la misma petición se repite con X-Approval-Token; si se guardara, el reintento ya
+// autorizado recibiría otra vez «hace falta autorización». El permiso de la persona se revisa antes, afuera.
 //
 // Va DENTRO de la sesión, la empresa y el permiso (ver wrap): una petición sin permiso no deja llave guardada.
 func (h *handlers) idempotent(next http.HandlerFunc) http.HandlerFunc {
@@ -120,7 +124,7 @@ func (h *handlers) idempotent(next http.HandlerFunc) http.HandlerFunc {
 		// WithoutCancel: si el cliente cerró la conexión, su contexto ya está cancelado, pero la acción sí ocurrió y su
 		// respuesta tiene que quedar guardada para el reintento.
 		ctx := context.WithoutCancel(r.Context())
-		if c.status >= http.StatusInternalServerError {
+		if c.status >= http.StatusInternalServerError || c.status == http.StatusForbidden {
 			if err := h.idem.FailIdempotencyKey(ctx, key); err != nil {
 				h.logger.Error("no se pudo liberar la llave de idempotencia", "error", err, "request_id", requestIDFrom(r.Context()))
 			}

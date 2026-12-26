@@ -249,10 +249,10 @@ El token solo sirve para **esa** acción, sobre **ese** platillo, con **ese** im
 sesión; el importe autorizado es un **tope** (sirve para uno menor). Si la tablet está pausada por PIN fallidos,
 tampoco acepta el PIN del administrador.
 
-**Hoy** (1.2.3) existe la parte de la autorización: `POST …/approvals` en modo `local` y `GET …/approvals` para el
-administrador. Las acciones delicadas que responden `AUTHORIZATION_REQUIRED` y gastan el token (los pasos 2, 3 y 8 del
-diagrama) llegan con la fase 2; la primera es cancelar un platillo preparado (2.2.3), y ahí el token se gasta dentro de
-la transacción de la acción (P-074).
+**Hoy** funciona completo para los pedidos en línea (1.5.2): cancelar uno ya preparado, anular una entrega que falló, devolver dinero, y
+preparar o mandar un pedido sin haber recibido su pago. El token se gasta **en la misma transacción** que la acción: si algo falla, sigue
+sirviendo ([ADR-0035](../adr/0035-estados-del-pedido-pagos-y-bitacora.md)). La petición autorizada se repite con la misma `Idempotency-Key`,
+porque un `403` no la gasta. Cancelar un solo platillo, el del diagrama, llega en la 2.2.3.
 
 Si el administrador no está, la tablet pide la autorización en modo `remote`: a él le llega `approval.requested`, la
 aprueba desde su dispositivo con su PIN o su contraseña, a la tablet le llega `approval.granted` y recoge el token con

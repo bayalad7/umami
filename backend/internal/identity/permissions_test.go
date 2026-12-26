@@ -23,6 +23,10 @@ func TestEveryRoleAgainstEveryPermission(t *testing.T) {
 		PermManageOnlineOrdering: {RoleAdmin},
 		PermManageDelivery:       {RoleAdmin},
 		PermSetRainRate:          {RoleAdmin, RoleCashier},
+		PermViewOrders:           {RoleAdmin, RoleCashier},
+		PermTakeOrders:           {RoleAdmin},
+		PermDeliverOrders:        {RoleAdmin, RoleCashier},
+		PermConfirmTransfers:     {RoleAdmin, RoleCashier},
 	}
 	if len(want) != len(AllPermissions) {
 		t.Fatalf("la prueba revisa %d permisos y hay %d: agrega el nuevo aquí", len(want), len(AllPermissions))
@@ -42,6 +46,26 @@ func TestEveryRoleAgainstEveryPermission(t *testing.T) {
 		}
 		if Describe(p) == "" {
 			t.Errorf("%s no tiene descripción", p)
+		}
+	}
+}
+
+// TestTakingOrdersGivesOnlyTheOrderPermissions comprueba el permiso «Atender pedidos» (P-036): un mesero que lo tiene atiende y
+// entrega pedidos en esa sucursal, pero no confirma transferencias ni gana ningún otro permiso, y en otra sucursal no le da nada.
+func TestTakingOrdersGivesOnlyTheOrderPermissions(t *testing.T) {
+	centro, norte := uuid.NewV7(), uuid.NewV7()
+	with := NewAccess([]Membership{{BranchID: centro, Roles: []Role{RoleWaiter}, CanTakeOrders: true}, {BranchID: norte, Roles: []Role{RoleWaiter}}})
+	without := NewAccess([]Membership{{BranchID: centro, Roles: []Role{RoleWaiter}}})
+	given := map[Permission]bool{PermViewOrders: true, PermTakeOrders: true, PermDeliverOrders: true}
+	for _, p := range AllPermissions {
+		if got, want := with.Can(centro, p), given[p] || without.Can(centro, p); got != want {
+			t.Errorf("%s con «Atender pedidos»: Can = %v, se esperaba %v", p, got, want)
+		}
+		if OrderTakersCan(p) != given[p] {
+			t.Errorf("%s: OrderTakersCan = %v", p, OrderTakersCan(p))
+		}
+		if given[p] && with.Can(norte, p) {
+			t.Errorf("%s se lo dio también en la otra sucursal", p)
 		}
 	}
 }

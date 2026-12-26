@@ -68,20 +68,28 @@ func (s *Store) CreateGrantedApproval(ctx context.Context, n auth.NewApproval) (
 	return id, nil
 }
 
-// ConsumeApproval cumple auth.ApprovalRepository.
-func (s *Store) ConsumeApproval(ctx context.Context, u auth.ApprovalUse, tokenHash string, now time.Time) (uuid.UUID, bool, error) {
-	var id uuid.UUID
-	found := false
+// ConsumeApproval usa el token de una autorización y dice cuál fue y quién la dio. Cualquier diferencia (otra acción, otro objetivo,
+// más importe, otra sucursal o sesión, vencido, usado) es auth.ErrApprovalInvalid.
+//
+// Recibe las consultas de una transacción ya abierta, y no el Store, a propósito: así solo se puede usar dentro de la transacción
+// de la acción que autoriza. Si la acción falla, el token no se gasta (AU6 de estados.md, P-074).
+func ConsumeApproval(ctx context.Context, q *sqlcgen.Queries, u auth.ApprovalUse, now time.Time) (id, decidedBy uuid.UUID, err error) {
+	if !auth.WellFormed(auth.PrefixApproval, u.Token) {
+		return uuid.UUID{}, uuid.UUID{}, auth.ErrApprovalInvalid
+	}
 	subjectType, subjectID := subjectParams(u.Subject)
-	err := s.InCompany(ctx, u.CompanyID, func(q *sqlcgen.Queries) error {
-		var err error
-		id, err = q.ConsumeApproval(ctx, sqlcgen.ConsumeApprovalParams{Now: ts(now), CompanyID: u.CompanyID, BranchID: u.BranchID,
-			TokenHash: pgtype.Text{String: tokenHash, Valid: true}, SessionID: u.SessionID, Action: string(u.Action),
-			SubjectType: subjectType, SubjectID: subjectID, AmountCents: amountParam(u.AmountCents)})
-		found, err = foundOrErr(err, "usar la autorización")
-		return err
-	})
-	return id, found, err
+	row, err := q.ConsumeApproval(ctx, sqlcgen.ConsumeApprovalParams{Now: ts(now), CompanyID: u.CompanyID, BranchID: u.BranchID,
+		TokenHash: requiredText(auth.HashToken(u.Token)), SessionID: u.SessionID, Action: string(u.Action),
+		SubjectType: subjectType, SubjectID: subjectID, AmountCents: amountParam(u.AmountCents)})
+	found, err := foundOrErr(err, "usar la autorización")
+	if err != nil {
+		return uuid.UUID{}, uuid.UUID{}, err
+	}
+	// Una autorización aprobada siempre dice quién la dio; si no, no sirve.
+	if !found || row.DecidedBy == nil {
+		return uuid.UUID{}, uuid.UUID{}, auth.ErrApprovalInvalid
+	}
+	return row.ID, *row.DecidedBy, nil
 }
 
 // ListApprovals cumple auth.ApprovalRepository.

@@ -27,6 +27,11 @@ y la cocina caliente aparte; Benjamín quiere **tres estaciones separadas**:
 - Hoy El Machín puede trabajar con frío y barra en la misma pantalla: una estación puede mostrar varias.
 - El tablero se queda como en el boceto (validado por Benjamín).
 
+## Qué existe hoy
+
+Quien atiende marca el pedido **completo** «en preparación» y «listo», y lo puede regresar mientras no salga ni se entregue, sin límite de minutos
+(1.5.2, [ADR-0035](../../adr/0035-estados-del-pedido-pagos-y-bitacora.md)). Las comandas por estación y las pantallas llegan en la 2.3.
+
 ## Qué puede salir mal
 
 - Se marcó listo por error: «Regresar a preparación» durante unos minutos, sin autorización.

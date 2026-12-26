@@ -54,17 +54,21 @@ for (const message of messages) {
 }
 if (valid === 0) failures.push('No hay ejemplos en los mensajes de asyncapi.yaml');
 
-// ---------- Mensajes reales: los que mandó el servidor en las pruebas de Go (sesión 1.5.1) ----------
+// ---------- Mensajes reales: los que mandó el servidor en las pruebas de Go ----------
 
-const real = JSON.parse(
-  readFileSync(new URL('../fixtures/realtime-messages.json', import.meta.url), 'utf8'),
-);
-for (const { message, payload } of real) {
-  const validate = ajv.compile(schemaOf(message));
-  if (!validate(payload))
-    failures.push(`mensaje real ${message}: ${ajv.errorsText(validate.errors)}`);
+// realtime-messages.json trae un mensaje de cada tipo de conexión (sesión 1.5.1) y order-events.json, un evento de cada tipo que ya
+// se escribe, de recorrer todas las acciones de un pedido (1.5.2).
+let realCount = 0;
+for (const file of ['realtime-messages.json', 'order-events.json']) {
+  const real = JSON.parse(readFileSync(new URL(`../fixtures/${file}`, import.meta.url), 'utf8'));
+  for (const { message, payload } of real) {
+    realCount += 1;
+    const validate = ajv.compile(schemaOf(message));
+    if (!validate(payload))
+      failures.push(`${file}, ${payload.type ?? message}: ${ajv.errorsText(validate.errors)}`);
+  }
+  if (real.length === 0) failures.push(`No hay mensajes reales en fixtures/${file}`);
 }
-if (real.length === 0) failures.push('No hay mensajes reales en fixtures/realtime-messages.json');
 
 // ---------- Casos inválidos: el validador tiene que rechazarlos ----------
 
@@ -225,5 +229,5 @@ if (failures.length > 0) {
   process.exit(1);
 }
 console.log(
-  `Ejemplos de asyncapi.yaml: ${valid} válidos pasan y ${invalid.length} inválidos se rechazan; ${real.length} mensajes reales del servidor cumplen.`,
+  `Ejemplos de asyncapi.yaml: ${valid} válidos pasan y ${invalid.length} inválidos se rechazan; ${realCount} mensajes reales del servidor cumplen.`,
 );

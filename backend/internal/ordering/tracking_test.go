@@ -66,42 +66,6 @@ func TestSettingsRejectBadAccountAndWhatsapp(t *testing.T) {
 	}
 }
 
-// TestCustomerSeesStatusAndAccountOnlyWhileTheyCanPay recorre lo que ve el cliente en cada estado de la orden y cuándo se
-// le enseña la cuenta: nunca a quien paga en efectivo, a quien ya no le toca pagar ni a quien le rechazaron el pedido.
-func TestCustomerSeesStatusAndAccountOnlyWhileTheyCanPay(t *testing.T) {
-	prepay, onReceipt, cash := Payment{Transfer, Prepay}, Payment{Transfer, OnReceipt}, Payment{Cash, OnReceipt}
-	cases := []struct {
-		status  Status
-		payment Payment
-		want    TrackingStatus
-		account bool
-	}{
-		{Received, prepay, TrackReceived, true},
-		{Received, onReceipt, TrackReceived, true},
-		{Received, cash, TrackReceived, false},
-		{Open, prepay, TrackAwaitingTransfer, true},
-		{Open, onReceipt, TrackConfirmed, true},
-		{Open, cash, TrackConfirmed, false},
-		{Closed, prepay, TrackDelivered, false},
-		{Closed, onReceipt, TrackDelivered, false},
-		{Rejected, prepay, TrackRejected, false},
-		{Rejected, onReceipt, TrackRejected, false},
-		{Cancelled, prepay, TrackCancelled, false},
-	}
-	for _, tc := range cases {
-		tr := Tracking{Order: Order{Status: tc.status, Payment: tc.payment}, Account: &TransferAccount{CLABE: testCLABE}}
-		if got := tr.CustomerStatus(); got != tc.want {
-			t.Errorf("%s con %+v = %s, se esperaba %s", tc.status, tc.payment, got, tc.want)
-		}
-		if got := tr.TransferAccount() != nil; got != tc.account {
-			t.Errorf("%s con %+v: enseña la cuenta = %v, se esperaba %v", tc.status, tc.payment, got, tc.account)
-		}
-		if tr.Account = nil; tr.TransferAccount() != nil {
-			t.Errorf("%s: enseñó una cuenta que la sucursal no ha puesto", tc.status)
-		}
-	}
-}
-
 // TestTrackingLinkExpiresSevenDaysAfterDelivery comprueba el borde: el séptimo día sirve completo, hasta que empieza el
 // siguiente día de operación (a las 05:00, no a la medianoche).
 func TestTrackingLinkExpiresSevenDaysAfterDelivery(t *testing.T) {

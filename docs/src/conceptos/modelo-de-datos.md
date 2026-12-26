@@ -94,7 +94,7 @@ y reglas de precio) y [ADR-0023](../adr/0023-convenciones-del-modelo-de-datos.md
 
 ## Qué existe hoy en la base
 
-Desde la sesión 1.5.1 hay 53 tablas en el esquema `public` (48 con RLS forzado; las 5 sin RLS son catálogos del SAT),
+Desde la sesión 1.5.2 hay 55 tablas en el esquema `public` (50 con RLS forzado; las 5 sin RLS son catálogos del SAT),
 34 funciones en el esquema `auth` y, desde la 1.4.1, tres en `public` (`open_branch_company`,
 `open_storefront` y, desde la 1.4.6, `open_tracking`: las puertas que dicen de qué empresa es una sucursal o un pedido antes de
 declarar la empresa). Lo demás de este documento es diseño y se
@@ -127,6 +127,7 @@ coinciden con este documento, manda la base y se corrige aquí.
 | `00017_delivery_rates` | 1.4.5 | El tarifario de envío (ADR-0032): `delivery_settings`, `delivery_rate_tables` y `delivery_rate_bands`; y en `deliveries`, el punto de entrega y cómo se calculó el envío |
 | `00018_order_tracking` | 1.4.6 | El seguimiento del pedido (ADR-0033): `branch_transfer_accounts`; `orders.tracking_token_hash`, única en todo Umami; `branch_settings.whatsapp_phone`; y la función `open_tracking`, que busca un enlace sin declarar empresa |
 | `00019_events` | 1.5.1 | El tiempo real (ADR-0034): `event_counters`, `domain_events` y `realtime_tickets`; y las funciones `auth.issue_realtime_ticket`, `auth.use_realtime_ticket` y `auth.session_by_id` |
+| `00020_order_progress` | 1.5.2 | Atender los pedidos (ADR-0035): `payments` y `audit_log`; las columnas de cada paso en `orders`, `order_items` y `deliveries`; y la acción `dispatch_without_payment` en `approvals` |
 
 El comentario en español del esquema `public` (P-075) no está en una migración sino en `bootstrap/roles.sql`: el
 esquema es del dueño de la base y solo el bootstrap, que corre como superusuario, lo puede comentar.
@@ -300,7 +301,7 @@ empresa. Ciclo de vida en [Autenticación](autenticacion.md#el-ciclo-de-vida-de-
 `mode text CHECK (local|remote)`, `status text CHECK (pending|granted|denied|expired|used)`, `requested_by → users`,
 `requested_session_id → sessions` (llave compuesta con la empresa), `decided_by null → users`, `reason text null` (≤ 200),
 `token_hash null UNIQUE`, `token_expires_at null` (2 min), `expires_at null` (solo las remotas pendientes),
-`decided_at null`, `used_at null`, `created_at`. **Creada en la `00009`** con RLS por empresa; la 1.2.3 solo escribe
+`decided_at null`, `used_at null`, `created_at`. **Creada en la `00009`** con RLS por empresa; hoy solo se escribe
 el modo `local` (nace `granted`); el remoto llega en la 2.2.3 (P-066), y con él la columna para «reclamar» el token.
 Transiciones en [Estados](estados.md#autorización).
 **`realtime_tickets`** `[G]`: `token_hash text` PK, `session_id null → sessions` o `order_id null → orders` (el del cliente;
@@ -617,7 +618,7 @@ erDiagram
 `UNIQUE (branch_id, number)`.
 
 **`orders`** (**creada en la `00015`** con lo que usa un pedido de la web; las columnas marcadas con † llegan con su
-sesión: confirmar y clientes en la 1.5, sala en la 2.2, plataformas en la 3.3):
+sesión: clientes en la 1.5.4, sala en la 2.2, plataformas en la 3.3; lo de atender el pedido llegó en la `00020`):
 
 | Campo | Tipo | Notas |
 |---|---|---|
@@ -627,26 +628,25 @@ sesión: confirmar y clientes en la 1.5, sala en la 2.2, plataformas en la 3.3):
 | `channel` | `text CHECK (floor\|counter\|web\|whatsapp\|phone\|rappi\|uber_eats\|didi_food)` | De dónde vino |
 | `service_mode` | `text CHECK (dine_in\|pickup\|delivery)` | Modalidad |
 | `status` | `text CHECK (received\|open\|closed\|rejected\|cancelled)` | [Orden](estados.md#orden) |
-| `payment_method`, `payment_timing` | `text CHECK (cash\|transfer)`, `text CHECK (prepay\|on_receipt)` | Cómo y cuándo dijo que paga; por adelantado retiene la orden. No es un pago (`payments`) |
+| `payment_method`, `payment_timing` | `text CHECK (cash\|transfer)`, `text CHECK (prepay\|on_receipt)` | Cómo y cuándo paga; por adelantado retiene la orden. Cambia a efectivo si su transferencia no llegó (CU-031). No es un pago (`payments`) |
 | `customer_name`, `customer_phone`, `customer_phone_key` | `text`, `text`, `char(10)` | Quién pide, como lo escribió, y los últimos 10 dígitos. Obligatorios en la web |
 | `notes` | `text null` | Nota para todo el pedido (hasta 200) |
 | `menu_version` | `int` | Versión del menú con la que se cotizó |
 | `customer_id` † | `uuid null → customers` | Nulo en sala y mostrador sin nombre |
 | `counter_name` † | `text null` | Nombre o turno del mostrador («Juan», «#14») |
 | `guests` † | `int null` | Comensales |
-| `taken_by` † | `uuid null → users` | **Quién atendió** (CU-004); nulo hasta que alguien confirma un pedido de la web |
-| `confirmed_at` † | `timestamptz null` | Cuando pasó de `received` a `open` |
-| `released_at` † | `timestamptz null` | Cuando salió de la retención por pago (`order.released`) |
+| `taken_by` | `uuid null → users` | **Quién atendió** (CU-004); nulo hasta que alguien confirma un pedido de la web |
+| `confirmed_at` | `timestamptz null` | Cuando pasó de `received` a `open` |
+| `released_at` | `timestamptz null` | Cuando salió de la retención por pago (`order.released`) |
 | `scheduled_for` | `timestamptz null` | Pedido programado |
-| `promised_from`, `promised_to` † | `timestamptz null` | Hora estimada («entre 14:00 y 14:10») |
+| `promised_from`, `promised_to` | `timestamptz null` | Hora estimada («entre 14:00 y 14:10»): las dos o ninguna |
 | `bill_requested_at` † | `timestamptz null` | «Pidió la cuenta» |
 | `items_total_cents` | `cents` | Consumo: suma de artículos cobrables |
 | `delivery_fee_cents` | `cents null` | Envío (no entra a la cuenta, CU-018); 0 si no es a domicilio y nulo mientras esté por confirmar |
 | `total_cents` | `cents` | Consumo + envío, si ya se conoce: lo que ve el cliente |
 | `currency` | `char(3)` | `MXN` |
-| `closed_at`, `cancelled_at` † | `timestamptz null` | |
-| `reason` † | `text null` | Motivo de rechazo o cancelación |
-| `decided_by`, `authorized_by` † | `uuid null → users` | Quién rechazó o canceló, y quién autorizó |
+| `closed_at` | `timestamptz null` | Cuando quedó entregada y pagada |
+| `ended_at`, `ended_by`, `reason` | `timestamptz null`, `uuid null → users`, `text null` | Cuándo, quién y por qué se rechazó o se canceló; los tres o ninguno. El cliente ve el motivo. Quién lo autorizó está en `audit_log` |
 | `idempotency_key`, `request_hash` | `text null` | `UNIQUE (branch_id, idempotency_key)` (CU-034) y la huella de la petición: la misma llave con otro contenido es un error |
 | `tracking_token_hash` | `char(64) null` | Huella del enlace de seguimiento, única en todo Umami (`00018`, ADR-0033). El enlace lo genera el celular y no se guarda |
 | `source_ref` † | `text null` | Id de origen en una plataforma (Rappi…): ver `external_orders` |
@@ -678,7 +678,7 @@ pedir dos aguachiles distintos):
 | `station_id` † | `uuid → stations` | A dónde va (instantánea del ruteo) |
 | `charged` † | `bool = true` | En `cancelled`: `true` = se sigue cobrando (A9); `false` = no |
 | `is_addition` † | `bool` | Enviado a una comanda ya abierta («Agregado») |
-| `sent_at`, `started_at`, `ready_at`, `delivered_at` † | `timestamptz null` | Los relojes de cocina |
+| `sent_at`, `started_at`, `ready_at`, `delivered_at` | `timestamptz null` | Los relojes de cocina (`00020`) |
 | `cancel_reason` † | `text null` | |
 | `cancelled_by`, `authorized_by` † | `uuid null → users` | |
 | `version` | `int` | |
@@ -746,28 +746,31 @@ partes se **recalculan** en la misma transacción (`equal` se vuelve a repartir;
 cuenta o a una nueva; `custom` pide ajustar los montos y la orden no se puede cobrar hasta que sumen); si alguna **ya
 tiene pagos**, el artículo va a una cuenta nueva (C1) con su propio `due_cents`. Así la invariante 2 se cumple siempre.
 
-**`payments`:**
+**`payments`** (**creada en la `00020`** con lo que usa un pedido de la web; las columnas marcadas con † llegan con el turno, en la 2.1, y
+con las cuentas, en la 2.4):
 
 | Campo | Tipo | Notas |
 |---|---|---|
-| `check_id` | `uuid → checks` | |
+| `check_id` † | `uuid → checks` | |
 | `order_id` | `uuid → orders` | Para el corte y los reportes |
-| `shift_id` | `uuid null → shifts` | Turno en el que se **confirmó** (D3) |
+| `shift_id` † | `uuid null → shifts` | Turno en el que se **confirmó** (D3) |
 | `kind` | `text CHECK (sale\|refund)` | Devolución (P6). **`amount_cents` siempre es positivo y `kind` decide el signo**: en el corte, una `refund` confirmada resta; en el desglose de impuestos nunca entra |
-| `method` | `text CHECK (cash\|transfer\|card\|online)` | Hoy solo `cash` y `transfer` |
-| `payment_form_code` | `text → payment_forms` | Catálogo `c_FormaPago` del SAT (`01` efectivo, `03` transferencia) |
-| `status` | `text CHECK (pending\|confirmed\|cancelled\|voided)` | [Pago](estados.md#pago) |
+| `method` | `text CHECK (cash\|transfer)` | `card` y `online`, en la 3.2 |
+| `payment_form_code` † | `text → payment_forms` | Catálogo `c_FormaPago` del SAT (`01` efectivo, `03` transferencia) |
+| `status` | `text CHECK (pending\|confirmed\|cancelled)` | [Pago](estados.md#pago); `voided` (P5), en la 2.4 |
+| `currency` | `char(3) → currencies` | La de la orden |
 | `amount_cents` | `cents` | Lo que se **aplica a la cuenta** (consumo) |
 | `delivery_fee_cents` | `cents = 0` | Parte del pago que es envío «por pagar al repartidor» (CU-018) |
-| `tip_cents` | `cents = 0` | Propina: aparte, sin IVA |
-| `received_cents`, `change_cents` | `cents null` | Efectivo recibido y cambio |
-| `received_from` | `text CHECK (customer\|courier)` | De quién llegó el efectivo |
-| `reference` | `text null` | Referencia bancaria |
-| `confirmed_by`, `confirmed_at` | `uuid null`, `timestamptz null` | Quién vio llegar la transferencia |
-| `voided_by`, `voided_at`, `void_reason` | | P5 |
-| `authorized_by` | `uuid null → users` | PIN del administrador |
-| `idempotency_key` | `text null` | |
-| `version` | `int` | |
+| `tip_cents` † | `cents = 0` | Propina: aparte, sin IVA |
+| `received_cents`, `change_cents` † | `cents null` | Efectivo recibido y cambio |
+| `received_from` | `text CHECK (customer\|courier)` | Quién entregó el dinero; en una devolución, a quién se le regresa |
+| `reference` † | `text null` | Referencia bancaria |
+| `confirmed_by`, `confirmed_at` | `uuid null → users`, `timestamptz null` | Quién recibió el efectivo, vio la transferencia o devolvió el dinero. Van juntos y solo en `confirmed` |
+| `last_checked_by`, `last_checked_at` | `uuid null → users`, `timestamptz null` | «Aún no llega»: quién revisó el banco por última vez, y cuándo (CU-031) |
+| `voided_by`, `voided_at`, `void_reason` † | | P5 |
+
+No tiene `version`: todo cambio de un pago pasa por el candado de su orden y sube la de ella. Quién autorizó una devolución está en
+`audit_log`, y la llave de idempotencia, en `idempotency_keys`.
 
 Una transferencia de consumo + envío es **un** pago con `amount_cents` y `delivery_fee_cents` separados: la parte del
 envío no cuenta para la cuenta y queda como «por pagar al repartidor» hasta que sale la salida de caja
@@ -810,10 +813,11 @@ su sesión): `order_id → orders` (**una** por orden, `UNIQUE (order_id)`), `st
 delivered|failed|cancelled)`, `courier_id → couriers null` † (el del intento actual), `address_text text`,
 `address_references text` (señas; instantánea del domicilio), `address_lat/lng numeric(9,6) null` (el punto que marcó el
 cliente), `customer_address_id → customer_addresses null` †, `distance_m int null` (metros por calle), `charged_km int null`,
-`rate_kind text null CHECK (normal|rain)`, `delivered_at null` †, `version`. Los tres datos del cálculo van juntos y son nulos
+`rate_kind text null CHECK (normal|rain)`, `attempts int` (cuántas veces se ha pedido repartidor), `requested_at`,
+`out_at`, `delivered_at` y `failure_reason` (nulos; `00020`). Tampoco lleva `version`: la cubre la de su orden. Los tres datos del cálculo van juntos y son nulos
 si el envío quedó por confirmar. **Lo que se le cobra al cliente** por el envío está en `orders.delivery_fee_cents`.
 
-**`delivery_attempts`:** `delivery_id → deliveries`, `attempt int` (`UNIQUE (delivery_id, attempt)`), `courier_id →
+**`delivery_attempts`** (3.4; hasta entonces solo se cuentan en `deliveries.attempts`): `delivery_id → deliveries`, `attempt int` (`UNIQUE (delivery_id, attempt)`), `courier_id →
 couriers`, `fee_cents cents` (**lo que cobra el repartidor por ese viaje**), `paid_by text CHECK (customer|business)`
 (quién absorbe el costo de ese viaje: el primero lo paga el cliente con su envío; un reintento lo acuerda quien atiende,
 CU-039), `status text CHECK (requested|out|delivered|failed)`, `requested_at`, `out_at`, `ended_at` (todos `null`),
@@ -887,15 +891,17 @@ exista su limpieza (River, 2.6.2).
 **`event_counters`** [E]: `company_id` PK, `last_seq bigint`, `updated_at`. **Creada en la `00019`.** El último número de cada empresa. Su
 fila queda con candado hasta que la transacción termina: eso pone en orden los cambios que se confirman a la vez.
 
-**`audit_log`** [E] (también con `branch_id` nulo para acciones de empresa: un cambio de precio del menú, CU-022) — la bitácora que **no se limpia ni se edita**:
+**`audit_log`** [E] (también con `branch_id` nulo para acciones de empresa: un cambio de precio del menú, CU-022) — la bitácora que **no se limpia ni se edita**. **Creada en la `00020`** (sesión 1.5.2,
+[ADR-0035](../adr/0035-estados-del-pedido-pagos-y-bitacora.md)); hoy la escriben las acciones de los pedidos:
 
 | Campo | Notas |
 |---|---|
 | `actor_id`, `device_id` | Quién y desde dónde |
 | `action text` | `item.cancelled`, `payment.voided`, `check.reopened`, `order.cancelled`, `cash_movement.out`, `shift.closed_with_difference`, `item.changed`… |
 | `entity_type`, `entity_id` | Sobre qué |
-| `before jsonb`, `after jsonb` | El antes y el después (precio, opciones, importe) |
-| `reason text null`, `authorized_by uuid null` | Motivo y quién autorizó con PIN (CU-024) |
+| `before jsonb`, `after jsonb` | Solo lo que cambió, antes y después (estado, precio, importe). Sin datos personales del cliente: no se pueden borrar |
+| `reason text null` | El motivo que escribió quien lo hizo |
+| `approval_id uuid null`, `authorized_by uuid null` | La autorización que se usó y quién la dio con su PIN (CU-024); las dos o ninguna |
 | `occurred_at timestamptz`, `request_id text` | |
 
 El rol de la API (`umami_app`) tiene **solo `INSERT` y `SELECT`** sobre `audit_log`: ni `UPDATE` ni `DELETE`.
@@ -905,7 +911,7 @@ es de una persona: la de otra no choca), `key text`, `method`, `path`, `request_
 cuerpo), `status` (`in_progress`, `completed` o `failed`), `response_status`, `response_headers jsonb` (`Content-Type`,
 `ETag`), `response_body bytea`, `created_at` y `completed_at`. `PK (company_id, user_id, key)`, RLS por empresa. Si la
 misma llave llega con otra huella, es un error (`422 IDEMPOTENCY_KEY_REUSED`), no una repetición. La API nunca borra:
-una llave fallida (5xx), caducada (24 horas) o abandonada en curso (60 segundos) se vuelve a tomar con
+una llave fallida (403 o 5xx), caducada (24 horas) o abandonada en curso (60 segundos) se vuelve a tomar con
 `INSERT … ON CONFLICT DO UPDATE`; borrar las viejas queda para el trabajo diario de River (P-068).
 
 ## Estados como columnas

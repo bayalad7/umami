@@ -4,7 +4,7 @@ import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { savedTracking } from '../test/fixtures';
+import { savedOnTheWay, savedRejected, savedTracking } from '../test/fixtures';
 import { problem, renderApp, type FakeAnswer } from '../test/render-app';
 import { TRACKING_REFRESH_MS, TRACKING_TIMEOUT_MS, type Tracking } from './api';
 
@@ -40,9 +40,9 @@ describe('la página de seguimiento', () => {
     ).toBeInTheDocument();
     expect(screen.getByText('Taquería (ficticia)')).toBeInTheDocument();
     // El estado está en una región que el lector de pantalla vigila.
-    expect(screen.getByText('El restaurante va a confirmar tu pedido.').parentElement).toHaveRole(
-      'status',
-    );
+    expect(
+      screen.getByText('El restaurante va a confirmar tu pedido.').closest('[role="status"]'),
+    ).not.toBeNull();
     const steps = within(screen.getByRole('list', { name: 'Pasos de tu pedido' }));
     expect(steps.getAllByRole('listitem').map((s) => s.textContent)).toEqual([
       'Recibido13:40',
@@ -149,10 +149,75 @@ describe('la página de seguimiento', () => {
   });
 });
 
+describe('lo que dice el restaurante al atenderlo', () => {
+  const promised = { from: '2026-12-02T20:00:00Z', to: '2026-12-02T20:10:00Z' }; // 14:00 a 14:10; son las 13:40.
+
+  it('ya pagado y en camino: cuándo llega, la hora de cada paso y que no debe nada', async () => {
+    open({ status: 200, body: { ...savedOnTheWay, promised } });
+    const promise = await screen.findByText('Llega entre 14:00 y 14:10.');
+    // Si el restaurante cambia la hora, el lector de pantalla lo dice.
+    expect(promise.closest('[role="status"]')).not.toBeNull();
+    // La hora que había pedido (13:40) ya no sale junto a la estimada: serían dos horas distintas.
+    expect(screen.getByText('A domicilio')).toBeInTheDocument();
+    const steps = within(screen.getByRole('list', { name: 'Pasos de tu pedido' }));
+    expect(steps.getAllByRole('listitem').map((s) => s.textContent)).toEqual([
+      'Recibido13:40',
+      'En preparación13:40',
+      'En camino13:40',
+      'Entregado',
+    ]);
+    expect(screen.getByText(/Ya está pagado/)).toBeInTheDocument();
+    expect(screen.queryByText('Datos para transferir')).toBeNull();
+  });
+
+  it('cuando la hora estimada pasa, deja de prometerla sin preguntar otra vez', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    // Para otro día se pregunta cada minuto; la hora pasa a los 30 segundos.
+    const soon = { from: '2026-12-02T19:40:10Z', to: '2026-12-02T19:40:30Z' };
+    const { requests } = open(
+      ok({ status: 'confirmed', promised: soon, delivery_date: '2026-12-03' }),
+    );
+    expect(await screen.findByText(/^Llega cerca de las 13:40/)).toBeInTheDocument();
+    await act(() => vi.advanceTimersByTimeAsync(31_000));
+    expect(screen.getByText('La hora estimada era cerca de las 13:40.')).toBeInTheDocument();
+    expect(requests).toHaveLength(1);
+  });
+
+  it('rechazado: por qué y a qué hora, sin pasos ni nada por pagar', async () => {
+    open({ status: 200, body: savedRejected });
+    expect(await screen.findByText('Motivo: El cliente no contesta')).toBeInTheDocument();
+    expect(screen.getByText('Rechazado · 13:40')).toBeInTheDocument();
+    expect(screen.queryByRole('list', { name: 'Pasos de tu pedido' })).toBeNull();
+    expect(screen.queryByText(/pagado/)).toBeNull();
+  });
+});
+
 describe('los datos para transferir', () => {
+  it('quien transfiere al recibir los ve ya entregado, hasta que se confirma', async () => {
+    const paid = { delivery_fee_cents: 6000, total_cents: 19000 };
+    const payment = { method: 'transfer', timing: 'on_receipt' } as const;
+    const { server, refresh } = open(
+      ok({ ...paid, payment, status: 'delivered', revision: 5, due_cents: 19000 }),
+    );
+    expect(await screen.findByText('Falta tu transferencia de $190.00.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Copiar CLABE' })).toBeInTheDocument();
+    expect(screen.getByText('Te falta pagar')).toBeInTheDocument();
+    server.answer = ok({
+      ...paid,
+      payment,
+      status: 'delivered',
+      revision: 6,
+      due_cents: 0,
+      transfer_account: null,
+    });
+    await refresh();
+    expect(await screen.findByText(/Ya está pagado/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Copiar CLABE' })).toBeNull();
+  });
+
   it('copia la CLABE sin espacios, y dice si no pudo', async () => {
     const user = userEvent.setup(); // Pone un portapapeles falso.
-    open(ok({ delivery_fee_cents: 6000, total_cents: 19000 }));
+    open(ok({ delivery_fee_cents: 6000, total_cents: 19000, due_cents: 19000 }));
     expect(await screen.findByText(/^Transfiere \$190\.00/)).toBeInTheDocument();
     expect(screen.getByText('Titular de prueba')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Copiar CLABE' }));

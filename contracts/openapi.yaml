@@ -10,12 +10,12 @@ openapi: 3.1.0
 # horarios de los pedidos en línea y la orden que envía el cliente (ADR-0030), y la 1.4.4, por qué falta un día. La 1.4.5
 # agregó el costo del envío: el tarifario de la sucursal, la tarifa de lluvia y la cotización por ubicación (ADR-0032). La
 # 1.4.6 agregó el seguimiento del pedido por su enlace, la cuenta para transferir y el WhatsApp de la sucursal (ADR-0033). La
-# 1.5.1 agregó la ruta que abre el WebSocket (ADR-0034).
-# Los demás endpoints se agregan en sus sesiones (atender pedidos en la 1.5…).
+# 1.5.1 agregó la ruta que abre el WebSocket (ADR-0034), y la 1.5.2, atender los pedidos: sus transiciones, sus pagos por
+# transferencia y lo que le faltaba al seguimiento (ADR-0035).
 
 info:
   title: API de Umami
-  version: 0.12.0
+  version: 0.13.0
   summary: Sistema de operación para restaurantes (punto de venta, pedidos en línea, cocina, caja y reparto).
   description: |
     API REST de Umami. Todo viaja en JSON (`application/json`) y los errores en *Problem Details*
@@ -77,6 +77,10 @@ tags:
     description: |
       Los días y horas en que una sucursal recibe pedidos por la web, su pausa y sus días cerrados (CU-025), y el pedido
       que envía el cliente (CU-001, CU-002).
+  - name: Atender pedidos
+    description: |
+      El panel del personal (ADR-0035): ver los pedidos, confirmarlos, prepararlos, entregarlos y revisar su transferencia
+      (CU-004, CU-017, CU-030, CU-031, CU-039). Cada acción es una transición de `estados.md`.
   - name: Envío a domicilio
     description: |
       Cuánto cuesta llevar un pedido: el tarifario de cada sucursal, la tarifa de lluvia y la cotización que ve el cliente
@@ -2991,6 +2995,56 @@ paths:
   /v1/branches/{branch_id}/orders:
     parameters:
       - $ref: '#/components/parameters/BranchId'
+    get:
+      tags: [Atender pedidos]
+      operationId: listOrders
+      summary: Los pedidos de la sucursal
+      description: |
+        Permiso `ViewOrders` en la sucursal (CU-004). Para el panel de pedidos, del más nuevo al más viejo.
+
+        - **Sin `delivery_date`:** los que siguen vivos (`received` y `open`), sean para el día que sean. Un pedido para
+          mañana que nadie ha confirmado sale aquí.
+        - **Con `delivery_date`:** todos los que se entregan ese día de operación, en cualquier estado.
+
+        Trae datos personales del cliente: la respuesta no se guarda en caché (`Cache-Control: no-store`).
+      parameters:
+        - name: delivery_date
+          in: query
+          required: false
+          description: Día de operación en que se entrega. Puede ser anterior a hoy.
+          schema:
+            $ref: '#/components/schemas/BusinessDate'
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: Los pedidos.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, page]
+                additionalProperties: false
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/StaffOrder'
+                  page:
+                    $ref: '#/components/schemas/Page'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
     post:
       tags: [Pedidos en línea]
       operationId: createOnlineOrder
@@ -3187,6 +3241,868 @@ paths:
         '500':
           $ref: '#/components/responses/InternalError'
 
+  /v1/branches/{branch_id}/orders/{order_id}:
+    parameters:
+      - $ref: '#/components/parameters/BranchId'
+      - $ref: '#/components/parameters/OrderId'
+    get:
+      tags: [Atender pedidos]
+      operationId: getOrder
+      summary: Un pedido completo
+      description: |
+        Permiso `ViewOrders` en la sucursal (CU-004). El pedido con su cliente, su domicilio, sus pagos y lo que esta persona
+        puede hacer con él ahora (`available_actions`). No se guarda en caché (`Cache-Control: no-store`).
+      responses:
+        '200':
+          description: El pedido.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StaffOrder'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /v1/branches/{branch_id}/orders/{order_id}/confirm:
+    parameters:
+      - $ref: '#/components/parameters/BranchId'
+      - $ref: '#/components/parameters/OrderId'
+    post:
+      tags: [Atender pedidos]
+      operationId: confirmOrder
+      summary: Confirmar un pedido
+      description: |
+        Permiso `TakeOrders` en la sucursal (CU-004, O3 de `estados.md`): `received` → `open`. Guarda la hora estimada y a quien
+        confirma como «quién atendió». Si dos personas confirman a la vez, una lo logra y la otra recibe
+        `409 INVALID_STATE_TRANSITION`.
+
+        Si se paga por transferencia, registra el pago por confirmar. **Por adelantado**, el pedido queda retenido (`held`): sus
+        artículos no pasan a cocina hasta confirmar la transferencia o soltarlo (`release`).
+
+        A domicilio sin costo de envío no se confirma (`422 DELIVERY_FEE_PENDING`): el cliente no sabría cuánto va a pagar.
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OrderPromiseInput'
+            examples:
+              hora:
+                summary: Entre las 14:00 y las 14:10
+                value:
+                  promised:
+                    from: '2026-12-24T20:00:00Z'
+                    to: '2026-12-24T20:10:00Z'
+      responses:
+        '200':
+          description: Cómo quedó el pedido.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Idempotency-Replayed:
+              $ref: '#/components/headers/IdempotencyReplayed'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrderProgress'
+              examples:
+                confirmado:
+                  summary: Confirmado y retenido hasta que llegue su transferencia
+                  value:
+                    id: 019350a4-9000-7000-8000-000000000001
+                    folio: MACH-20261223-001
+                    status: open
+                    revision: 2
+                    kitchen_status: draft
+                    delivery_status: pending
+                    held: true
+                    promised:
+                      from: '2026-12-24T20:00:00Z'
+                      to: '2026-12-24T20:10:00Z'
+                    balance_cents: 70000
+                    refund_cents: 0
+                    available_actions:
+                      - action: confirm_transfer
+                        requires_approval: null
+                      - action: release
+                        requires_approval: prepare_before_transfer_confirmed
+                      - action: cancel
+                        requires_approval: null
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          description: |
+            El envío está por confirmar (`DELIVERY_FEE_PENDING`) o la llave se usó con otra petición
+            (`IDEMPOTENCY_KEY_REUSED`).
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+              examples:
+                envio:
+                  summary: Nadie ha puesto el costo del envío
+                  value:
+                    type: /problems/delivery-fee-pending
+                    title: Falta el costo del envío
+                    status: 422
+                    detail: Este pedido todavía no tiene costo de envío. Ponlo antes de confirmarlo.
+                    code: DELIVERY_FEE_PENDING
+                    request_id: req_01HZ
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /v1/branches/{branch_id}/orders/{order_id}/reject:
+    parameters:
+      - $ref: '#/components/parameters/BranchId'
+      - $ref: '#/components/parameters/OrderId'
+    post:
+      tags: [Atender pedidos]
+      operationId: rejectOrder
+      summary: Rechazar un pedido
+      description: |
+        Permiso `TakeOrders` en la sucursal (CU-004, O4): `received` → `rejected`, final. **El cliente ve el motivo** en su
+        seguimiento. A domicilio, su entrega queda `cancelled`.
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OrderReasonInput'
+            examples:
+              motivo:
+                summary: Se acabó el pulpo
+                value:
+                  reason: Se acabó el pulpo
+      responses:
+        '200':
+          description: Cómo quedó el pedido.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Idempotency-Replayed:
+              $ref: '#/components/headers/IdempotencyReplayed'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrderProgress'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /v1/branches/{branch_id}/orders/{order_id}/promised-time:
+    parameters:
+      - $ref: '#/components/parameters/BranchId'
+      - $ref: '#/components/parameters/OrderId'
+    post:
+      tags: [Atender pedidos]
+      operationId: changePromisedTime
+      summary: Cambiar la hora estimada
+      description: |
+        Permiso `TakeOrders` en la sucursal (CU-030). Solo con el pedido `open` y sin entregar. No cambia el estado; el cliente ve la
+        hora nueva en su seguimiento y la bitácora guarda las dos.
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OrderPromiseInput'
+            examples:
+              hora:
+                summary: Entre las 14:00 y las 14:10
+                value:
+                  promised:
+                    from: '2026-12-24T20:00:00Z'
+                    to: '2026-12-24T20:10:00Z'
+      responses:
+        '200':
+          description: Cómo quedó el pedido.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Idempotency-Replayed:
+              $ref: '#/components/headers/IdempotencyReplayed'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrderProgress'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /v1/branches/{branch_id}/orders/{order_id}/release:
+    parameters:
+      - $ref: '#/components/parameters/BranchId'
+      - $ref: '#/components/parameters/OrderId'
+    post:
+      tags: [Atender pedidos]
+      operationId: releaseOrder
+      summary: Preparar sin confirmar la transferencia
+      description: |
+        Permiso `TakeOrders` en la sucursal (CU-031). Pide la autorización del administrador
+        (`prepare_before_transfer_confirmed`, con `subject` = esta orden). Los artículos pasan a la cocina y la transferencia sigue
+        por confirmar.
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/ApprovalToken'
+      responses:
+        '200':
+          description: Cómo quedó el pedido.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Idempotency-Replayed:
+              $ref: '#/components/headers/IdempotencyReplayed'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrderProgress'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /v1/branches/{branch_id}/orders/{order_id}/start-preparing:
+    parameters:
+      - $ref: '#/components/parameters/BranchId'
+      - $ref: '#/components/parameters/OrderId'
+    post:
+      tags: [Atender pedidos]
+      operationId: startPreparingOrder
+      summary: Empezar a preparar
+      description: |
+        Permiso `TakeOrders` en la sucursal (CU-009). Pasa **todo el pedido** a `preparing`. Hasta que haya pantalla de cocina (2.3) lo
+        marca quien atiende. Un pedido retenido por su transferencia responde `409 ORDER_HELD`.
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '200':
+          description: Cómo quedó el pedido.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Idempotency-Replayed:
+              $ref: '#/components/headers/IdempotencyReplayed'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrderProgress'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /v1/branches/{branch_id}/orders/{order_id}/ready:
+    parameters:
+      - $ref: '#/components/parameters/BranchId'
+      - $ref: '#/components/parameters/OrderId'
+    post:
+      tags: [Atender pedidos]
+      operationId: markOrderReady
+      summary: Marcar listo
+      description: |
+        Permiso `TakeOrders` en la sucursal (CU-009). Todo el pedido pasa de `preparing` a `ready`.
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '200':
+          description: Cómo quedó el pedido.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Idempotency-Replayed:
+              $ref: '#/components/headers/IdempotencyReplayed'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrderProgress'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /v1/branches/{branch_id}/orders/{order_id}/back-to-preparing:
+    parameters:
+      - $ref: '#/components/parameters/BranchId'
+      - $ref: '#/components/parameters/OrderId'
+    post:
+      tags: [Atender pedidos]
+      operationId: returnOrderToPreparing
+      summary: Regresar a preparación
+      description: |
+        Permiso `TakeOrders` en la sucursal (CU-009): se marcó listo por error. No se puede si ya salió o ya se entregó.
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '200':
+          description: Cómo quedó el pedido.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Idempotency-Replayed:
+              $ref: '#/components/headers/IdempotencyReplayed'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrderProgress'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /v1/branches/{branch_id}/orders/{order_id}/request-courier:
+    parameters:
+      - $ref: '#/components/parameters/BranchId'
+      - $ref: '#/components/parameters/OrderId'
+    post:
+      tags: [Atender pedidos]
+      operationId: requestCourier
+      summary: Pedir repartidor
+      description: |
+        Permiso `DeliverOrders` en la sucursal (CU-017, E2 y E7): la entrega pasa de `pending` a `requested`. También después de una
+        que no se pudo hacer (`failed`), y cuenta como un intento nuevo. Se puede pedir antes de que el pedido esté listo. Solo
+        registra que se pidió: el mensaje lo manda la persona.
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '200':
+          description: Cómo quedó el pedido.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Idempotency-Replayed:
+              $ref: '#/components/headers/IdempotencyReplayed'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrderProgress'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /v1/branches/{branch_id}/orders/{order_id}/send-out:
+    parameters:
+      - $ref: '#/components/parameters/BranchId'
+      - $ref: '#/components/parameters/OrderId'
+    post:
+      tags: [Atender pedidos]
+      operationId: sendOrderOut
+      summary: Salió a entregar
+      description: |
+        Permiso `DeliverOrders` en la sucursal (CU-017, CU-018, E3): la entrega pasa de `requested` a `out`. El pedido tiene que estar
+        `ready`.
+
+        **El dinero.** En efectivo, `cash_received` dice si el repartidor pagó el pedido (sin el envío, que cobra él): `true` lo
+        guarda como pago. Con `false`, o con una transferencia por adelantado sin confirmar, pide la autorización del administrador
+        (`dispatch_without_payment`). En un reintento con el pedido ya cobrado no hace falta.
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/ApprovalToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CashInput'
+            examples:
+              recibido:
+                summary: Se recibió el efectivo
+                value:
+                  cash_received: true
+      responses:
+        '200':
+          description: Cómo quedó el pedido.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Idempotency-Replayed:
+              $ref: '#/components/headers/IdempotencyReplayed'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrderProgress'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /v1/branches/{branch_id}/orders/{order_id}/deliver:
+    parameters:
+      - $ref: '#/components/parameters/BranchId'
+      - $ref: '#/components/parameters/OrderId'
+    post:
+      tags: [Atender pedidos]
+      operationId: deliverOrder
+      summary: Entregado
+      description: |
+        Permiso `DeliverOrders` en la sucursal. Para recoger, el pedido `ready` se le da al cliente (A7); a domicilio, la entrega pasa
+        de `out` a `delivered` (E4).
+
+        Para recoger y en efectivo, `cash_received` dice si se cobró: con `false` el pedido queda entregado y por cobrar, y se cobra
+        después con `cash-payment`. En los demás casos no se toma en cuenta. Entregado y cobrado, el pedido se cierra solo (O5).
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CashInput'
+            examples:
+              recibido:
+                summary: Se recibió el efectivo
+                value:
+                  cash_received: true
+      responses:
+        '200':
+          description: Cómo quedó el pedido.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Idempotency-Replayed:
+              $ref: '#/components/headers/IdempotencyReplayed'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrderProgress'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /v1/branches/{branch_id}/orders/{order_id}/delivery-failed:
+    parameters:
+      - $ref: '#/components/parameters/BranchId'
+      - $ref: '#/components/parameters/OrderId'
+    post:
+      tags: [Atender pedidos]
+      operationId: failDelivery
+      summary: No se pudo entregar
+      description: |
+        Permiso `DeliverOrders` en la sucursal (CU-039, E5): la entrega pasa de `out` a `failed`, con motivo. El pedido sigue `open`
+        hasta volver a pedir repartidor o cancelarlo. El motivo es para el personal: el cliente no lo ve.
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OrderReasonInput'
+            examples:
+              motivo:
+                summary: No contestó
+                value:
+                  reason: No contestó
+      responses:
+        '200':
+          description: Cómo quedó el pedido.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Idempotency-Replayed:
+              $ref: '#/components/headers/IdempotencyReplayed'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrderProgress'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /v1/branches/{branch_id}/orders/{order_id}/cancel:
+    parameters:
+      - $ref: '#/components/parameters/BranchId'
+      - $ref: '#/components/parameters/OrderId'
+    post:
+      tags: [Atender pedidos]
+      operationId: cancelOrder
+      summary: Cancelar un pedido
+      description: |
+        Permiso `DeliverOrders` en la sucursal (CU-030, CU-031, O6): `open` → `cancelled`, final. **El cliente ve el motivo.**
+
+        Pide la autorización del administrador si ya se empezó a preparar (`cancel_prepared_item`) o si la entrega no se pudo hacer
+        (`void_failed_delivery`), con `subject` = esta orden. Con la entrega en camino no se puede: primero se marca que no se pudo
+        entregar.
+
+        Una transferencia por confirmar se cancela. Si ya se había recibido dinero, queda una **devolución pendiente**
+        (`refund_cents`).
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/ApprovalToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OrderReasonInput'
+            examples:
+              motivo:
+                summary: El cliente no esperó
+                value:
+                  reason: El cliente no esperó
+      responses:
+        '200':
+          description: Cómo quedó el pedido.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Idempotency-Replayed:
+              $ref: '#/components/headers/IdempotencyReplayed'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrderProgress'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /v1/branches/{branch_id}/orders/{order_id}/cash-payment:
+    parameters:
+      - $ref: '#/components/parameters/BranchId'
+      - $ref: '#/components/parameters/OrderId'
+    post:
+      tags: [Atender pedidos]
+      operationId: collectCash
+      summary: Cobrar el efectivo que faltaba
+      description: |
+        Permiso `DeliverOrders` en la sucursal. Para un pedido en efectivo que ya salió o se entregó sin cobrar: guarda como recibido
+        todo lo que falta (`balance_cents`). El cambio, la propina y los pagos parciales llegan con la caja (2.4).
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '200':
+          description: Cómo quedó el pedido.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Idempotency-Replayed:
+              $ref: '#/components/headers/IdempotencyReplayed'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrderProgress'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /v1/branches/{branch_id}/orders/{order_id}/transfer/confirm:
+    parameters:
+      - $ref: '#/components/parameters/BranchId'
+      - $ref: '#/components/parameters/OrderId'
+    post:
+      tags: [Atender pedidos]
+      operationId: confirmTransfer
+      summary: Confirmar la transferencia
+      description: |
+        Permiso `ConfirmTransfers` en la sucursal (CU-013, CU-031, P3), después de verla en la app del banco: la captura del cliente no
+        la confirma. Si el pedido estaba retenido, pasa a la cocina. Hasta que haya turnos de caja (2.1) no pide uno abierto; guarda
+        quién y cuándo.
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '200':
+          description: Cómo quedó el pedido.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Idempotency-Replayed:
+              $ref: '#/components/headers/IdempotencyReplayed'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrderProgress'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /v1/branches/{branch_id}/orders/{order_id}/transfer/not-arrived:
+    parameters:
+      - $ref: '#/components/parameters/BranchId'
+      - $ref: '#/components/parameters/OrderId'
+    post:
+      tags: [Atender pedidos]
+      operationId: markTransferNotArrived
+      summary: La transferencia aún no llega
+      description: |
+        Permiso `ConfirmTransfers` en la sucursal (CU-031): se revisó el banco y no está. No cambia el estado del pago; guarda quién
+        revisó y cuándo (`last_checked_at`), para que nadie más lo haga dos veces y se le pueda pedir el comprobante al cliente.
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '200':
+          description: Cómo quedó el pedido.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Idempotency-Replayed:
+              $ref: '#/components/headers/IdempotencyReplayed'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrderProgress'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /v1/branches/{branch_id}/orders/{order_id}/transfer/switch-to-cash:
+    parameters:
+      - $ref: '#/components/parameters/BranchId'
+      - $ref: '#/components/parameters/OrderId'
+    post:
+      tags: [Atender pedidos]
+      operationId: switchTransferToCash
+      summary: Cambiar a efectivo
+      description: |
+        Permiso `ConfirmTransfers` en la sucursal (CU-031, P4): el cliente va a pagar en efectivo al recibir. La transferencia por
+        confirmar se cancela, y si el pedido estaba retenido pasa a la cocina.
+
+        A domicilio, solo mientras no se haya entregado: el efectivo lo cobra el repartidor en la puerta. Después responde
+        `409 INVALID_STATE_TRANSITION` y el pedido sigue por cobrar.
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '200':
+          description: Cómo quedó el pedido.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Idempotency-Replayed:
+              $ref: '#/components/headers/IdempotencyReplayed'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrderProgress'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /v1/branches/{branch_id}/orders/{order_id}/refund/confirm:
+    parameters:
+      - $ref: '#/components/parameters/BranchId'
+      - $ref: '#/components/parameters/OrderId'
+    post:
+      tags: [Atender pedidos]
+      operationId: confirmRefund
+      summary: Registrar que se devolvió el dinero
+      description: |
+        Permiso `ConfirmTransfers` en la sucursal (CU-030, P6). Pide la autorización del administrador (`refund`, con `subject` = esta
+        orden y `amount_cents` = su `refund_cents`). Cierra la devolución pendiente de un pedido cancelado.
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/ApprovalToken'
+      responses:
+        '200':
+          description: Cómo quedó el pedido.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Idempotency-Replayed:
+              $ref: '#/components/headers/IdempotencyReplayed'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrderProgress'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
   /v1/tracking/{tracking_token}:
     parameters:
       - $ref: '#/components/parameters/TrackingToken'
@@ -3196,14 +4112,14 @@ paths:
       summary: El pedido de un cliente, por su enlace de seguimiento
       description: |
         Público (CU-003, ADR-0033). Cómo va el pedido y qué lleva, para la confirmación y la página de seguimiento. La
-        pantalla lo pide cada cierto tiempo hasta que exista el tiempo real (1.5).
+        pantalla lo vuelve a pedir cuando le llega `tracking.updated` y, sin conexión en vivo, cada cierto tiempo (ADR-0034).
 
         **Qué no trae:** el nombre, el teléfono, el domicilio y las notas del cliente, ni ids internos. El enlace se puede
         reenviar, y quien lo reciba no tiene por qué ver esos datos.
 
         **La cuenta para transferir** (`transfer_account`) es la que tiene la sucursal en ese momento, y solo viene si el
-        cliente paga por transferencia y todavía le toca pagar: por adelantado, mientras el pedido está `received` o
-        `awaiting_transfer`; al recibir, hasta que se entrega. Rechazado o cancelado, no viene.
+        cliente paga por transferencia y todavía le toca pagar: hasta que el restaurante la confirma. Rechazado o cancelado,
+        no viene.
 
         **Vence** 7 días después del día de entrega. Un enlace mal escrito, que no existe o que ya venció es siempre
         `404 NOT_FOUND`. La respuesta no se guarda en caché (`Cache-Control: no-store`).
@@ -3264,6 +4180,16 @@ paths:
                             quantity: 1
                         quantity: 2
                         line_total_cents: 64000
+                    promised: null
+                    due_cents: 70000
+                    reason: null
+                    steps:
+                      confirmed_at: null
+                      preparing_at: null
+                      ready_at: null
+                      out_at: null
+                      delivered_at: null
+                      ended_at: null
         '404':
           $ref: '#/components/responses/NotFound'
         '500':
@@ -4000,6 +4926,13 @@ components:
       description: La persona (users.id).
       schema:
         $ref: '#/components/schemas/Uuid'
+    OrderId:
+      name: order_id
+      in: path
+      required: true
+      description: El pedido (no es el folio). Uno de otra sucursal responde `404`.
+      schema:
+        $ref: '#/components/schemas/Uuid'
     ApprovalId:
       name: approval_id
       in: path
@@ -4251,7 +5184,7 @@ components:
     Conflict:
       description: |
         El estado actual no permite la acción (`INVALID_STATE_TRANSITION`: otra persona ya confirmó el pedido, la cuenta
-        ya estaba pagada…), algo que todavía se usa (`CATEGORY_NOT_EMPTY`, `STATION_IN_USE`) o la llave de idempotencia sigue en uso (`IDEMPOTENCY_IN_PROGRESS`, con `Retry-After`).
+        ya estaba pagada…), un pedido que espera su transferencia (`ORDER_HELD`), algo que todavía se usa (`CATEGORY_NOT_EMPTY`, `STATION_IN_USE`) o la llave de idempotencia sigue en uso (`IDEMPOTENCY_IN_PROGRESS`, con `Retry-After`).
       headers:
         X-Request-Id:
           $ref: '#/components/headers/RequestId'
@@ -4988,6 +5921,7 @@ components:
         - close_shift_with_difference # cerrar un corte con diferencia (CU-032)
         - reopen_shift # reabrir un turno cerrado por error (estados.md S4)
         - prepare_before_transfer_confirmed # preparar antes de confirmar una transferencia (CU-031)
+        - dispatch_without_payment # mandar a entregar sin haber recibido el dinero (CU-018)
         - void_failed_delivery # anular una entrega que no se pudo hacer (CU-039)
         - move_sent_item # mover a otra mesa un artículo ya enviado a cocina (CU-008)
         - refund # devolver dinero al cliente (CU-028, CU-030, CU-031)
@@ -7103,11 +8037,434 @@ components:
           maximum: 999
         line_total_cents:
           $ref: '#/components/schemas/Cents'
+    PromisedTime:
+      type: object
+      description: |
+        La hora estimada, como un rango («entre 14:00 y 14:10») de hasta 3 horas. `to` no puede ser antes que `from` ni haber pasado ya.
+      required: [from, to]
+      additionalProperties: false
+      properties:
+        from:
+          $ref: '#/components/schemas/Timestamp'
+        to:
+          $ref: '#/components/schemas/Timestamp'
+    OrderPromiseInput:
+      type: object
+      required: [promised]
+      additionalProperties: false
+      properties:
+        promised:
+          $ref: '#/components/schemas/PromisedTime'
+    OrderReasonInput:
+      type: object
+      required: [reason]
+      additionalProperties: false
+      properties:
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 200
+          description: Por qué, en una frase. Cada ruta dice si el cliente la ve.
+    CashInput:
+      type: object
+      required: [cash_received]
+      additionalProperties: false
+      properties:
+        cash_received:
+          type: boolean
+          description: Si ya se recibió el efectivo del pedido. Solo cuenta en un pedido que se paga en efectivo.
+    OrderAction:
+      type: string
+      description: Lo que se puede hacer con un pedido; cada una es una ruta `POST …/orders/{order_id}/…`.
+      enum:
+        - confirm
+        - reject
+        - change_promised_time # promised-time
+        - release
+        - start_preparing # start-preparing
+        - mark_ready # ready
+        - back_to_preparing # back-to-preparing
+        - request_courier # request-courier
+        - send_out # send-out
+        - deliver
+        - fail_delivery # delivery-failed
+        - cancel
+        - collect_cash # cash-payment
+        - confirm_transfer # transfer/confirm
+        - transfer_not_arrived # transfer/not-arrived
+        - switch_to_cash # transfer/switch-to-cash
+        - confirm_refund # refund/confirm
+    AvailableAction:
+      type: object
+      description: Algo que esta persona puede hacer ahora con el pedido.
+      required: [action, requires_approval]
+      additionalProperties: false
+      properties:
+        action:
+          $ref: '#/components/schemas/OrderAction'
+        requires_approval:
+          description: |
+            La autorización del administrador que pide; `null` si ninguna. En `send_out` es la que pide si no se ha recibido el
+            dinero.
+          oneOf:
+            - $ref: '#/components/schemas/ApprovalAction'
+            - type: 'null'
+    OrderProgress:
+      type: object
+      description: |
+        Cómo va un pedido, sin datos personales: es lo que responde cada acción, y esa respuesta se guarda para repetirla
+        (`Idempotency-Key`). El pedido completo lo da `getOrder`.
+      required:
+        - id
+        - folio
+        - status
+        - revision
+        - kitchen_status
+        - delivery_status
+        - held
+        - promised
+        - balance_cents
+        - refund_cents
+        - available_actions
+      additionalProperties: false
+      properties:
+        id:
+          $ref: '#/components/schemas/Uuid'
+        folio:
+          type: string
+        status:
+          $ref: '#/components/schemas/OrderStatus'
+        revision:
+          type: integer
+          minimum: 1
+          description: |
+            Sube con cada cambio del pedido, de su entrega o de sus pagos. La pantalla descarta una respuesta con una menor a la que
+            ya enseña.
+        kitchen_status:
+          $ref: '#/components/schemas/OrderItemStatus'
+          description: |
+            Cómo va su preparación. Hasta la 2.3 todos los artículos avanzan juntos, así que es el estado de todos. `draft` es que
+            todavía no se manda a preparar.
+        delivery_status:
+          description: Cómo va su entrega; `null` si es para recoger.
+          oneOf:
+            - $ref: '#/components/schemas/DeliveryStatus'
+            - type: 'null'
+        held:
+          type: boolean
+          description: Si espera su transferencia por adelantado («Esperando transferencia»). Es una condición, no un estado.
+        promised:
+          description: La hora estimada; `null` hasta que se confirma.
+          oneOf:
+            - $ref: '#/components/schemas/PromisedTime'
+            - type: 'null'
+        balance_cents:
+          $ref: '#/components/schemas/Cents'
+          description: |
+            Lo que le falta recibir al restaurante. A domicilio y en efectivo no incluye el envío, que cobra el repartidor (CU-018). En
+            un pedido rechazado o cancelado es `0`.
+        refund_cents:
+          $ref: '#/components/schemas/Cents'
+          description: Lo que falta devolverle al cliente de un pedido cancelado que ya se había pagado.
+        available_actions:
+          type: array
+          description: Lo que esta persona puede hacer ahora con el pedido, según su estado y sus permisos.
+          items:
+            $ref: '#/components/schemas/AvailableAction'
+    StaffOrder:
+      type: object
+      description: |
+        Un pedido completo, para el personal (`getOrder`, `listOrders`). Trae datos personales del cliente. Los primeros campos son
+        los de `OrderProgress`.
+      required:
+        - id
+        - folio
+        - status
+        - revision
+        - kitchen_status
+        - delivery_status
+        - held
+        - promised
+        - balance_cents
+        - refund_cents
+        - available_actions
+        - channel
+        - service_mode
+        - created_at
+        - delivery_date
+        - scheduled_for
+        - suggested_time
+        - timezone
+        - customer
+        - notes
+        - payment
+        - currency
+        - items_total_cents
+        - delivery_fee_cents
+        - total_cents
+        - items
+        - delivery
+        - payments
+        - taken_by
+        - reason
+        - steps
+      additionalProperties: false
+      properties:
+        id:
+          $ref: '#/components/schemas/Uuid'
+        folio:
+          type: string
+        status:
+          $ref: '#/components/schemas/OrderStatus'
+        revision:
+          type: integer
+          minimum: 1
+          description: |
+            Sube con cada cambio del pedido, de su entrega o de sus pagos. La pantalla descarta una respuesta con una menor a la que
+            ya enseña.
+        kitchen_status:
+          $ref: '#/components/schemas/OrderItemStatus'
+          description: |
+            Cómo va su preparación. Hasta la 2.3 todos los artículos avanzan juntos, así que es el estado de todos. `draft` es que
+            todavía no se manda a preparar.
+        delivery_status:
+          description: Cómo va su entrega; `null` si es para recoger.
+          oneOf:
+            - $ref: '#/components/schemas/DeliveryStatus'
+            - type: 'null'
+        held:
+          type: boolean
+          description: Si espera su transferencia por adelantado («Esperando transferencia»). Es una condición, no un estado.
+        promised:
+          description: La hora estimada; `null` hasta que se confirma.
+          oneOf:
+            - $ref: '#/components/schemas/PromisedTime'
+            - type: 'null'
+        balance_cents:
+          $ref: '#/components/schemas/Cents'
+          description: |
+            Lo que le falta recibir al restaurante. A domicilio y en efectivo no incluye el envío, que cobra el repartidor (CU-018). En
+            un pedido rechazado o cancelado es `0`.
+        refund_cents:
+          $ref: '#/components/schemas/Cents'
+          description: Lo que falta devolverle al cliente de un pedido cancelado que ya se había pagado.
+        available_actions:
+          type: array
+          description: Lo que esta persona puede hacer ahora con el pedido, según su estado y sus permisos.
+          items:
+            $ref: '#/components/schemas/AvailableAction'
+        channel:
+          $ref: '#/components/schemas/Channel'
+        service_mode:
+          $ref: '#/components/schemas/ServiceMode'
+        created_at:
+          $ref: '#/components/schemas/Timestamp'
+        delivery_date:
+          $ref: '#/components/schemas/BusinessDate'
+          description: El día de operación en que se entrega.
+        scheduled_for:
+          description: La hora elegida por el cliente; `null` si es lo antes posible.
+          oneOf:
+            - $ref: '#/components/schemas/Timestamp'
+            - type: 'null'
+        suggested_time:
+          description: |
+            La hora que se propone al confirmar: la que eligió el cliente, o ahora más los minutos de preparación de la sucursal.
+            `null` si ya se confirmó.
+          oneOf:
+            - $ref: '#/components/schemas/PromisedTime'
+            - type: 'null'
+        timezone:
+          type: string
+          description: La zona horaria de la sucursal (IANA).
+        customer:
+          $ref: '#/components/schemas/OrderCustomer'
+        notes:
+          $ref: '#/components/schemas/OrderNotes'
+        payment:
+          $ref: '#/components/schemas/PaymentChoice'
+        currency:
+          $ref: '#/components/schemas/Currency'
+        items_total_cents:
+          $ref: '#/components/schemas/Cents'
+        delivery_fee_cents:
+          description: El envío; `null` mientras esté por confirmar y `0` para recoger.
+          oneOf:
+            - $ref: '#/components/schemas/Cents'
+            - type: 'null'
+        total_cents:
+          $ref: '#/components/schemas/Cents'
+          description: Los artículos más el envío, si ya se conoce.
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/OnlineOrderItem'
+        delivery:
+          description: A dónde va; `null` si es para recoger.
+          oneOf:
+            - $ref: '#/components/schemas/OrderDelivery'
+            - type: 'null'
+        payments:
+          type: array
+          description: Los cobros y las devoluciones, del más viejo al más nuevo.
+          items:
+            $ref: '#/components/schemas/OrderPayment'
+        taken_by:
+          description: Quién lo confirmó («quién atendió»); `null` hasta entonces.
+          oneOf:
+            - $ref: '#/components/schemas/PersonRef'
+            - type: 'null'
+        reason:
+          type:
+            - string
+            - 'null'
+          description: Por qué se rechazó o se canceló.
+        steps:
+          $ref: '#/components/schemas/OrderSteps'
+    OrderCustomer:
+      type: object
+      description: Quién pide, como lo escribió. Datos personales.
+      required: [name, phone]
+      additionalProperties: false
+      properties:
+        name:
+          type: string
+        phone:
+          type: string
+    OrderDelivery:
+      type: object
+      description: A dónde se lleva y cómo salió su costo. El domicilio y el punto son datos personales.
+      required:
+        [address, references, location, distance_m, charged_km, rate, attempts, failure_reason]
+      additionalProperties: false
+      properties:
+        address:
+          type: string
+        references:
+          type:
+            - string
+            - 'null'
+        location:
+          description: El punto que marcó el cliente; `null` si no lo marcó.
+          oneOf:
+            - $ref: '#/components/schemas/GeoPoint'
+            - type: 'null'
+        distance_m:
+          type:
+            - integer
+            - 'null'
+          minimum: 0
+        charged_km:
+          type:
+            - integer
+            - 'null'
+          minimum: 1
+        rate:
+          description: Con qué tarifa se calculó; `null` si no se pudo calcular.
+          oneOf:
+            - type: string
+              enum: [normal, rain]
+            - type: 'null'
+        attempts:
+          type: integer
+          minimum: 0
+          description: Cuántas veces se ha pedido repartidor.
+        failure_reason:
+          type:
+            - string
+            - 'null'
+          description: Por qué no se pudo entregar la última vez.
+    OrderPayment:
+      type: object
+      description: Un cobro (`sale`) o una devolución (`refund`) del pedido.
+      required:
+        - id
+        - kind
+        - method
+        - status
+        - amount_cents
+        - delivery_fee_cents
+        - received_from
+        - created_at
+        - confirmed_by
+        - confirmed_at
+        - last_checked_at
+      additionalProperties: false
+      properties:
+        id:
+          $ref: '#/components/schemas/Uuid'
+        kind:
+          type: string
+          enum: [sale, refund]
+        method:
+          $ref: '#/components/schemas/PaymentMethod'
+        status:
+          $ref: '#/components/schemas/PaymentStatus'
+        amount_cents:
+          $ref: '#/components/schemas/Cents'
+          description: La parte del consumo.
+        delivery_fee_cents:
+          $ref: '#/components/schemas/Cents'
+          description: La parte del envío, que se le paga al repartidor (CU-018).
+        received_from:
+          type: string
+          enum: [customer, courier]
+          description: Quién entregó el dinero; en una devolución, a quién se le regresa.
+        created_at:
+          $ref: '#/components/schemas/Timestamp'
+        confirmed_by:
+          oneOf:
+            - $ref: '#/components/schemas/PersonRef'
+            - type: 'null'
+        confirmed_at:
+          oneOf:
+            - $ref: '#/components/schemas/Timestamp'
+            - type: 'null'
+        last_checked_at:
+          description: Cuándo se revisó el banco por última vez sin encontrarla («Aún no llega»).
+          oneOf:
+            - $ref: '#/components/schemas/Timestamp'
+            - type: 'null'
+    OrderSteps:
+      type: object
+      description: A qué hora pasó cada paso; `null` si todavía no.
+      required: [confirmed_at, preparing_at, ready_at, out_at, delivered_at, ended_at]
+      additionalProperties: false
+      properties:
+        confirmed_at:
+          description: Cuándo se confirmó.
+          oneOf:
+            - $ref: '#/components/schemas/Timestamp'
+            - type: 'null'
+        preparing_at:
+          description: Cuándo se empezó a preparar.
+          oneOf:
+            - $ref: '#/components/schemas/Timestamp'
+            - type: 'null'
+        ready_at:
+          description: Cuándo estuvo listo.
+          oneOf:
+            - $ref: '#/components/schemas/Timestamp'
+            - type: 'null'
+        out_at:
+          description: Cuándo salió a entregarse; siempre `null` para recoger.
+          oneOf:
+            - $ref: '#/components/schemas/Timestamp'
+            - type: 'null'
+        delivered_at:
+          description: Cuándo se entregó.
+          oneOf:
+            - $ref: '#/components/schemas/Timestamp'
+            - type: 'null'
+        ended_at:
+          description: Cuándo se rechazó o se canceló.
+          oneOf:
+            - $ref: '#/components/schemas/Timestamp'
+            - type: 'null'
     OrderTracking:
       type: object
       description: |
-        El pedido como lo ve quien tiene su enlace (`getOrderTracking`): sin datos de la persona ni ids internos. La hora
-        prometida, lo que falta pagar, el motivo de un rechazo y la hora de cada paso se agregan en la 1.5.2.
+        El pedido como lo ve quien tiene su enlace (`getOrderTracking`): sin datos de la persona ni ids internos.
       required:
         - folio
         - status
@@ -7127,6 +8484,10 @@ components:
         - delivery_fee_cents
         - total_cents
         - items
+        - promised
+        - due_cents
+        - reason
+        - steps
       additionalProperties: false
       properties:
         folio:
@@ -7184,6 +8545,26 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/TrackedItem'
+        promised:
+          description: La hora estimada; `null` hasta que el restaurante confirma.
+          oneOf:
+            - $ref: '#/components/schemas/PromisedTime'
+            - type: 'null'
+        due_cents:
+          description: |
+            Lo que le falta pagar al cliente, a quien le toque recibirlo: en efectivo a domicilio es el total hasta que se entrega,
+            aunque el repartidor ya le haya pagado al restaurante. `null` mientras el envío esté por confirmar; `0` si ya pagó o si
+            el pedido se rechazó o se canceló.
+          oneOf:
+            - $ref: '#/components/schemas/Cents'
+            - type: 'null'
+        reason:
+          type:
+            - string
+            - 'null'
+          description: Por qué se rechazó o se canceló, como lo escribió el restaurante.
+        steps:
+          $ref: '#/components/schemas/OrderSteps'
 
     GeoPoint:
       type: object
@@ -7435,6 +8816,9 @@ components:
         # Envío a domicilio (CU-017, ADR-0032)
         - DELIVERY_FEE_CHANGED
         - RAIN_RATE_NOT_CONFIGURED
+        # Atender pedidos (CU-004, CU-031, ADR-0035)
+        - DELIVERY_FEE_PENDING
+        - ORDER_HELD
         # Tarifario inválido (va en `errors` de VALIDATION_FAILED)
         - BANDS_NOT_ASCENDING
         # Menú (sesión 1.3.1)

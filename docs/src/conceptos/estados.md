@@ -24,9 +24,9 @@ El repartidor del proveedor **no usa Umami** (CU-017): quien registra lo que pas
 
 ### Reglas que valen para todas las transiciones
 
-1. **El estado de origen se comprueba al cambiar.** Una transición solo se aplica si la fila sigue en el estado de
-   origen cuando se escribe (`UPDATE … WHERE status = 'received'`). Si dos personas confirman a la vez (CU-004), una gana
-   y la otra recibe el error «Este pedido ya lo confirmó otra persona».
+1. **El estado de origen se comprueba al cambiar.** La acción toma el candado de la orden (`SELECT … FOR UPDATE`), lee cómo
+   está y solo entonces decide ([ADR-0035](../adr/0035-estados-del-pedido-pagos-y-bitacora.md)). Si dos personas confirman a la vez
+   (CU-004), una gana y la otra recibe el error «Este pedido ya lo confirmó otra persona».
 2. **Cada transición deja un evento** (columna «Evento») **en la misma transacción** que el cambio. Cómo se reparte a
    las pantallas lo decide ADR-0006; el contrato de cada evento se escribe en 0.3.4. Todo evento lleva `company_id`,
    `branch_id`, el id de la cosa, quién lo hizo y cuándo.
@@ -83,9 +83,76 @@ stateDiagram-v2
 CU-030), corregir la ubicación o el envío (`order.fee_changed`, CU-033), unir o cambiar mesas (`order.tables_changed`,
 CU-007, CU-008) y pedir la cuenta (`order.bill_requested`, CU-013).
 
-**Qué está implementado (sesión 1.4.3):** solo O1, desde la web (`POST /v1/branches/{branch_id}/orders`, `ordering.Service`,
-ADR-0030): crea la orden en `received` y sus artículos en `draft` (A1). Desde la 1.5.1 escribe su evento `order.received` en la
-misma transacción (ADR-0034). Las demás transiciones llegan en la 1.5.2.
+**Qué está implementado (sesión 1.5.2, [ADR-0035](../adr/0035-estados-del-pedido-pagos-y-bitacora.md)):** para los pedidos de la web, O1
+(1.4.3) y O3 a O6, con la hora estimada (`order.promised_changed`). La tabla está en `internal/ordering/transitions.go`; cada acción es una
+ruta de `/v1/branches/{branch_id}/orders/{order_id}/…`. Falta O2 (captura en la 1.5.5; mesas y mostrador en la 2.2), O7 (2.4) y los demás
+cambios dentro de `open`. Cinco precisiones:
+
+- O3 no se permite mientras el **envío esté por confirmar** (`DELIVERY_FEE_PENDING`). Corregirlo llega en la 1.5.5.
+- O6 no se permite con el pedido **en camino**: primero se entrega o se marca «No se pudo entregar». La hacen `ADM`, `CAJ` y `AP`; el
+  mesero sin «Atender pedidos», cuando haya mesas.
+- El evento de O5 lleva a la persona cuya acción cerró la orden, aunque la cierre el sistema.
+- O4 deja la entrega de un pedido a domicilio en `cancelled`, sin evento: `delivery.created` (E1) nunca se publicó.
+- La hora estimada es un rango de hasta 3 horas.
+
+### El pedido completo, mientras no haya pantalla de cocina
+
+Hasta la 2.3 nadie marca platillo por platillo: quien atiende (`AP`) avanza **el pedido completo** desde el panel, y todos sus
+artículos cambian juntos (decisión de Benjamín, 2026-12-25). Son las mismas transiciones del artículo, con **un evento de la
+orden** en lugar de uno por artículo:
+
+| De → A (todos los artículos) | Qué hace quien atiende | Transición del artículo | Evento |
+|---|---|---|---|
+| `draft` → `pending` | Nada: pasa solo al confirmar, o al soltarse la retención | A3 | `order.confirmed` u `order.released` |
+| `pending` → `preparing` | «Empezar a preparar» | A4 | `order.preparing` |
+| `preparing` → `ready` | «Marcar listo» | A5 | `order.ready` |
+| `ready` → `preparing` | «Regresar a preparación», si no ha salido ni se ha entregado | A6 | `order.reverted` |
+| `ready` → `delivered` | «Entregado» a quien recoge | A7 | `order.delivered` |
+
+A domicilio, los artículos pasan a `delivered` con la entrega (E4) y el evento es el de ella. Cuando la cocina tenga su pantalla,
+los avances vendrán de sus comandas.
+
+Así avanza hoy un pedido de la web, con la acción de cada paso. «Autorizar» es el PIN del administrador:
+
+```mermaid
+stateDiagram-v2
+    state "Recibido" as rec
+    state "Esperando transferencia" as held
+    state "En cola" as pend
+    state "En preparación" as prep
+    state "Listo" as ready
+    state "Repartidor en camino" as out
+    state "Entregado, por cobrar" as due
+    state "Entregado y pagado" as closed
+    state "Cancelado" as cancelled
+
+    [*] --> rec
+    rec --> pend : confirmar
+    rec --> held : confirmar, si transfiere antes
+    rec --> [*] : rechazar
+    held --> pend : llegó, cambia a efectivo o autorizar
+    held --> cancelled : cancelar
+    pend --> prep : empezar a preparar
+    pend --> cancelled : cancelar
+    prep --> ready : marcar listo
+    prep --> cancelled : cancelar, autorizar
+    ready --> prep : regresar
+    ready --> cancelled : cancelar, autorizar
+    ready --> out : salió a entregar
+    ready --> closed : entregar y cobrar
+    ready --> due : entregar sin cobrar
+    out --> closed : entregar, ya pagado
+    out --> due : entregar sin cobrar
+    out --> ready : no se pudo entregar
+    due --> closed : cobrar o confirmar transferencia
+    due --> cancelled : cancelar, autorizar
+    closed --> [*]
+    cancelled --> [*]
+```
+
+- «Pedir repartidor» se puede tocar desde que el pedido está en cola, y hace falta antes de «Salió a entregar».
+- Si sale sin que el repartidor haya pagado (o sin la transferencia por adelantado), pide autorización.
+- Al cancelar un pedido que ya se pagó queda una devolución pendiente (P6), que se confirma con autorización.
 
 ### La orden hacia el cliente
 
@@ -105,12 +172,10 @@ comandas y de la entrega:
 | Entregado | `closed`, o la entrega `delivered` | — |
 | Cancelado | `cancelled` | El motivo |
 
-**Qué está implementado (sesión 1.4.6, ADR-0033):** la página de seguimiento conoce los diez estados y sus textos
-(`apps/pedidos/src/tracking/describe.ts`). El servidor (`ordering.Tracking.CustomerStatus`) hoy manda seis: recibido,
-rechazado, esperando transferencia, confirmado, entregado y cancelado. Toda orden `open` que se paga por adelantado dice
-«esperando tu transferencia», porque todavía no hay forma de registrar el pago. Los de cocina y entrega, la hora estimada y los
-motivos llegan en la 1.5.2 (P-114). Cada cambio que ve el cliente tiene que subir `orders.version`: es la `revision` con la que
-la página descarta una respuesta atrasada.
+**Qué está implementado (sesión 1.5.2, ADR-0033 y ADR-0035):** los diez estados (`ordering.Progress.CustomerStatus`) y sus textos
+(`apps/pedidos/src/tracking/describe.ts`), la hora estimada, la hora de cada paso, lo que falta pagar y el motivo. Una entrega que no se pudo
+hacer vuelve a verse como «Listo, esperando repartidor»: el motivo es para el personal. Toda acción sube `orders.version`: es la `revision`
+con la que la página descarta una respuesta atrasada. Los mensajes de WhatsApp llegan en la 1.5.3.
 
 ## Artículo de la orden
 
@@ -278,6 +343,7 @@ stateDiagram-v2
 |---|---|---|---|---|---|---|
 | P1 | — → `confirmed` | Efectivo: con «Recibido» y cambio. También el efectivo que el repartidor entrega al negocio (`received_from = courier`), que el corte cuenta aparte | `CAJ` | — | `payment.confirmed` | CU-013, CU-018 |
 | P2 | — → `pending` | Transferencia registrada: por caja, o por el sistema cuando el cliente elige pagar antes | `CAJ`, `AP`, `SIS` | — | `payment.registered` | CU-001, CU-013, CU-031 |
+| — | `pending` → `pending` | «Aún no llega»: caja revisó el banco y no está. No cambia el estado; guarda quién revisó y cuándo | `CAJ` | — | `payment.not_arrived` | CU-031 |
 | P3 | `pending` → `confirmed` | «Confirmar transferencia» después de ver que llegó en la app del banco. La captura del cliente **no** la confirma | `CAJ` | — | `payment.confirmed` | CU-013, CU-031 |
 | P4 | `pending` → `cancelled` | No llegó: se cambia a efectivo, se cancela el pago o la orden («Pago no recibido») | `CAJ` | — | `payment.cancelled` | CU-031 |
 | P5 | `confirmed` → `voided` | Anular un pago ya confirmado (error de captura, división que cambia). Reabre su cuenta (C4) | `ADM` | PIN ADM | `payment.voided` | CU-024, CU-038 |
@@ -286,6 +352,10 @@ stateDiagram-v2
 **Reglas:**
 
 - Una transferencia sin confirmar **no cuenta** como cobrada ni cierra la cuenta (CU-013).
+- **Implementado en la 1.5.2, para los pedidos de la web:** P1 (también `AP`, al entregar), P2 (la registra el sistema al confirmar el
+  pedido), «Aún no llega», P3, P4 y P6. P5 y las cuentas llegan en la 2.4; hasta la 2.1, P3 no pide turno abierto (D3).
+- **Cambiar a efectivo (P4) a domicilio solo se puede antes de entregar.** Después, el repartidor ya se fue sin cobrar: el cliente debe el
+  consumo y el envío, y el pedido sigue por cobrar. Recibir ese efectivo llega con la caja (P-122).
 - Las formas de pago usan el catálogo del SAT (efectivo `01`, transferencia `03`).
 - Una venta de mostrador entregada y sin pagos sigue `open` hasta cobrarse (CU-006).
 
@@ -334,6 +404,8 @@ stateDiagram-v2
 - Cuando el proveedor pide la tarifa de lluvia, aplica solo a órdenes nuevas (CU-017, CU-033). La encienden el cajero o el administrador; se apaga a mano o sola.
 - Efectivo: el repartidor **paga el pedido** al recogerlo y cobra pedido + envío. Transferencia: el negocio le **paga el
   envío** (salida de caja, CU-015). Ver CU-018.
+- **Implementado en la 1.5.2:** todas (E1 a E8). E3 todavía no revisa que se le haya pagado el envío, porque la salida de caja llega en la
+  2.1; y cada reintento solo se cuenta (`deliveries.attempts`): el costo de cada viaje llega en la 3.4.
 
 ## Turno
 
@@ -412,10 +484,10 @@ Los ids llevan `AU` para no confundirse con los de «Artículo» (`A1` a `A9`).
 El token solo sirve para la acción, lo que toca (`subject`), el importe, la sucursal y la sesión de la solicitud. Los PIN
 fallidos del administrador cuentan para su bloqueo (ADR-0026 §5), pero en una autorización nunca lo deshabilitan.
 
-**Qué existe hoy (1.2.3):** AU2 (`POST …/approvals` en modo `local`) y AU6 (`ApprovalService.Consume`, que lo usarán
-las acciones delicadas de la fase 2; hoy lo usan sus pruebas). AU7 se calcula al leer: `GET …/approvals` muestra como
+**Qué existe hoy:** AU2 (`POST …/approvals` en modo `local`, 1.2.3) y AU6 (`store.ConsumeApproval`, 1.5.2: dentro de la transacción de
+las acciones de un pedido que piden autorización). AU7 se calcula al leer: `GET …/approvals` muestra como
 `expired` una autorización concedida cuyo token pasó sus 2 minutos, y lo mismo hará con AU5. AU1, AU3, AU4 y AU5 llegan
-en la 2.2.3 (P-066); que AU6 ocurra en la misma transacción de la acción, también (P-074). Los eventos `approval.*`
+en la 2.2.3 (P-066). Los eventos `approval.*`
 llegan con ellas: el tiempo real existe desde la 1.5.1 y sus tipos ya caben en `domain_events`.
 
 ## Condiciones (lo que no es un estado)
@@ -554,6 +626,6 @@ Para cerrar P-023 y los huecos que encontré se escribieron cuatro casos. Benjam
 |---|---|---|
 | D1 | ¿Mover un artículo ya enviado a otra mesa necesita PIN del administrador? | **Decidida por Benjamín (28 nov 2026):** sí, igual que cancelar: se agrega a CU-024 |
 | D2 | ¿Quién autoriza una devolución de dinero al cliente? | **Decidida por Benjamín (28 nov 2026):** solo `ADM`, igual que una salida de caja |
-| D3 | ¿Puede un pago por transferencia confirmarse sin turno abierto? | **Decidida por Benjamín (28 nov 2026):** no: la confirmación la hace caja con turno abierto |
+| D3 | ¿Puede un pago por transferencia confirmarse sin turno abierto? | **Decidida por Benjamín (28 nov 2026):** no: la confirmación la hace caja con turno abierto. **Desde el 25 dic 2026 y hasta la 2.1**, sí: todavía no hay turnos, y se guarda quién y cuándo |
 | D5 | ¿Quién anula una entrega fallida que no se reintenta? | **Decidida por Benjamín:** solo el administrador, como pérdida del negocio (E8) |
 | D4 | ¿Los umbrales de retraso de fábrica (frío 20 min, caliente 20, barra 10) son razonables para empezar? | **Decidida por Benjamín (28 nov 2026):** sí, y se afinan en el piloto de sala |

@@ -28,6 +28,12 @@ Quién paga qué depende de la forma de pago. Ejemplo: pedido de $660.00 con env
 - El corte muestra lo recibido de repartidores y los envíos pagados (CU-016).
 - El rol «Repartidor» con app propia queda para cuando El Machín tenga repartidor propio (fase 3).
 
+## Qué existe hoy
+
+En efectivo, «Salió a entregar» pregunta si el repartidor pagó y guarda ese pago, sin el envío; si no pagó, pide autorización del administrador
+(1.5.2, [ADR-0035](../../adr/0035-estados-del-pedido-pagos-y-bitacora.md)). Pagarle el envío cuando el cliente transfirió, y lo que sale en el corte, llegan con la
+caja (2.1).
+
 ## Qué puede salir mal
 
 - El repartidor no trae el efectivo del pedido: la orden no puede marcarse «Salió a entregar» sin registrar el cobro,

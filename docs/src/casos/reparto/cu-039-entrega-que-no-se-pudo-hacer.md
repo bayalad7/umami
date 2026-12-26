@@ -24,6 +24,12 @@ El repartidor llega y nadie contesta, o el domicilio es otro. No hay hoy una reg
 - Una entrega fallida que no se reintenta la anula solo el administrador; el negocio absorbe la pérdida.
 - Si el repartidor ya había pagado el pedido al negocio (efectivo), se le devuelve al liquidar (CU-018).
 
+## Qué existe hoy
+
+En la API (1.5.2, [ADR-0035](../../adr/0035-estados-del-pedido-pagos-y-bitacora.md)): «No se pudo entregar» con su motivo, volver a pedir repartidor (se cuenta el intento)
+y anular con autorización. Si ya se había pagado, queda la devolución pendiente; en efectivo, para el repartidor. Faltan los botones y el mensaje
+(1.5.3), y el costo de cada viaje (3.4).
+
 ## Qué puede salir mal
 
 - El cliente aparece después: se puede volver a pedir el repartidor mientras la orden siga abierta.
