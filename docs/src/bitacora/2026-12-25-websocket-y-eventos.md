@@ -33,6 +33,9 @@
 - **«Terminada cuando»:** `go test -race` pasa y un cliente desconectado recupera los eventos que perdió.
 - **No se probó** el apagado con una pantalla trabada de verdad (P-120) ni un celular real (P-097).
   `datos-ficticios.sh` no se corrió en la base de desarrollo: la escena pasó en una base desechable.
+- **El CI falló en el primer commit (`d5e0fd2`)** por `TestTooManyMissedEventsAskForAResync`: recorría un `map`, que Go
+  recorre en un orden distinto cada vez, y uno de sus casos agrega un evento. Era error de la prueba, no del servidor;
+  ahora usa una lista. Ninguna otra prueba de Go que recorre un `map` depende del orden.
 
 ## Pendientes
 

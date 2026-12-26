@@ -623,7 +623,13 @@ func TestTooManyMissedEventsAskForAResync(t *testing.T) {
 	c := e.company("Mariscos A", "AAA")
 	ana := e.person(c, identity.RoleAdmin, false, time.Hour)
 	e.emit(c, c.centro, 6)
-	for since, want := range map[int]string{0: "resync_required", 99: "resync_required", 1: "order.received", 6: ""} {
+	// Una lista y no un map: Go recorre un map en un orden distinto cada vez, y aquí el orden importa. El caso del 6 agrega
+	// un evento, así que va al último; antes del 1, a ese ya le faltarían 6 y no 5.
+	for _, tc := range []struct {
+		since int
+		want  string
+	}{{0, "resync_required"}, {99, "resync_required"}, {1, "order.received"}, {6, ""}} {
+		since, want := tc.since, tc.want
 		app := e.join(s, ana, panel(c.centro, fmt.Sprintf(`,"since_seq":%d`, since)))
 		app.next()
 		if want == "" { // Está al día: lo siguiente es lo nuevo.
