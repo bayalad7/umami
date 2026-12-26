@@ -75,7 +75,7 @@ type AuditLog struct {
 	Before []byte
 	// Los mismos datos con su valor de después.
 	After []byte
-	// El motivo que escribió quien lo hizo; nulo si la acción no lo pide.
+	// El motivo que escribió quien lo hizo; nulo si la acción no lo pide. Es texto libre: puede traer datos del cliente aunque se pida no escribirlos (P-007).
 	Reason pgtype.Text
 	// La autorización que se usó (approvals.id, CU-024); nula si no hizo falta.
 	ApprovalID *uuid.UUID
