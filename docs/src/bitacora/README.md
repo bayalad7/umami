@@ -10,7 +10,7 @@ detalle vive en [Pendientes](../pendientes.md)).
 
 | Fecha | Tema | Sesión | Área | Pendientes |
 |---|---|---|---|---|
-| 2026-12-25 | [Cierre del sprint 1.4](2026-12-25-cierre-sprint-1-4.md) | Cierre del sprint 1.4 | docs, paquetes | P-118; P-105, P-110 y P-112 (cerrados) |
+| 2026-12-25 | [Cierre del sprint 1.4](2026-12-25-cierre-sprint-1-4.md) | Cierre del sprint 1.4 | docs, paquetes | P-118; P-091 y P-102 (agendados); P-032, P-105, P-110 y P-112 (cerrados) |
 | 2026-12-25 | [Confirmación y seguimiento](2026-12-25-confirmacion-y-seguimiento.md) | 1.4.6 | pedidos, api, dominio, bd, contratos, ui, docs | P-114 y P-115 (agendados), P-116 y P-117; P-104 y P-109 (cerrados) |
 | 2026-12-25 | [Envío a domicilio](2026-12-25-envio-a-domicilio.md) | 1.4.5 | pedidos, api, dominio, bd, contratos, docs, infra | P-111 (agendado), P-112 y P-113 |
 | 2026-12-25 | [Carrito y checkout](2026-12-25-carrito-y-checkout.md) | 1.4.4 | pedidos, api, dominio, contratos, ui, docs | P-106 a P-110 |

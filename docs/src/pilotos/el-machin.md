@@ -127,7 +127,7 @@ go run ./backend/cmd/seed --catalog contracts/examples/pricing/el-machin/catalog
 
 Con `--slug`, `--logo-url` y `--brand-color` deja también la página de pedidos (1.4.1,
 [Base de datos](../desarrollo/entorno/base-de-datos.md)). La dirección, el logo y el color de El Machín los decide
-Benjamín antes del piloto (P-091).
+Benjamín antes del piloto (P-116).
 
 Lo que carga:
 - 16 productos en 9 secciones, 26 presentaciones, 19 grupos, 65 opciones, 77 reglas de precio y 116 condiciones;

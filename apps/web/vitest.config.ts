@@ -16,5 +16,8 @@ export default defineConfig({
     include: ['src/**/*.test.{ts,tsx}'],
     // Las pruebas no cargan CSS: no hace falta para revisar qué se pinta y hace todo más lento.
     css: false,
+    // De fábrica son 5 s. Las que recorren una pantalla completa tardan menos de 1 s en una computadora de trabajo, pero
+    // varias veces más en las máquinas del CI, que corren todos los paquetes a la vez. Una prueba rota falla igual.
+    testTimeout: 30_000,
   },
 });

@@ -45,7 +45,7 @@ de CU-001.
   cliente lo acepta.
 - **El envío cambió antes de enviar** (empezó a llover, cambió el tarifario): la orden no se crea. Ve «El envío cambió: era de
   $50.00 y ahora es de $65.00» y solo se manda si lo acepta.
-- **Marca mal el punto:** lo corrige quien atiende (CU-033, sesión 1.5.3).
+- **Marca mal el punto:** lo corrige quien atiende (CU-033, sesión 1.5.5).
 
 ## Resultado esperado (lo que la prueba comprueba)
 

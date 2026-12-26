@@ -33,7 +33,7 @@ const (
 	PermManageMenu Permission = "ManageMenu"
 	// PermMarkUnavailable: marcar productos u opciones agotados por día y volver a ofrecerlos (CU-011). Lo tienen la
 	// cocina, la barra y la caja, además del administrador. Quien atiende pedidos sin uno de esos roles (un mesero con
-	// «Atender pedidos») no lo tiene: se decide en la 1.5 (P-032).
+	// «Atender pedidos») todavía no lo tiene: se lo da ese permiso desde la 1.5.3.
 	PermMarkUnavailable Permission = "MarkUnavailable"
 	// PermManageStorefront: la página de pedidos (ADR-0029): la marca del restaurante (logo y color) y la dirección
 	// pública de la sucursal. La marca es de la empresa y se pide en TODAS las sucursales de la persona

@@ -381,14 +381,13 @@ Guía completa de las apps de TypeScript (puertos, compilar, mantenimiento y fal
   mantenerlo así.
 - **Nivel de comentarios TypeScript:** máximo desde el primer paquete (0.2.4), igual que Go: explicar los conceptos de
   TypeScript y React la primera vez que aparecen.
-- **Siguiente paso:** sesión 1.5.1 (WebSocket y eventos). Modelo sugerido: `opusplan` / `high`. Antes, decidir P-032.
+- **Siguiente paso:** sesión 1.5.1 (WebSocket y eventos). Modelo sugerido: `opusplan` / `high`.
 - **Pendientes:** registro completo en `docs/src/pendientes.md`. Los de Benjamín: P-097 (ver el menú y enviar un pedido en un
-  celular), P-101 (probar con un lector de pantalla), P-108 (¿actualizar el Design System con `Notice` y `LinkButton`?), P-116 (cuenta y WhatsApp reales de El Machín; antes del piloto), P-084 (probar en el
-  navegador la tablet con PIN, la invitación y la PWA), P-091 (dirección, logo y color de El Machín; antes del piloto),
-  P-102 (pantalla de horarios, pausa, cuenta, tarifario y lluvia; antes del piloto), P-106 (armar para otro día lo agotado hoy), P-054 (caché de build
+  celular), P-101 (probar con un lector de pantalla), P-108 (¿actualizar el Design System con `Notice` y `LinkButton`?), P-116 (cuenta, WhatsApp, dirección, logo y color de El Machín; antes del piloto), P-084 (probar en el
+  navegador la tablet con PIN, la invitación y la PWA), P-007 (aviso de privacidad con un abogado; antes de la 1.5.4),
+  P-106 (armar para otro día lo agotado hoy), P-054 (caché de build
   de Docker), P-061 (a qué hora empieza el día de operación), P-035 (valores de fábrica), P-030 (nombre comercial con un
-  especialista antes de la fase 4) y P-015 (comando `code`, opcional). Decisiones: P-032 (programados y agotado en la fase
-  1, antes de la 1.5). Decisión aplazada: P-021 (protección de `main`, antes de `v0.1.0`).
+  especialista antes de la fase 4) y P-015 (comando `code`, opcional). Decisión aplazada: P-021 (protección de `main`, antes de `v0.1.0`).
 - **Última sesión:** 2026-12-25, cierre del sprint 1.4; antes, el mismo día, la 1.4.6 (confirmación y seguimiento, en cuatro tramos, más las correcciones de su revisión); antes, el mismo día, la 1.4.5 (envío a domicilio, en cinco tramos, más las correcciones de su revisión); antes, el mismo día, la 1.4.4 (carrito y checkout, más las correcciones de su revisión); antes, el mismo día, la 1.4.3 (la orden en línea en el servidor, en tres tramos, más las correcciones de su revisión); antes, 2026-12-24, la 1.4.2 (armar un platillo, en tres tramos, más las correcciones de su revisión); antes, el mismo día, la 1.4.1 (`apps/pedidos`: la página de cada sucursal, en tres tramos, el HTML desde Go y su revisión); antes, el mismo día, el cierre del sprint 1.3; antes, la sesión 1.3.5 (editor de menú, en cuatro tramos y con su revisión); antes, 2026-12-23, la 1.3.4 (`apps/web`: base, tablet e invitaciones, en cuatro tramos y con su revisión); antes, la 1.3.3 (cliente generado y `packages/domain`, en dos tramos y con su revisión); antes, la 1.3.2 (endpoints del catálogo); antes, la 1.3.1 (contrato del catálogo); antes, 2026-12-02, cierre del sprint 1.2; antes, la 1.2.3 (permisos, dispositivos con PIN y autorizaciones, en tres tramos, más las
   correcciones de su revisión); antes, la 1.2.2 (inicio de sesión y sesiones, datos ficticios); antes, la 1.2.1 (diseño de la autenticación, ADR-0026 y contrato 0.2.0); antes, 2026-11-30, cierre del sprint 1.1; antes, la sesión 1.1.4 (semilla del menú de El Machín); antes, el mismo día, la 1.1.3 (catálogo,
   cálculo de precio e impuestos del SAT) y la 1.1.2 (usuarios, roles y dispositivos). Antes, 2026-11-29: sesión 1.1.1

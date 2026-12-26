@@ -1154,6 +1154,11 @@ Lo que ve el cliente (P-114, ADR-0033): toda transición sube
 orders.version; el seguimiento agrega la hora estimada, lo que falta
 pagar, el motivo de un rechazo o cancelación y la hora de cada paso, y
 el servidor manda los estados de cocina y entrega.
+Transferencias (CU-031, P2 a P4 de estados.md): registrar y confirmar la
+de un pedido por adelantado, «aún no llega», y soltarlo sin confirmar con
+la autorización del administrador. Sin esto el cliente se queda viendo
+«esperando tu transferencia». Solo la parte de payments que pide un
+pedido de la web; la caja llega en la 2.4.
 ```
 
 - **Terminada cuando:** todas las transiciones tienen prueba y evento.
@@ -1172,13 +1177,13 @@ que no se apaga hasta aceptarlo, aceptar con tiempo estimado, rechazar con
 motivo, detalle, avanzar estado, imprimir comanda desde el navegador,
 filtros por día. Funciona en tablet. El seguimiento del cliente
 (apps/pedidos) pasa a tiempo real.
-Pantalla de captura de pedidos de WhatsApp y teléfono (CU-005) en el
-mismo panel, para quien tiene «Atender pedidos». En la fase 1 la cocina
-se entera por la comanda impresa desde el navegador (P-032).
-Corregir o confirmar el envío (CU-033, P-111): quien atiende ve el punto,
-los kilómetros y la tarifa; mueve el marcador o escribe el costo, y
-queda el valor anterior, el nuevo, el motivo y quién lo cambió. Contrato
-primero; la 1.4.5 solo calcula el envío al crear la orden (ADR-0032).
+En la fase 1 la cocina se entera por la comanda impresa desde el
+navegador. Los programados están en «Programados de hoy» y el panel avisa
+para imprimirlos a la hora de preparar: la de entrega menos los minutos
+de preparación de la sucursal (CU-010).
+Marcar agotado y volver a ofrecer desde el mismo panel (CU-011):
+MarkUnavailable también lo da «Atender pedidos» (can_take_orders).
+«Confirmar transferencia» y «Aún no llega» (CU-031), de la 1.5.2.
 ```
 
 - **Terminada cuando:** un pedido creado en `apps/pedidos` aparece en el panel en menos de 1 s.
@@ -1201,15 +1206,58 @@ apps/pedidos (texto en P-007).
 
 - **Terminada cuando:** las reglas de duplicados tienen pruebas y el catálogo funciona.
 
-### 1.5.5 — Reportes básicos
+### 1.5.5 — Captura de pedidos y corrección del envío
 
-- **Modelo:** `sonnet` / `low`
+- **Modelo:** `sonnet` / `medium`
 - **Necesitas:** 1.5.4 terminada.
 
 **Prompt:**
 
 ```
-Sprint 1.5, sesión 5: reporte del día y por rango: número de pedidos,
+Sprint 1.5, sesión 5: pantalla de captura de pedidos de WhatsApp y
+teléfono (CU-005) en el panel de apps/web, para quien tiene «Atender
+pedidos»: buscar al cliente por teléfono, con sus domicilios (1.5.4), y
+los mismos platillos, opciones y precios que la web.
+Corregir o confirmar el envío (CU-033, P-111): quien atiende ve el punto,
+los kilómetros y la tarifa; mueve el marcador o escribe el costo, y
+queda el valor anterior, el nuevo, el motivo y quién lo cambió. El
+cliente ve el total nuevo en su seguimiento. Contrato primero; la 1.4.5
+solo calcula el envío al crear la orden (ADR-0032).
+```
+
+- **Terminada cuando:** un pedido de WhatsApp capturado llega al panel como uno de la web, y un envío por confirmar recibe su costo.
+
+### 1.5.6 — Ajustes de los pedidos en línea
+
+- **Modelo:** `sonnet` / `medium`
+- **Necesitas:** 1.5.5 terminada.
+
+**Prompt:**
+
+```
+Sprint 1.5, sesión 6: las pantallas de administración que faltan en
+apps/web. La API ya existe; ninguna pide contrato nuevo.
+Pedidos en línea (P-102, CU-025): horarios, hora de corte, minutos de
+preparación, formas de pago, días cerrados, cuenta para transferir y
+WhatsApp de la sucursal (ADR-0033), y «Pausar pedidos en línea» a un
+toque. Envío (CU-017, ADR-0032): tarifario, tarifa de lluvia y ubicación
+de la sucursal; encender la lluvia también lo hace el cajero.
+Página de pedidos (P-091, ADR-0029): logo, color con el aviso de
+contraste y dirección de cada sucursal, con vista previa del encabezado.
+Choques entre dos personas (412) como en el editor del menú (ADR-0028).
+```
+
+- **Terminada cuando:** una sucursal nueva queda lista para recibir pedidos sin usar la semilla ni la API a mano.
+
+### 1.5.7 — Reportes básicos
+
+- **Modelo:** `sonnet` / `low`
+- **Necesitas:** 1.5.6 terminada.
+
+**Prompt:**
+
+```
+Sprint 1.5, sesión 7: reporte del día y por rango: número de pedidos,
 venta, ticket promedio, por modalidad, por producto, envíos cobrados;
 descarga CSV (como el-machin). Consultas con su prueba de separación por
 empresa.
@@ -1217,10 +1265,10 @@ empresa.
 
 - **Terminada cuando:** los números del reporte coinciden con una suma manual de prueba.
 
-### 1.5.6 — Cierre del sprint 1.5
+### 1.5.8 — Cierre del sprint 1.5
 
 - **Modelo:** `opus` / `high`
-- **Necesitas:** 1.5.1 a 1.5.5 terminadas.
+- **Necesitas:** 1.5.1 a 1.5.7 terminadas.
 
 **Prompt:**
 

@@ -1,6 +1,6 @@
 # CU-010 · Preparar pedidos programados con anticipación
 
-- **Rol:** Cocinero · **Canal / modalidad:** todos / recoger y domicilio · **Sprint:** 2.3 (qué entra en la fase 1: P-032) · **Estado:** Validado con El Machín
+- **Rol:** Cocinero · **Canal / modalidad:** todos / recoger y domicilio · **Sprint:** 2.3; en la fase 1, desde el panel de pedidos (1.5.3) · **Estado:** Validado con El Machín
 
 ## Situación
 
@@ -14,6 +14,8 @@ Los pedidos programados se dejan listos antes de la hora; lo que se pide al mome
 
 ## Reglas
 
+- **En la fase 1 no hay pantalla de cocina.** Quien atiende ve «Programados de hoy» en el panel de pedidos de `apps/web`. A la hora
+  de preparar, el panel avisa y esa persona imprime la comanda desde el navegador (decisión de Benjamín, 2026-12-25).
 - El tiempo de preparación es configuración de la sucursal (de fábrica: 30 minutos antes de la hora de entrega; a
   domicilio se suma lo que tarde el repartidor en llegar).
 - En los programados importa más la **hora de entrega** que los minutos transcurridos: la comanda muestra las dos.

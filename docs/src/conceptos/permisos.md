@@ -10,7 +10,7 @@ un día un cajero también puede registrar dispositivos, se cambia una fila de e
   Norte), y una asignación dada de baja no da nada.
 - **Se leen en cada petición** (`store.LoadAccess`): quitar un rol surte efecto en la siguiente petición (ADR-0026 §1).
 - **El permiso «Atender pedidos»** (`memberships.can_take_orders`) no es de un rol sino de la persona; lo usarán las
-  rutas de pedidos (1.4–1.5).
+  rutas de pedidos (1.5). Desde la 1.5.3 también dará `MarkUnavailable`, para marcar lo agotado desde el panel.
 
 ## Permisos y roles
 

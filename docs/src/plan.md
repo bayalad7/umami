@@ -173,8 +173,12 @@ tiempo real. La app el-machin se apaga.
 
 - [ ] WebSocket y eventos según `contracts/asyncapi.yaml`, con reconexión sin pérdidas.
 - [ ] Máquina de estados del pedido en línea en el backend.
-- [ ] Panel de pedidos en `apps/web`: aviso sonoro, aceptar o rechazar, tiempo estimado, avanzar estados, imprimir.
+- [ ] Transferencias de los pedidos por adelantado: registrar, confirmar y «aún no llega».
+- [ ] Panel de pedidos en `apps/web`: aviso sonoro, aceptar o rechazar, tiempo estimado, avanzar estados, imprimir,
+      programados con anticipación y marcar agotado.
 - [ ] Clientes y domicilios (regla de duplicados de el-machin).
+- [ ] Captura de pedidos de WhatsApp y teléfono, y corrección del envío.
+- [ ] Ajustes en `apps/web`: horarios, pausa, cuenta, WhatsApp, tarifario, lluvia y página de pedidos.
 - [ ] Reporte de ventas del día y descarga en CSV.
 
 ### Sprint 1.6 — Despliegue y piloto

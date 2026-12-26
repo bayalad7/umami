@@ -24,7 +24,7 @@ el mapa o el proveedor pide la tarifa de lluvia después de confirmar.
 
 Desde la 1.4.5, el cliente marca su punto en el mapa y la orden guarda ese punto, los metros por calle, los kilómetros
 cobrados y la tarifa (CU-044). Si el envío cambia antes de enviar, el cliente lo acepta primero. Corregirlo después, con su
-registro, llega en la 1.5.3.
+registro, llega en la 1.5.5.
 
 ## Resultado esperado (lo que la prueba comprueba)
 

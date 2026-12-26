@@ -80,8 +80,8 @@ definen en [Estados y transiciones](../conceptos/estados.md); si un caso usa otr
 | Caso | Rol | Sprint | Tipo | Estado |
 |---|---|---|---|---|
 | [CU-009 · Preparar y marcar listo en su estación](cocina/cu-009-preparar-y-marcar-listo.md) | Cocinero o bartender | 2.3 (en la fase 1, comanda impresa) | Flujo feliz | Validado con El Machín |
-| [CU-010 · Preparar pedidos programados con anticipación](cocina/cu-010-preparar-pedidos-programados.md) | Cocinero | 2.3 (qué entra en la fase 1: P-032) | Flujo feliz | Validado con El Machín |
-| [CU-011 · Marcar un producto o una opción agotada](cocina/cu-011-marcar-un-producto-agotado.md) | Cocinero | 2.3 (qué entra en la fase 1: P-032) | Flujo feliz | Validado con El Machín |
+| [CU-010 · Preparar pedidos programados con anticipación](cocina/cu-010-preparar-pedidos-programados.md) | Cocinero | 1.5 (panel) y 2.3 (cocina) | Flujo feliz | Validado con El Machín |
+| [CU-011 · Marcar un producto o una opción agotada](cocina/cu-011-marcar-un-producto-agotado.md) | Cocinero | 1.5 (panel) y 2.3 (cocina) | Flujo feliz | Validado con El Machín |
 | [CU-028 · Se acabó un marisco con pedidos ya confirmados](cocina/cu-028-se-acabo-un-marisco-con-pedidos-confirmados.md) | Cocinero y cajero (quien atiende) | 2.3 | Error | Validado con El Machín |
 | [CU-036 · Ver retrasos en cocina y en sala](cocina/cu-036-ver-retrasos-en-cocina-y-en-sala.md) | Cocinero, bartender, mesero y cajero | 2.3 | Flujo feliz | Validado con El Machín |
 

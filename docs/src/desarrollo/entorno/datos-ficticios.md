@@ -137,7 +137,7 @@ escena es:
 | 2.x (planeada) | Mesas, comandas, cuentas, pagos, turnos y cortes | sala, cocina y caja |
 | 3.x (planeada) | Facturas al RFC genérico y a RFC de prueba del SAT | CFDI de prueba |
 
-Para reportes y cortes (1.5.5 en adelante) hará falta **historia**: semanas de operación simuladas con un reloj que
+Para reportes y cortes (1.5.7 en adelante) hará falta **historia**: semanas de operación simuladas con un reloj que
 avanza (`--dias 30`, P-071). El código ya recibe el reloj como función, así que es posible.
 
 ## Reglas de los datos ficticios

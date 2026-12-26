@@ -266,7 +266,7 @@ sequenceDiagram
 El cliente marca su domicilio y ve cuánto cuesta antes de enviar. El servidor lo vuelve a calcular al crear la orden, porque
 entre los dos momentos pudo encenderse la tarifa de lluvia o cambiar el tarifario
 ([ADR-0032](../adr/0032-mapa-y-distancia-del-envio.md), CU-044). Implementado en la 1.4.5; corregirlo después de recibido
-el pedido (CU-033) llega en la 1.5.3.
+el pedido (CU-033) llega en la 1.5.5.
 
 ```mermaid
 sequenceDiagram

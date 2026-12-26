@@ -47,14 +47,33 @@ criterio de terminado de la fase se revisa al cerrar la 1.6.
 - **Tamaño de `apps/pedidos`** (con gzip): 185 kB de JavaScript (163 en la 1.4.2), 7 kB de estilos y 32 kB de letra. El mapa pesa
   262 kB y solo lo baja quien lo abre.
 
+## Decisiones
+
+- **P-032:** en la fase 1, quien atiende pedidos marca lo agotado desde el panel, y los programados se imprimen a la hora de
+  preparar, no a la de entrega.
+- **Ajustes al sprint 1.5** (aprobados por Benjamín), que pasa de 6 a 8 sesiones:
+  - 1.5.2: registrar y confirmar transferencias. Ningún prompt lo pedía, y sin eso un pedido por adelantado no avanza;
+  - 1.5.3: solo el panel, con programados y agotados;
+  - **1.5.5, nueva:** la captura de WhatsApp y teléfono y la corrección del envío, que estaban en la 1.5.3. Va después de clientes
+    (1.5.4) para poder buscarlos por teléfono;
+  - **1.5.6, nueva:** las pantallas de ajustes que faltaban para el piloto (P-091 y P-102). Reportes pasa a la 1.5.7 y el cierre, a
+    la 1.5.8.
+
+## Cómo se siente Benjamín
+
+- **Go, TypeScript y ritmo:** cómodo con todo; se sigue al mismo ritmo y con los comentarios al máximo.
+
 ## Verificación
 
 - `gofmt -l backend` vacío, `go vet` y todas las pruebas de Go, también con `-race`.
 - `pnpm turbo run lint test build` (20 tareas, repetidas con las dependencias nuevas), contrato, `pnpm format:check` y
   `mdbook build docs`, sin errores.
-- **No se probó** en un celular real (P-097) ni con lector de pantalla (P-101). El CI todavía no corre sobre la 1.4.6 ni sobre este
-  cierre: no se han subido.
+- **No se probó** en un celular real (P-097) ni con lector de pantalla (P-101).
+- **El CI falló en la 1.4.5 y en el cierre**, solo por tiempo: pruebas de `apps/web` y `apps/pedidos` que recorren una pantalla
+  completa pasaban de 5 s en las máquinas de GitHub. Se subieron los límites (30 s por prueba y 5 s por espera). Falta verlo en
+  verde al subirlo.
 
 ## Pendientes
 
-P-118 (nuevo); P-105, P-110 y P-112 (cerrados).
+P-118 (nuevo); P-091 y P-102 (agendados en la 1.5.6); P-071 y P-111 (reprogramados); P-116 (ampliado); P-032, P-105, P-110 y P-112
+(cerrados).
