@@ -26,6 +26,8 @@ Nota de Benjamín para la bitácora (puede venir vacía): $ARGUMENTS
 
 1. **Verificaciones.** Corre las que apliquen, en este orden:
    - Go (si existe `backend/`): `gofmt -l backend` (vacío; si lista archivos, `gofmt -w` y avisa), `go vet ./backend/...`, `go test ./backend/...`;
+   - código de sqlc (si cambió `backend/internal/store/queries/` o `migrations/`, aunque sea un comentario):
+     `(cd backend/internal/store && sqlc diff)` sin diferencias; si las hay, `sqlc generate` y avisa. El CI lo revisa;
    - TypeScript (si existe `package.json` con workspaces): `pnpm turbo lint test build --filter=...[HEAD]` o, si no aplica, en los paquetes tocados;
    - contratos (si cambió `contracts/`): la validación definida en `contracts/README.md`;
    - documentación (si cambió `docs/`): `mdbook build docs`.

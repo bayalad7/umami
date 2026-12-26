@@ -37,6 +37,13 @@
 - La página y los diagramas se revisaron en Firefox con un servidor simulado.
 - La base de desarrollo `umami` todavía no tiene la migración `00020`: la aplica `levantar.sh`.
 
+## Después del cierre
+
+- El CI del commit de la sesión falló en «sqlc diff»: al corregir la revisión cambió el comentario de una columna en la
+  migración `00020` y no se corrió `sqlc generate`. Se regeneró `sqlcgen/models.go` (solo un comentario) y el CI quedó en
+  verde.
+- `/cerrar-sesion` corre ahora `sqlc diff` cuando cambian las consultas o las migraciones.
+
 ## Pendientes
 
 P-121 y P-122 (agendado) nuevos; P-007 ampliado; P-035 movido al piloto (1.6.4); P-074 y P-114 cerrados.
